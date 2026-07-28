@@ -1,0 +1,17 @@
+{
+	"nodes":[
+		{"id":"7881c51be388bd53","type":"file","file":"mecânicas do jogo.md","x":-2640,"y":-1360,"width":400,"height":400},
+		{"id":"1e0c14de771f7650","type":"file","file":"estilo gráfico do jogo e animações.md","x":-3280,"y":-800,"width":400,"height":599},
+		{"id":"9b4546208e542b27","type":"file","file":"ideia do jogo.md","x":-4000,"y":-1960,"width":400,"height":400},
+		{"id":"423b9ff1ba5782f0","type":"file","file":"tipos de cartas.md","x":-1880,"y":-1560,"width":400,"height":400},
+		{"id":"bcbd56fe42b2810e","type":"file","file":"estilo do tabuleiro do jogo.md","x":-1880,"y":-1160,"width":400,"height":400},
+		{"id":"f39a24a0d111ce14","x":-1280,"y":-1560,"width":400,"height":400,"type":"file","file":"decks.md"}
+	],
+	"edges":[
+		{"id":"826ef71268ae5aac","fromNode":"9b4546208e542b27","fromSide":"bottom","toNode":"1e0c14de771f7650","toSide":"left"},
+		{"id":"0f07789b0c32c82d","fromNode":"9b4546208e542b27","fromSide":"bottom","toNode":"7881c51be388bd53","toSide":"left"},
+		{"id":"be358c57186b4edc","fromNode":"7881c51be388bd53","fromSide":"right","toNode":"423b9ff1ba5782f0","toSide":"left"},
+		{"id":"c897e7c2a049771d","fromNode":"7881c51be388bd53","fromSide":"right","toNode":"bcbd56fe42b2810e","toSide":"left"},
+		{"id":"cd8901a2f5855a8b","fromNode":"423b9ff1ba5782f0","fromSide":"right","toNode":"f39a24a0d111ce14","toSide":"left"}
+	]
+}

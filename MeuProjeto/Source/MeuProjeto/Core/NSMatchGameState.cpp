@@ -1,0 +1,151 @@
+#include "Core/NSMatchGameState.h"
+
+#include "Net/UnrealNetwork.h"
+
+ANSMatchGameState::ANSMatchGameState()
+{
+    bReplicates = true;
+}
+
+void ANSMatchGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(ANSMatchGameState, MatchPlayers);
+    DOREPLIFETIME(ANSMatchGameState, MatchPhase);
+    DOREPLIFETIME(ANSMatchGameState, SelectedDeck);
+    DOREPLIFETIME(ANSMatchGameState, RoundNumber);
+    DOREPLIFETIME(ANSMatchGameState, PhaseEndServerTime);
+    DOREPLIFETIME(ANSMatchGameState, CurrentOpponentIndex);
+    DOREPLIFETIME(ANSMatchGameState, bLocalPlayerDefending);
+    DOREPLIFETIME(ANSMatchGameState, LastRoundMessage);
+    DOREPLIFETIME(ANSMatchGameState, TotalRoundsResolved);
+    DOREPLIFETIME(ANSMatchGameState, bAnyDamageApplied);
+    DOREPLIFETIME(ANSMatchGameState, CompletedMatches);
+    DOREPLIFETIME(ANSMatchGameState, MatchRestartCount);
+}
+
+void ANSMatchGameState::ResetMatchRoster()
+{
+    static const FColor PortraitColors[8] =
+    {
+        FColor(238, 193, 79), FColor(89, 170, 232), FColor(218, 92, 92), FColor(110, 204, 133),
+        FColor(176, 112, 224), FColor(231, 139, 69), FColor(75, 198, 190), FColor(218, 108, 170)
+    };
+
+    MatchPlayers.Reset(8);
+    for (int32 PlayerIndex = 0; PlayerIndex < 8; ++PlayerIndex)
+    {
+        FNSMatchPlayerData& Player = MatchPlayers.Emplace_GetRef();
+        Player.PlayerIndex = PlayerIndex;
+        Player.DisplayName = PlayerIndex == 0
+            ? FText::FromString(TEXT("VOCÊ"))
+            : FText::FromString(FString::Printf(TEXT("JOGADOR %d"), PlayerIndex + 1));
+        Player.Health = 100;
+        Player.bEliminated = false;
+        Player.bLocalPlayer = PlayerIndex == 0;
+        Player.PortraitColor = PortraitColors[PlayerIndex];
+    }
+
+    MatchPhase = ENSMatchPhase::DeckSelection;
+    RoundNumber = 1;
+    PhaseEndServerTime = 0.0f;
+    CurrentOpponentIndex = INDEX_NONE;
+    bLocalPlayerDefending = true;
+    LastRoundMessage = TEXT("A partida começou");
+}
+
+void ANSMatchGameState::SetSelectedDeck(const ENSDeckTheme DeckTheme)
+{
+    SelectedDeck = DeckTheme;
+}
+
+void ANSMatchGameState::SetRoundNumber(const int32 NewRoundNumber)
+{
+    RoundNumber = FMath::Max(1, NewRoundNumber);
+}
+
+void ANSMatchGameState::SetPhase(const ENSMatchPhase NewPhase, const float DurationSeconds)
+{
+    MatchPhase = NewPhase;
+    PhaseEndServerTime = GetServerWorldTimeSeconds() + FMath::Max(0.0f, DurationSeconds);
+}
+
+void ANSMatchGameState::SetCurrentOpponent(const int32 OpponentIndex, const bool bPlayerDefending)
+{
+    CurrentOpponentIndex = OpponentIndex;
+    bLocalPlayerDefending = bPlayerDefending;
+}
+
+void ANSMatchGameState::SetLastRoundMessage(const FString& Message)
+{
+    LastRoundMessage = Message;
+}
+
+int32 ANSMatchGameState::ApplyDamage(const int32 PlayerIndex, const int32 Damage)
+{
+    if (!MatchPlayers.IsValidIndex(PlayerIndex) || Damage <= 0 || MatchPlayers[PlayerIndex].bEliminated)
+    {
+        return 0;
+    }
+
+    FNSMatchPlayerData& Player = MatchPlayers[PlayerIndex];
+    const int32 PreviousHealth = Player.Health;
+    Player.Health = FMath::Clamp(Player.Health - Damage, 0, 100);
+    Player.bEliminated = Player.Health == 0;
+    const int32 AppliedDamage = PreviousHealth - Player.Health;
+    bAnyDamageApplied |= AppliedDamage > 0;
+    return AppliedDamage;
+}
+
+void ANSMatchGameState::RegisterResolvedRound()
+{
+    ++TotalRoundsResolved;
+}
+
+void ANSMatchGameState::RegisterCompletedMatch()
+{
+    ++CompletedMatches;
+}
+
+void ANSMatchGameState::RegisterMatchRestart()
+{
+    ++MatchRestartCount;
+}
+
+float ANSMatchGameState::GetRemainingPhaseTime() const
+{
+    return FMath::Max(0.0f, PhaseEndServerTime - GetServerWorldTimeSeconds());
+}
+
+int32 ANSMatchGameState::CountAlivePlayers() const
+{
+    int32 AliveCount = 0;
+    for (const FNSMatchPlayerData& Player : MatchPlayers)
+    {
+        AliveCount += Player.bEliminated ? 0 : 1;
+    }
+    return AliveCount;
+}
+
+bool ANSMatchGameState::IsLoopStateValid() const
+{
+    if (MatchPlayers.Num() != 8 || TotalRoundsResolved < 2 || !bAnyDamageApplied)
+    {
+        return false;
+    }
+
+    for (int32 PlayerIndex = 0; PlayerIndex < MatchPlayers.Num(); ++PlayerIndex)
+    {
+        const FNSMatchPlayerData& Player = MatchPlayers[PlayerIndex];
+        if (Player.PlayerIndex != PlayerIndex || Player.Health < 0 || Player.Health > 100)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ANSMatchGameState::IsFullMatchLoopValid() const
+{
+    return IsLoopStateValid() && CompletedMatches >= 1 && MatchRestartCount >= 1 && MatchPlayers.Num() == 8;
+}

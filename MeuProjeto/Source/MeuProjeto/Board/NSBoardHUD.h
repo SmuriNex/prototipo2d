@@ -1,0 +1,48 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Cards/NSCardTypes.h"
+#include "GameFramework/HUD.h"
+#include "NSBoardHUD.generated.h"
+
+class ANSMatchGameState;
+
+UCLASS()
+class MEUPROJETO_API ANSBoardHUD : public AHUD
+{
+    GENERATED_BODY()
+
+public:
+    virtual void DrawHUD() override;
+
+    bool HitTestHandCard(const FVector2D& ScreenPosition, int32& OutHandIndex) const;
+    bool HitTestPlayerCell(const FVector2D& ScreenPosition, int32& OutRow, int32& OutColumn) const;
+    bool GetHandCardCenter(int32 HandIndex, FVector2D& OutCenter) const;
+    bool GetPlayerCellCenter(int32 Row, int32 Column, FVector2D& OutCenter) const;
+    bool HitTestDeckOption(const FVector2D& ScreenPosition, ENSDeckTheme& OutDeckTheme) const;
+    bool GetDeckOptionCenter(ENSDeckTheme DeckTheme, FVector2D& OutCenter) const;
+    bool AreDeckOptionsReady() const { return bDeckOptionsReady; }
+
+private:
+    void DrawPanel(const FLinearColor& FillColor, const FLinearColor& BorderColor,
+        float X, float Y, float Width, float Height, float BorderThickness = 4.0f);
+    void DrawCenteredLabel(const FString& Label, float X, float Y, float Width, float Height,
+        const FLinearColor& Color, float Scale = 1.0f, UFont* Font = nullptr);
+    void DrawTerrainDetails(float X, float Y, float Width, float Height, float PixelScale);
+    void DrawMatchStatus(const ANSMatchGameState* MatchState, float X, float Y,
+        float Width, float Height, float PixelScale);
+    void DrawPlayerStandings(const ANSMatchGameState* MatchState, float X, float Y,
+        float Width, float Height, float PixelScale);
+    void DrawBoardUnits(float GridX, float GridY, float CellWidth, float CellHeight, float PixelScale);
+    void DrawUnitFigure(float CenterX, float CenterY, float Size, const FLinearColor& BodyColor,
+        int32 Variant, bool bEnemy, bool bGhost, float PixelScale);
+    void DrawDeckSelectionScreen(float ViewWidth, float ViewHeight, float PixelScale);
+
+    TArray<FBox2D> HandCardHitBoxes;
+    FVector2D CachedGridOrigin = FVector2D::ZeroVector;
+    FVector2D CachedGridCellSize = FVector2D::ZeroVector;
+    bool bLayoutReady = false;
+    FBox2D PharaohDeckHitBox;
+    FBox2D SteamDeckHitBox;
+    bool bDeckOptionsReady = false;
+};

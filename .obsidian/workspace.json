@@ -1,0 +1,233 @@
+{
+  "main": {
+    "id": "08e9f064a03508b5",
+    "type": "split",
+    "children": [
+      {
+        "id": "0219a6a24763c02c",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "b63c5c528ad6e4fa",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "deck de teste.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "deck de teste"
+            }
+          },
+          {
+            "id": "0a609076d9883505",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "decks.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "decks"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "05aa6b0acdaac78d",
+    "type": "split",
+    "children": [
+      {
+        "id": "07ab06967f0a28b4",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "59c80553eddc2428",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false
+              },
+              "icon": "lucide-folder-closed",
+              "title": "Explorador de arquivos"
+            }
+          },
+          {
+            "id": "5676da919a0a0699",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "Procurar"
+            }
+          },
+          {
+            "id": "d7a33cd937c294de",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {},
+              "icon": "lucide-bookmark",
+              "title": "Marcadores"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300
+  },
+  "right": {
+    "id": "edb3a8b8001c72d7",
+    "type": "split",
+    "children": [
+      {
+        "id": "79173fb4e230427f",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "0528a2ee8daf9afc",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "file": "Sem título.canvas",
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "Links inversos para Sem título"
+            }
+          },
+          {
+            "id": "659e476d4608af88",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "file": "Sem título.canvas",
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "Links de saída para Sem título"
+            }
+          },
+          {
+            "id": "df67760163774712",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "Etiquetas"
+            }
+          },
+          {
+            "id": "f20ac60c48ead19f",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "Todas as propriedades"
+            }
+          },
+          {
+            "id": "530a44462bc95d9d",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "file": "Sem título.canvas",
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "Sumário de Sem título"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:Abrir a troca rápida": false,
+      "graph:Abrir visualização em gráfico": false,
+      "canvas:Criar novo canvas": false,
+      "daily-notes:Abrir a nota de hoje": false,
+      "templates:Inserir modelo": false,
+      "command-palette:Abrir paleta de comandos": false,
+      "bases:Criar nova base": false
+    }
+  },
+  "active": "b63c5c528ad6e4fa",
+  "lastOpenFiles": [
+    "MeuProjeto/Saved/EditorPerProjectUserSettingsE4298F68426032299FC8BB973413FE2E.tmp",
+    "MeuProjeto/Saved/EditorPerProjectUserSettings27BA9BFD47EA9282290409B6C340221B.tmp",
+    "MeuProjeto/Saved/EditorPerProjectUserSettingsD2C9BA0D47A3106FD0DABC8FCC750317.tmp",
+    "MeuProjeto/Saved/webcache_6613/944948fe-d4f7-48b2-9631-30f5f01ca084.tmp",
+    "MeuProjeto/Saved/webcache_6613/Default/4eaa4c8a-8033-4ffd-bd23-0fa5bd01449c.tmp",
+    "MeuProjeto/Saved/webcache_6613/Default/Network/5231e121-1e0b-4bb8-b4a2-e68a860d86ed.tmp",
+    "MeuProjeto/Saved/webcache_6613/717bb21c-d20f-44a4-8c18-2d478f8665f4.tmp",
+    "MeuProjeto/Saved/EditorPerProjectUserSettings5162A7E541DA54950C1EDAA46FD1E6E3.tmp",
+    "MeuProjeto/Saved/EditorPerProjectUserSettings199FB07C4D3EBD0CFB7F7690223B8F10.tmp",
+    "MeuProjeto/Saved/EditorPerProjectUserSettings6CB9C62E4D7E1C4338C2C595194F362C.tmp",
+    "MeuProjeto/Saved/EditorPerProjectUserSettingsB47F0E774D310581CDE2529E0DB6D5C2.tmp",
+    "MeuProjeto/Saved/Screenshots/IndependentSoldiersCombat.png",
+    "Sem título.canvas",
+    "decks.md",
+    "Era do Vapor.md",
+    "Terras do Faraó.md",
+    "MeuProjeto/Saved/Screenshots/DeckSteam_Combat.png",
+    "MeuProjeto/Saved/Screenshots/DeckSteam_Gameplay.png",
+    "MeuProjeto/Saved/Screenshots/DeckPharaoh_Gameplay.png",
+    "MeuProjeto/Saved/Screenshots/DeckSelection_Provisional.png",
+    "deck de teste.md",
+    "tipos de cartas.md",
+    "estilo do tabuleiro do jogo.md",
+    "Pasted image 20260722202324.png",
+    "estilo gráfico do jogo e animações.md",
+    "ideia do jogo.md",
+    "mecânicas do jogo.md",
+    "2026-07-21.md",
+    "Pasted image 20260721193422.png",
+    "Bem-vindo.md"
+  ]
+}

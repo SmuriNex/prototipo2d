@@ -1,0 +1,10 @@
+# Unreal Engine generated files
+MeuProjeto/Binaries/
+MeuProjeto/DerivedDataCache/
+MeuProjeto/Intermediate/
+MeuProjeto/Saved/
+MeuProjeto/.vs/
+MeuProjeto/*.sln
+*.VC.db
+*.VC.opendb
+
