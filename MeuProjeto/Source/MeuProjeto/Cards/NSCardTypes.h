@@ -63,6 +63,16 @@ enum class ENSCardAbility : uint8
     SteamMortar,
     GiantElectromagnet,
     RailCannon
+    ,SekhmetFury
+    ,AnubisSpear
+    ,ThothScribe
+    ,KhepriScarab
+    ,SobekChampion
+    ,SootSaboteur
+    ,BrassAutomaton
+    ,TeslaEngineer
+    ,RailGunner
+    ,SteamFieldMedic
 };
 
 FORCEINLINE bool NSIsOffensiveFieldMagic(const ENSCardAbility Ability)
@@ -201,6 +211,21 @@ struct MEUPROJETO_API FNSResolvedFieldStats
 };
 
 USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSSpecializationDefinition
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly) FName SpecializationId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) FString DisplayName;
+    UPROPERTY(BlueprintReadOnly) FString ShortName;
+    UPROPERTY(BlueprintReadOnly) FString Description;
+    UPROPERTY(BlueprintReadOnly) FString CapstoneDescription;
+    UPROPERTY(BlueprintReadOnly) FName VisualId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) FNSBuffModifiers Modifiers;
+    UPROPERTY(BlueprintReadOnly) TMap<FName, float> AbilityParameters;
+};
+
+USTRUCT(BlueprintType)
 struct MEUPROJETO_API FNSCardDefinition
 {
     GENERATED_BODY()
@@ -230,6 +255,8 @@ struct MEUPROJETO_API FNSCardDefinition
     UPROPERTY(BlueprintReadOnly) float AttackInterval = 0.0f;
     UPROPERTY(BlueprintReadOnly) float AttackRange = 0.0f;
     UPROPERTY(BlueprintReadOnly) TMap<FName, float> AbilityParameters;
+    UPROPERTY(BlueprintReadOnly) TArray<FNSSpecializationDefinition> Specializations;
+    UPROPERTY(BlueprintReadOnly) TArray<FName> SynergyTags;
 };
 
 USTRUCT(BlueprintType)
@@ -304,6 +331,16 @@ struct MEUPROJETO_API FNSGameplayBalance
     UPROPERTY(BlueprintReadOnly) float SteamMortarPulledDamageBonus = 0.15f;
     UPROPERTY(BlueprintReadOnly) float SteamWelderHighHealthDamageBonus = 0.10f;
     UPROPERTY(BlueprintReadOnly) float SteamWorkerColossusBonus = 0.08f;
+    UPROPERTY(BlueprintReadOnly) float RecruitmentFocusWeightMultiplier = 1.40f;
+    UPROPERTY(BlueprintReadOnly) int32 RecruitmentFocusFreeChangesPerRound = 1;
+    UPROPERTY(BlueprintReadOnly) int32 RecruitmentFocusExtraChangeCost = 1;
+    UPROPERTY(BlueprintReadOnly) int32 DuplicateProtectionThreshold = 6;
+    UPROPERTY(BlueprintReadOnly) float WarCouncilDuration = 40.0f;
+    UPROPERTY(BlueprintReadOnly) float WarMarketDuration = 75.0f;
+    UPROPERTY(BlueprintReadOnly) float WarMarketBotPickDelay = 0.65f;
+    UPROPERTY(BlueprintReadOnly) int32 WarMarketGoldOffer = 6;
+    UPROPERTY(BlueprintReadOnly) TArray<int32> WarCouncilRounds;
+    UPROPERTY(BlueprintReadOnly) TArray<int32> WarMarketRounds;
     UPROPERTY(BlueprintReadOnly) TArray<float> CardLevelMultipliers;
     UPROPERTY(BlueprintReadOnly) TArray<float> FieldLevelMultipliers;
     UPROPERTY(BlueprintReadOnly) TArray<FNSBaseLevelDefinition> BaseLevels;
@@ -335,4 +372,10 @@ struct MEUPROJETO_API FNSCardInstance
     // Fonte de verdade de efeitos que acompanham esta instancia ate sua venda.
     UPROPERTY(BlueprintReadOnly, Category = "Carta")
     TArray<FNSBuffInstance> PermanentBuffs;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Carta")
+    FName SpecializationId = NAME_None;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Carta")
+    bool bSpecializationChosen = false;
 };

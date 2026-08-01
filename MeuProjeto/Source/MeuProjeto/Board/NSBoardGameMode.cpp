@@ -7,6 +7,9 @@
 #include "Board/NSBoardStateComponent.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Base/NSBaseProgressionComponent.h"
+#include "Match/NSMatchFlowComponent.h"
+#include "Strategy/NSBotStrategyDirector.h"
+#include "Strategy/NSWarCouncilComponent.h"
 #include "Cards/NSDeckComponent.h"
 #include "Cards/NSCardCatalogSubsystem.h"
 #include "Core/NSMatchGameState.h"
@@ -36,6 +39,9 @@ ANSBoardGameMode::ANSBoardGameMode()
     BoardState = CreateDefaultSubobject<UNSBoardStateComponent>(TEXT("BoardState"));
     CombatCoordinator = CreateDefaultSubobject<UNSCombatCoordinatorComponent>(TEXT("CombatCoordinator"));
     BaseProgression = CreateDefaultSubobject<UNSBaseProgressionComponent>(TEXT("BaseProgression"));
+    MatchFlow = CreateDefaultSubobject<UNSMatchFlowComponent>(TEXT("MatchFlow"));
+    BotStrategyDirector = CreateDefaultSubobject<UNSBotStrategyDirector>(TEXT("BotStrategyDirector"));
+    WarCouncil = CreateDefaultSubobject<UNSWarCouncilComponent>(TEXT("WarCouncil"));
 }
 
 int32 ANSBoardGameMode::GetBaseLevel() const
@@ -133,6 +139,7 @@ void ANSBoardGameMode::BeginPlay()
         CombatDuration = Balance.CombatDuration;
         ResolutionDuration = Balance.ResolutionDuration;
         MatchEndedDuration = Balance.MatchEndedDuration;
+        if (MatchFlow) MatchFlow->Configure(Balance);
     }
     if (bDataLoadTest)
     {

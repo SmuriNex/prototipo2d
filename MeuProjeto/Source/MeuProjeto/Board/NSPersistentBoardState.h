@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Cards/NSCardTypes.h"
+#include "Strategy/NSWarSystemsTypes.h"
 #include "Board/NSBoardGrid.h"
 #include "Units/NSBoardUnit.h"
 
@@ -26,6 +27,8 @@ struct FNSPersistentUnitState
     float BuffAttackIntervalMultiplier = 1.0f;
     float BuffRemaining = 0.0f;
     bool bChampion = false;
+    FName SpecializationId = NAME_None;
+    bool bSpecializationChosen = false;
     TArray<FNSBuffInstance> PermanentBuffs;
 };
 
@@ -50,6 +53,7 @@ struct FNSPersistentPlayerBoardState
     TArray<FNSPersistentUnitState> BaseSoldiers;
     TArray<FNSPersistentFieldState> Fields;
     FGuid ChampionInstanceId;
+    FNSPlayerStrategicState StrategicState;
 
     int32 GetWarriorCount() const { return Warriors.Num(); }
     int32 GetFieldCount() const { return Fields.Num(); }

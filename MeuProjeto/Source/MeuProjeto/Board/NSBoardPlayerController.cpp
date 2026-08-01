@@ -18,6 +18,8 @@
 #include "Engine/Texture2D.h"
 #include "Components/InputComponent.h"
 #include "InputCoreTypes.h"
+#include "Interaction/NSBoardInteractionComponent.h"
+#include "Tests/NSPrototypeTestRunner.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -50,6 +52,10 @@ ANSBoardPlayerController::ANSBoardPlayerController()
 {
     DeckComponent = CreateDefaultSubobject<UNSDeckComponent>(TEXT("DeckComponent"));
     CardActions = CreateDefaultSubobject<UNSCardActionComponent>(TEXT("CardActions"));
+    InteractionComponent = CreateDefaultSubobject<UNSBoardInteractionComponent>(
+        TEXT("BoardInteraction"));
+    PrototypeTestRunner = CreateDefaultSubobject<UNSPrototypeTestRunner>(
+        TEXT("PrototypeTestRunner"));
     bShowMouseCursor = true;
     bEnableClickEvents = true;
     bEnableMouseOverEvents = true;
@@ -61,6 +67,11 @@ void ANSBoardPlayerController::BeginPlay()
 {
     Super::BeginPlay();
     CardActions->Initialize(DeckComponent);
+    if (PrototypeTestRunner)
+    {
+        PrototypeTestRunner->Initialize(this);
+        PrototypeTestRunner->TryScheduleRequestedTest();
+    }
     ConfigureMouseInteraction();
     bSpriteArtifactDebug = FParse::Param(FCommandLine::Get(), TEXT("SpriteArtifactDebug"));
 
@@ -344,70 +355,25 @@ void ANSBoardPlayerController::HandleEscapeKey()
 
 void ANSBoardPlayerController::ClearEntitySelection()
 {
-    SelectedUnit.Reset();
-    SelectedField.Reset();
+    if (InteractionComponent) InteractionComponent->ClearSelection();
 }
+
+ANSBoardUnit* ANSBoardPlayerController::GetSelectedUnit() const
+{ return InteractionComponent ? InteractionComponent->GetSelectedUnit() : nullptr; }
+
+ANSBoardField* ANSBoardPlayerController::GetSelectedField() const
+{ return InteractionComponent ? InteractionComponent->GetSelectedField() : nullptr; }
 
 bool ANSBoardPlayerController::SelectEntityAtScreenPosition(const FVector2D& ScreenPosition)
 {
-    ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
-    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
-    UNSBoardStateComponent* State = Mode ? Mode->GetBoardState() : nullptr;
-    int32 Row = INDEX_NONE, Column = INDEX_NONE;
-    if (!BoardHUD || !State || !BoardHUD->HitTestBoardCell(ScreenPosition, Row, Column))
-        return false;
-    ANSBoardUnit* Unit = State->FindUnitAt(Row, Column, ENSBoardUnitTeam::Player);
-    if (!Unit) Unit = State->FindUnitAt(Row, Column, ENSBoardUnitTeam::Enemy);
-    ANSBoardField* Field = Unit ? nullptr : State->FindFieldAt(Row, Column);
-    if (!Unit && !Field) return false;
-    SelectedUnit = Unit;
-    SelectedField = Field;
-    if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
-    {
-        FNSVisualGameplayEvent Event;
-        Event.Type = ENSVisualGameplayEventType::EntitySelected;
-        Event.EntityInstanceId = Unit ? Unit->GetSourceCardInstanceId() : Field->GetSourceCardInstanceId();
-        Event.VisualId = Unit ? Unit->GetVisualId() : Field->GetVisualId();
-        Event.BoardPosition = FVector2D(Column, Row);
-        Effects->EmitGameplayEvent(Event);
-    }
-    return true;
+    return InteractionComponent &&
+        InteractionComponent->SelectEntityAtScreenPosition(this, ScreenPosition);
 }
 
 void ANSBoardPlayerController::HandleSellKey()
 {
-    float MouseX = 0.0f, MouseY = 0.0f;
-    ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
-    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
-    int32 Row = INDEX_NONE, Column = INDEX_NONE;
-    if (!BoardHUD || !Mode || !CardActions || !GetMousePosition(MouseX, MouseY) ||
-        !BoardHUD->HitTestBoardCell(FVector2D(MouseX, MouseY), Row, Column)) return;
-    ANSBoardUnit* Unit = Mode->GetBoardState()->FindUnitAt(
-        Row, Column, ENSBoardUnitTeam::Player);
-    ANSBoardField* Field = Mode->GetBoardState()->FindFieldAt(Row, Column);
-    const FGuid InstanceId = Unit && Unit->GetUnitKind() == ENSBoardUnitKind::Warrior
-        ? Unit->GetSourceCardInstanceId()
-        : (Field && Field->GetOwningTeam() == ENSBoardUnitTeam::Player
-            ? Field->GetSourceCardInstanceId() : FGuid());
-    const int32 Value = CardActions->CalculateSaleValue(InstanceId);
-    if (!InstanceId.IsValid() || Value <= 0)
-    {
-        PendingSaleInstanceId.Invalidate();
-        InteractionMessage = TEXT("Aponte para um Guerreiro ou Campo proprio para vender");
-        return;
-    }
-    if (PendingSaleInstanceId != InstanceId)
-    {
-        PendingSaleInstanceId = InstanceId;
-        InteractionMessage = FString::Printf(
-            TEXT("Venda por %d Ouro: pressione DEL novamente para confirmar"), Value);
-        return;
-    }
-    PendingSaleInstanceId.Invalidate();
-    if (Unit && Unit->GetUnitKind() == ENSBoardUnitKind::Warrior)
-        CardActions->TrySellUnit(Unit, InteractionMessage);
-    else if (Field)
-        CardActions->TrySellField(Field, InteractionMessage);
+    if (InteractionComponent)
+        InteractionComponent->HandleSellInput(this, CardActions, InteractionMessage);
 }
 
 bool ANSBoardPlayerController::BeginUnitDragAtScreenPosition(const FVector2D& ScreenPosition)
@@ -548,9 +514,7 @@ bool ANSBoardPlayerController::EndChampionDragAtScreenPosition(const FVector2D& 
         InteractionMessage = TEXT("Moeda de Campeao preservada: solte sobre um Guerreiro valido");
         return false;
     }
-    SelectedUnit = Unit;
-    SelectedField.Reset();
-    PendingSaleInstanceId.Invalidate();
+    if (InteractionComponent) InteractionComponent->SetSelectedUnit(Unit);
     return true;
 }
 
@@ -2403,7 +2367,8 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
             !BoardHUD->GetPlayerCellCenter(0, 0, EmptyCenter))
         { Fail(TEXT("painel ou hitbox indisponivel")); return; }
         MatchState->SetPhase(ENSMatchPhase::Combat, 2.0f);
-        const bool bCombatSelection = SelectEntityAtScreenPosition(UnitCenter) && SelectedUnit.Get() == Unit;
+        const bool bCombatSelection = SelectEntityAtScreenPosition(UnitCenter) &&
+            GetSelectedUnit() == Unit;
         Panel->ShowUnit(Unit);
         const bool bUnitShown = Panel->GetInspectedInstanceId() == Unit->GetSourceCardInstanceId();
         Panel->ShowField(Field);
@@ -2411,7 +2376,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         MatchState->SetPhase(ENSMatchPhase::Preparation, 30.0f);
         SetMouseLocation(FMath::RoundToInt(EmptyCenter.X), FMath::RoundToInt(EmptyCenter.Y));
         HandleLeftMousePressed();
-        const bool bClickOutsideCleared = !SelectedUnit.IsValid() && !SelectedField.IsValid();
+        const bool bClickOutsideCleared = !GetSelectedUnit() && !GetSelectedField();
         Panel->ClearEntity();
         if (!bCombatSelection || !bUnitShown || !bFieldShown || !bClickOutsideCleared ||
             Panel->HasEntity())
@@ -3209,7 +3174,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         if (Units->Num() != 8 || Fields->Num() != 4)
         { Fail(TEXT("cenario controlado incompleto")); return; }
         if (bSpriteArtifactDebug && Units->IsValidIndex(3))
-            SelectedUnit = (*Units)[3];
+            if (InteractionComponent) InteractionComponent->SetSelectedUnit((*Units)[3].Get());
 
         FString CapturePhase = TEXT("Before");
         FParse::Value(FCommandLine::Get(), TEXT("SpriteArtifactCapturePhase="), CapturePhase);

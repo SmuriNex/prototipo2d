@@ -1,0 +1,52 @@
+{
+  "directives": [
+    {
+      "directive_id":"directive_desert_wind","legacy_support_card_id":"pharaoh_desert_wind","display_name":"Vento do Deserto","description":"Aliados se movem mais rapido; invasores tambem atacam mais rapido.","faction_id":"pharaoh","duration":"PermanentMatch","rarity":"Uncommon","visual_id":"pharaoh_desert_wind","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["invasion"],
+      "tiers":[{"move_multiplier":1.08,"attack_speed_multiplier":1.05,"primary":0.08,"secondary":0.05},{"move_multiplier":1.12,"attack_speed_multiplier":1.07,"primary":0.12,"secondary":0.07},{"move_multiplier":1.15,"attack_speed_multiplier":1.10,"primary":0.15,"secondary":0.10}]
+    },
+    {
+      "directive_id":"directive_embalming_ritual","legacy_support_card_id":"pharaoh_embalming_ritual","display_name":"Ritual de Embalsamamento","description":"Um Guerreiro vinculado inicia cada combate com escudo.","faction_id":"pharaoh","duration":"PermanentMatch","rarity":"Rare","visual_id":"pharaoh_embalming_ritual","draw_weight":1.0,"maximum_tier":3,"requires_target":true,"composition_tags":["warrior"],
+      "tiers":[{"shield_ratio":0.15,"primary":0.15},{"shield_ratio":0.22,"primary":0.22},{"shield_ratio":0.30,"primary":0.30}]
+    },
+    {
+      "directive_id":"directive_nile_riches","legacy_support_card_id":"pharaoh_nile_riches","display_name":"Riquezas do Nilo","description":"Concede Ouro imediato e renda periodica.","faction_id":"pharaoh","duration":"Immediate","rarity":"Common","visual_id":"pharaoh_nile_riches","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["economy"],
+      "tiers":[{"primary":4,"secondary":3},{"primary":5,"secondary":2},{"primary":6,"secondary":2}]
+    },
+    {
+      "directive_id":"directive_pressure_overload","legacy_support_card_id":"steam_pressure_overload","display_name":"Sobrecarga de Pressao","description":"Um Guerreiro vinculado ataca mais rapido e sofre desgaste nao letal.","faction_id":"steam","duration":"PermanentMatch","rarity":"Rare","visual_id":"steam_pressure_overload","draw_weight":1.0,"maximum_tier":3,"requires_target":true,"composition_tags":["warrior"],
+      "tiers":[{"attack_speed_multiplier":1.12,"primary":0.12,"secondary":0.0075},{"attack_speed_multiplier":1.18,"primary":0.18,"secondary":0.01},{"attack_speed_multiplier":1.25,"primary":0.25,"secondary":0.0125}]
+    },
+    {
+      "directive_id":"directive_lubricated_gears","legacy_support_card_id":"steam_lubricated_gears","display_name":"Engrenagens Lubrificadas","description":"Aliados ganham movimento e Campos recarregam mais rapido.","faction_id":"steam","duration":"PermanentMatch","rarity":"Uncommon","visual_id":"steam_lubricated_gears","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["field"],
+      "tiers":[{"move_multiplier":1.08,"interval_multiplier":0.96,"primary":0.08,"secondary":0.04},{"move_multiplier":1.12,"interval_multiplier":0.93,"primary":0.12,"secondary":0.07},{"move_multiplier":1.15,"interval_multiplier":0.90,"primary":0.15,"secondary":0.10}]
+    },
+    {
+      "directive_id":"directive_factory_whistle","legacy_support_card_id":"steam_factory_whistle","display_name":"Apito da Fabrica","description":"O primeiro Guerreiro colocado ou evoluido recebe Ataque no proximo combate.","faction_id":"steam","duration":"OncePerRound","rarity":"Common","visual_id":"steam_factory_whistle","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["warrior"],
+      "tiers":[{"attack_multiplier":1.10,"primary":0.10},{"attack_multiplier":1.15,"primary":0.15},{"attack_multiplier":1.20,"primary":0.20}]
+    },
+    {
+      "directive_id":"directive_veteran_platoon","legacy_support_card_id":"","display_name":"Pelotao Veterano","description":"Soldados normais recebem mais Vida e dano.","faction_id":"","duration":"PermanentMatch","rarity":"Common","visual_id":"directive_veteran_platoon","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["soldier"],
+      "tiers":[{"attack_multiplier":1.06,"health_multiplier":1.08,"primary":0.08,"secondary":0.06},{"attack_multiplier":1.10,"health_multiplier":1.13,"primary":0.13,"secondary":0.10},{"attack_multiplier":1.15,"health_multiplier":1.20,"primary":0.20,"secondary":0.15}]
+    },
+    {
+      "directive_id":"directive_siege_doctrine","legacy_support_card_id":"","display_name":"Doutrina de Cerco","description":"Exercito causa mais dano somente contra Campos e Base.","faction_id":"","duration":"PermanentMatch","rarity":"Uncommon","visual_id":"directive_siege_doctrine","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["field"],
+      "tiers":[{"field_damage_multiplier":1.08,"primary":0.08},{"field_damage_multiplier":1.13,"primary":0.13},{"field_damage_multiplier":1.18,"primary":0.18}]
+    },
+    {
+      "directive_id":"directive_reinforced_fortifications","legacy_support_card_id":"","display_name":"Fortificacoes Reforcadas","description":"Estruturas de Campo recebem Vida e resistencia.","faction_id":"","duration":"PermanentMatch","rarity":"Uncommon","visual_id":"directive_reinforced_fortifications","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["field"],
+      "tiers":[{"health_multiplier":1.10,"defense_bonus":0.03,"primary":0.10,"secondary":0.03},{"health_multiplier":1.16,"defense_bonus":0.05,"primary":0.16,"secondary":0.05},{"health_multiplier":1.24,"defense_bonus":0.08,"primary":0.24,"secondary":0.08}]
+    },
+    {
+      "directive_id":"directive_campaign_vaults","legacy_support_card_id":"","display_name":"Cofres de Campanha","description":"Aumenta o reembolso de venda.","faction_id":"","duration":"PermanentMatch","rarity":"Rare","visual_id":"directive_campaign_vaults","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["economy"],
+      "tiers":[{"primary":0.55},{"primary":0.60},{"primary":0.65}]
+    },
+    {
+      "directive_id":"directive_champion_hunters","legacy_support_card_id":"","display_name":"Cacadores de Campeoes","description":"Seu Campeao causa mais dano apenas ao Campeao adversario.","faction_id":"","duration":"PermanentMatch","rarity":"Rare","visual_id":"directive_champion_hunters","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["champion"],
+      "tiers":[{"primary":0.10},{"primary":0.16},{"primary":0.24}]
+    },
+    {
+      "directive_id":"directive_strategist_eye","legacy_support_card_id":"","display_name":"Olho do Estrategista","description":"Scouting revela especializacoes, Diretivas, sinergias e valores aproximados.","faction_id":"","duration":"PermanentMatch","rarity":"Epic","visual_id":"directive_strategist_eye","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["scouting"],
+      "tiers":[{"primary":1},{"primary":2},{"primary":3}]
+    }
+  ]
+}

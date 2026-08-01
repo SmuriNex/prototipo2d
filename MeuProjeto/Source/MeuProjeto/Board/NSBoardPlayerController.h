@@ -9,6 +9,8 @@ class UNSDeckComponent;
 class ANSBoardUnit;
 class ANSBoardField;
 class UNSCardActionComponent;
+class UNSBoardInteractionComponent;
+class UNSPrototypeTestRunner;
 
 UCLASS()
 class MEUPROJETO_API ANSBoardPlayerController : public APlayerController
@@ -39,8 +41,9 @@ public:
     ENSDeckTheme GetSelectedDeckTheme() const { return SelectedDeckTheme; }
     bool SelectDeck(ENSDeckTheme DeckTheme);
     bool TryUpgradeBase();
-    ANSBoardUnit* GetSelectedUnit() const { return SelectedUnit.Get(); }
-    ANSBoardField* GetSelectedField() const { return SelectedField.Get(); }
+    ANSBoardUnit* GetSelectedUnit() const;
+    ANSBoardField* GetSelectedField() const;
+    UNSBoardInteractionComponent* GetInteractionComponent() const { return InteractionComponent; }
     void ClearEntitySelection();
     bool IsSpriteArtifactDebugEnabled() const { return bSpriteArtifactDebug; }
     bool DebugShowsBody() const { return bDebugShowBody; }
@@ -105,6 +108,10 @@ private:
     TObjectPtr<UNSDeckComponent> DeckComponent;
     UPROPERTY(VisibleAnywhere, Category = "Cartas")
     TObjectPtr<UNSCardActionComponent> CardActions;
+    UPROPERTY(VisibleAnywhere, Category = "Interacao")
+    TObjectPtr<UNSBoardInteractionComponent> InteractionComponent;
+    UPROPERTY(VisibleAnywhere, Category = "Testing")
+    TObjectPtr<UNSPrototypeTestRunner> PrototypeTestRunner;
 
     bool bDraggingCard = false;
     int32 DraggedHandIndex = INDEX_NONE;
@@ -120,8 +127,6 @@ private:
     bool bDraggingField = false;
     TWeakObjectPtr<ANSBoardField> DraggedField;
     bool bDraggingChampionToken = false;
-    TWeakObjectPtr<ANSBoardUnit> SelectedUnit;
-    TWeakObjectPtr<ANSBoardField> SelectedField;
     FString InteractionMessage;
     bool bAwaitingDeckSelection = true;
     ENSDeckTheme SelectedDeckTheme = ENSDeckTheme::None;
@@ -137,5 +142,4 @@ private:
     bool bDebugShowEffects = true;
     bool bDebugShowBars = true;
     bool bDebugShowIcons = true;
-    FGuid PendingSaleInstanceId;
 };

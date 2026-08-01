@@ -12,6 +12,9 @@ class UNSCombatCoordinatorComponent;
 class UNSBaseProgressionComponent;
 class ANSBoardPlayerState;
 class ANSBoardArenaActor;
+class UNSMatchFlowComponent;
+class UNSBotStrategyDirector;
+class UNSWarCouncilComponent;
 
 struct FNSRoundPairing
 {
@@ -48,6 +51,9 @@ public:
     UNSBoardStateComponent* GetBoardState() const { return BoardState; }
     UNSCombatCoordinatorComponent* GetCombatCoordinator() const { return CombatCoordinator; }
     UNSBaseProgressionComponent* GetBaseProgression() const { return BaseProgression; }
+    UNSMatchFlowComponent* GetMatchFlow() const { return MatchFlow; }
+    UNSBotStrategyDirector* GetBotStrategyDirector() const { return BotStrategyDirector; }
+    UNSWarCouncilComponent* GetWarCouncil() const { return WarCouncil; }
 
     bool StartMatchWithSelectedDeck(ENSDeckTheme DeckTheme);
     bool TryUpgradeBase(ANSBoardPlayerState* PlayerState);
@@ -134,5 +140,8 @@ private:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBoardStateComponent> BoardState;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSCombatCoordinatorComponent> CombatCoordinator;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBaseProgressionComponent> BaseProgression;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSMatchFlowComponent> MatchFlow;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBotStrategyDirector> BotStrategyDirector;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarCouncilComponent> WarCouncil;
     UPROPERTY(Transient) TObjectPtr<ANSBoardArenaActor> VisualArena;
 };

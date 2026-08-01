@@ -275,9 +275,25 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
     if (Root->TryGetNumberField(TEXT("steam_mortar_pulled_damage_bonus"), Number)) Balance.SteamMortarPulledDamageBonus = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("steam_welder_high_health_damage_bonus"), Number)) Balance.SteamWelderHighHealthDamageBonus = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("steam_worker_colossus_bonus"), Number)) Balance.SteamWorkerColossusBonus = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("recruitment_focus_weight_multiplier"), Number)) Balance.RecruitmentFocusWeightMultiplier = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("recruitment_focus_free_changes_per_round"), Number)) Balance.RecruitmentFocusFreeChangesPerRound = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("recruitment_focus_extra_change_cost"), Number)) Balance.RecruitmentFocusExtraChangeCost = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("duplicate_protection_threshold"), Number)) Balance.DuplicateProtectionThreshold = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("war_council_duration"), Number)) Balance.WarCouncilDuration = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("war_market_duration"), Number)) Balance.WarMarketDuration = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("war_market_bot_pick_delay"), Number)) Balance.WarMarketBotPickDelay = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("war_market_gold_offer"), Number)) Balance.WarMarketGoldOffer = FMath::RoundToInt(Number); else bValid = false;
     const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
     if (Root->TryGetArrayField(TEXT("card_level_multipliers"), Values) && Values)
         for (const TSharedPtr<FJsonValue>& Value : *Values) Balance.CardLevelMultipliers.Add(Value->AsNumber());
+    else bValid = false;
+    if (Root->TryGetArrayField(TEXT("war_council_rounds"), Values) && Values)
+        for (const TSharedPtr<FJsonValue>& Value : *Values)
+            Balance.WarCouncilRounds.Add(FMath::RoundToInt(Value->AsNumber()));
+    else bValid = false;
+    if (Root->TryGetArrayField(TEXT("war_market_rounds"), Values) && Values)
+        for (const TSharedPtr<FJsonValue>& Value : *Values)
+            Balance.WarMarketRounds.Add(FMath::RoundToInt(Value->AsNumber()));
     else bValid = false;
     if (Root->TryGetArrayField(TEXT("field_level_multipliers"), Values) && Values)
         for (const TSharedPtr<FJsonValue>& Value : *Values) Balance.FieldLevelMultipliers.Add(Value->AsNumber());

@@ -1,0 +1,25 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "NSPrototypeTestRunner.generated.h"
+
+class ANSBoardPlayerController;
+
+UCLASS(ClassGroup=(Testing), meta=(BlueprintSpawnableComponent))
+class MEUPROJETO_API UNSPrototypeTestRunner : public UActorComponent
+{
+    GENERATED_BODY()
+public:
+    UNSPrototypeTestRunner();
+    void Initialize(ANSBoardPlayerController* InController);
+    bool TryScheduleRequestedTest();
+    const FString& GetRequestedTest() const { return RequestedTest; }
+
+private:
+    void RunRequestedTest();
+    bool RunArchitectureSeparationTest(FString& OutDetails) const;
+    void Finish(bool bSuccess, const FString& Marker, const FString& Details) const;
+    TWeakObjectPtr<ANSBoardPlayerController> Controller;
+    FString RequestedTest;
+};

@@ -10,6 +10,8 @@ enum class ENSMatchPhase : uint8
     Preparation UMETA(DisplayName = "Preparação"),
     Combat UMETA(DisplayName = "Combate"),
     Resolution UMETA(DisplayName = "Resultado"),
+    WarCouncil UMETA(DisplayName = "Conselho de Guerra"),
+    WarMarket UMETA(DisplayName = "Mercado de Guerra"),
     MatchEnded UMETA(DisplayName = "Fim da partida")
 };
 
