@@ -11,7 +11,13 @@ public class MeuProjeto : ModuleRules
             "Core",
             "CoreUObject",
             "Engine",
-            "InputCore"
+            "InputCore",
+            "UMG",
+            "Slate",
+            "SlateCore",
+            "Paper2D",
+            "Json",
+            "JsonUtilities"
         });
     }
 }

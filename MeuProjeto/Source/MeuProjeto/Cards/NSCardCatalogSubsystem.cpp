@@ -1,0 +1,407 @@
+#include "Cards/NSCardCatalogSubsystem.h"
+
+#include "Dom/JsonObject.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+
+namespace NSCatalog
+{
+    template<typename TEnum>
+    bool ParseEnum(const FString& Text, TEnum& OutValue)
+    {
+        const UEnum* Enum = StaticEnum<TEnum>();
+        const int64 Value = Enum ? Enum->GetValueByNameString(Text) : INDEX_NONE;
+        if (Value == INDEX_NONE)
+        {
+            return false;
+        }
+        OutValue = static_cast<TEnum>(Value);
+        return true;
+    }
+
+    FString DataPath(const FString& RelativePath)
+    {
+        return FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), RelativePath);
+    }
+}
+
+void UNSCardCatalogSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+    Super::Initialize(Collection);
+    ReloadCatalog();
+}
+
+bool UNSCardCatalogSubsystem::ReloadCatalog()
+{
+    CardsById.Reset();
+    DecksByTheme.Reset();
+    ValidationErrors.Reset();
+    Balance = FNSGameplayBalance();
+
+    bool bLoaded = true;
+    bLoaded &= LoadCardsFile(TEXT("Cards/pharaoh_cards.json"), ENSDeckTheme::LandsOfPharaoh);
+    bLoaded &= LoadCardsFile(TEXT("Cards/steam_cards.json"), ENSDeckTheme::SteamAge);
+    bLoaded &= LoadDeckFile(TEXT("Decks/pharaoh_deck.json"), ENSDeckTheme::LandsOfPharaoh);
+    bLoaded &= LoadDeckFile(TEXT("Decks/steam_deck.json"), ENSDeckTheme::SteamAge);
+    bLoaded &= LoadBalanceFile(TEXT("Balance/gameplay_balance.json"));
+    bCatalogValid = bLoaded && ValidateCatalog();
+    if (!bCatalogValid)
+    {
+        for (const FString& Error : ValidationErrors)
+        {
+            UE_LOG(LogTemp, Error, TEXT("CARD_DATA_ERROR: %s"), *Error);
+        }
+        BuildSafeFallback();
+        UE_LOG(LogTemp, Error, TEXT("CARD_CATALOG_FALLBACK_ACTIVE: faction selection will fail safely until JSON is fixed"));
+        return false;
+    }
+
+    UE_LOG(LogTemp, Display,
+        TEXT("FACTION_POOL_LOAD_SUCCESS: Cards=%d Factions=%d Pool=Infinite"),
+        CardsById.Num(), DecksByTheme.Num());
+    return true;
+}
+
+const FNSCardDefinition* UNSCardCatalogSubsystem::FindCard(const FName CardId) const
+{
+    return CardsById.Find(CardId);
+}
+
+const FNSDeckDefinition* UNSCardCatalogSubsystem::FindDeck(const ENSDeckTheme Theme) const
+{
+    return DecksByTheme.Find(Theme);
+}
+
+void UNSCardCatalogSubsystem::GetCardsForDeck(const ENSDeckTheme Theme,
+    TArray<const FNSCardDefinition*>& OutCards, const bool bActiveOnly) const
+{
+    OutCards.Reset();
+    for (const TPair<FName, FNSCardDefinition>& Entry : CardsById)
+    {
+        if (Entry.Value.Deck == Theme &&
+            (!bActiveOnly || Entry.Value.Availability == ENSCardAvailability::Active))
+        {
+            OutCards.Add(&Entry.Value);
+        }
+    }
+}
+
+bool UNSCardCatalogSubsystem::IsCardActive(const FName CardId) const
+{
+    const FNSCardDefinition* Definition = FindCard(CardId);
+    return Definition && Definition->Availability == ENSCardAvailability::Active;
+}
+
+bool UNSCardCatalogSubsystem::LoadJsonObject(const FString& RelativePath,
+    TSharedPtr<FJsonObject>& OutObject)
+{
+    const FString FullPath = NSCatalog::DataPath(RelativePath);
+    FString JsonText;
+    if (!FFileHelper::LoadFileToString(JsonText, *FullPath))
+    {
+        ValidationErrors.Add(FString::Printf(TEXT("Missing data file: %s"), *FullPath));
+        return false;
+    }
+    const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonText);
+    if (!FJsonSerializer::Deserialize(Reader, OutObject) || !OutObject.IsValid())
+    {
+        ValidationErrors.Add(FString::Printf(TEXT("Invalid JSON: %s"), *FullPath));
+        return false;
+    }
+    return true;
+}
+
+bool UNSCardCatalogSubsystem::LoadCardsFile(const FString& RelativePath,
+    const ENSDeckTheme ExpectedDeck)
+{
+    TSharedPtr<FJsonObject> Root;
+    if (!LoadJsonObject(RelativePath, Root)) return false;
+    const TArray<TSharedPtr<FJsonValue>>* Cards = nullptr;
+    if (!Root->TryGetArrayField(TEXT("cards"), Cards) || !Cards)
+    {
+        ValidationErrors.Add(RelativePath + TEXT(": missing cards array"));
+        return false;
+    }
+
+    bool bValid = true;
+    for (const TSharedPtr<FJsonValue>& Value : *Cards)
+    {
+        const TSharedPtr<FJsonObject> Object = Value.IsValid() ? Value->AsObject() : nullptr;
+        if (!Object.IsValid()) { bValid = false; continue; }
+        FNSCardDefinition Definition;
+        FString CardId, VisualId, Type, Deck, FactionId, Rarity, Ability, Role, TargetMode;
+        FString Availability = TEXT("Active");
+        bValid &= Object->TryGetStringField(TEXT("card_id"), CardId);
+        bValid &= Object->TryGetStringField(TEXT("visual_id"), VisualId);
+        bValid &= Object->TryGetStringField(TEXT("display_name"), Definition.DisplayName);
+        bValid &= Object->TryGetStringField(TEXT("hud_label"), Definition.HudLabel);
+        bValid &= Object->TryGetStringField(TEXT("description"), Definition.Description);
+        bValid &= Object->TryGetStringField(TEXT("type"), Type);
+        bValid &= Object->TryGetStringField(TEXT("deck"), Deck);
+        bValid &= Object->TryGetStringField(TEXT("faction_id"), FactionId);
+        bValid &= Object->TryGetStringField(TEXT("rarity"), Rarity);
+        bValid &= Object->TryGetStringField(TEXT("ability"), Ability);
+        bValid &= Object->TryGetStringField(TEXT("combat_role"), Role);
+        bValid &= Object->TryGetStringField(TEXT("target_mode"), TargetMode);
+        Object->TryGetStringField(TEXT("availability"), Availability);
+        double Number = 0.0;
+        if (Object->TryGetNumberField(TEXT("copies"), Number)) Definition.CopyCount = FMath::RoundToInt(Number);
+        if (Object->TryGetNumberField(TEXT("draw_weight"), Number)) Definition.DrawWeight = Number; else bValid = false;
+        if (Object->TryGetNumberField(TEXT("gold_cost"), Number)) Definition.GoldCost = FMath::RoundToInt(Number); else bValid = false;
+        if (Object->TryGetNumberField(TEXT("max_level"), Number)) Definition.MaxLevel = FMath::RoundToInt(Number); else bValid = false;
+        if (Object->TryGetNumberField(TEXT("unit_variant"), Number)) Definition.UnitVariant = FMath::RoundToInt(Number); else bValid = false;
+        if (Object->TryGetNumberField(TEXT("base_health"), Number)) Definition.BaseHealth = Number;
+        if (Object->TryGetNumberField(TEXT("base_damage"), Number)) Definition.BaseDamage = Number;
+        if (Object->TryGetNumberField(TEXT("move_speed"), Number)) Definition.MoveSpeed = Number;
+        if (Object->TryGetNumberField(TEXT("attack_interval"), Number)) Definition.AttackInterval = Number;
+        if (Object->TryGetNumberField(TEXT("attack_range"), Number)) Definition.AttackRange = Number;
+        Definition.CardId = FName(CardId);
+        Definition.VisualId = FName(VisualId);
+        Definition.FactionId = FName(FactionId);
+        bValid &= NSCatalog::ParseEnum(Type, Definition.Type);
+        bValid &= NSCatalog::ParseEnum(Availability, Definition.Availability);
+        bValid &= NSCatalog::ParseEnum(Deck, Definition.Deck);
+        bValid &= NSCatalog::ParseEnum(Rarity, Definition.Rarity);
+        bValid &= NSCatalog::ParseEnum(Ability, Definition.Ability);
+        bValid &= NSCatalog::ParseEnum(Role, Definition.CombatRole);
+        bValid &= NSCatalog::ParseEnum(TargetMode, Definition.TargetMode);
+        if (Definition.Deck != ExpectedDeck) bValid = false;
+        const TSharedPtr<FJsonObject>* Parameters = nullptr;
+        if (Object->TryGetObjectField(TEXT("ability_parameters"), Parameters) && Parameters && Parameters->IsValid())
+        {
+            for (const TPair<FString, TSharedPtr<FJsonValue>>& Parameter : (*Parameters)->Values)
+            {
+                Definition.AbilityParameters.Add(FName(Parameter.Key), Parameter.Value->AsNumber());
+            }
+        }
+        if (Definition.CardId.IsNone() || CardsById.Contains(Definition.CardId))
+        {
+            ValidationErrors.Add(FString::Printf(TEXT("Duplicate or empty CardId: %s"), *CardId));
+            bValid = false;
+        }
+        else
+        {
+            CardsById.Add(Definition.CardId, MoveTemp(Definition));
+        }
+    }
+    if (!bValid) ValidationErrors.Add(RelativePath + TEXT(": invalid card fields"));
+    return bValid;
+}
+
+bool UNSCardCatalogSubsystem::LoadDeckFile(const FString& RelativePath,
+    const ENSDeckTheme ExpectedDeck)
+{
+    TSharedPtr<FJsonObject> Root;
+    if (!LoadJsonObject(RelativePath, Root)) return false;
+    FNSDeckDefinition Deck;
+    FString Theme, BaseVisualId;
+    bool bValid = Root->TryGetStringField(TEXT("theme"), Theme) &&
+        Root->TryGetStringField(TEXT("display_name"), Deck.DisplayName) &&
+        Root->TryGetStringField(TEXT("base_name"), Deck.BaseName) &&
+        Root->TryGetStringField(TEXT("base_visual_id"), BaseVisualId) &&
+        NSCatalog::ParseEnum(Theme, Deck.Theme) && Deck.Theme == ExpectedDeck;
+    Deck.BaseVisualId = FName(BaseVisualId);
+    const TArray<TSharedPtr<FJsonValue>>* Entries = nullptr;
+    bValid &= Root->TryGetArrayField(TEXT("cards"), Entries) && Entries;
+    if (Entries)
+    {
+        for (const TSharedPtr<FJsonValue>& Value : *Entries)
+        {
+            const TSharedPtr<FJsonObject> Object = Value->AsObject();
+            FString CardId;
+            double Copies = 0.0;
+            if (!Object.IsValid() || !Object->TryGetStringField(TEXT("card_id"), CardId))
+            {
+                bValid = false;
+                continue;
+            }
+            FNSDeckCardEntry& Entry = Deck.Cards.Emplace_GetRef();
+            Entry.CardId = FName(CardId);
+            Entry.Copies = Object->TryGetNumberField(TEXT("copies"), Copies)
+                ? FMath::RoundToInt(Copies) : 0;
+        }
+    }
+    if (DecksByTheme.Contains(ExpectedDeck)) bValid = false;
+    if (bValid) DecksByTheme.Add(ExpectedDeck, MoveTemp(Deck));
+    else ValidationErrors.Add(RelativePath + TEXT(": invalid deck definition"));
+    return bValid;
+}
+
+bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
+{
+    TSharedPtr<FJsonObject> Root;
+    if (!LoadJsonObject(RelativePath, Root)) return false;
+    double Number = 0.0;
+    bool bValid = true;
+    if (Root->TryGetNumberField(TEXT("initial_gold"), Number)) Balance.InitialGold = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("gold_per_round"), Number)) Balance.GoldPerRound = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("preparation_duration"), Number)) Balance.PreparationDuration = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("combat_duration"), Number)) Balance.CombatDuration = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("resolution_duration"), Number)) Balance.ResolutionDuration = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("match_ended_duration"), Number)) Balance.MatchEndedDuration = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("soldier_base_health"), Number)) Balance.SoldierBaseHealth = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("soldier_base_damage"), Number)) Balance.SoldierBaseDamage = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("soldier_move_speed"), Number)) Balance.SoldierMoveSpeed = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("soldier_attack_interval"), Number)) Balance.SoldierAttackInterval = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("enemy_base_health"), Number)) Balance.EnemyBaseHealth = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("enemy_base_damage"), Number)) Balance.EnemyBaseDamage = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("enemy_move_speed"), Number)) Balance.EnemyMoveSpeed = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("enemy_attack_interval"), Number)) Balance.EnemyAttackInterval = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("max_active_warriors"), Number)) Balance.MaxActiveWarriors = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("max_active_fields"), Number)) Balance.MaxActiveFields = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("sell_refund_ratio"), Number)) Balance.SellRefundRatio = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("champion_attack_multiplier"), Number)) Balance.ChampionAttackMultiplier = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("scouting_cost"), Number)) Balance.ScoutingCost = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("invasion_momentum_duration"), Number)) Balance.InvasionMomentumDuration = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("invasion_move_multiplier"), Number)) Balance.InvasionMoveMultiplier = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("invasion_attack_speed_multiplier"), Number)) Balance.InvasionAttackSpeedMultiplier = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("invasion_control_resistance"), Number)) Balance.InvasionControlResistance = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("rarity_weight_common"), Number)) Balance.CommonRarityWeight = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("rarity_weight_uncommon"), Number)) Balance.UncommonRarityWeight = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("rarity_weight_rare"), Number)) Balance.RareRarityWeight = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("rarity_weight_epic"), Number)) Balance.EpicRarityWeight = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("warrior_draw_weight"), Number)) Balance.WarriorDrawWeight = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("field_draw_weight"), Number)) Balance.FieldDrawWeight = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("field_weight_at_limit_multiplier"), Number)) Balance.FieldWeightAtLimitMultiplier = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("synergy_proximity_range"), Number)) Balance.SynergyProximityRange = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("pharaoh_archer_protection"), Number)) Balance.PharaohArcherProtection = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("pharaoh_priest_heal_bonus"), Number)) Balance.PharaohPriestHealBonus = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("pharaoh_bastet_crit_bonus"), Number)) Balance.PharaohBastetCritBonus = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("pharaoh_chariot_impact_bonus"), Number)) Balance.PharaohChariotImpactBonus = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("steam_rifle_attack_speed_bonus"), Number)) Balance.SteamRifleAttackSpeedBonus = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("steam_mortar_pulled_damage_bonus"), Number)) Balance.SteamMortarPulledDamageBonus = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("steam_welder_high_health_damage_bonus"), Number)) Balance.SteamWelderHighHealthDamageBonus = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("steam_worker_colossus_bonus"), Number)) Balance.SteamWorkerColossusBonus = Number; else bValid = false;
+    const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+    if (Root->TryGetArrayField(TEXT("card_level_multipliers"), Values) && Values)
+        for (const TSharedPtr<FJsonValue>& Value : *Values) Balance.CardLevelMultipliers.Add(Value->AsNumber());
+    else bValid = false;
+    if (Root->TryGetArrayField(TEXT("field_level_multipliers"), Values) && Values)
+        for (const TSharedPtr<FJsonValue>& Value : *Values) Balance.FieldLevelMultipliers.Add(Value->AsNumber());
+    else bValid = false;
+    const TArray<TSharedPtr<FJsonValue>>* Levels = nullptr;
+    if (Root->TryGetArrayField(TEXT("base_levels"), Levels) && Levels)
+    {
+        for (const TSharedPtr<FJsonValue>& Value : *Levels)
+        {
+            const TSharedPtr<FJsonObject> Object = Value->AsObject();
+            if (!Object.IsValid()) { bValid = false; continue; }
+            FNSBaseLevelDefinition& Level = Balance.BaseLevels.Emplace_GetRef();
+            if (Object->TryGetNumberField(TEXT("level"), Number)) Level.Level = FMath::RoundToInt(Number); else bValid = false;
+            if (Object->TryGetNumberField(TEXT("upgrade_cost"), Number)) Level.UpgradeCost = FMath::RoundToInt(Number); else bValid = false;
+            if (Object->TryGetNumberField(TEXT("soldier_count"), Number)) Level.SoldierCount = FMath::RoundToInt(Number); else bValid = false;
+            if (Object->TryGetNumberField(TEXT("soldier_stat_multiplier"), Number)) Level.SoldierStatMultiplier = Number; else bValid = false;
+        }
+    }
+    else bValid = false;
+    if (!bValid) ValidationErrors.Add(RelativePath + TEXT(": invalid balance fields"));
+    return bValid;
+}
+
+bool UNSCardCatalogSubsystem::ValidateCatalog()
+{
+    bool bValid = CardsById.Num() == 24 && DecksByTheme.Num() == 2 &&
+        Balance.CardLevelMultipliers.Num() == 5 && Balance.FieldLevelMultipliers.Num() == 3 &&
+        Balance.BaseLevels.Num() == 3 && Balance.InitialGold >= 0 && Balance.GoldPerRound >= 0;
+    for (const TPair<ENSDeckTheme, FNSDeckDefinition>& DeckPair : DecksByTheme)
+    {
+        int32 Warriors = 0, Supports = 0, Fields = 0, ActiveSupports = 0;
+        TSet<FName> SeenIds;
+        for (const FNSDeckCardEntry& Entry : DeckPair.Value.Cards)
+        {
+            const FNSCardDefinition* Card = CardsById.Find(Entry.CardId);
+            if (!Card || Card->Deck != DeckPair.Key || SeenIds.Contains(Entry.CardId))
+            {
+                bValid = false;
+            }
+            SeenIds.Add(Entry.CardId);
+            if (Card)
+            {
+                if (Card->Type == ENSCardType::Warrior) ++Warriors;
+                else if (Card->Type == ENSCardType::Support)
+                {
+                    ++Supports;
+                    if (Card->Availability == ENSCardAvailability::Active) ++ActiveSupports;
+                }
+                else if (Card->Type == ENSCardType::Field) ++Fields;
+            }
+        }
+        bValid &= SeenIds.Num() == 12 && Warriors == 5 && Supports == 3 && Fields == 4 &&
+            ActiveSupports == 0;
+    }
+    for (const TPair<FName, FNSCardDefinition>& Pair : CardsById)
+    {
+        const FNSCardDefinition& Card = Pair.Value;
+        bValid &= !Card.VisualId.IsNone() && !Card.DisplayName.IsEmpty() &&
+            !Card.HudLabel.IsEmpty() && !Card.Description.IsEmpty() && !Card.FactionId.IsNone() &&
+            Card.DrawWeight > 0.0f &&
+            Card.GoldCost >= 0 && Card.MaxLevel >= 1 && Card.Ability != ENSCardAbility::None;
+        if (Card.Type == ENSCardType::Warrior)
+        {
+            bValid &= Card.BaseHealth > 0.0f && Card.BaseDamage > 0.0f && Card.MoveSpeed > 0.0f &&
+                Card.AttackInterval > 0.0f && Card.AttackRange > 0.0f &&
+                Card.CombatRole != ENSCombatRole::None && Card.MaxLevel == 5;
+        }
+        else if (Card.Type == ENSCardType::Support)
+            bValid &= Card.MaxLevel == 1 &&
+                Card.Availability == ENSCardAvailability::FutureContent;
+        else if (Card.Type == ENSCardType::Field)
+            bValid &= Card.MaxLevel == 3 && Card.BaseHealth > 0.0f;
+
+        auto HasPositive = [&Card](const TCHAR* Key)
+        {
+            const float* Value = Card.AbilityParameters.Find(FName(Key));
+            return Value && *Value > 0.0f;
+        };
+        switch (Card.Ability)
+        {
+        case ENSCardAbility::BastetCritical: bValid &= HasPositive(TEXT("critical_chance")) && HasPositive(TEXT("critical_multiplier")); break;
+        case ENSCardAbility::MedjayBaseGuard: bValid &= HasPositive(TEXT("base_damage_reduction")) && HasPositive(TEXT("base_guard_columns")); break;
+        case ENSCardAbility::RaAreaHeal: bValid &= HasPositive(TEXT("heal_amount")) && HasPositive(TEXT("heal_radius")); break;
+        case ENSCardAbility::DesertChariotPush: bValid &= HasPositive(TEXT("push_distance")); break;
+        case ENSCardAbility::NileFireArrow: bValid &= HasPositive(TEXT("fire_damage")) && HasPositive(TEXT("preferred_range")); break;
+        case ENSCardAbility::DesertWind: bValid &= HasPositive(TEXT("move_multiplier")) && HasPositive(TEXT("attack_interval_multiplier")) && HasPositive(TEXT("duration")); break;
+        case ENSCardAbility::EmbalmingShield: bValid &= HasPositive(TEXT("shield")); break;
+        case ENSCardAbility::NileRiches: bValid &= HasPositive(TEXT("gold_gain")); break;
+        case ENSCardAbility::LocustPlague: bValid &= HasPositive(TEXT("slow_multiplier")) && HasPositive(TEXT("attack_interval_multiplier")) && HasPositive(TEXT("radius")); break;
+        case ENSCardAbility::Quicksand: bValid &= HasPositive(TEXT("root_duration")) && HasPositive(TEXT("radius")); break;
+        case ENSCardAbility::HieroglyphPillar: bValid &= HasPositive(TEXT("pulse_interval")) && HasPositive(TEXT("push_distance")) && HasPositive(TEXT("radius")); break;
+        case ENSCardAbility::GuardianStatue: bValid &= HasPositive(TEXT("damage_reduction")) && HasPositive(TEXT("radius")); break;
+        case ENSCardAbility::PressureRifle: bValid &= HasPositive(TEXT("preferred_range")) && HasPositive(TEXT("armor_pierce")); break;
+        case ENSCardAbility::ArmoredWelder: bValid &= HasPositive(TEXT("high_health_bonus")) && HasPositive(TEXT("high_health_threshold")); break;
+        case ENSCardAbility::KeyGuard: bValid &= HasPositive(TEXT("damage_reduction")); break;
+        case ENSCardAbility::PressureOverload: bValid &= HasPositive(TEXT("move_multiplier")) && HasPositive(TEXT("attack_interval_multiplier")) && HasPositive(TEXT("max_health_drain_per_second")) && HasPositive(TEXT("duration")); break;
+        case ENSCardAbility::LubricatedGears: bValid &= HasPositive(TEXT("move_multiplier")) && HasPositive(TEXT("duration")); break;
+        case ENSCardAbility::FactoryWhistle: bValid &= HasPositive(TEXT("next_unit_damage_multiplier")); break;
+        case ENSCardAbility::TeslaTower: bValid &= HasPositive(TEXT("chain_targets")) && HasPositive(TEXT("chain_damage_multiplier")); break;
+        case ENSCardAbility::SteamMortar: bValid &= HasPositive(TEXT("splash_radius")); break;
+        case ENSCardAbility::GiantElectromagnet: bValid &= HasPositive(TEXT("pulse_interval")) && HasPositive(TEXT("pull_distance")) && HasPositive(TEXT("radius")); break;
+        case ENSCardAbility::RailCannon: bValid &= HasPositive(TEXT("line_width")); break;
+        default: break;
+        }
+    }
+    if (Balance.BaseLevels.Num() == 3)
+        bValid &= Balance.BaseLevels[0].Level == 1 && Balance.BaseLevels[0].SoldierCount == 5 &&
+            Balance.BaseLevels[1].Level == 2 && Balance.BaseLevels[1].SoldierCount == 6 &&
+            Balance.BaseLevels[2].Level == 3 && Balance.BaseLevels[2].SoldierCount == 7;
+    bValid &= Balance.WarriorDrawWeight > 0.0f && Balance.FieldDrawWeight > 0.0f &&
+        Balance.FieldWeightAtLimitMultiplier > 0.0f && Balance.FieldWeightAtLimitMultiplier <= 1.0f;
+    if (!bValid) ValidationErrors.Add(TEXT("Cross-file catalog validation failed"));
+    return bValid;
+}
+
+void UNSCardCatalogSubsystem::BuildSafeFallback()
+{
+    CardsById.Reset();
+    DecksByTheme.Reset();
+    FNSCardDefinition Placeholder;
+    Placeholder.CardId = TEXT("invalid_data_placeholder");
+    Placeholder.VisualId = TEXT("invalid_data_placeholder");
+    Placeholder.DisplayName = TEXT("Dados invalidos");
+    Placeholder.HudLabel = TEXT("ERRO DE DADOS");
+    Placeholder.Description = TEXT("Corrija os JSONs em Content/Data.");
+    CardsById.Add(Placeholder.CardId, Placeholder);
+}

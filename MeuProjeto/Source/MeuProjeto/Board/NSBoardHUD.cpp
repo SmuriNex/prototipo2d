@@ -2,14 +2,24 @@
 
 #include "Board/NSBoardGrid.h"
 #include "Board/NSBoardPlayerController.h"
+#include "Board/NSBoardGameMode.h"
+#include "Board/NSBoardField.h"
+#include "Board/NSBoardStateComponent.h"
+#include "Base/NSBaseProgressionComponent.h"
+#include "Combat/NSCombatCoordinatorComponent.h"
 #include "Cards/NSDeckComponent.h"
+#include "Cards/NSCardCatalogSubsystem.h"
 #include "Core/NSMatchGameState.h"
 #include "Core/NSBoardPlayerState.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
 #include "Engine/Font.h"
-#include "EngineUtils.h"
+#include "Misc/CommandLine.h"
 #include "Units/NSBoardUnit.h"
+#include "UI/NSBoardHUDWidget.h"
+#include "UI/NSBoardScreenLayout.h"
+#include "Kismet/GameplayStatics.h"
 
 namespace BoardPalette
 {
@@ -56,6 +66,17 @@ void ANSBoardHUD::DrawHUD()
 
     const float ViewWidth = static_cast<float>(Canvas->SizeX);
     const float ViewHeight = static_cast<float>(Canvas->SizeY);
+    const ANSBoardPlayerController* VisualController = Cast<ANSBoardPlayerController>(GetOwningPlayerController());
+    const bool bDeckSelection = VisualController && VisualController->IsAwaitingDeckSelection();
+    UpdateInteractionLayout(ViewWidth, ViewHeight, bDeckSelection);
+    bLegacyHudRequested = FParse::Param(FCommandLine::Get(), TEXT("LegacyHUD"));
+    if (!bLegacyHudRequested && EnsureVerticalSliceWidget())
+    {
+        VerticalSliceWidget->Refresh(FNSBoardScreenLayout::Calculate(ViewWidth, ViewHeight),
+            Cast<ANSBoardPlayerController>(GetOwningPlayerController()),
+            GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr);
+        return;
+    }
     const float PixelScale = FMath::Max(1.0f, FMath::FloorToFloat(ViewHeight / 720.0f));
     DrawRect(BoardPalette::Background, 0.0f, 0.0f, ViewWidth, ViewHeight);
 
@@ -169,6 +190,7 @@ void ANSBoardHUD::DrawHUD()
     // das tropas e cria um objetivo espacial claro para quem invade.
     const float BaseHeight = CellHeight * 2.4f;
     const float BaseY = InnerY + (InnerHeight - BaseHeight) * 0.5f;
+    BaseHitBox = FBox2D(FVector2D(InnerX, BaseY), FVector2D(InnerX + SideBayWidth, BaseY + BaseHeight));
     DrawRect(BoardPalette::Shadow, InnerX + 4.0f * PixelScale, BaseY + 5.0f * PixelScale,
         SideBayWidth, BaseHeight);
     const bool bSteamDeck = DeckComponent && DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::SteamAge;
@@ -180,8 +202,14 @@ void ANSBoardHUD::DrawHUD()
     const FString BaseLabel = DeckComponent
         ? (bSteamDeck ? FString(TEXT("CASA MÁQUINAS")) : FString(TEXT("PIRÂMIDE")))
         : FString(TEXT("BASE"));
-    DrawCenteredLabel(BaseLabel, InnerX, BaseY, SideBayWidth, BaseHeight,
-        BoardPalette::Text, 0.48f * PixelScale, GEngine->GetSmallFont());
+    const ANSBoardGameMode* BaseMode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const UNSBaseProgressionComponent* BaseProgression = BaseMode ? BaseMode->GetBaseProgression() : nullptr;
+    const int32 BaseLevel = BaseProgression ? BaseProgression->GetLevel() : 1;
+    const int32 UpgradeCost = BaseProgression ? BaseProgression->GetNextUpgradeCost() : INDEX_NONE;
+    DrawCenteredLabel(FString::Printf(TEXT("%s\nNV %d\n%s"), *BaseLabel, BaseLevel,
+        UpgradeCost >= 0 ? *FString::Printf(TEXT("MELHORAR: %d OURO"), UpgradeCost) : TEXT("NIVEL MAXIMO")),
+        InnerX, BaseY, SideBayWidth, BaseHeight, BoardPalette::Text,
+        0.42f * PixelScale, GEngine->GetSmallFont());
 
     // A extremidade direita funciona como portal/origem da invasão. As setas
     // apontam para a esquerda, direção da Base.
@@ -232,7 +260,7 @@ void ANSBoardHUD::DrawHUD()
 
     const FString SelectedDeckLabel = DeckComponent
         ? DeckComponent->GetSelectedDeckName().ToString().ToUpper()
-        : FString(TEXT("SEM DECK"));
+        : FString(TEXT("SEM FACCAO"));
     DrawText(FString::Printf(TEXT("MÃO  %d / 5     OURO  %d     %s"),
         HandCount, Gold, *SelectedDeckLabel), BoardPalette::MutedText,
         CardsStartX, HandTop + 4.0f * PixelScale,
@@ -246,16 +274,18 @@ void ANSBoardHUD::DrawHUD()
         const FNSCardInstance* Card = HandCards && HandCards->IsValidIndex(CardIndex)
             ? &(*HandCards)[CardIndex]
             : nullptr;
+        const FNSCardDefinition* CardDefinition = Card && DeckComponent
+            ? DeckComponent->GetCardDefinition(*Card) : nullptr;
         FLinearColor CardFill = bSteamDeck
             ? FLinearColor(0.28f, 0.14f, 0.08f, 1.0f)
             : FLinearColor(0.38f, 0.24f, 0.07f, 1.0f);
         FLinearColor CardBorder = BoardPalette::HandBorder;
-        if (Card && Card->Type == ENSCardType::Support)
+        if (CardDefinition && CardDefinition->Type == ENSCardType::Support)
         {
             CardFill = BoardPalette::SupportFill;
             CardBorder = BoardPalette::SupportBorder;
         }
-        else if (Card && Card->Type == ENSCardType::Field)
+        else if (CardDefinition && CardDefinition->Type == ENSCardType::Field)
         {
             CardFill = BoardPalette::FieldFill;
             CardBorder = BoardPalette::FieldBorder;
@@ -268,16 +298,16 @@ void ANSBoardHUD::DrawHUD()
 
         DrawRect(BoardPalette::Shadow, CardX + 4.0f * PixelScale, CardsY + 4.0f * PixelScale, CardWidth, CardHeight);
         DrawPanel(CardFill, CardBorder, CardX, CardsY, CardWidth, CardHeight, 3.0f * PixelScale);
-        if (Card)
+        if (Card && CardDefinition)
         {
-            const FString CardLabel = Card->HudLabel.IsEmpty()
-                ? Card->DisplayName.ToString().ToUpper()
-                : Card->HudLabel.ToString();
+            const FString CardLabel = CardDefinition->HudLabel.IsEmpty()
+                ? CardDefinition->DisplayName.ToUpper()
+                : CardDefinition->HudLabel;
             DrawCenteredLabel(CardLabel, CardX, CardsY + CardHeight * 0.08f,
                 CardWidth, CardHeight * 0.28f, BoardPalette::Text, 0.50f * PixelScale, GEngine->GetSmallFont());
             DrawCenteredLabel(FString::Printf(TEXT("NV %d"), Card->Level), CardX, CardsY + CardHeight * 0.38f,
                 CardWidth, CardHeight * 0.24f, BoardPalette::MutedText, 0.56f * PixelScale, GEngine->GetSmallFont());
-            DrawCenteredLabel(FString::Printf(TEXT("%d OURO"), Card->GoldCost), CardX, CardsY + CardHeight * 0.69f,
+            DrawCenteredLabel(FString::Printf(TEXT("%d OURO"), CardDefinition->GoldCost), CardX, CardsY + CardHeight * 0.69f,
                 CardWidth, CardHeight * 0.18f, BoardPalette::Text, 0.48f * PixelScale, GEngine->GetSmallFont());
         }
         else
@@ -285,21 +315,6 @@ void ANSBoardHUD::DrawHUD()
             DrawCenteredLabel(TEXT("VAZIO"), CardX, CardsY, CardWidth, CardHeight,
                 BoardPalette::MutedText, 0.45f * PixelScale, GEngine->GetSmallFont());
         }
-    }
-
-    const float DeckWidth = CardWidth;
-    const float DeckX = Margin + ArenaWidth - DeckWidth - 12.0f * PixelScale;
-    const int32 DrawPileCount = DeckComponent ? DeckComponent->GetDrawPileCount() : 0;
-    DrawText(FString::Printf(TEXT("DECK  %d"), DrawPileCount), BoardPalette::MutedText,
-        DeckX, HandTop + 4.0f * PixelScale,
-        GEngine->GetSmallFont(), 0.60f * PixelScale, false);
-    DrawRect(BoardPalette::Shadow, DeckX + 4.0f * PixelScale, CardsY + 4.0f * PixelScale, DeckWidth, CardHeight);
-    DrawPanel(BoardPalette::DeckFill, BoardPalette::DeckBorder, DeckX, CardsY, DeckWidth, CardHeight, 3.0f * PixelScale);
-    for (int32 Line = 0; Line < 3; ++Line)
-    {
-        const float Inset = (7.0f + Line * 4.0f) * PixelScale;
-        DrawPanel(FLinearColor::Transparent, BoardPalette::DeckBorder, DeckX + Inset, CardsY + Inset,
-            DeckWidth - Inset * 2.0f, CardHeight - Inset * 2.0f, 1.0f * PixelScale);
     }
 
     if (BoardController && !BoardController->GetInteractionMessage().IsEmpty())
@@ -346,15 +361,128 @@ void ANSBoardHUD::DrawHUD()
             FString DragTypeLabel = TEXT("GUERREIRO");
             const int32 DraggedIndex = BoardController->GetDraggedHandIndex();
             if (DeckComponent && DeckComponent->GetHand().IsValidIndex(DraggedIndex) &&
-                DeckComponent->GetHand()[DraggedIndex].Type == ENSCardType::Field)
+                DeckComponent->GetCardDefinition(DeckComponent->GetHand()[DraggedIndex]))
             {
-                DragTypeLabel = TEXT("CAMPO");
+                const ENSCardType Type = DeckComponent->GetCardDefinition(
+                    DeckComponent->GetHand()[DraggedIndex])->Type;
+                if (Type == ENSCardType::Field) DragTypeLabel = TEXT("CAMPO");
+                else if (Type == ENSCardType::Support) DragTypeLabel = TEXT("SUPORTE");
             }
             DrawCenteredLabel(DragTypeLabel, MouseX - PreviewWidth * 0.5f,
                 MouseY - PreviewHeight * 0.50f, PreviewWidth, PreviewHeight * 0.30f,
                 BoardPalette::Text, 0.44f * PixelScale, GEngine->GetSmallFont());
         }
     }
+    if (BoardController && BoardController->IsDraggingUnit())
+    {
+        FVector2D OriginalCenter;
+        if (GetPlayerCellCenter(BoardController->GetUnitDragOriginalRow(),
+            BoardController->GetUnitDragOriginalColumn(), OriginalCenter))
+        {
+            DrawPanel(FLinearColor(0.20f, 0.55f, 1.0f, 0.14f),
+                FLinearColor(0.25f, 0.70f, 1.0f, 0.95f),
+                OriginalCenter.X - CellWidth * 0.5f, OriginalCenter.Y - CellHeight * 0.5f,
+                CellWidth, CellHeight, 3.0f * PixelScale);
+            DrawCenteredLabel(TEXT("ORIGEM"), OriginalCenter.X - CellWidth * 0.5f,
+                OriginalCenter.Y + CellHeight * 0.28f, CellWidth, CellHeight * 0.2f,
+                FLinearColor(0.35f, 0.78f, 1.0f, 1.0f), 0.4f * PixelScale, GEngine->GetSmallFont());
+        }
+        FVector2D HoverCenter;
+        if (GetPlayerCellCenter(BoardController->GetHoveredRow(), BoardController->GetHoveredColumn(), HoverCenter))
+        {
+            const bool bValid = BoardController->HasValidHoveredCell();
+            const FLinearColor Accent = bValid ? FLinearColor(0.25f, 1.0f, 0.45f, 1.0f)
+                : FLinearColor(1.0f, 0.25f, 0.18f, 1.0f);
+            DrawPanel(FLinearColor(Accent.R, Accent.G, Accent.B, 0.16f), Accent,
+                HoverCenter.X - CellWidth * 0.5f, HoverCenter.Y - CellHeight * 0.5f,
+                CellWidth, CellHeight, 4.0f * PixelScale);
+            DrawCenteredLabel(bValid ? TEXT("MOVER") : TEXT("INVALIDO"),
+                HoverCenter.X - CellWidth * 0.5f, HoverCenter.Y - 10.0f * PixelScale,
+                CellWidth, 20.0f * PixelScale, Accent, 0.48f * PixelScale, GEngine->GetSmallFont());
+        }
+    }
+}
+
+bool ANSBoardHUD::EnsureVerticalSliceWidget()
+{
+    if (VerticalSliceWidget) return VerticalSliceWidget->IsVisualTreeReady();
+    APlayerController* OwningController = GetOwningPlayerController();
+    if (!OwningController) return false;
+    VerticalSliceWidget = CreateWidget<UNSBoardHUDWidget>(OwningController, UNSBoardHUDWidget::StaticClass());
+    if (!VerticalSliceWidget)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("UMG_VERTICAL_SLICE_FALLBACK: failed to create root widget"));
+        return false;
+    }
+    VerticalSliceWidget->AddToViewport(0);
+    UE_LOG(LogTemp, Display, TEXT("UMG_VERTICAL_SLICE_READY: procedural HUD retained only as -LegacyHUD fallback"));
+    return VerticalSliceWidget->IsVisualTreeReady();
+}
+
+void ANSBoardHUD::UpdateInteractionLayout(const float ViewWidth, const float ViewHeight,
+    const bool bDeckSelection)
+{
+    const FNSBoardScreenLayout Layout = FNSBoardScreenLayout::Calculate(ViewWidth, ViewHeight);
+    if (bDeckSelection)
+    {
+        bLayoutReady = false;
+        HandCardHitBoxes.Reset();
+        PharaohDeckHitBox = Layout.PharaohDeckBox;
+        SteamDeckHitBox = Layout.SteamDeckBox;
+        bDeckOptionsReady = true;
+        return;
+    }
+    bDeckOptionsReady = false;
+    CachedGridOrigin = Layout.GridOrigin;
+    CachedGridCellSize = Layout.CellSize;
+    BaseHitBox = Layout.BaseBox;
+    HandCardHitBoxes = Layout.HandCards;
+    ChampionTokenHitBox = Layout.ChampionTokenBox;
+    StandingHitBoxes.Reset(8);
+    const float TitleHeight = 20.0f * Layout.PixelScale;
+    const float RowHeight = (Layout.StandingsBox.GetSize().Y - TitleHeight -
+        5.0f * Layout.PixelScale) / 8.0f;
+    for (int32 Index = 0; Index < 8; ++Index)
+    {
+        const FVector2D Min(Layout.StandingsBox.Min.X,
+            Layout.StandingsBox.Min.Y + TitleHeight + Index * RowHeight);
+        StandingHitBoxes.Add(FBox2D(Min,
+            FVector2D(Layout.StandingsBox.Max.X, Min.Y + RowHeight)));
+    }
+    bLayoutReady = true;
+}
+
+bool ANSBoardHUD::HitTestStandingRow(const FVector2D& ScreenPosition,
+    int32& OutPlayerIndex) const
+{
+    if (!bLayoutReady) return false;
+    for (int32 Index = 0; Index < StandingHitBoxes.Num(); ++Index)
+    {
+        if (StandingHitBoxes[Index].IsInside(ScreenPosition))
+        {
+            OutPlayerIndex = Index;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ANSBoardHUD::HitTestChampionToken(const FVector2D& ScreenPosition) const
+{
+    return bLayoutReady && ChampionTokenHitBox.bIsValid &&
+        ChampionTokenHitBox.IsInside(ScreenPosition);
+}
+
+bool ANSBoardHUD::IsMatchHudFactionPanelRemoved() const
+{
+    return VerticalSliceWidget && VerticalSliceWidget->IsMatchHudFactionPanelRemoved();
+}
+
+bool ANSBoardHUD::GetChampionTokenCenter(FVector2D& OutCenter) const
+{
+    if (!bLayoutReady || !ChampionTokenHitBox.bIsValid) return false;
+    OutCenter = ChampionTokenHitBox.GetCenter();
+    return true;
 }
 
 void ANSBoardHUD::DrawDeckSelectionScreen(const float ViewWidth, const float ViewHeight, const float PixelScale)
@@ -376,7 +504,7 @@ void ANSBoardHUD::DrawDeckSelectionScreen(const float ViewWidth, const float Vie
         FVector2D(SteamX + PanelWidth, PanelTop + PanelHeight));
     bDeckOptionsReady = true;
 
-    DrawCenteredLabel(TEXT("ESCOLHA SEU DECK"), 0.0f, ViewHeight * 0.045f,
+    DrawCenteredLabel(TEXT("ESCOLHA SUA FACCAO"), 0.0f, ViewHeight * 0.045f,
         ViewWidth, ViewHeight * 0.065f, BoardPalette::Text,
         1.05f * PixelScale, GEngine->GetMediumFont());
     DrawCenteredLabel(TEXT("A escolha define sua Base, Guerreiros e estilo de combate"),
@@ -438,7 +566,7 @@ void ANSBoardHUD::DrawDeckSelectionScreen(const float ViewWidth, const float Vie
             PanelHeight * 0.055f, BoardPalette::MutedText,
             0.52f * PixelScale, GEngine->GetSmallFont());
 
-        DrawText(TEXT("5 GUERREIROS  |  8 CÓPIAS DE CADA"), Accent,
+        DrawText(TEXT("5 GUERREIROS  |  POOL INFINITO"), Accent,
             X + PanelWidth * 0.09f, PanelTop + PanelHeight * 0.46f,
             GEngine->GetSmallFont(), 0.56f * PixelScale, false);
         for (int32 Index = 0; Index < Warriors.Num(); ++Index)
@@ -448,10 +576,10 @@ void ANSBoardHUD::DrawDeckSelectionScreen(const float ViewWidth, const float Vie
                 PanelTop + PanelHeight * (0.515f + Index * 0.047f),
                 GEngine->GetSmallFont(), 0.55f * PixelScale, false);
         }
-        DrawText(TEXT("3 SUPORTES (2x)  |  4 CAMPOS (1x)"), BoardPalette::MutedText,
+        DrawText(TEXT("POOL ATIVO: 78% GUERREIROS  |  22% CAMPOS"), BoardPalette::MutedText,
             X + PanelWidth * 0.09f, PanelTop + PanelHeight * 0.775f,
             GEngine->GetSmallFont(), 0.54f * PixelScale, false);
-        DrawText(TEXT("TOTAL: 50 CARTAS  |  MÃO: 5"), BoardPalette::MutedText,
+        DrawText(TEXT("RARIDADES 55 / 28 / 13 / 4  |  MÃO: 5"), BoardPalette::MutedText,
             X + PanelWidth * 0.09f, PanelTop + PanelHeight * 0.825f,
             GEngine->GetSmallFont(), 0.54f * PixelScale, false);
 
@@ -461,7 +589,7 @@ void ANSBoardHUD::DrawDeckSelectionScreen(const float ViewWidth, const float Vie
         const float ButtonH = PanelHeight * 0.075f;
         DrawPanel(bHovered ? Accent : FLinearColor(0.08f, 0.09f, 0.09f, 1.0f),
             Accent, ButtonX, ButtonY, ButtonW, ButtonH, 2.0f * PixelScale);
-        DrawCenteredLabel(TEXT("ESCOLHER ESTE DECK"), ButtonX, ButtonY, ButtonW, ButtonH,
+        DrawCenteredLabel(TEXT("ESCOLHER ESTA FACCAO"), ButtonX, ButtonY, ButtonW, ButtonH,
             BoardPalette::Text, 0.62f * PixelScale, GEngine->GetSmallFont());
     };
 
@@ -527,6 +655,13 @@ bool ANSBoardHUD::HitTestHandCard(const FVector2D& ScreenPosition, int32& OutHan
 
 bool ANSBoardHUD::HitTestPlayerCell(const FVector2D& ScreenPosition, int32& OutRow, int32& OutColumn) const
 {
+    return HitTestBoardCell(ScreenPosition, OutRow, OutColumn) &&
+        OutColumn < NSBoardGrid::PlayerColumns;
+}
+
+bool ANSBoardHUD::HitTestBoardCell(const FVector2D& ScreenPosition, int32& OutRow,
+    int32& OutColumn) const
+{
     if (!bLayoutReady || CachedGridCellSize.X <= 0.0f || CachedGridCellSize.Y <= 0.0f)
     {
         return false;
@@ -535,7 +670,7 @@ bool ANSBoardHUD::HitTestPlayerCell(const FVector2D& ScreenPosition, int32& OutR
     const FVector2D LocalPosition = ScreenPosition - CachedGridOrigin;
     OutColumn = FMath::FloorToInt(LocalPosition.X / CachedGridCellSize.X);
     OutRow = FMath::FloorToInt(LocalPosition.Y / CachedGridCellSize.Y);
-    return OutColumn >= 0 && OutColumn < NSBoardGrid::PlayerColumns &&
+    return OutColumn >= 0 && OutColumn < NSBoardGrid::TotalColumns &&
         OutRow >= 0 && OutRow < NSBoardGrid::Rows;
 }
 
@@ -551,7 +686,13 @@ bool ANSBoardHUD::GetHandCardCenter(const int32 HandIndex, FVector2D& OutCenter)
 
 bool ANSBoardHUD::GetPlayerCellCenter(const int32 Row, const int32 Column, FVector2D& OutCenter) const
 {
-    if (!bLayoutReady || Column < 0 || Column >= NSBoardGrid::PlayerColumns ||
+    return Column < NSBoardGrid::PlayerColumns && GetBoardCellCenter(Row, Column, OutCenter);
+}
+
+bool ANSBoardHUD::GetBoardCellCenter(const int32 Row, const int32 Column,
+    FVector2D& OutCenter) const
+{
+    if (!bLayoutReady || Column < 0 || Column >= NSBoardGrid::TotalColumns ||
         Row < 0 || Row >= NSBoardGrid::Rows)
     {
         return false;
@@ -559,6 +700,18 @@ bool ANSBoardHUD::GetPlayerCellCenter(const int32 Row, const int32 Column, FVect
     OutCenter = CachedGridOrigin + FVector2D(
         (static_cast<float>(Column) + 0.5f) * CachedGridCellSize.X,
         (static_cast<float>(Row) + 0.5f) * CachedGridCellSize.Y);
+    return true;
+}
+
+bool ANSBoardHUD::HitTestBase(const FVector2D& ScreenPosition) const
+{
+    return bLayoutReady && BaseHitBox.bIsValid && BaseHitBox.IsInside(ScreenPosition);
+}
+
+bool ANSBoardHUD::GetBaseCenter(FVector2D& OutCenter) const
+{
+    if (!bLayoutReady || !BaseHitBox.bIsValid) return false;
+    OutCenter = BaseHitBox.GetCenter();
     return true;
 }
 
@@ -577,9 +730,39 @@ void ANSBoardHUD::DrawBoardUnits(const float GridX, const float GridY,
         FLinearColor(0.32f, 0.78f, 0.48f, 1.0f)
     };
 
-    for (TActorIterator<ANSBoardUnit> It(GetWorld()); It; ++It)
+    const ANSBoardGameMode* BoardGameMode = GetWorld()->GetAuthGameMode<ANSBoardGameMode>();
+    const UNSCombatCoordinatorComponent* Coordinator = BoardGameMode
+        ? BoardGameMode->GetCombatCoordinator() : nullptr;
+    TArray<ANSBoardUnit*> Units;
+    if (Coordinator) Coordinator->GetUnits(Units);
+    TArray<ANSBoardField*> Fields;
+    if (BoardGameMode && BoardGameMode->GetBoardState())
+        BoardGameMode->GetBoardState()->GetFields(Fields);
+    for (const ANSBoardField* Field : Fields)
     {
-        const ANSBoardUnit* Unit = *It;
+        if (!Field) continue;
+        const float X = GridX + (Field->GetGridColumn() + 0.13f) * CellWidth;
+        const float Y = GridY + (Field->GetGridRow() + 0.16f) * CellHeight;
+        const float W = CellWidth * 0.74f;
+        const float H = CellHeight * 0.68f;
+        DrawPanel(FLinearColor(0.16f, 0.24f, 0.28f, 0.88f),
+            FLinearColor(0.30f, 0.82f, 0.90f, 1.0f), X, Y, W, H, 2.0f * PixelScale);
+        const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+            ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+        const FNSCardDefinition* FieldDefinition = Catalog ? Catalog->FindCard(Field->GetCardId()) : nullptr;
+        const FString FieldLabel = FieldDefinition && !FieldDefinition->HudLabel.IsEmpty()
+            ? FieldDefinition->HudLabel : TEXT("CAMPO");
+        DrawCenteredLabel(FString::Printf(TEXT("%s\nNV %d%s"), *FieldLabel, Field->GetFieldLevel(),
+            Field->GetActivationCount() > 0 ? TEXT(" | ATIVO") : TEXT("")),
+            X, Y, W, H, BoardPalette::Text, 0.38f * PixelScale, GEngine->GetSmallFont());
+        const float HealthRatio = Field->GetMaxHealth() > 0.0f
+            ? Field->GetHealth() / Field->GetMaxHealth() : 0.0f;
+        DrawRect(BoardPalette::HealthHigh, X + W * 0.1f, Y + H * 0.82f,
+            W * 0.8f * HealthRatio, FMath::Max(2.0f, 3.0f * PixelScale));
+    }
+    for (const ANSBoardUnit* Unit : Units)
+    {
+        if (!Unit) continue;
         const float CenterX = GridX + (Unit->GetVisualColumn() + 0.5f) * CellWidth;
         const float CenterY = GridY + (Unit->GetVisualRow() + 0.5f) * CellHeight;
         const float StandardUnitSize = FMath::Min(CellWidth, CellHeight) * 0.58f;
@@ -627,12 +810,35 @@ void ANSBoardHUD::DrawBoardUnits(const float GridX, const float GridY,
             FMath::Max(0.0f, (HealthBarWidth - 2.0f * PixelScale) * HealthRatio),
             FMath::Max(1.0f, HealthBarHeight - 2.0f * PixelScale));
 
+        if (Unit->GetShield() > 0.0f)
+        {
+            DrawRect(FLinearColor(0.25f, 0.78f, 1.0f, 1.0f), HealthBarX,
+                HealthBarY + HealthBarHeight + 2.0f * PixelScale,
+                HealthBarWidth * FMath::Clamp(Unit->GetShield() / 60.0f, 0.12f, 1.0f),
+                FMath::Max(2.0f * PixelScale, HealthBarHeight * 0.55f));
+        }
+
         if (Unit->GetUnitKind() == ENSBoardUnitKind::Warrior)
         {
-            DrawCenteredLabel(FString::Printf(TEXT("NV %d"), Unit->GetUnitLevel()),
+            FString RoleLabel = TEXT("BRUISER");
+            switch (Unit->GetCombatRole())
+            {
+            case ENSCombatRole::Tank: RoleLabel = TEXT("TANK"); break;
+            case ENSCombatRole::Assassin: RoleLabel = TEXT("ASSASSINO"); break;
+            case ENSCombatRole::Ranged: RoleLabel = TEXT("DISTANCIA"); break;
+            case ENSCombatRole::Support: RoleLabel = TEXT("SUPORTE"); break;
+            case ENSCombatRole::Disruptor: RoleLabel = TEXT("CONTROLE"); break;
+            case ENSCombatRole::AntiTank: RoleLabel = TEXT("ANTI-TANK"); break;
+            default: break;
+            }
+            FString StatusLabel;
+            if (Unit->IsRooted()) StatusLabel = TEXT(" | ROOT");
+            else if (Unit->IsSlowed()) StatusLabel = TEXT(" | LENTO");
+            DrawCenteredLabel(FString::Printf(TEXT("NV %d | %s%s"), Unit->GetUnitLevel(),
+                *RoleLabel, *StatusLabel),
                 CenterX - UnitSize * 0.42f, CenterY + UnitSize * 0.40f,
-                UnitSize * 0.84f, UnitSize * 0.22f, BoardPalette::Text,
-                0.42f * PixelScale, GEngine->GetSmallFont());
+                UnitSize * 0.84f, UnitSize * 0.25f, BoardPalette::Text,
+                0.30f * PixelScale, GEngine->GetSmallFont());
         }
 
         if (!Unit->IsUnitAlive())
@@ -706,7 +912,7 @@ void ANSBoardHUD::DrawMatchStatus(const ANSMatchGameState* MatchState, const flo
     switch (MatchState->GetMatchPhase())
     {
     case ENSMatchPhase::DeckSelection:
-        PhaseLabel = TEXT("SELEÇÃO DE DECK");
+        PhaseLabel = TEXT("ESCOLHA DE FACCAO");
         PhaseColor = BoardPalette::MutedText;
         break;
     case ENSMatchPhase::Preparation:

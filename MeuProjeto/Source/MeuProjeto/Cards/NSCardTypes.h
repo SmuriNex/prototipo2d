@@ -12,6 +12,22 @@ enum class ENSCardType : uint8
 };
 
 UENUM(BlueprintType)
+enum class ENSCardAvailability : uint8
+{
+    Active UMETA(DisplayName = "Ativa"),
+    FutureContent UMETA(DisplayName = "Conteudo Futuro")
+};
+
+UENUM(BlueprintType)
+enum class ENSCardRarity : uint8
+{
+    Common UMETA(DisplayName = "Comum"),
+    Uncommon UMETA(DisplayName = "Incomum"),
+    Rare UMETA(DisplayName = "Rara"),
+    Epic UMETA(DisplayName = "Epica")
+};
+
+UENUM(BlueprintType)
 enum class ENSDeckTheme : uint8
 {
     None UMETA(DisplayName = "Nenhum"),
@@ -49,6 +65,250 @@ enum class ENSCardAbility : uint8
     RailCannon
 };
 
+FORCEINLINE bool NSIsOffensiveFieldMagic(const ENSCardAbility Ability)
+{
+    return Ability == ENSCardAbility::LocustPlague ||
+        Ability == ENSCardAbility::Quicksand;
+}
+
+UENUM(BlueprintType)
+enum class ENSCombatRole : uint8
+{
+    None,
+    Tank,
+    Assassin,
+    Ranged,
+    Bruiser,
+    Support,
+    Disruptor,
+    AntiTank
+};
+
+UENUM(BlueprintType)
+enum class ENSCardTargetMode : uint8
+{
+    None,
+    AlliedUnit,
+    AlliedArea,
+    AlliedCell,
+    Economy
+};
+
+UENUM(BlueprintType)
+enum class ENSBuffPersistence : uint8
+{
+    TemporaryCombat UMETA(DisplayName = "Temporario de Combate"),
+    TemporaryRound UMETA(DisplayName = "Temporario de Rodada"),
+    PermanentMatch UMETA(DisplayName = "Permanente na Partida")
+};
+
+UENUM(BlueprintType)
+enum class ENSBuffStackRule : uint8
+{
+    Replace,
+    RefreshDuration,
+    AddStacks,
+    UniqueBySource
+};
+
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSBuffModifiers
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly) float AttackMultiplier = 1.0f;
+    UPROPERTY(BlueprintReadOnly) float DefenseBonus = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float MaxHealthMultiplier = 1.0f;
+    UPROPERTY(BlueprintReadOnly) float MoveSpeedMultiplier = 1.0f;
+    UPROPERTY(BlueprintReadOnly) float AttackSpeedMultiplier = 1.0f;
+    UPROPERTY(BlueprintReadOnly) float RangeBonus = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float CriticalChanceBonus = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float CriticalDamageMultiplier = 1.0f;
+    UPROPERTY(BlueprintReadOnly) float ShieldBonus = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float FieldDamageMultiplier = 1.0f;
+    UPROPERTY(BlueprintReadOnly) float EffectIntensityMultiplier = 1.0f;
+    UPROPERTY(BlueprintReadOnly) float AreaMultiplier = 1.0f;
+    UPROPERTY(BlueprintReadOnly) float IntervalMultiplier = 1.0f;
+};
+
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSBuffInstance
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly) FGuid BuffId;
+    UPROPERTY(BlueprintReadOnly) FName Source = NAME_None;
+    UPROPERTY(BlueprintReadOnly) FGuid SourceInstanceId;
+    UPROPERTY(BlueprintReadOnly) FGuid TargetInstanceId;
+    UPROPERTY(BlueprintReadOnly) FString DisplayName;
+    UPROPERTY(BlueprintReadOnly) FString Description;
+    UPROPERTY(BlueprintReadOnly) ENSBuffPersistence Persistence = ENSBuffPersistence::TemporaryCombat;
+    UPROPERTY(BlueprintReadOnly) float Magnitude = 0.0f;
+    UPROPERTY(BlueprintReadOnly) FNSBuffModifiers Modifiers;
+    UPROPERTY(BlueprintReadOnly) float Duration = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float RemainingDuration = 0.0f;
+    UPROPERTY(BlueprintReadOnly) int32 Stacks = 1;
+    UPROPERTY(BlueprintReadOnly) ENSBuffStackRule StackRule = ENSBuffStackRule::UniqueBySource;
+    UPROPERTY(BlueprintReadOnly) FName VisualId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) FString Tooltip;
+
+    bool IsPermanent() const { return Persistence == ENSBuffPersistence::PermanentMatch; }
+};
+
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSResolvedUnitStats
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly) float Attack = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float Defense = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float MaxHealth = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float CurrentHealth = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float MoveSpeed = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float AttackSpeed = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float AttackInterval = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float Range = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float CriticalChance = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float CriticalDamage = 2.0f;
+    UPROPERTY(BlueprintReadOnly) float Shield = 0.0f;
+    UPROPERTY(BlueprintReadOnly) ENSCombatRole CombatRole = ENSCombatRole::None;
+    UPROPERTY(BlueprintReadOnly) ENSCardRarity Rarity = ENSCardRarity::Common;
+    UPROPERTY(BlueprintReadOnly) int32 Level = 1;
+    UPROPERTY(BlueprintReadOnly) int32 Cost = 0;
+    UPROPERTY(BlueprintReadOnly) int32 SaleValue = 0;
+    UPROPERTY(BlueprintReadOnly) bool bChampion = false;
+};
+
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSResolvedFieldStats
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly) float MaxHealth = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float CurrentHealth = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float Defense = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float Range = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float Area = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float ActivationInterval = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float Damage = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float EffectIntensity = 1.0f;
+    UPROPERTY(BlueprintReadOnly) float Duration = 0.0f;
+    UPROPERTY(BlueprintReadOnly) ENSCardRarity Rarity = ENSCardRarity::Common;
+    UPROPERTY(BlueprintReadOnly) int32 Level = 1;
+    UPROPERTY(BlueprintReadOnly) int32 Cost = 0;
+    UPROPERTY(BlueprintReadOnly) int32 SaleValue = 0;
+    UPROPERTY(BlueprintReadOnly) int32 AffectedTargets = 0;
+};
+
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSCardDefinition
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly) FName CardId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) FName VisualId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) FString DisplayName;
+    UPROPERTY(BlueprintReadOnly) FString HudLabel;
+    UPROPERTY(BlueprintReadOnly) FString Description;
+    UPROPERTY(BlueprintReadOnly) ENSCardType Type = ENSCardType::Warrior;
+    UPROPERTY(BlueprintReadOnly) ENSCardAvailability Availability = ENSCardAvailability::Active;
+    // Identidade publica da faccao. Deck permanece apenas como chave legada de tema.
+    UPROPERTY(BlueprintReadOnly) FName FactionId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) ENSCardRarity Rarity = ENSCardRarity::Common;
+    UPROPERTY(BlueprintReadOnly) float DrawWeight = 1.0f;
+    UPROPERTY(BlueprintReadOnly) ENSDeckTheme Deck = ENSDeckTheme::None;
+    UPROPERTY(BlueprintReadOnly) int32 CopyCount = 0;
+    UPROPERTY(BlueprintReadOnly) int32 GoldCost = 0;
+    UPROPERTY(BlueprintReadOnly) int32 MaxLevel = 1;
+    UPROPERTY(BlueprintReadOnly) int32 UnitVariant = 1;
+    UPROPERTY(BlueprintReadOnly) ENSCardAbility Ability = ENSCardAbility::None;
+    UPROPERTY(BlueprintReadOnly) ENSCombatRole CombatRole = ENSCombatRole::None;
+    UPROPERTY(BlueprintReadOnly) ENSCardTargetMode TargetMode = ENSCardTargetMode::None;
+    UPROPERTY(BlueprintReadOnly) float BaseHealth = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float BaseDamage = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float MoveSpeed = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float AttackInterval = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float AttackRange = 0.0f;
+    UPROPERTY(BlueprintReadOnly) TMap<FName, float> AbilityParameters;
+};
+
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSDeckCardEntry
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly) FName CardId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) int32 Copies = 0;
+};
+
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSDeckDefinition
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly) ENSDeckTheme Theme = ENSDeckTheme::None;
+    UPROPERTY(BlueprintReadOnly) FString DisplayName;
+    UPROPERTY(BlueprintReadOnly) FString BaseName;
+    UPROPERTY(BlueprintReadOnly) FName BaseVisualId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) TArray<FNSDeckCardEntry> Cards;
+};
+
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSBaseLevelDefinition
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly) int32 Level = 1;
+    UPROPERTY(BlueprintReadOnly) int32 UpgradeCost = 0;
+    UPROPERTY(BlueprintReadOnly) int32 SoldierCount = 5;
+    UPROPERTY(BlueprintReadOnly) float SoldierStatMultiplier = 1.0f;
+};
+
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSGameplayBalance
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly) int32 InitialGold = 10;
+    UPROPERTY(BlueprintReadOnly) int32 GoldPerRound = 5;
+    UPROPERTY(BlueprintReadOnly) float PreparationDuration = 30.0f;
+    UPROPERTY(BlueprintReadOnly) float CombatDuration = 8.0f;
+    UPROPERTY(BlueprintReadOnly) float ResolutionDuration = 4.0f;
+    UPROPERTY(BlueprintReadOnly) float MatchEndedDuration = 8.0f;
+    UPROPERTY(BlueprintReadOnly) float SoldierBaseHealth = 65.0f;
+    UPROPERTY(BlueprintReadOnly) float SoldierBaseDamage = 11.0f;
+    UPROPERTY(BlueprintReadOnly) float SoldierMoveSpeed = 0.9f;
+    UPROPERTY(BlueprintReadOnly) float SoldierAttackInterval = 0.78f;
+    UPROPERTY(BlueprintReadOnly) float EnemyBaseHealth = 68.0f;
+    UPROPERTY(BlueprintReadOnly) float EnemyBaseDamage = 10.0f;
+    UPROPERTY(BlueprintReadOnly) float EnemyMoveSpeed = 0.88f;
+    UPROPERTY(BlueprintReadOnly) float EnemyAttackInterval = 0.8f;
+    UPROPERTY(BlueprintReadOnly) int32 MaxActiveWarriors = 4;
+    UPROPERTY(BlueprintReadOnly) int32 MaxActiveFields = 2;
+    UPROPERTY(BlueprintReadOnly) float SellRefundRatio = 0.5f;
+    UPROPERTY(BlueprintReadOnly) float ChampionAttackMultiplier = 1.20f;
+    UPROPERTY(BlueprintReadOnly) int32 ScoutingCost = 0;
+    UPROPERTY(BlueprintReadOnly) float InvasionMomentumDuration = 3.0f;
+    UPROPERTY(BlueprintReadOnly) float InvasionMoveMultiplier = 1.12f;
+    UPROPERTY(BlueprintReadOnly) float InvasionAttackSpeedMultiplier = 1.10f;
+    UPROPERTY(BlueprintReadOnly) float InvasionControlResistance = 0.35f;
+    UPROPERTY(BlueprintReadOnly) float CommonRarityWeight = 55.0f;
+    UPROPERTY(BlueprintReadOnly) float UncommonRarityWeight = 28.0f;
+    UPROPERTY(BlueprintReadOnly) float RareRarityWeight = 13.0f;
+    UPROPERTY(BlueprintReadOnly) float EpicRarityWeight = 4.0f;
+    UPROPERTY(BlueprintReadOnly) float WarriorDrawWeight = 78.0f;
+    UPROPERTY(BlueprintReadOnly) float FieldDrawWeight = 22.0f;
+    UPROPERTY(BlueprintReadOnly) float FieldWeightAtLimitMultiplier = 0.72f;
+    UPROPERTY(BlueprintReadOnly) float SynergyProximityRange = 1.5f;
+    UPROPERTY(BlueprintReadOnly) float PharaohArcherProtection = 0.10f;
+    UPROPERTY(BlueprintReadOnly) float PharaohPriestHealBonus = 0.15f;
+    UPROPERTY(BlueprintReadOnly) float PharaohBastetCritBonus = 0.10f;
+    UPROPERTY(BlueprintReadOnly) float PharaohChariotImpactBonus = 0.15f;
+    UPROPERTY(BlueprintReadOnly) float SteamRifleAttackSpeedBonus = 0.10f;
+    UPROPERTY(BlueprintReadOnly) float SteamMortarPulledDamageBonus = 0.15f;
+    UPROPERTY(BlueprintReadOnly) float SteamWelderHighHealthDamageBonus = 0.10f;
+    UPROPERTY(BlueprintReadOnly) float SteamWorkerColossusBonus = 0.08f;
+    UPROPERTY(BlueprintReadOnly) TArray<float> CardLevelMultipliers;
+    UPROPERTY(BlueprintReadOnly) TArray<float> FieldLevelMultipliers;
+    UPROPERTY(BlueprintReadOnly) TArray<FNSBaseLevelDefinition> BaseLevels;
+};
+
 USTRUCT(BlueprintType)
 struct MEUPROJETO_API FNSCardInstance
 {
@@ -62,24 +322,6 @@ struct MEUPROJETO_API FNSCardInstance
     FName CardId = NAME_None;
 
     // Chave estável para trocar o desenho procedural por sprite/animação/VFX no futuro.
-    UPROPERTY(BlueprintReadOnly, Category = "Visual")
-    FName VisualId = NAME_None;
-
-    UPROPERTY(BlueprintReadOnly, Category = "Carta")
-    FText DisplayName;
-
-    UPROPERTY(BlueprintReadOnly, Category = "Carta")
-    FText HudLabel;
-
-    UPROPERTY(BlueprintReadOnly, Category = "Carta")
-    FText Description;
-
-    UPROPERTY(BlueprintReadOnly, Category = "Carta")
-    ENSCardType Type = ENSCardType::Warrior;
-
-    UPROPERTY(BlueprintReadOnly, Category = "Carta")
-    int32 GoldCost = 2;
-
     UPROPERTY(BlueprintReadOnly, Category = "Carta")
     int32 Level = 1;
 
@@ -88,8 +330,9 @@ struct MEUPROJETO_API FNSCardInstance
     int32 CopiesRepresented = 1;
 
     UPROPERTY(BlueprintReadOnly, Category = "Carta")
-    int32 UnitVariant = 1;
+    TMap<FName, float> TemporaryValues;
 
+    // Fonte de verdade de efeitos que acompanham esta instancia ate sua venda.
     UPROPERTY(BlueprintReadOnly, Category = "Carta")
-    ENSCardAbility Ability = ENSCardAbility::None;
+    TArray<FNSBuffInstance> PermanentBuffs;
 };

@@ -1,0 +1,288 @@
+#include "Visual/NSVisualEffectSubsystem.h"
+
+#include "Engine/World.h"
+
+void UNSVisualEffectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+    Super::Initialize(Collection);
+    Effects.SetNum(64);
+    auto Add = [this](const TCHAR* Id, const ENSVisualEffectType Type,
+        const float Duration, const int32 PrimitiveBudget,
+        const FLinearColor Tint = FLinearColor::White, const float LineWidth = 4.0f)
+    {
+        FNSVisualEffectDefinition Definition;
+        Definition.EffectId = FName(Id);
+        Definition.Type = Type;
+        Definition.DefaultDuration = Duration;
+        Definition.PrimitiveBudget = PrimitiveBudget;
+        Definition.Tint = Tint;
+        Definition.LineWidth = LineWidth;
+        EffectDefinitions.Add(Definition.EffectId, Definition);
+    };
+    Add(TEXT("melee_slash"), ENSVisualEffectType::MeleeSlash, 0.30f, 2);
+    Add(TEXT("arrow"), ENSVisualEffectType::Arrow, 0.46f, 3);
+    Add(TEXT("fire_arrow"), ENSVisualEffectType::FireArrow, 0.48f, 4);
+    Add(TEXT("tesla_chain"), ENSVisualEffectType::Lightning, 0.52f, 7);
+    Add(TEXT("steam_mortar"), ENSVisualEffectType::Mortar, 1.05f, 3);
+    Add(TEXT("locust_swarm"), ENSVisualEffectType::Locust, 0.82f, 6);
+    Add(TEXT("quicksand_swirl"), ENSVisualEffectType::Sand, 1.05f, 5);
+    Add(TEXT("pillar_wave"), ENSVisualEffectType::PillarWave, 0.72f, 1);
+    Add(TEXT("guardian_aura"), ENSVisualEffectType::GuardianAura, 0.92f, 1);
+    Add(TEXT("magnet_pull"), ENSVisualEffectType::MagnetPull, 0.78f, 5);
+    Add(TEXT("rail_charge"), ENSVisualEffectType::RailCharge, 0.34f, 1);
+    Add(TEXT("rail_beam"), ENSVisualEffectType::RailBeam, 0.72f, 3);
+    Add(TEXT("heal"), ENSVisualEffectType::Heal, 0.58f, 2);
+    Add(TEXT("shield"), ENSVisualEffectType::Shield, 0.62f, 1);
+    Add(TEXT("critical"), ENSVisualEffectType::Critical, 0.48f, 2);
+    Add(TEXT("death"), ENSVisualEffectType::Death, 0.78f, 1);
+    Add(TEXT("critical_impact"), ENSVisualEffectType::Critical, 0.48f, 2,
+        FLinearColor(1.0f, 0.30f, 0.04f), 6.0f);
+    Add(TEXT("hit_feedback"), ENSVisualEffectType::Impact, 0.24f, 2,
+        FLinearColor(1.0f, 0.22f, 0.14f), 5.0f);
+    Add(TEXT("unit_death"), ENSVisualEffectType::Death, 0.78f, 2,
+        FLinearColor(0.22f, 0.08f, 0.10f), 5.0f);
+    Add(TEXT("ra_heal"), ENSVisualEffectType::Heal, 0.58f, 3,
+        FLinearColor(0.28f, 1.0f, 0.44f), 4.0f);
+    Add(TEXT("heal_feedback"), ENSVisualEffectType::Heal, 0.58f, 3,
+        FLinearColor(0.28f, 1.0f, 0.44f), 4.0f);
+    Add(TEXT("shield_gain"), ENSVisualEffectType::Shield, 0.62f, 2,
+        FLinearColor(0.18f, 0.76f, 1.0f), 5.0f);
+    Add(TEXT("medjay_defense_flash"), ENSVisualEffectType::Shield, 0.36f, 2,
+        FLinearColor(0.20f, 0.92f, 1.0f), 6.0f);
+
+    // Perfis visuais são dados de apresentação. Não participam do cálculo de dano.
+    auto AddAttack = [this, &Add](const TCHAR* VisualId, const TCHAR* AttackId,
+        const ENSVisualEffectType AttackType, const TCHAR* ImpactId,
+        const FLinearColor Tint, const float Speed, const float Width,
+        const TCHAR* SecondaryId = nullptr,
+        const ENSVisualEffectType SecondaryType = ENSVisualEffectType::Impact)
+    {
+        Add(AttackId, AttackType, AttackType == ENSVisualEffectType::MeleeSlash ? 0.28f : 0.48f,
+            3, Tint, Width);
+        Add(ImpactId, ENSVisualEffectType::Impact, 0.30f, 2, Tint, Width);
+        if (SecondaryId) Add(SecondaryId, SecondaryType, 0.46f, 3, Tint, Width);
+        FNSAttackVisualDefinition Profile;
+        Profile.VisualId = FName(VisualId);
+        Profile.AttackEffectId = FName(AttackId);
+        Profile.AttackType = AttackType;
+        Profile.ImpactEffectId = FName(ImpactId);
+        Profile.ImpactType = ENSVisualEffectType::Impact;
+        Profile.VisualSpeed = Speed;
+        Profile.bRotateToDirection = true;
+        Profile.SecondaryEffectId = SecondaryId ? FName(SecondaryId) : NAME_None;
+        Profile.SecondaryType = SecondaryType;
+        AttackDefinitions.Add(Profile.VisualId, Profile);
+    };
+    AddAttack(TEXT("pharaoh_bastet_assassin"), TEXT("bastet_multi_slash"),
+        ENSVisualEffectType::MeleeSlash, TEXT("bastet_impact"),
+        FLinearColor(1.0f, 0.30f, 0.52f), 12.0f, 5.0f);
+    AddAttack(TEXT("pharaoh_medjay_guard"), TEXT("medjay_spear_strike"),
+        ENSVisualEffectType::MeleeSlash, TEXT("medjay_shield_impact"),
+        FLinearColor(0.20f, 0.92f, 1.0f), 9.0f, 6.0f);
+    AddAttack(TEXT("pharaoh_ra_priest"), TEXT("ra_solar_orb"),
+        ENSVisualEffectType::Arrow, TEXT("ra_solar_impact"),
+        FLinearColor(1.0f, 0.82f, 0.16f), 7.5f, 6.0f);
+    AddAttack(TEXT("pharaoh_desert_chariot"), TEXT("chariot_sand_charge"),
+        ENSVisualEffectType::MeleeSlash, TEXT("chariot_impact"),
+        FLinearColor(0.95f, 0.62f, 0.18f), 10.0f, 8.0f,
+        TEXT("chariot_push_wave"), ENSVisualEffectType::PillarWave);
+    AddAttack(TEXT("pharaoh_nile_archer"), TEXT("nile_fire_arrow"),
+        ENSVisualEffectType::FireArrow, TEXT("nile_fire_impact"),
+        FLinearColor(1.0f, 0.36f, 0.04f), 8.5f, 5.0f);
+    AddAttack(TEXT("steam_boiler_worker"), TEXT("boiler_tool_strike"),
+        ENSVisualEffectType::MeleeSlash, TEXT("boiler_steam_impact"),
+        FLinearColor(1.0f, 0.54f, 0.16f), 8.0f, 7.0f,
+        TEXT("boiler_steam_puff"), ENSVisualEffectType::Steam);
+    AddAttack(TEXT("steam_pressure_rifleman"), TEXT("pressure_tracer"),
+        ENSVisualEffectType::Arrow, TEXT("pressure_metal_impact"),
+        FLinearColor(0.20f, 0.94f, 1.0f), 11.0f, 4.0f);
+    AddAttack(TEXT("steam_armored_welder"), TEXT("welder_flame"),
+        ENSVisualEffectType::FireArrow, TEXT("welder_heat_impact"),
+        FLinearColor(1.0f, 0.24f, 0.03f), 13.0f, 9.0f,
+        TEXT("welder_sparks"), ENSVisualEffectType::Steam);
+    AddAttack(TEXT("steam_key_guard"), TEXT("key_guard_shield_slam"),
+        ENSVisualEffectType::MeleeSlash, TEXT("key_guard_impact"),
+        FLinearColor(0.34f, 0.78f, 1.0f), 7.0f, 9.0f,
+        TEXT("key_guard_defense_flash"), ENSVisualEffectType::Shield);
+    AddAttack(TEXT("steam_coal_colossus"), TEXT("coal_ground_slam"),
+        ENSVisualEffectType::MeleeSlash, TEXT("coal_heavy_impact"),
+        FLinearColor(0.95f, 0.38f, 0.12f), 6.0f, 11.0f,
+        TEXT("coal_steam_wave"), ENSVisualEffectType::Steam);
+    AddAttack(TEXT("unit_base_soldier"), TEXT("soldier_short_thrust"),
+        ENSVisualEffectType::MeleeSlash, TEXT("soldier_impact"),
+        FLinearColor(0.94f, 0.88f, 0.56f), 10.0f, 4.0f);
+    UE_LOG(LogTemp, Display, TEXT("VISUAL_EFFECT_POOL_READY: Capacity=%d DynamicAllocations=0"),
+        Effects.Num());
+}
+
+void UNSVisualEffectSubsystem::Deinitialize()
+{
+    ClearAllEffects();
+    GameplayEvents.Reset();
+    EffectDefinitions.Reset();
+    AttackDefinitions.Reset();
+    Super::Deinitialize();
+}
+
+const FNSVisualEffectDefinition* UNSVisualEffectSubsystem::FindEffectDefinition(
+    const FName EffectId) const
+{
+    return EffectDefinitions.Find(EffectId);
+}
+
+const FNSAttackVisualDefinition* UNSVisualEffectSubsystem::FindAttackVisualDefinition(
+    const FName VisualId) const
+{
+    if (const FNSAttackVisualDefinition* Definition = AttackDefinitions.Find(VisualId))
+        return Definition;
+    if (VisualId.ToString().StartsWith(TEXT("unit_enemy_")))
+        return AttackDefinitions.Find(TEXT("unit_base_soldier"));
+    return AttackDefinitions.Find(TEXT("unit_base_soldier"));
+}
+
+void UNSVisualEffectSubsystem::Emit(const ENSVisualEffectType Type, const FVector2D& Start,
+    const FVector2D& End, const float Duration)
+{
+    EmitNamed(NAME_None, Type, Start, End, Duration);
+}
+
+void UNSVisualEffectSubsystem::EmitNamed(const FName EffectId,
+    const ENSVisualEffectType Type, const FVector2D& Start, const FVector2D& End,
+    const float Duration, const float ArcHeight, const float Intensity, const bool bCritical,
+    const float StartDelay)
+{
+    UWorld* World = GetWorld();
+    if (!World) return;
+    const float Now = World->GetTimeSeconds();
+
+    // Evita inundar o pool com o mesmo efeito contínuo (Praga/Areia) a cada Tick.
+    for (const FNSVisualEffectEvent& Existing : Effects)
+    {
+        if (Existing.bActive && Existing.Type == Type && Existing.EffectId == EffectId &&
+            FVector2D::DistSquared(Existing.End, End) < 0.04f &&
+            Now - Existing.StartTime < 0.20f)
+        {
+            return;
+        }
+    }
+
+    int32 Slot = INDEX_NONE;
+    for (int32 Offset = 0; Offset < Effects.Num(); ++Offset)
+    {
+        const int32 Candidate = (NextPoolIndex + Offset) % Effects.Num();
+        if (!Effects[Candidate].bActive ||
+            Now >= Effects[Candidate].StartTime + Effects[Candidate].Duration)
+        {
+            Slot = Candidate;
+            break;
+        }
+    }
+    if (Slot == INDEX_NONE)
+    {
+        Slot = NextPoolIndex;
+        ++RecycledEffects;
+    }
+    NextPoolIndex = (Slot + 1) % Effects.Num();
+    FNSVisualEffectEvent& Effect = Effects[Slot];
+    Effect.Type = Type;
+    Effect.Start = Start;
+    Effect.End = End;
+    Effect.StartTime = Now + FMath::Max(0.0f, StartDelay);
+    Effect.Duration = FMath::Max(0.12f, Duration);
+    Effect.EffectId = EffectId;
+    Effect.Seed = static_cast<int32>(NextSerial * 2654435761u);
+    Effect.ArcHeight = ArcHeight;
+    Effect.Intensity = FMath::Max(0.1f, Intensity);
+    if (const FNSVisualEffectDefinition* Definition = FindEffectDefinition(EffectId))
+    {
+        Effect.Tint = Definition->Tint;
+        Effect.LineWidth = Definition->LineWidth;
+    }
+    else
+    {
+        Effect.Tint = FLinearColor::White;
+        Effect.LineWidth = 4.0f;
+    }
+    Effect.bCritical = bCritical;
+    Effect.bActive = true;
+    Effect.Serial = NextSerial++;
+    ++EmittedEffects;
+    PeakActiveEffects = FMath::Max(PeakActiveEffects, GetActiveEffectCount());
+}
+
+void UNSVisualEffectSubsystem::EmitUnitAttack(const FName VisualId,
+    const FVector2D& Start, const FVector2D& End, const bool bCritical)
+{
+    const FNSAttackVisualDefinition* Profile = FindAttackVisualDefinition(VisualId);
+    if (!Profile) return;
+    const float Distance = FVector2D::Distance(Start, End);
+    const bool bProjectile = Profile->AttackType == ENSVisualEffectType::Arrow ||
+        Profile->AttackType == ENSVisualEffectType::FireArrow;
+    const float TravelDuration = bProjectile
+        ? FMath::Clamp(Distance / FMath::Max(1.0f, Profile->VisualSpeed), 0.24f, 0.72f)
+        : 0.28f;
+    EmitNamed(Profile->AttackEffectId, Profile->AttackType, Start, End,
+        TravelDuration, Profile->bUseArc ? Profile->ArcHeight : 0.0f, 1.0f, bCritical);
+    const float ImpactDelay = bProjectile ? TravelDuration * 0.78f : 0.06f;
+    EmitNamed(Profile->ImpactEffectId, Profile->ImpactType, End, End,
+        0.30f, 0.0f, bCritical ? 1.35f : 1.0f, bCritical, ImpactDelay);
+    if (!Profile->SecondaryEffectId.IsNone())
+        EmitNamed(Profile->SecondaryEffectId, Profile->SecondaryType, End, End,
+            0.46f, 0.0f, 1.0f, false, ImpactDelay);
+}
+
+void UNSVisualEffectSubsystem::EmitAt(const ENSVisualEffectType Type, const FVector2D& Position,
+    const float Duration)
+{
+    Emit(Type, Position, Position, Duration);
+}
+
+void UNSVisualEffectSubsystem::GetActiveEffects(TArray<FNSVisualEffectEvent>& OutEffects)
+{
+    OutEffects.Reset();
+    const UWorld* World = GetWorld();
+    if (!World) return;
+    const float Now = World->GetTimeSeconds();
+    for (FNSVisualEffectEvent& Effect : Effects)
+    {
+        if (Effect.bActive && Now >= Effect.StartTime + Effect.Duration)
+            Effect.bActive = false;
+        if (Effect.bActive && Now >= Effect.StartTime) OutEffects.Add(Effect);
+    }
+    OutEffects.Sort([](const FNSVisualEffectEvent& A, const FNSVisualEffectEvent& B)
+    {
+        return A.Serial < B.Serial;
+    });
+}
+
+void UNSVisualEffectSubsystem::ClearAllEffects()
+{
+    for (FNSVisualEffectEvent& Effect : Effects) Effect.bActive = false;
+    NextPoolIndex = 0;
+}
+
+int32 UNSVisualEffectSubsystem::GetActiveEffectCount()
+{
+    TArray<FNSVisualEffectEvent> Active;
+    GetActiveEffects(Active);
+    return Active.Num();
+}
+
+int32 UNSVisualEffectSubsystem::GetPendingEffectCount() const
+{
+    const UWorld* World = GetWorld();
+    if (!World) return 0;
+    const float Now = World->GetTimeSeconds();
+    int32 Pending = 0;
+    for (const FNSVisualEffectEvent& Effect : Effects)
+        Pending += Effect.bActive && Effect.StartTime > Now;
+    return Pending;
+}
+
+void UNSVisualEffectSubsystem::EmitGameplayEvent(const FNSVisualGameplayEvent& Event)
+{
+    GameplayEvents.Add(Event);
+    if (GameplayEvents.Num() > 128)
+        GameplayEvents.RemoveAt(0, GameplayEvents.Num() - 128, EAllowShrinking::No);
+    GameplayEventDelegate.Broadcast(Event);
+}

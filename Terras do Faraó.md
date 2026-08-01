@@ -2,7 +2,7 @@
 
 > Velocidade, magia solar, cura e controle espacial. Base: **Pirâmide Incompleta**.
 
-## Guerreiros — 16 cópias de cada
+## Guerreiros — pool infinito
 
 | Carta | Ouro | Papel |
 |---|---:|---|
@@ -12,12 +12,14 @@
 | Carruagem do Deserto | 5 | investida e empurrão |
 | Arqueiro do Nilo | 3 | longo alcance e dano adicional |
 
-## Suportes — 2 cópias de cada, sem evolução
+## Suportes — pool infinito, sem evolução
 
 Vento do Deserto, Ritual de Embalsamamento e Riquezas do Nilo.
 
-## Campos — 4 cópias de cada, máximo NV3
+## Campos — pool infinito, máximo NV3
 
 Praga de Gafanhotos, Areia Movediça, Pilar de Hieróglifos e Estátua Guardiã.
 
 Direção visual: ouro, arenito, turquesa, tecidos claros e magia solar. Chave da Base: `base_pharaoh_incomplete_pyramid`.
+
+Raridades e frequência são definidas por carta; consulte [[Docs/Balanceamento_Raridades]].

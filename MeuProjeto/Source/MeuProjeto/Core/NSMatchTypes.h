@@ -6,7 +6,7 @@
 UENUM(BlueprintType)
 enum class ENSMatchPhase : uint8
 {
-    DeckSelection UMETA(DisplayName = "Seleção de Deck"),
+    DeckSelection UMETA(DisplayName = "Escolha de Faccao"),
     Preparation UMETA(DisplayName = "Preparação"),
     Combat UMETA(DisplayName = "Combate"),
     Resolution UMETA(DisplayName = "Resultado"),

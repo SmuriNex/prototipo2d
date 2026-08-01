@@ -5,6 +5,12 @@
 #include "GameFramework/Actor.h"
 #include "NSBoardUnit.generated.h"
 
+class UNSCombatCoordinatorComponent;
+class UNSBoardUnitVisualComponent;
+class USceneComponent;
+class ANSBoardField;
+enum class ENSVisualGameplayEventType : uint8;
+
 UENUM(BlueprintType)
 enum class ENSBoardUnitTeam : uint8
 {
@@ -34,14 +40,43 @@ public:
     void InitializeUnit(ENSBoardUnitKind NewKind, ENSBoardUnitTeam NewTeam,
         int32 NewRow, int32 NewColumn, int32 NewVariant = 1, int32 NewLevel = 1,
         int32 NewStackCount = 1, FName NewVisualId = NAME_None,
-        ENSCardAbility NewAbility = ENSCardAbility::None, FGuid NewSourceCardInstanceId = FGuid());
+        ENSCardAbility NewAbility = ENSCardAbility::None, FGuid NewSourceCardInstanceId = FGuid(),
+        FName NewCardId = NAME_None);
     UFUNCTION(BlueprintCallable, Category = "Board Unit")
     void SetStackCount(int32 NewStackCount, bool bRestoreHealth = true);
+    void SetBaseStatMultiplier(float NewMultiplier);
     void ConfigureFormation(int32 NewFormationIndex, int32 NewFormationCount);
     bool UpgradeToLevel(int32 NewLevel);
+    void RestoreLevelForTransaction(int32 PreviousLevel);
+    void ForceNextUpgradeFailureForTest() { bForceNextUpgradeFailureForTest = true; }
+    void SetGridCell(int32 NewRow, int32 NewColumn);
+    void SetCombatCoordinator(UNSCombatCoordinatorComponent* Coordinator);
     void BeginAutoCombat();
     void ResetForPreparation();
-    void ReceiveUnitDamage(float Damage, ANSBoardUnit* DamageSource);
+    void ReceiveUnitDamage(float Damage, ANSBoardUnit* DamageSource, bool bCritical = false);
+    void ReceiveFieldDamage(float Damage);
+    void ApplyShield(float Amount);
+    void ApplyTemporaryBuff(float MoveMultiplier, float AttackIntervalMultiplier,
+        float Duration, float MaxHealthDrainPerSecond = 0.0f);
+    void ApplyPermanentAttackMultiplier(float Multiplier);
+    bool ApplyPermanentBuff(const FNSBuffInstance& Buff);
+    void RestorePermanentBuffs(const TArray<FNSBuffInstance>& Buffs);
+    void ClearPermanentBuffs();
+    FNSResolvedUnitStats GetResolvedStats() const;
+    void GetInspectionBuffs(TArray<FNSBuffInstance>& OutBuffs) const;
+    void ApplyCombatDebuff(float MoveMultiplier, float AttackIntervalMultiplier, float Duration);
+    void ApplyRoot(float Duration);
+    void ApplyForcedMovement(const FVector2D& Direction, float Distance, float Duration);
+    void ApplyInvasionMomentum(float MoveMultiplier, float AttackSpeedMultiplier,
+        float ControlDurationResistance, float Duration);
+    void SetChampion(bool bNewChampion, float BasicAttackMultiplier = 1.20f);
+    void SetAttackOrientation(bool bAttackingFromRight) { bInvasionAttacker = bAttackingFromRight; }
+    void ResetSynergyModifiers();
+    void AddSynergyModifier(FName Source, float DamageMultiplier = 1.0f,
+        float DamageTakenMultiplier = 1.0f, float AttackIntervalMultiplier = 1.0f,
+        float HealMultiplier = 1.0f, float CritChanceBonus = 0.0f,
+        float PushMultiplier = 1.0f);
+    void MarkRecentlyPulled(float Duration) { RecentlyPulledRemaining = FMath::Max(RecentlyPulledRemaining, Duration); }
 
     ENSBoardUnitTeam GetUnitTeam() const { return Team; }
     ENSBoardUnitKind GetUnitKind() const { return Kind; }
@@ -53,7 +88,13 @@ public:
     int32 GetActiveMemberCount() const;
     int32 GetCombatUnitCount() const;
     FName GetVisualId() const { return VisualId; }
+    // Gancho deterministico usado apenas pelos testes visuais de artefatos. A
+    // troca e observada pelo componente visual no tick seguinte e permite
+    // validar tanto a resolucao de um id valido quanto o fallback global.
+    void SetVisualIdForTest(FName NewVisualId) { VisualId = NewVisualId; }
     ENSCardAbility GetAbility() const { return Ability; }
+    ENSCombatRole GetCombatRole() const { return CombatRole; }
+    FName GetCardId() const { return CardId; }
     const FGuid& GetSourceCardInstanceId() const { return SourceCardInstanceId; }
     int32 GetFormationIndex() const { return FormationIndex; }
     int32 GetFormationCount() const { return FormationCount; }
@@ -61,13 +102,36 @@ public:
     float GetVisualColumn() const { return VisualColumn; }
     float GetHealth() const { return Health; }
     float GetMaxHealth() const { return MaxHealth; }
+    float GetShield() const { return Shield; }
     bool IsUnitAlive() const { return bAlive; }
     bool HasMovedDuringCombat() const { return bMovedDuringCombat; }
     bool HasAttackedDuringCombat() const { return bAttackedDuringCombat; }
+    bool IsRooted() const { return RootRemaining > 0.0f; }
+    bool IsSlowed() const { return CombatDebuffRemaining > 0.0f && CombatMoveMultiplier < 0.99f; }
+    float GetTemporaryBuffRemaining() const { return TemporaryBuffRemaining; }
+    float GetPendingCombatAttackMultiplier() const { return PendingCombatAttackMultiplier; }
+    float GetBaseStatMultiplier() const { return BaseStatMultiplier; }
+    float GetTemporaryMoveMultiplier() const { return TemporaryMoveMultiplier; }
+    float GetTemporaryAttackIntervalMultiplier() const { return TemporaryAttackIntervalMultiplier; }
+    bool IsChampion() const { return bChampion; }
+    bool IsInvasionAttacker() const { return bInvasionAttacker; }
+    bool WasRecentlyPulled() const { return RecentlyPulledRemaining > 0.0f; }
+    int32 GetActiveSynergyCount() const { return ActiveSynergySources.Num(); }
+    bool HasInvasionMomentum() const { return ControlResistanceRemaining > 0.0f && bInvasionAttacker; }
+    const TArray<FName>& GetActiveSynergySources() const { return ActiveSynergySources; }
+    float GetSynergyDamageMultiplier() const { return SynergyDamageMultiplier; }
+    float GetSynergyDamageTakenMultiplier() const { return SynergyDamageTakenMultiplier; }
+    float GetSynergyAttackIntervalMultiplier() const { return SynergyAttackIntervalMultiplier; }
+    float GetSynergyHealMultiplier() const { return SynergyHealMultiplier; }
+    float GetFacingTargetColumn() const;
+    const TArray<FNSBuffInstance>& GetPermanentBuffs() const { return PermanentBuffs; }
+    UNSBoardUnitVisualComponent* GetVisualComponent() const { return VisualComponent; }
 
 private:
     ANSBoardUnit* FindNearestEnemy() const;
+    ANSBoardField* FindNearestEnemyField() const;
     void ConfigureStats();
+    float GetAbilityParameter(FName Parameter, float Fallback) const;
 
     UPROPERTY(Replicated)
     ENSBoardUnitTeam Team = ENSBoardUnitTeam::Player;
@@ -96,6 +160,12 @@ private:
 
     UPROPERTY(Replicated)
     ENSCardAbility Ability = ENSCardAbility::None;
+
+    UPROPERTY(Replicated)
+    ENSCombatRole CombatRole = ENSCombatRole::None;
+
+    UPROPERTY(Replicated)
+    FName CardId = NAME_None;
 
     UPROPERTY(Replicated)
     FGuid SourceCardInstanceId;
@@ -127,11 +197,64 @@ private:
     float AttackInterval = 0.75f;
     float AttackRange = 0.58f;
     float AttackCooldown = 0.0f;
+    float Shield = 0.0f;
+    float TemporaryMoveMultiplier = 1.0f;
+    float TemporaryAttackIntervalMultiplier = 1.0f;
+    float TemporaryBuffRemaining = 0.0f;
+    float TemporaryHealthDrainPerSecond = 0.0f;
+    float PendingCombatAttackMultiplier = 1.0f;
+    float ActiveCombatAttackMultiplier = 1.0f;
+    float BaseStatMultiplier = 1.0f;
+    float CombatMoveMultiplier = 1.0f;
+    float CombatAttackIntervalMultiplier = 1.0f;
+    float CombatDebuffRemaining = 0.0f;
+    float RootRemaining = 0.0f;
+    float ControlResistanceRemaining = 0.0f;
+    float ControlDurationMultiplier = 1.0f;
+    float ChampionAttackMultiplier = 1.0f;
+    float SynergyDamageMultiplier = 1.0f;
+    float SynergyDamageTakenMultiplier = 1.0f;
+    float SynergyAttackIntervalMultiplier = 1.0f;
+    float SynergyHealMultiplier = 1.0f;
+    float SynergyCritChanceBonus = 0.0f;
+    float SynergyPushMultiplier = 1.0f;
+    float RecentlyPulledRemaining = 0.0f;
+    TArray<FNSBuffInstance> PermanentBuffs;
+    float PermanentAttackMultiplier = 1.0f;
+    float PermanentDefenseBonus = 0.0f;
+    float PermanentHealthMultiplier = 1.0f;
+    float PermanentMoveMultiplier = 1.0f;
+    float PermanentAttackSpeedMultiplier = 1.0f;
+    float PermanentRangeBonus = 0.0f;
+    float PermanentCritChanceBonus = 0.0f;
+    float PermanentCritDamageMultiplier = 1.0f;
+    float PermanentShieldBonus = 0.0f;
+    bool bChampion = false;
+    bool bInvasionAttacker = false;
+    TArray<FName> ActiveSynergySources;
+    FVector2D ForcedMovementDirection = FVector2D::ZeroVector;
+    float ForcedMovementSpeed = 0.0f;
+    float ForcedMovementRemaining = 0.0f;
     bool bInCombat = false;
     bool bMovedDuringCombat = false;
     bool bAttackedDuringCombat = false;
+    bool bForceNextUpgradeFailureForTest = false;
     TWeakObjectPtr<ANSBoardUnit> CurrentTarget;
+    TWeakObjectPtr<ANSBoardField> CurrentFieldTarget;
+    TWeakObjectPtr<UNSCombatCoordinatorComponent> CombatCoordinator;
+    FRandomStream CombatRandom;
+    int32 CombatRandomSeed = 1;
+
+    UPROPERTY(VisibleAnywhere, Category = "Visual")
+    TObjectPtr<USceneComponent> SceneRoot;
+
+    UPROPERTY(VisibleAnywhere, Category = "Visual")
+    TObjectPtr<UNSBoardUnitVisualComponent> VisualComponent;
 
     void HealUnit(float Amount);
+    void ApplyDamageInternal(float Damage);
     FVector2D GetFormationOffset() const;
+    void RebuildPermanentModifiers();
+    void EmitVisualGameplayEvent(ENSVisualGameplayEventType Type, float Value = 0.0f,
+        const FString& Context = FString()) const;
 };

@@ -1,0 +1,1094 @@
+#include "UI/NSBoardHUDWidget.h"
+
+#include "Base/NSBaseProgressionComponent.h"
+#include "Blueprint/WidgetTree.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
+#include "Board/NSBoardGameMode.h"
+#include "Board/NSBoardField.h"
+#include "Board/NSBoardPlayerController.h"
+#include "Board/NSBoardStateComponent.h"
+#include "Cards/NSDeckComponent.h"
+#include "Components/Border.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/Image.h"
+#include "Components/ProgressBar.h"
+#include "Components/TextBlock.h"
+#include "Core/NSBoardPlayerState.h"
+#include "Core/NSMatchGameState.h"
+#include "Engine/GameInstance.h"
+#include "UI/NSCardWidget.h"
+#include "UI/NSDeckOptionWidget.h"
+#include "UI/NSEntityInspectionPanel.h"
+#include "UI/NSSynergyPanelWidget.h"
+#include "Visual/NSVisualCatalogSubsystem.h"
+#include "Visual/NSVisualBrush.h"
+#include "Visual/NSBoardUnitVisualComponent.h"
+#include "Visual/NSBoardFieldVisualComponent.h"
+#include "Visual/NSUnitVisualWidget.h"
+#include "Visual/NSFieldVisualWidget.h"
+#include "Visual/NSVisualEffectSubsystem.h"
+#include "Combat/NSCombatCoordinatorComponent.h"
+#include "Units/NSBoardUnit.h"
+#include "Styling/CoreStyle.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
+
+namespace NSBoardUMG
+{
+    template <typename T>
+    T* Add(UWidgetTree* Tree, UCanvasPanel* Canvas, const FName Name, const int32 Z = 0)
+    {
+        T* Widget = Tree->ConstructWidget<T>(T::StaticClass(), Name);
+        UCanvasPanelSlot* Slot = Canvas->AddChildToCanvas(Widget);
+        Slot->SetZOrder(Z);
+        return Widget;
+    }
+
+    void Place(UWidget* Widget, const FBox2D& Box)
+    {
+        if (!Widget || !Box.bIsValid) return;
+        if (UCanvasPanelSlot* Slot = Cast<UCanvasPanelSlot>(Widget->Slot))
+        {
+            Slot->SetPosition(Box.Min);
+            Slot->SetSize(Box.GetSize());
+        }
+    }
+
+    void Place(UWidget* Widget, const FVector2D& Position, const FVector2D& Size)
+    {
+        if (!Widget) return;
+        if (UCanvasPanelSlot* Slot = Cast<UCanvasPanelSlot>(Widget->Slot))
+        {
+            Slot->SetPosition(Position);
+            Slot->SetSize(Size);
+        }
+    }
+}
+
+void UNSBoardHUDWidget::NativeOnInitialized()
+{
+    Super::NativeOnInitialized();
+    if (!WidgetTree || WidgetTree->RootWidget) return;
+    RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("BoardHUDRoot"));
+    RootCanvas->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+    WidgetTree->RootWidget = RootCanvas;
+
+    ScreenBackground = NSBoardUMG::Add<UBorder>(WidgetTree, RootCanvas, TEXT("ScreenBackground"), -20);
+    ScreenBackground->SetBrushColor(FLinearColor(0.012f, 0.018f, 0.024f, 1.0f));
+    if (UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(ScreenBackground->Slot))
+    {
+        CanvasSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+        CanvasSlot->SetOffsets(FMargin(0.0f));
+    }
+
+    BuildGameLayer();
+    BuildDeckSelectionLayer();
+}
+
+bool UNSBoardHUDWidget::IsMatchHudFactionPanelRemoved() const
+{
+    return DeckPile && DeckPile->GetVisibility() == ESlateVisibility::Collapsed &&
+        HandHeader && !HandHeader->GetText().ToString().Contains(TEXT("FACÇÃO"));
+}
+
+void UNSBoardHUDWidget::BuildGameLayer()
+{
+    GameLayer = NSBoardUMG::Add<UCanvasPanel>(WidgetTree, RootCanvas, TEXT("GameLayer"), 0);
+    if (UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(GameLayer->Slot))
+    {
+        CanvasSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+        CanvasSlot->SetOffsets(FMargin(0.0f));
+    }
+    GameLayer->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+
+    ArenaFrame = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer, TEXT("ArenaFrame"), 0);
+    ArenaFrame->SetBrushColor(FLinearColor(0.46f, 0.28f, 0.10f, 1.0f));
+    ArenaFrame->SetPadding(FMargin(5.0f));
+    ArenaImage = NSBoardUMG::Add<UImage>(WidgetTree, GameLayer, TEXT("ArenaImage"), 1);
+    ArenaImage->SetVisibility(ESlateVisibility::HitTestInvisible);
+
+    TopBar = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer, TEXT("TopBar"), 10);
+    TopBar->SetBrushColor(FLinearColor(0.025f, 0.035f, 0.045f, 0.96f));
+    TopBar->SetPadding(FMargin(3.0f));
+    RoundText = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer, TEXT("RoundText"), 11);
+    PhaseTimerText = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer, TEXT("PhaseTimerText"), 11);
+    EconomyText = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer, TEXT("EconomyText"), 11);
+    OpponentText = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer, TEXT("OpponentText"), 11);
+    for (UTextBlock* Text : {RoundText.Get(), PhaseTimerText.Get(), EconomyText.Get(), OpponentText.Get()})
+    {
+        Text->SetJustification(ETextJustify::Center);
+        Text->SetColorAndOpacity(FSlateColor(FLinearColor(0.92f, 0.91f, 0.80f)));
+        Text->SetShadowOffset(FVector2D(1.0f, 1.0f));
+        Text->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 11));
+    }
+    PhaseTimerText->SetColorAndOpacity(FSlateColor(FLinearColor(0.98f, 0.73f, 0.18f)));
+
+    StandingsPanel = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer, TEXT("StandingsPanel"), 10);
+    StandingsPanel->SetBrushColor(FLinearColor(0.025f, 0.035f, 0.043f, 0.96f));
+    StandingsTitle = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer, TEXT("StandingsTitle"), 11);
+    StandingsTitle->SetText(NSLOCTEXT("NSVisual", "Players", "JOGADORES"));
+    StandingsTitle->SetJustification(ETextJustify::Center);
+    StandingsTitle->SetColorAndOpacity(FSlateColor(FLinearColor(0.66f, 0.73f, 0.74f)));
+    StandingsTitle->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 8));
+    for (int32 Index = 0; Index < 8; ++Index)
+    {
+        UBorder* Row = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer,
+            *FString::Printf(TEXT("StandingRow%d"), Index), 11);
+        Row->SetBrushColor(FLinearColor(0.05f, 0.065f, 0.075f, 0.92f));
+        UTextBlock* Name = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer,
+            *FString::Printf(TEXT("StandingName%d"), Index), 12);
+        Name->SetJustification(ETextJustify::Center);
+        Name->SetColorAndOpacity(FSlateColor(FLinearColor(0.88f, 0.88f, 0.80f)));
+        Name->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 8));
+        UProgressBar* Health = NSBoardUMG::Add<UProgressBar>(WidgetTree, GameLayer,
+            *FString::Printf(TEXT("StandingHealth%d"), Index), 12);
+        Health->SetPercent(1.0f);
+        Health->SetFillColorAndOpacity(FLinearColor(0.20f, 0.76f, 0.30f));
+        StandingRows.Add(Row);
+        StandingNames.Add(Name);
+        StandingHealth.Add(Health);
+    }
+
+    HandPanel = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer, TEXT("HandPanel"), 10);
+    HandPanel->SetBrushColor(FLinearColor(0.022f, 0.031f, 0.038f, 0.97f));
+    HandHeader = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer, TEXT("HandHeader"), 11);
+    HandHeader->SetColorAndOpacity(FSlateColor(FLinearColor(0.76f, 0.80f, 0.77f)));
+    HandHeader->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
+    for (int32 Index = 0; Index < 5; ++Index)
+    {
+        UNSCardWidget* Card = NSBoardUMG::Add<UNSCardWidget>(WidgetTree, GameLayer,
+            *FString::Printf(TEXT("Card%d"), Index), 13);
+        CardWidgets.Add(Card);
+    }
+    DeckPile = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer, TEXT("DeckPile"), 12);
+    DeckPile->SetBrushColor(FLinearColor(0.13f, 0.18f, 0.36f, 1.0f));
+    DeckPile->SetPadding(FMargin(5.0f));
+    DeckPileText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("DeckPileText"));
+    DeckPileText->SetJustification(ETextJustify::Center);
+    DeckPileText->SetColorAndOpacity(FSlateColor(FLinearColor(0.86f, 0.89f, 1.0f)));
+    DeckPileText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 10));
+    DeckPile->SetContent(DeckPileText);
+    DeckPile->SetVisibility(ESlateVisibility::Collapsed);
+
+    ChampionToken = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer, TEXT("ChampionToken"), 14);
+    ChampionToken->SetBrushColor(FLinearColor(0.38f, 0.25f, 0.045f, 0.98f));
+    ChampionToken->SetPadding(FMargin(4.0f));
+    ChampionTokenText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("ChampionTokenText"));
+    ChampionTokenText->SetJustification(ETextJustify::Center);
+    ChampionTokenText->SetAutoWrapText(true);
+    ChampionTokenText->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.86f, 0.32f)));
+    ChampionTokenText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
+    ChampionToken->SetContent(ChampionTokenText);
+    SynergyPanel = NSBoardUMG::Add<UNSSynergyPanelWidget>(WidgetTree, GameLayer, TEXT("SynergyPanel"), 14);
+    InspectionPanel = NSBoardUMG::Add<UNSEntityInspectionPanel>(WidgetTree, GameLayer,
+        TEXT("InspectionPanel"), 31);
+
+    BasePanel = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer, TEXT("BasePanel"), 7);
+    BasePanel->SetBrushColor(FLinearColor(0.04f, 0.05f, 0.055f, 0.84f));
+    BaseImage = NSBoardUMG::Add<UImage>(WidgetTree, GameLayer, TEXT("BaseImage"), 8);
+    // A base ja faz parte da arte da arena. Esta imagem duplicava e recortava a mesma base.
+    BaseImage->SetVisibility(ESlateVisibility::Collapsed);
+    BaseText = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer, TEXT("BaseText"), 9);
+    BaseText->SetJustification(ETextJustify::Center);
+    BaseText->SetAutoWrapText(true);
+    BaseText->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.92f, 0.68f)));
+    BaseText->SetShadowOffset(FVector2D(1.0f, 1.0f));
+    BaseText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 8));
+
+    InteractionText = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer, TEXT("InteractionText"), 30);
+    InteractionText->SetJustification(ETextJustify::Center);
+    InteractionText->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.78f, 0.18f)));
+    InteractionText->SetShadowOffset(FVector2D(2.0f, 2.0f));
+    InteractionText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 10));
+    RoundBanner = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer, TEXT("RoundBanner"), 25);
+    RoundBanner->SetJustification(ETextJustify::Center);
+    RoundBanner->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.92f, 0.64f)));
+    RoundBanner->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 16));
+
+    for (int32 Index = 0; Index < NSBoardGrid::TotalColumns * NSBoardGrid::Rows; ++Index)
+    {
+        UBorder* Highlight = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer,
+            *FString::Printf(TEXT("CellHighlight%d"), Index), 20);
+        Highlight->SetVisibility(ESlateVisibility::Collapsed);
+        Highlight->SetPadding(FMargin(3.0f));
+        CellHighlights.Add(Highlight);
+    }
+    AreaPreview = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer, TEXT("AreaPreview"), 21);
+    AreaPreview->SetBrush(FSlateRoundedBoxBrush(FLinearColor::White, 96.0f));
+    AreaPreview->SetBrushColor(FLinearColor(0.14f, 0.80f, 1.0f, 0.12f));
+    AreaPreview->SetVisibility(ESlateVisibility::Collapsed);
+    PlacementPreview = NSBoardUMG::Add<UImage>(WidgetTree, GameLayer, TEXT("PlacementPreview"), 22);
+    PlacementPreview->SetVisibility(ESlateVisibility::Collapsed);
+    PlacementPreview->SetRenderOpacity(0.62f);
+    DragGhost = NSBoardUMG::Add<UImage>(WidgetTree, GameLayer, TEXT("DragGhost"), 40);
+    DragGhost->SetVisibility(ESlateVisibility::Collapsed);
+    DragGhost->SetRenderOpacity(0.82f);
+    DragGhostText = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer, TEXT("DragGhostText"), 41);
+    DragGhostText->SetVisibility(ESlateVisibility::Collapsed);
+    DragGhostText->SetJustification(ETextJustify::Center);
+    DragGhostText->SetColorAndOpacity(FSlateColor(FLinearColor::White));
+    DragGhostText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
+
+    // Pool persistente: nenhum widget de VFX e criado durante o combate.
+    for (int32 Index = 0; Index < 64; ++Index)
+    {
+        UBorder* Line = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer,
+            *FString::Printf(TEXT("EffectLine%d"), Index), 24);
+        Line->SetVisibility(ESlateVisibility::Collapsed);
+        UBorder* Burst = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer,
+            *FString::Printf(TEXT("EffectBurst%d"), Index), 23);
+        Burst->SetBrush(FSlateRoundedBoxBrush(FLinearColor::White, 96.0f));
+        Burst->SetVisibility(ESlateVisibility::Collapsed);
+        UTextBlock* Label = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer,
+            *FString::Printf(TEXT("EffectLabel%d"), Index), 25);
+        Label->SetJustification(ETextJustify::Center);
+        Label->SetShadowOffset(FVector2D(1.0f, 1.0f));
+        Label->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 8));
+        Label->SetVisibility(ESlateVisibility::Collapsed);
+        EffectLines.Add(Line);
+        EffectBursts.Add(Burst);
+        EffectLabels.Add(Label);
+    }
+    SpriteArtifactDebugPanel = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer,
+        TEXT("SpriteArtifactDebugPanel"), 90);
+    SpriteArtifactDebugPanel->SetBrushColor(FLinearColor(0.01f, 0.015f, 0.02f, 0.94f));
+    SpriteArtifactDebugPanel->SetPadding(FMargin(8.0f));
+    SpriteArtifactDebugText = WidgetTree->ConstructWidget<UTextBlock>(
+        UTextBlock::StaticClass(), TEXT("SpriteArtifactDebugText"));
+    SpriteArtifactDebugText->SetAutoWrapText(true);
+    SpriteArtifactDebugText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 8));
+    SpriteArtifactDebugText->SetColorAndOpacity(FSlateColor(FLinearColor(0.65f, 0.95f, 1.0f)));
+    SpriteArtifactDebugPanel->SetContent(SpriteArtifactDebugText);
+    SpriteArtifactDebugPanel->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void UNSBoardHUDWidget::BuildDeckSelectionLayer()
+{
+    DeckSelectionLayer = NSBoardUMG::Add<UCanvasPanel>(WidgetTree, RootCanvas, TEXT("DeckSelectionLayer"), 50);
+    if (UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(DeckSelectionLayer->Slot))
+    {
+        CanvasSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+        CanvasSlot->SetOffsets(FMargin(0.0f));
+    }
+    DeckSelectionLayer->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+    UBorder* Backdrop = NSBoardUMG::Add<UBorder>(WidgetTree, DeckSelectionLayer, TEXT("DeckBackdrop"), 0);
+    Backdrop->SetBrushColor(FLinearColor(0.008f, 0.014f, 0.020f, 0.98f));
+    if (UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(Backdrop->Slot))
+    {
+        CanvasSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+        CanvasSlot->SetOffsets(FMargin(0.0f));
+    }
+    DeckSelectionTitle = NSBoardUMG::Add<UTextBlock>(WidgetTree, DeckSelectionLayer,
+        TEXT("DeckSelectionTitle"), 2);
+    DeckSelectionTitle->SetText(NSLOCTEXT("NSVisual", "ChooseYourFaction", "ESCOLHA SUA FACÇÃO"));
+    DeckSelectionTitle->SetJustification(ETextJustify::Center);
+    DeckSelectionTitle->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.91f, 0.67f)));
+    DeckSelectionTitle->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 16));
+    DeckSelectionSubtitle = NSBoardUMG::Add<UTextBlock>(WidgetTree, DeckSelectionLayer,
+        TEXT("DeckSelectionSubtitle"), 2);
+    DeckSelectionSubtitle->SetText(NSLOCTEXT("NSVisual", "ChooseFactionSubtitle",
+        "Sua escolha define a Base, as unidades e a identidade visual da arena"));
+    DeckSelectionSubtitle->SetJustification(ETextJustify::Center);
+    DeckSelectionSubtitle->SetColorAndOpacity(FSlateColor(FLinearColor(0.66f, 0.72f, 0.74f)));
+    DeckSelectionSubtitle->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 10));
+    PharaohOption = NSBoardUMG::Add<UNSDeckOptionWidget>(WidgetTree, DeckSelectionLayer,
+        TEXT("PharaohOption"), 3);
+    SteamOption = NSBoardUMG::Add<UNSDeckOptionWidget>(WidgetTree, DeckSelectionLayer,
+        TEXT("SteamOption"), 3);
+}
+
+void UNSBoardHUDWidget::Refresh(const FNSBoardScreenLayout& Layout,
+    ANSBoardPlayerController* Controller, const ANSMatchGameState* MatchState)
+{
+    if (!RootCanvas || !Controller) return;
+    CurrentViewportScale = FMath::Max(0.1f, UWidgetLayoutLibrary::GetViewportScale(this));
+    const FNSBoardScreenLayout VisualLayout = FNSBoardScreenLayout::Calculate(
+        Layout.ViewWidth / CurrentViewportScale, Layout.ViewHeight / CurrentViewportScale);
+    const bool bSelectingDeck = Controller->IsAwaitingDeckSelection();
+    GameLayer->SetVisibility(bSelectingDeck ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+    DeckSelectionLayer->SetVisibility(bSelectingDeck
+        ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+    if (bSelectingDeck)
+    {
+        RefreshDeckSelection(VisualLayout, Controller);
+        return;
+    }
+
+    UNSVisualCatalogSubsystem* VisualCatalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
+    const ANSBoardGameMode* PresentationMode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const ENSDeckTheme Theme = PresentationMode
+        ? PresentationMode->GetPresentedFaction() : Controller->GetSelectedDeckTheme();
+    NSBoardUMG::Place(ArenaFrame, VisualLayout.ArenaBox);
+    const float Border = 5.0f * VisualLayout.PixelScale;
+    NSBoardUMG::Place(ArenaImage, VisualLayout.ArenaBox.Min + FVector2D(Border, Border),
+        VisualLayout.ArenaBox.GetSize() - FVector2D(Border * 2.0f, Border * 2.0f));
+    if (ArenaImage && VisualCatalog)
+        ArenaImage->SetBrushFromTexture(VisualCatalog->GetArenaTexture(Theme), true);
+    ArenaFrame->SetBrushColor(Theme == ENSDeckTheme::SteamAge
+        ? FLinearColor(0.40f, 0.24f, 0.12f) : FLinearColor(0.62f, 0.40f, 0.12f));
+
+    RefreshTopBar(VisualLayout, Controller, MatchState);
+    RefreshWorldPresentations(VisualLayout);
+    RefreshVisualEffects(VisualLayout);
+    RefreshSpriteArtifactDebug(VisualLayout, Controller);
+    RefreshStandings(VisualLayout, MatchState);
+    RefreshHand(VisualLayout, Controller);
+    RefreshBase(VisualLayout, Controller);
+    RefreshInformationRail(VisualLayout, Controller);
+    RefreshInteraction(VisualLayout, Controller);
+}
+
+void UNSBoardHUDWidget::RefreshVisualEffects(const FNSBoardScreenLayout& Layout)
+{
+    for (int32 Index = 0; Index < EffectLines.Num(); ++Index)
+    {
+        EffectLines[Index]->SetVisibility(ESlateVisibility::Collapsed);
+        EffectBursts[Index]->SetVisibility(ESlateVisibility::Collapsed);
+        EffectLabels[Index]->SetVisibility(ESlateVisibility::Collapsed);
+    }
+    UNSVisualEffectSubsystem* Effects = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr;
+    if (!Effects) return;
+    TArray<FNSVisualEffectEvent> Active;
+    Effects->GetActiveEffects(Active);
+    const float Now = GetWorld()->GetTimeSeconds();
+    const ANSBoardPlayerController* DebugController = Cast<ANSBoardPlayerController>(GetOwningPlayer());
+    const bool bDebugFiltering = DebugController && DebugController->IsSpriteArtifactDebugEnabled();
+    auto ToScreen = [&Layout](const FVector2D& Position)
+    {
+        return Layout.GridOrigin + FVector2D((Position.X + 0.5f) * Layout.CellSize.X,
+            (Position.Y + 0.5f) * Layout.CellSize.Y);
+    };
+    int32 LineCursor = 0, BurstCursor = 0, LabelCursor = 0;
+    auto DrawLine = [this, &LineCursor](const FVector2D& A, const FVector2D& B,
+        const FLinearColor& Color, const float Width)
+    {
+        if (!EffectLines.IsValidIndex(LineCursor) || A.Equals(B, 0.5f)) return;
+        UBorder* Line = EffectLines[LineCursor++];
+        const FVector2D Delta = B - A;
+        const float Length = Delta.Size();
+        NSBoardUMG::Place(Line, (A + B) * 0.5f - FVector2D(Length * 0.5f, Width * 0.5f),
+            FVector2D(Length, Width));
+        Line->SetBrushColor(Color);
+        Line->SetRenderTransformPivot(FVector2D(0.5f));
+        FWidgetTransform Transform;
+        Transform.Angle = FMath::RadiansToDegrees(FMath::Atan2(Delta.Y, Delta.X));
+        Line->SetRenderTransform(Transform);
+        Line->SetVisibility(ESlateVisibility::HitTestInvisible);
+    };
+    auto DrawBurst = [this, &BurstCursor](const FVector2D& Position, const float Radius,
+        const FLinearColor& Color, const float Scale = 1.0f)
+    {
+        if (!EffectBursts.IsValidIndex(BurstCursor)) return;
+        UBorder* Burst = EffectBursts[BurstCursor++];
+        NSBoardUMG::Place(Burst, Position - FVector2D(Radius * 0.5f), FVector2D(Radius));
+        Burst->SetBrushColor(Color);
+        Burst->SetRenderScale(FVector2D(Scale));
+        Burst->SetVisibility(ESlateVisibility::HitTestInvisible);
+    };
+    auto DrawLabel = [this, &LabelCursor](const FVector2D& Position, const TCHAR* Label,
+        const FLinearColor& Color)
+    {
+        if (!EffectLabels.IsValidIndex(LabelCursor)) return;
+        UTextBlock* TextWidget = EffectLabels[LabelCursor++];
+        NSBoardUMG::Place(TextWidget, Position - FVector2D(55.0f, 30.0f), FVector2D(110.0f, 24.0f));
+        TextWidget->SetText(FText::FromString(Label));
+        TextWidget->SetColorAndOpacity(FSlateColor(Color));
+        TextWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+    };
+
+    const int32 First = FMath::Max(0, Active.Num() - 28);
+    for (int32 Index = First; Index < Active.Num(); ++Index)
+    {
+        const FNSVisualEffectEvent& Effect = Active[Index];
+        const bool bProjectile = Effect.Type == ENSVisualEffectType::Arrow ||
+            Effect.Type == ENSVisualEffectType::FireArrow || Effect.Type == ENSVisualEffectType::Mortar;
+        if (bDebugFiltering && bProjectile && !DebugController->DebugShowsProjectiles()) continue;
+        if (bDebugFiltering && !bProjectile && !DebugController->DebugShowsEffects()) continue;
+        const float Progress = FMath::Clamp((Now - Effect.StartTime) / Effect.Duration, 0.0f, 1.0f);
+        const float Fade = 1.0f - Progress;
+        const FVector2D Start = ToScreen(Effect.Start);
+        const FVector2D End = ToScreen(Effect.End);
+        const FVector2D Delta = End - Start;
+        const FVector2D Perp = Delta.IsNearlyZero() ? FVector2D(0.0f, 1.0f)
+            : FVector2D(-Delta.Y, Delta.X).GetSafeNormal();
+        const float Pulse = 0.74f + FMath::Sin(Progress * PI) * 0.52f;
+        switch (Effect.Type)
+        {
+        case ENSVisualEffectType::Arrow:
+        case ENSVisualEffectType::FireArrow:
+        {
+            const FVector2D Position = FMath::Lerp(Start, End, Progress);
+            const FVector2D Tail = FMath::Lerp(Start, End, FMath::Max(0.0f, Progress - 0.12f));
+            const FLinearColor BaseColor = Effect.Tint.Equals(FLinearColor::White)
+                ? (Effect.Type == ENSVisualEffectType::FireArrow
+                    ? FLinearColor(1.0f, 0.30f, 0.04f)
+                    : FLinearColor(1.0f, 0.84f, 0.28f))
+                : Effect.Tint;
+            const FLinearColor Color(BaseColor.R, BaseColor.G, BaseColor.B, Fade);
+            DrawLine(Tail, Position, Color, Effect.LineWidth);
+            DrawBurst(Position, 12.0f, FLinearColor(Color.R, Color.G, Color.B, 0.82f));
+            if (Progress > 0.72f) DrawBurst(End, 34.0f, FLinearColor(Color.R, Color.G, Color.B, 0.25f * Fade), Pulse);
+            break;
+        }
+        case ENSVisualEffectType::Mortar:
+        {
+            FVector2D Position = FMath::Lerp(Start, End, Progress);
+            Position.Y -= FMath::Sin(Progress * PI) * Effect.ArcHeight * Layout.CellSize.Y;
+            const float PreviousProgress = FMath::Max(0.0f, Progress - 0.06f);
+            FVector2D Previous = FMath::Lerp(Start, End, PreviousProgress);
+            Previous.Y -= FMath::Sin(PreviousProgress * PI) * Effect.ArcHeight * Layout.CellSize.Y;
+            DrawLine(Previous, Position, FLinearColor(0.95f, 0.42f, 0.12f, Fade), 7.0f);
+            DrawBurst(Position, 16.0f, FLinearColor(0.18f, 0.12f, 0.08f, 0.92f));
+            if (Progress > 0.70f)
+                DrawBurst(End, 92.0f * Effect.Intensity,
+                    FLinearColor(1.0f, 0.25f, 0.04f, 0.34f * Fade), Pulse);
+            break;
+        }
+        case ENSVisualEffectType::Lightning:
+        {
+            FVector2D Previous = Start;
+            constexpr int32 Segments = 6;
+            for (int32 Segment = 1; Segment <= Segments; ++Segment)
+            {
+                const float T = static_cast<float>(Segment) / Segments;
+                FVector2D Point = FMath::Lerp(Start, End, T);
+                if (Segment < Segments)
+                    Point += Perp * FMath::Sin((Effect.Seed + Segment * 19) * 0.71f) *
+                        (9.0f + 5.0f * Effect.Intensity);
+                DrawLine(Previous, Point, FLinearColor(0.18f, 0.92f, 1.0f, Fade), 4.0f);
+                Previous = Point;
+            }
+            DrawBurst(End, 30.0f, FLinearColor(0.22f, 0.92f, 1.0f, 0.30f * Fade), Pulse);
+            break;
+        }
+        case ENSVisualEffectType::RailBeam:
+            DrawLine(Start, End, FLinearColor(0.10f, 0.90f, 1.0f, 0.85f * Fade), 13.0f);
+            DrawLine(Start, End, FLinearColor(0.92f, 1.0f, 1.0f, Fade), 4.0f);
+            DrawBurst(End, 48.0f, FLinearColor(0.15f, 0.90f, 1.0f, 0.28f * Fade), Pulse);
+            break;
+        case ENSVisualEffectType::MeleeSlash:
+        {
+            const FLinearColor BaseColor = Effect.Tint.Equals(FLinearColor::White)
+                ? FLinearColor(1.0f, 0.92f, 0.62f) : Effect.Tint;
+            DrawLine(FMath::Lerp(Start, End, 0.52f) - Perp * 18.0f,
+                End + Perp * 15.0f,
+                FLinearColor(BaseColor.R, BaseColor.G, BaseColor.B, Fade), Effect.LineWidth);
+            if (Effect.EffectId == TEXT("bastet_multi_slash"))
+                DrawLine(FMath::Lerp(Start, End, 0.45f) + Perp * 14.0f,
+                    End - Perp * 18.0f,
+                    FLinearColor(1.0f, 0.46f, 0.68f, 0.78f * Fade), Effect.LineWidth * 0.72f);
+            DrawBurst(End, 28.0f,
+                FLinearColor(BaseColor.R, BaseColor.G, BaseColor.B, 0.28f * Fade), Pulse);
+            break;
+        }
+        case ENSVisualEffectType::Locust:
+            for (int32 Dot = 0; Dot < 6; ++Dot)
+            {
+                const float Angle = Progress * 5.0f + Dot * 1.047f + Effect.Seed * 0.001f;
+                const FVector2D Offset(FMath::Cos(Angle) * (25.0f + Dot * 5.0f),
+                    FMath::Sin(Angle * 1.31f) * (18.0f + Dot * 3.0f));
+                DrawBurst(End + Offset, 7.0f, FLinearColor(0.48f, 0.72f, 0.10f, 0.72f * Fade));
+            }
+            break;
+        case ENSVisualEffectType::Sand:
+            DrawBurst(End, 94.0f * Effect.Intensity,
+                FLinearColor(0.86f, 0.61f, 0.20f, 0.16f * Fade), Pulse);
+            for (int32 Arm = 0; Arm < 4; ++Arm)
+            {
+                const float Angle = Progress * 4.0f + Arm * PI * 0.5f;
+                const FVector2D A = End + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * 22.0f;
+                const FVector2D B = End + FVector2D(FMath::Cos(Angle + 0.8f), FMath::Sin(Angle + 0.8f)) * 38.0f;
+                DrawLine(A, B, FLinearColor(0.96f, 0.73f, 0.30f, 0.68f * Fade), 3.0f);
+            }
+            break;
+        case ENSVisualEffectType::PillarWave:
+        case ENSVisualEffectType::GuardianAura:
+        case ENSVisualEffectType::MagnetPull:
+        case ENSVisualEffectType::Area:
+        {
+            const FLinearColor Color = Effect.Type == ENSVisualEffectType::GuardianAura
+                ? FLinearColor(0.18f, 0.82f, 1.0f, 0.18f * Fade)
+                : (Effect.Type == ENSVisualEffectType::MagnetPull
+                    ? FLinearColor(0.62f, 0.24f, 0.92f, 0.20f * Fade)
+                    : FLinearColor(0.96f, 0.70f, 0.22f, 0.20f * Fade));
+            const float Radius = (Effect.Type == ENSVisualEffectType::PillarWave
+                ? 132.0f * Progress : 94.0f * Effect.Intensity);
+            DrawBurst(End, Radius, Color, Pulse);
+            if (Effect.Type == ENSVisualEffectType::MagnetPull)
+                for (int32 Arm = 0; Arm < 4; ++Arm)
+                {
+                    const float Angle = Arm * PI * 0.5f + Progress;
+                    DrawLine(End + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * 65.0f,
+                        End, FLinearColor(0.78f, 0.38f, 1.0f, 0.62f * Fade), 3.0f);
+                }
+            break;
+        }
+        case ENSVisualEffectType::RailCharge:
+            DrawBurst(Start, 60.0f, FLinearColor(0.20f, 0.88f, 1.0f, 0.38f * Fade), Pulse);
+            break;
+        case ENSVisualEffectType::Heal:
+            DrawBurst(End, 42.0f, FLinearColor(0.18f, 1.0f, 0.42f, 0.26f * Fade), Pulse);
+            DrawLabel(End, TEXT("+"), FLinearColor(0.34f, 1.0f, 0.52f, Fade));
+            break;
+        case ENSVisualEffectType::Shield:
+            DrawBurst(End, 52.0f, FLinearColor(0.16f, 0.72f, 1.0f, 0.24f * Fade), Pulse);
+            break;
+        case ENSVisualEffectType::Steam:
+            for (int32 Puff = 0; Puff < 3; ++Puff)
+            {
+                const FVector2D Offset((Puff - 1) * 14.0f,
+                    -Progress * (28.0f + Puff * 8.0f));
+                DrawBurst(End + Offset, 20.0f + Puff * 6.0f,
+                    FLinearColor(0.72f, 0.78f, 0.80f, 0.18f * Fade), 0.8f + Progress);
+            }
+            break;
+        case ENSVisualEffectType::Buff:
+            DrawBurst(End, 48.0f, FLinearColor(0.92f, 0.72f, 0.18f, 0.20f * Fade), Pulse);
+            DrawLabel(End, TEXT("▲"), FLinearColor(1.0f, 0.88f, 0.32f, Fade));
+            break;
+        case ENSVisualEffectType::Critical:
+            DrawBurst(End, 46.0f, FLinearColor(1.0f, 0.30f, 0.04f, 0.38f * Fade), Pulse);
+            DrawLabel(End, TEXT("CRIT!"), FLinearColor(1.0f, 0.82f, 0.18f, Fade));
+            break;
+        case ENSVisualEffectType::Death:
+            DrawBurst(End, 62.0f, FLinearColor(0.20f, 0.08f, 0.10f, 0.38f * Fade), 0.8f + Progress);
+            break;
+        case ENSVisualEffectType::Impact:
+        {
+            const FLinearColor BaseColor = Effect.Tint.Equals(FLinearColor::White)
+                ? FLinearColor(1.0f, 0.38f, 0.14f) : Effect.Tint;
+            DrawBurst(End, 34.0f * Effect.Intensity,
+                FLinearColor(BaseColor.R, BaseColor.G, BaseColor.B, 0.32f * Fade), Pulse);
+            DrawLine(End - Perp * 12.0f, End + Perp * 12.0f,
+                FLinearColor(BaseColor.R, BaseColor.G, BaseColor.B, Fade), Effect.LineWidth);
+            break;
+        }
+        default:
+            DrawBurst(End, 34.0f, FLinearColor(1.0f, 0.38f, 0.14f, 0.28f * Fade), Pulse);
+            break;
+        }
+    }
+}
+
+void UNSBoardHUDWidget::RefreshSpriteArtifactDebug(const FNSBoardScreenLayout& Layout,
+    ANSBoardPlayerController* Controller)
+{
+    if (!SpriteArtifactDebugPanel || !SpriteArtifactDebugText || !Controller ||
+        !Controller->IsSpriteArtifactDebugEnabled())
+    {
+        if (SpriteArtifactDebugPanel) SpriteArtifactDebugPanel->SetVisibility(ESlateVisibility::Collapsed);
+        return;
+    }
+    FString Entity = TEXT("Nenhuma entidade selecionada - clique em uma unidade");
+    if (const ANSBoardUnit* Unit = Controller->GetSelectedUnit())
+        if (const UNSBoardUnitVisualComponent* Visual = Unit->GetVisualComponent())
+            Entity = Visual->BuildSpriteArtifactDiagnostic();
+    const FString Text = FString::Printf(
+        TEXT("SPRITE ARTIFACT DEBUG\n%s\nF1 Corpo=%s | F2 Sombra=%s (embutida) | F3 Arma=%s (embutida)\nF4 Projeteis=%s | F5 Efeitos=%s | F6 Barras=%s | F7 Icones=%s\nBounds/Pivot: recorte acima | Origens de efeitos: coordenadas Start/End no log"),
+        *Entity,
+        Controller->DebugShowsBody() ? TEXT("ON") : TEXT("OFF"),
+        Controller->DebugShowsEmbeddedShadow() ? TEXT("ON") : TEXT("OFF"),
+        Controller->DebugShowsEmbeddedWeapon() ? TEXT("ON") : TEXT("OFF"),
+        Controller->DebugShowsProjectiles() ? TEXT("ON") : TEXT("OFF"),
+        Controller->DebugShowsEffects() ? TEXT("ON") : TEXT("OFF"),
+        Controller->DebugShowsBars() ? TEXT("ON") : TEXT("OFF"),
+        Controller->DebugShowsIcons() ? TEXT("ON") : TEXT("OFF"));
+    SpriteArtifactDebugText->SetText(FText::FromString(Text));
+    NSBoardUMG::Place(SpriteArtifactDebugPanel,
+        FVector2D(Layout.ArenaBox.Min.X + 18.0f, Layout.ArenaBox.Min.Y + 42.0f),
+        FVector2D(Layout.ArenaBox.GetSize().X * 0.54f, 126.0f));
+    SpriteArtifactDebugPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+void UNSBoardHUDWidget::RefreshWorldPresentations(const FNSBoardScreenLayout& Layout)
+{
+    const ANSBoardPlayerController* LocalController = Cast<ANSBoardPlayerController>(GetOwningPlayer());
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (!Mode || !GameLayer) return;
+
+    TArray<ANSBoardUnit*> Units;
+    if (Mode->GetCombatCoordinator()) Mode->GetCombatCoordinator()->GetUnits(Units);
+    TSet<TWeakObjectPtr<ANSBoardUnit>> CurrentUnits;
+    for (ANSBoardUnit* Unit : Units)
+    {
+        if (!Unit || !Unit->GetVisualComponent()) continue;
+        CurrentUnits.Add(Unit);
+        UNSUnitVisualWidget* Widget = UnitPresentations.FindRef(Unit);
+        if (!Widget)
+        {
+            Widget = Unit->GetVisualComponent()->TakePresentationWidget();
+            if (!Widget) continue;
+            UCanvasPanelSlot* CanvasSlot = GameLayer->AddChildToCanvas(Widget);
+            CanvasSlot->SetZOrder(12);
+            UnitPresentations.Add(Unit, Widget);
+        }
+        const FVector2D Center = Layout.GridOrigin + FVector2D(
+            (Unit->GetVisualColumn() + 0.5f) * Layout.CellSize.X,
+            (Unit->GetVisualRow() + 0.5f) * Layout.CellSize.Y);
+        const float Width = Layout.CellSize.X * (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier ? 0.64f : 1.02f);
+        const float Height = Layout.CellSize.Y * (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier ? 1.02f : 1.42f);
+        NSBoardUMG::Place(Widget, Center - FVector2D(Width * 0.5f, Height * 0.72f),
+            FVector2D(Width, Height));
+        Widget->SetSelected(LocalController && LocalController->GetSelectedUnit() == Unit);
+    }
+    for (auto It = UnitPresentations.CreateIterator(); It; ++It)
+    {
+        if (!It.Key().IsValid() || !CurrentUnits.Contains(It.Key()))
+        {
+            if (It.Value()) It.Value()->RemoveFromParent();
+            It.RemoveCurrent();
+        }
+    }
+
+    TArray<ANSBoardField*> Fields;
+    if (Mode->GetBoardState()) Mode->GetBoardState()->GetFields(Fields);
+    TSet<TWeakObjectPtr<ANSBoardField>> CurrentFields;
+    for (ANSBoardField* Field : Fields)
+    {
+        if (!Field || !Field->GetVisualComponent()) continue;
+        CurrentFields.Add(Field);
+        UNSFieldVisualWidget* Widget = FieldPresentations.FindRef(Field);
+        if (!Widget)
+        {
+            Widget = Field->GetVisualComponent()->TakePresentationWidget();
+            if (!Widget) continue;
+            UCanvasPanelSlot* CanvasSlot = GameLayer->AddChildToCanvas(Widget);
+            CanvasSlot->SetZOrder(10);
+            FieldPresentations.Add(Field, Widget);
+        }
+        const FVector2D Center = Layout.GridOrigin + FVector2D(
+            (Field->GetGridColumn() + 0.5f) * Layout.CellSize.X,
+            (Field->GetGridRow() + 0.5f) * Layout.CellSize.Y);
+        const FVector2D Size(Layout.CellSize.X * 0.98f, Layout.CellSize.Y * 1.28f);
+        NSBoardUMG::Place(Widget, Center - FVector2D(Size.X * 0.5f, Size.Y * 0.75f), Size);
+        Widget->SetSelected(LocalController && LocalController->GetSelectedField() == Field);
+    }
+    for (auto It = FieldPresentations.CreateIterator(); It; ++It)
+    {
+        if (!It.Key().IsValid() || !CurrentFields.Contains(It.Key()))
+        {
+            if (It.Value()) It.Value()->RemoveFromParent();
+            It.RemoveCurrent();
+        }
+    }
+}
+
+void UNSBoardHUDWidget::RefreshDeckSelection(const FNSBoardScreenLayout& Layout,
+    ANSBoardPlayerController* Controller)
+{
+    NSBoardUMG::Place(DeckSelectionTitle, FVector2D(0.0f, Layout.ViewHeight * 0.045f),
+        FVector2D(Layout.ViewWidth, Layout.ViewHeight * 0.065f));
+    NSBoardUMG::Place(DeckSelectionSubtitle, FVector2D(0.0f, Layout.ViewHeight * 0.105f),
+        FVector2D(Layout.ViewWidth, Layout.ViewHeight * 0.05f));
+    NSBoardUMG::Place(PharaohOption, Layout.PharaohDeckBox);
+    NSBoardUMG::Place(SteamOption, Layout.SteamDeckBox);
+    float MouseX = -1.0f;
+    float MouseY = -1.0f;
+    Controller->GetMousePosition(MouseX, MouseY);
+    const FVector2D Mouse(MouseX, MouseY);
+    const FVector2D VisualMouse = Mouse / CurrentViewportScale;
+    UNSVisualCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
+    if (PharaohOption) PharaohOption->Configure(ENSDeckTheme::LandsOfPharaoh,
+        Catalog ? Catalog->GetArenaTexture(ENSDeckTheme::LandsOfPharaoh) : nullptr,
+        Layout.PharaohDeckBox.IsInside(VisualMouse));
+    if (SteamOption) SteamOption->Configure(ENSDeckTheme::SteamAge,
+        Catalog ? Catalog->GetArenaTexture(ENSDeckTheme::SteamAge) : nullptr,
+        Layout.SteamDeckBox.IsInside(VisualMouse));
+}
+
+void UNSBoardHUDWidget::RefreshTopBar(const FNSBoardScreenLayout& Layout,
+    ANSBoardPlayerController* Controller, const ANSMatchGameState* MatchState)
+{
+    NSBoardUMG::Place(TopBar, Layout.StatusBox);
+    const FVector2D Min = Layout.StatusBox.Min;
+    const FVector2D Size = Layout.StatusBox.GetSize();
+    NSBoardUMG::Place(RoundText, Min, FVector2D(Size.X * 0.20f, Size.Y));
+    NSBoardUMG::Place(PhaseTimerText, Min + FVector2D(Size.X * 0.20f, 0.0f),
+        FVector2D(Size.X * 0.25f, Size.Y));
+    NSBoardUMG::Place(EconomyText, Min + FVector2D(Size.X * 0.45f, 0.0f),
+        FVector2D(Size.X * 0.25f, Size.Y));
+    NSBoardUMG::Place(OpponentText, Min + FVector2D(Size.X * 0.70f, 0.0f),
+        FVector2D(Size.X * 0.30f, Size.Y));
+
+    const int32 Alive = MatchState ? MatchState->CountAlivePlayers() : 8;
+    const int32 Round = MatchState ? MatchState->GetRoundNumber() : 1;
+    RoundText->SetText(FText::FromString(FString::Printf(TEXT("RODADA %d  •  %d VIVOS"), Round, Alive)));
+    PhaseTimerText->SetText(FText::FromString(FString::Printf(TEXT("%s  %02d"),
+        *PhaseText(MatchState).ToString(), MatchState
+            ? FMath::CeilToInt(MatchState->GetRemainingPhaseTime()) : 0)));
+    const ANSBoardPlayerState* PlayerState = Controller->GetPlayerState<ANSBoardPlayerState>();
+    int32 LocalHealth = 100;
+    if (MatchState)
+        for (const FNSMatchPlayerData& Player : MatchState->GetMatchPlayers())
+            if (Player.bLocalPlayer) { LocalHealth = Player.Health; break; }
+    EconomyText->SetText(FText::FromString(FString::Printf(TEXT("◉ %d OURO    ♥ %d"),
+        PlayerState ? PlayerState->GetGold() : 0, LocalHealth)));
+    FString Rival = MatchState && MatchState->IsLocalPlayerDefending() ? TEXT("DEFENDENDO") : TEXT("ATACANDO");
+    if (MatchState && MatchState->GetMatchPlayers().IsValidIndex(MatchState->GetCurrentOpponentIndex()))
+        Rival += TEXT("  VS  ") + MatchState->GetMatchPlayers()[MatchState->GetCurrentOpponentIndex()].DisplayName.ToString();
+    OpponentText->SetText(FText::FromString(Rival));
+}
+
+void UNSBoardHUDWidget::RefreshStandings(const FNSBoardScreenLayout& Layout,
+    const ANSMatchGameState* MatchState)
+{
+    const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    NSBoardUMG::Place(StandingsPanel, Layout.StandingsBox);
+    NSBoardUMG::Place(StandingsTitle, Layout.StandingsBox.Min,
+        FVector2D(Layout.StandingsBox.GetSize().X, 22.0f * Layout.PixelScale));
+    const float Header = 24.0f * Layout.PixelScale;
+    const float RowHeight = (Layout.StandingsBox.GetSize().Y - Header) / 8.0f;
+    for (int32 Index = 0; Index < 8; ++Index)
+    {
+        const FVector2D RowMin(Layout.StandingsBox.Min.X + 2.0f * Layout.PixelScale,
+            Layout.StandingsBox.Min.Y + Header + Index * RowHeight);
+        const FVector2D RowSize(Layout.StandingsBox.GetSize().X - 4.0f * Layout.PixelScale,
+            RowHeight - 2.0f * Layout.PixelScale);
+        NSBoardUMG::Place(StandingRows[Index], RowMin, RowSize);
+        NSBoardUMG::Place(StandingNames[Index], RowMin + FVector2D(2.0f, 1.0f),
+            FVector2D(RowSize.X - 4.0f, RowSize.Y * 0.58f));
+        NSBoardUMG::Place(StandingHealth[Index], RowMin + FVector2D(5.0f, RowSize.Y * 0.66f),
+            FVector2D(RowSize.X - 10.0f, FMath::Max(4.0f, RowSize.Y * 0.16f)));
+        if (!MatchState || !MatchState->GetMatchPlayers().IsValidIndex(Index)) continue;
+        const FNSMatchPlayerData& Player = MatchState->GetMatchPlayers()[Index];
+        FString StandingLabel = Player.bLocalPlayer ? TEXT("VOCE") : Player.DisplayName.ToString();
+        if (Mode && Mode->IsScoutingBoard())
+        {
+            if (Player.bLocalPlayer) StandingLabel = TEXT("VOLTAR - VOCE");
+            else if (Player.PlayerIndex == Mode->GetScoutedPlayerIndex())
+                StandingLabel = TEXT("> ") + StandingLabel;
+        }
+        StandingNames[Index]->SetText(FText::FromString(StandingLabel));
+        StandingHealth[Index]->SetPercent(FMath::Clamp(Player.Health / 100.0f, 0.0f, 1.0f));
+        StandingHealth[Index]->SetFillColorAndOpacity(Player.Health > 60
+            ? FLinearColor(0.20f, 0.76f, 0.30f)
+            : (Player.Health > 30 ? FLinearColor(0.94f, 0.62f, 0.12f)
+                : FLinearColor(0.90f, 0.16f, 0.12f)));
+        FLinearColor RowColor(0.05f, 0.065f, 0.075f, 0.92f);
+        if (Player.bLocalPlayer) RowColor = FLinearColor(0.18f, 0.14f, 0.045f, 0.96f);
+        if (Player.PlayerIndex == MatchState->GetCurrentOpponentIndex())
+            RowColor = FLinearColor(0.22f, 0.065f, 0.045f, 0.96f);
+        if (Player.bEliminated) RowColor = FLinearColor(0.025f, 0.028f, 0.032f, 0.88f);
+        StandingRows[Index]->SetBrushColor(RowColor);
+        StandingNames[Index]->SetRenderOpacity(Player.bEliminated ? 0.35f : 1.0f);
+    }
+}
+
+void UNSBoardHUDWidget::RefreshHand(const FNSBoardScreenLayout& Layout,
+    ANSBoardPlayerController* Controller)
+{
+    NSBoardUMG::Place(HandPanel, Layout.HandBox);
+    UNSDeckComponent* Deck = Controller->GetDeckComponent();
+    const ANSBoardPlayerState* State = Controller->GetPlayerState<ANSBoardPlayerState>();
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const ENSDeckTheme Theme = Controller->GetSelectedDeckTheme();
+    const TArray<FNSCardInstance>& Hand = Deck->GetHand();
+    const bool bScouting = Mode && Mode->IsScoutingBoard();
+    if (bScouting)
+    {
+        HandHeader->SetText(FText::FromString(FString::Printf(
+            TEXT("OBSERVANDO JOGADOR %d - SOMENTE LEITURA - CLIQUE EM VOCE PARA VOLTAR"),
+            Mode->GetScoutedPlayerIndex() + 1)));
+        NSBoardUMG::Place(HandHeader,
+            Layout.HandBox.Min + FVector2D(Layout.HandBox.GetSize().X * 0.12f, 2.0f),
+            FVector2D(Layout.HandBox.GetSize().X * 0.76f, 22.0f * Layout.PixelScale));
+        for (UNSCardWidget* CardWidget : CardWidgets)
+            if (CardWidget) CardWidget->SetVisibility(ESlateVisibility::Collapsed);
+        DeckPile->SetVisibility(ESlateVisibility::Collapsed);
+        return;
+    }
+    for (UNSCardWidget* CardWidget : CardWidgets)
+        if (CardWidget) CardWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+    DeckPile->SetVisibility(ESlateVisibility::Collapsed);
+    const int32 Warriors = Mode && Mode->GetBoardState()
+        ? Mode->GetBoardState()->CountUnits(ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior) : 0;
+    const int32 Fields = Mode && Mode->GetBoardState()
+        ? Mode->GetBoardState()->CountFieldsOwnedBy(ENSBoardUnitTeam::Player) : 0;
+    HandHeader->SetText(FText::FromString(FString::Printf(
+        TEXT("MÃO %d/5   ◉ %d OURO   GUERREIROS %d/4   CAMPOS %d/2   [DEL] VENDER"),
+        Hand.Num(), State ? State->GetGold() : 0, Warriors, Fields)));
+    NSBoardUMG::Place(HandHeader, Layout.HandBox.Min + FVector2D(Layout.HandBox.GetSize().X * 0.22f, 2.0f),
+        FVector2D(Layout.HandBox.GetSize().X * 0.58f, 22.0f * Layout.PixelScale));
+    float MouseX = -1.0f;
+    float MouseY = -1.0f;
+    Controller->GetMousePosition(MouseX, MouseY);
+    const FVector2D Mouse(MouseX, MouseY);
+    const FVector2D VisualMouse = Mouse / CurrentViewportScale;
+    const UNSVisualCatalogSubsystem* VisualCatalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
+    for (int32 Index = 0; Index < CardWidgets.Num(); ++Index)
+    {
+        NSBoardUMG::Place(CardWidgets[Index], Layout.HandCards[Index]);
+        const FNSCardInstance* Card = Hand.IsValidIndex(Index) ? &Hand[Index] : nullptr;
+        const FNSCardDefinition* Definition = Card ? Deck->GetCardDefinition(*Card) : nullptr;
+        bool bMergePossible = false;
+        if (Card && Definition && Definition->Type != ENSCardType::Support)
+            for (int32 Other = 0; Other < Hand.Num(); ++Other)
+                if (Other != Index && Deck->CanMergeHandCards(Other, Index))
+                { bMergePossible = true; break; }
+        CardWidgets[Index]->Configure(Card, Definition, Theme, VisualCatalog,
+            Layout.HandCards[Index].IsInside(VisualMouse),
+            Controller->IsDraggingCard() && Controller->GetDraggedHandIndex() == Index,
+            bMergePossible);
+    }
+}
+
+void UNSBoardHUDWidget::RefreshInformationRail(const FNSBoardScreenLayout& Layout,
+    ANSBoardPlayerController* Controller)
+{
+    if (!Controller || !ChampionToken || !SynergyPanel || !InspectionPanel) return;
+    NSBoardUMG::Place(ChampionToken, Layout.ChampionTokenBox);
+    NSBoardUMG::Place(SynergyPanel, Layout.SynergyBox);
+    NSBoardUMG::Place(InspectionPanel, Layout.InspectionBox);
+    const ANSBoardPlayerState* State = Controller->GetPlayerState<ANSBoardPlayerState>();
+    const bool bAvailable = State && State->HasChampionToken();
+    ChampionTokenText->SetText(FText::FromString(bAvailable
+        ? TEXT("★\nMOEDA DO\nCAMPEÃO\n\nARRASTE")
+        : TEXT("★\nCAMPEÃO\nEM CAMPO")));
+    ChampionToken->SetVisibility(ESlateVisibility::HitTestInvisible);
+    ChampionToken->SetBrushColor(Controller->IsDraggingChampionToken()
+        ? FLinearColor(0.70f, 0.48f, 0.08f, 1.0f)
+        : (bAvailable ? FLinearColor(0.38f, 0.25f, 0.045f, 0.98f)
+            : FLinearColor(0.10f, 0.11f, 0.12f, 0.92f)));
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    SynergyPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
+    SynergyPanel->RefreshFrom(Mode ? Mode->GetCombatCoordinator() : nullptr);
+    if (ANSBoardUnit* Unit = Controller->GetSelectedUnit(); IsValid(Unit))
+        InspectionPanel->ShowUnit(Unit);
+    else if (ANSBoardField* Field = Controller->GetSelectedField(); IsValid(Field))
+        InspectionPanel->ShowField(Field);
+    else
+        InspectionPanel->ClearEntity();
+}
+
+void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
+    ANSBoardPlayerController* Controller)
+{
+    NSBoardUMG::Place(BasePanel, Layout.BaseBox);
+    NSBoardUMG::Place(BaseText, Layout.BaseBox.Min + FVector2D(2.0f, Layout.BaseBox.GetSize().Y * 0.66f),
+        FVector2D(Layout.BaseBox.GetSize().X - 4.0f, Layout.BaseBox.GetSize().Y * 0.31f));
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    UNSBaseProgressionComponent* Base = Mode ? Mode->GetBaseProgression() : nullptr;
+    const int32 Level = Mode ? Mode->GetPresentedBaseLevel() : (Base ? Base->GetLevel() : 1);
+    const int32 Cost = Mode && (Mode->IsScoutingBoard() || Mode->IsShowingLocalAttackBoard())
+        ? INDEX_NONE : (Base ? Base->GetNextUpgradeCost() : INDEX_NONE);
+    const ENSDeckTheme Theme = Mode ? Mode->GetPresentedFaction()
+        : Controller->GetSelectedDeckTheme();
+    const UNSVisualCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
+    FLinearColor BaseAccent(0.90f, 0.68f, 0.24f);
+    if (Catalog)
+    {
+        const FNSVisualRegion& Region = Catalog->GetBaseVisual(Theme);
+        BaseAccent = Region.Accent;
+    }
+    float MouseX = -1.0f;
+    float MouseY = -1.0f;
+    Controller->GetMousePosition(MouseX, MouseY);
+    const bool bHovered = Layout.BaseBox.IsInside(FVector2D(MouseX, MouseY) / CurrentViewportScale);
+    BasePanel->SetBrushColor(FLinearColor(BaseAccent.R, BaseAccent.G, BaseAccent.B,
+        bHovered ? 0.30f : 0.06f));
+    const FString Name = Theme == ENSDeckTheme::SteamAge ? TEXT("CASA DE MÁQUINAS") : TEXT("PIRÂMIDE INCOMPLETA");
+    const FString BaseAction = Mode && Mode->IsScoutingBoard() ? TEXT("SOMENTE LEITURA")
+        : (Cost >= 0 ? FString::Printf(TEXT("MELHORAR: %d OURO"), Cost) : TEXT("NIVEL MAXIMO"));
+    BaseText->SetText(FText::FromString(FString::Printf(TEXT("%s\nNV %d\n%s"), *Name, Level,
+        *BaseAction)));
+    if (LastBaseLevel != INDEX_NONE && Level > LastBaseLevel) BasePulseRemaining = 0.85f;
+    LastBaseLevel = Level;
+    BasePulseRemaining = FMath::Max(0.0f, BasePulseRemaining - GetWorld()->GetDeltaSeconds());
+    const float Scale = (BasePulseRemaining > 0.0f
+        ? 1.0f + FMath::Sin((1.0f - BasePulseRemaining / 0.85f) * PI) * 0.10f : 1.0f) *
+        (bHovered ? 1.04f : 1.0f);
+    BasePanel->SetRenderScale(FVector2D(Scale, Scale));
+    BasePanel->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+}
+
+void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
+    ANSBoardPlayerController* Controller)
+{
+    NSBoardUMG::Place(InteractionText,
+        FVector2D(Layout.ArenaBox.Min.X + Layout.ArenaBox.GetSize().X * 0.20f,
+            Layout.ArenaBox.Min.Y + 5.0f * Layout.PixelScale),
+        FVector2D(Layout.ArenaBox.GetSize().X * 0.60f, 22.0f * Layout.PixelScale));
+    InteractionText->SetText(FText::FromString(Controller->GetInteractionMessage()));
+    InteractionText->SetVisibility(Controller->GetInteractionMessage().IsEmpty()
+        ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (Controller->GetInteractionMessage().IsEmpty() && Mode && Mode->GetCombatCoordinator() &&
+        !Mode->GetCombatCoordinator()->GetActiveSynergies().IsEmpty())
+    {
+        InteractionText->SetText(FText::FromString(TEXT("SINERGIAS: ") +
+            FString::JoinBy(Mode->GetCombatCoordinator()->GetActiveSynergies(), TEXT("  |  "),
+                [](const FName Name) { return Name.ToString(); })));
+        InteractionText->SetVisibility(ESlateVisibility::HitTestInvisible);
+    }
+    UNSBoardStateComponent* Board = Mode ? Mode->GetBoardState() : nullptr;
+    UNSDeckComponent* Deck = Controller->GetDeckComponent();
+    const bool bCardDrag = Controller->IsDraggingCard();
+    const bool bUnitDrag = Controller->IsDraggingUnit();
+    const bool bFieldDrag = Controller->IsDraggingField();
+    const bool bChampionDrag = Controller->IsDraggingChampionToken();
+    const bool bAnyDrag = bCardDrag || bUnitDrag || bFieldDrag || bChampionDrag;
+    const FNSCardInstance* DraggedCard = bCardDrag &&
+        Deck->GetHand().IsValidIndex(Controller->GetDraggedHandIndex())
+        ? &Deck->GetHand()[Controller->GetDraggedHandIndex()] : nullptr;
+    const FNSCardDefinition* DraggedDefinition = DraggedCard
+        ? Deck->GetCardDefinition(*DraggedCard) : nullptr;
+
+    if (DraggedDefinition)
+    {
+        FString Context;
+        if (DraggedDefinition->Type == ENSCardType::Warrior)
+            Context = FString::Printf(TEXT("SOLTE EM UM SLOT VERDE  •  CUSTO %d OURO"),
+                DraggedDefinition->GoldCost);
+        else if (DraggedDefinition->Type == ENSCardType::Field)
+            Context = FString::Printf(TEXT("SOLTE EM SLOT LIVRE  •  AREA DESTACADA  •  CUSTO %d OURO"),
+                DraggedDefinition->GoldCost);
+        else if (DraggedDefinition->TargetMode == ENSCardTargetMode::AlliedUnit)
+            Context = FString::Printf(TEXT("SOLTE SOBRE UM GUERREIRO ALIADO  •  CUSTO %d OURO"),
+                DraggedDefinition->GoldCost);
+        else
+        {
+            Context = FString::Printf(TEXT("SOLTE NA BASE OU NO CAMPO ALIADO  •  CUSTO %d OURO"),
+                DraggedDefinition->GoldCost);
+            BasePanel->SetBrushColor(FLinearColor(0.18f, 0.92f, 0.55f, 0.52f));
+            BasePanel->SetRenderScale(FVector2D(1.05f));
+        }
+        InteractionText->SetText(FText::FromString(Context));
+        InteractionText->SetVisibility(ESlateVisibility::HitTestInvisible);
+    }
+
+    float MouseX = -1.0f;
+    float MouseY = -1.0f;
+    Controller->GetMousePosition(MouseX, MouseY);
+    const FVector2D Mouse(MouseX, MouseY);
+    const FVector2D VisualMouse = Mouse / CurrentViewportScale;
+    const FVector2D Local = VisualMouse - Layout.GridOrigin;
+    const int32 MouseColumn = FMath::FloorToInt(Local.X / Layout.CellSize.X);
+    const int32 MouseRow = FMath::FloorToInt(Local.Y / Layout.CellSize.Y);
+    for (int32 Row = 0; Row < NSBoardGrid::Rows; ++Row)
+    {
+        for (int32 Column = 0; Column < NSBoardGrid::TotalColumns; ++Column)
+        {
+            const int32 Index = Row * NSBoardGrid::TotalColumns + Column;
+            UBorder* Highlight = CellHighlights[Index];
+            if (!bAnyDrag)
+            {
+                Highlight->SetVisibility(ESlateVisibility::Collapsed);
+                continue;
+            }
+            const bool bPlayerSide = Column < NSBoardGrid::PlayerColumns;
+            bool bValid = false;
+            if (Board)
+            {
+                if (bUnitDrag || bFieldDrag)
+                {
+                    bValid = bPlayerSide && Board->IsCellFree(Row, Column);
+                }
+                else if (bChampionDrag)
+                {
+                    const ANSBoardUnit* Candidate = bPlayerSide
+                        ? Board->FindUnitAt(Row, Column, ENSBoardUnitTeam::Player) : nullptr;
+                    bValid = Candidate && Candidate->GetUnitKind() == ENSBoardUnitKind::Warrior &&
+                        !Candidate->IsChampion();
+                }
+                else if (DraggedDefinition && DraggedDefinition->Type == ENSCardType::Support)
+                {
+                    bValid = bPlayerSide &&
+                        Board->FindUnitAt(Row, Column, ENSBoardUnitTeam::Player) != nullptr;
+                }
+                else if (DraggedDefinition && DraggedDefinition->Type == ENSCardType::Warrior)
+                {
+                    bValid = bPlayerSide && (Board->IsCellFree(Row, Column) ||
+                        Board->FindUnitAt(Row, Column, ENSBoardUnitTeam::Player) != nullptr);
+                }
+                else if (DraggedDefinition && DraggedDefinition->Type == ENSCardType::Field)
+                {
+                    const bool bExpectedSide = NSIsOffensiveFieldMagic(DraggedDefinition->Ability)
+                        ? !bPlayerSide : bPlayerSide;
+                    bValid = bExpectedSide && Board->IsCellFree(Row, Column);
+                    if (bExpectedSide && DraggedCard)
+                    {
+                        if (const ANSBoardField* Field = Board->FindFieldAt(Row, Column))
+                        {
+                            bValid = Field->GetOwningTeam() == ENSBoardUnitTeam::Player &&
+                                Deck->CanMergeHandCardWithDeployed(Controller->GetDraggedHandIndex(),
+                                    Field->GetSourceCardInstanceId());
+                        }
+                    }
+                }
+            }
+            const bool bHovered = MouseColumn == Column && MouseRow == Row;
+            FLinearColor Color = bValid
+                ? FLinearColor(0.12f, 0.86f, 0.46f, bHovered ? 0.42f : 0.12f)
+                : FLinearColor(0.92f, 0.16f, 0.12f, bHovered ? 0.42f : 0.09f);
+            if (bUnitDrag && Row == Controller->GetUnitDragOriginalRow() &&
+                Column == Controller->GetUnitDragOriginalColumn())
+                Color = FLinearColor(1.0f, 0.70f, 0.15f, 0.40f);
+            Highlight->SetBrushColor(Color);
+            NSBoardUMG::Place(Highlight, Layout.GetCellBox(Row, Column));
+            Highlight->SetVisibility(ESlateVisibility::HitTestInvisible);
+        }
+    }
+
+    PlacementPreview->SetVisibility(ESlateVisibility::Collapsed);
+    AreaPreview->SetVisibility(ESlateVisibility::Collapsed);
+    DragGhost->SetVisibility(ESlateVisibility::Collapsed);
+    DragGhostText->SetVisibility(ESlateVisibility::Collapsed);
+    if (bChampionDrag)
+    {
+        NSBoardUMG::Place(DragGhostText, VisualMouse - FVector2D(65.0f, 32.0f), FVector2D(130.0f, 64.0f));
+        DragGhostText->SetText(FText::FromString(TEXT("★ CAMPEÃO")));
+        DragGhostText->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.82f, 0.18f)));
+        DragGhostText->SetVisibility(ESlateVisibility::HitTestInvisible);
+        return;
+    }
+    if (!bCardDrag || !DraggedDefinition) return;
+    const UNSVisualCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
+    if (DraggedDefinition->Type == ENSCardType::Support || !Catalog)
+    {
+        NSBoardUMG::Place(DragGhostText, VisualMouse - FVector2D(65.0f, 32.0f), FVector2D(130.0f, 64.0f));
+        DragGhostText->SetText(FText::FromString(DraggedDefinition->DisplayName));
+        DragGhostText->SetVisibility(ESlateVisibility::HitTestInvisible);
+        return;
+    }
+    const FNSVisualRegion& Region = Catalog->GetCardVisual(DraggedDefinition->VisualId,
+        DraggedDefinition->Type, Controller->GetSelectedDeckTheme(), DraggedDefinition->UnitVariant);
+    NSVisualBrush::ApplyRegion(DragGhost, Region);
+    NSBoardUMG::Place(DragGhost, VisualMouse - FVector2D(55.0f, 70.0f), FVector2D(110.0f, 120.0f));
+    DragGhost->SetVisibility(ESlateVisibility::HitTestInvisible);
+    if (Controller->HasValidHoveredCell())
+    {
+        const FBox2D Cell = Layout.GetCellBox(Controller->GetHoveredRow(), Controller->GetHoveredColumn());
+        NSVisualBrush::ApplyRegion(PlacementPreview, Region);
+        NSBoardUMG::Place(PlacementPreview, Cell.Min + FVector2D(Cell.GetSize().X * 0.08f, -Cell.GetSize().Y * 0.22f),
+            FVector2D(Cell.GetSize().X * 0.84f, Cell.GetSize().Y * 1.16f));
+        PlacementPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
+        if (DraggedDefinition->Type == ENSCardType::Field)
+        {
+            const FVector2D AreaSize(Layout.CellSize.X * 2.2f, Layout.CellSize.Y * 2.2f);
+            NSBoardUMG::Place(AreaPreview, Cell.GetCenter() - AreaSize * 0.5f, AreaSize);
+            AreaPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
+        }
+    }
+}
+
+FText UNSBoardHUDWidget::PhaseText(const ANSMatchGameState* MatchState)
+{
+    if (!MatchState) return NSLOCTEXT("NSVisual", "Starting", "INICIANDO");
+    switch (MatchState->GetMatchPhase())
+    {
+    case ENSMatchPhase::Preparation: return NSLOCTEXT("NSVisual", "Preparation", "PREPARAÇÃO");
+    case ENSMatchPhase::Combat: return NSLOCTEXT("NSVisual", "Combat", "COMBATE");
+    case ENSMatchPhase::Resolution: return NSLOCTEXT("NSVisual", "Resolution", "RESULTADO");
+    case ENSMatchPhase::MatchEnded: return NSLOCTEXT("NSVisual", "MatchEnd", "FIM DA PARTIDA");
+    default: return NSLOCTEXT("NSVisual", "FactionSelection", "SELEÇÃO DE FACÇÃO");
+    }
+}

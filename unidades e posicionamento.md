@@ -10,7 +10,8 @@ Cada lado possui 4 colunas por 5 linhas: 20 slots. A Base fica fora da grade à 
 - Os cinco compartilham o slot lógico, mas são Actors independentes.
 - Cada Soldado escolhe alvo, move, ataca, recebe dano e morre individualmente.
 - O inimigo também recebe 5 Soldados comuns independentes no slot frontal no começo do Combate.
-- Evolução da Base está adiada.
+- A Base evolui até NV3, alterando imediatamente quantidade, formação e atributos dos Soldados.
+- Guerreiros implantados podem ser arrastados para outro slot aliado livre durante a Preparação sem custo.
 
 ## Guerreiros
 

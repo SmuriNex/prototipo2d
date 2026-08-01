@@ -1,0 +1,64 @@
+{
+  "cards": [
+    {
+      "card_id":"pharaoh_bastet_assassin","visual_id":"pharaoh_bastet_assassin","display_name":"Assassina de Bastet","hud_label":"BASTET","description":"Assassina veloz que prioriza a retaguarda frágil.",
+      "type":"Warrior","deck":"LandsOfPharaoh","faction_id":"pharaoh","rarity":"Uncommon","draw_weight":1,"copies":16,"gold_cost":3,"max_level":5,"unit_variant":2,"ability":"BastetCritical","combat_role":"Assassin","target_mode":"AlliedCell",
+      "base_health":78,"base_damage":21,"move_speed":1.35,"attack_interval":0.55,"attack_range":0.58,"ability_parameters":{"critical_chance":0.35,"critical_multiplier":2.0}
+    },
+    {
+      "card_id":"pharaoh_medjay_guard","visual_id":"pharaoh_medjay_guard","display_name":"Guarda Medjay","hud_label":"MEDJAY","description":"Tanque que protege a linha de frente e a Base.",
+      "type":"Warrior","deck":"LandsOfPharaoh","faction_id":"pharaoh","rarity":"Common","draw_weight":1,"copies":16,"gold_cost":2,"max_level":5,"unit_variant":3,"ability":"MedjayBaseGuard","combat_role":"Tank","target_mode":"AlliedCell",
+      "base_health":118,"base_damage":14,"move_speed":0.82,"attack_interval":0.72,"attack_range":0.58,"ability_parameters":{"base_damage_reduction":0.28,"base_guard_columns":1.5}
+    },
+    {
+      "card_id":"pharaoh_ra_priest","visual_id":"pharaoh_ra_priest","display_name":"Sacerdote de Rá","hud_label":"SACERDOTE RÁ","description":"Suporte de retaguarda que cura aliados próximos.",
+      "type":"Warrior","deck":"LandsOfPharaoh","faction_id":"pharaoh","rarity":"Rare","draw_weight":1,"copies":16,"gold_cost":4,"max_level":5,"unit_variant":1,"ability":"RaAreaHeal","combat_role":"Support","target_mode":"AlliedCell",
+      "base_health":92,"base_damage":15,"move_speed":0.88,"attack_interval":0.72,"attack_range":1.35,"ability_parameters":{"heal_amount":4,"heal_radius":1.35}
+    },
+    {
+      "card_id":"pharaoh_desert_chariot","visual_id":"pharaoh_desert_chariot","display_name":"Carruagem do Deserto","hud_label":"CARRUAGEM","description":"Combatente disruptor que empurra inimigos.",
+      "type":"Warrior","deck":"LandsOfPharaoh","faction_id":"pharaoh","rarity":"Epic","draw_weight":1,"copies":16,"gold_cost":5,"max_level":5,"unit_variant":4,"ability":"DesertChariotPush","combat_role":"Disruptor","target_mode":"AlliedCell",
+      "base_health":148,"base_damage":20,"move_speed":1.18,"attack_interval":0.9,"attack_range":0.58,"ability_parameters":{"push_distance":0.55}
+    },
+    {
+      "card_id":"pharaoh_nile_archer","visual_id":"pharaoh_nile_archer","display_name":"Arqueiro do Nilo","hud_label":"ARQUEIRO NILO","description":"Atirador que mantém distância e aplica dano adicional.",
+      "type":"Warrior","deck":"LandsOfPharaoh","faction_id":"pharaoh","rarity":"Uncommon","draw_weight":1,"copies":16,"gold_cost":3,"max_level":5,"unit_variant":5,"ability":"NileFireArrow","combat_role":"Ranged","target_mode":"AlliedCell",
+      "base_health":74,"base_damage":17,"move_speed":0.82,"attack_interval":0.72,"attack_range":2.2,"ability_parameters":{"fire_damage":4,"preferred_range":1.8}
+    },
+    {
+      "card_id":"pharaoh_desert_wind","visual_id":"pharaoh_desert_wind","display_name":"Vento do Deserto","hud_label":"VENTO DESERTO","description":"Aumenta movimento e velocidade de ataque dos aliados por 5 segundos.",
+      "type":"Support","availability":"FutureContent","deck":"LandsOfPharaoh","faction_id":"pharaoh","rarity":"Uncommon","draw_weight":1,"copies":2,"gold_cost":3,"max_level":1,"unit_variant":1,"ability":"DesertWind","combat_role":"None","target_mode":"AlliedArea",
+      "base_health":0,"base_damage":0,"move_speed":0,"attack_interval":0,"attack_range":0,"ability_parameters":{"move_multiplier":1.25,"attack_interval_multiplier":0.85,"duration":5}
+    },
+    {
+      "card_id":"pharaoh_embalming_ritual","visual_id":"pharaoh_embalming_ritual","display_name":"Ritual de Embalsamamento","hud_label":"EMBALSAMAMENTO","description":"Concede escudo temporário ao Guerreiro escolhido.",
+      "type":"Support","availability":"FutureContent","deck":"LandsOfPharaoh","faction_id":"pharaoh","rarity":"Rare","draw_weight":1,"copies":2,"gold_cost":2,"max_level":1,"unit_variant":1,"ability":"EmbalmingShield","combat_role":"None","target_mode":"AlliedUnit",
+      "base_health":0,"base_damage":0,"move_speed":0,"attack_interval":0,"attack_range":0,"ability_parameters":{"shield":60}
+    },
+    {
+      "card_id":"pharaoh_nile_riches","visual_id":"pharaoh_nile_riches","display_name":"Riquezas do Nilo","hud_label":"RIQUEZAS NILO","description":"Concede Ouro imediatamente durante a Preparação.",
+      "type":"Support","availability":"FutureContent","deck":"LandsOfPharaoh","faction_id":"pharaoh","rarity":"Common","draw_weight":1,"copies":2,"gold_cost":3,"max_level":1,"unit_variant":1,"ability":"NileRiches","combat_role":"None","target_mode":"Economy",
+      "base_health":0,"base_damage":0,"move_speed":0,"attack_interval":0,"attack_range":0,"ability_parameters":{"gold_gain":5}
+    },
+    {
+      "card_id":"pharaoh_locust_plague","visual_id":"pharaoh_locust_plague","display_name":"Praga de Gafanhotos","hud_label":"GAFANHOTOS","description":"Área que reduz movimento e ataques inimigos.",
+      "type":"Field","deck":"LandsOfPharaoh","faction_id":"pharaoh","rarity":"Uncommon","draw_weight":1,"copies":4,"gold_cost":3,"max_level":3,"unit_variant":1,"ability":"LocustPlague","combat_role":"None","target_mode":"AlliedCell",
+      "base_health":100,"base_damage":0,"move_speed":0,"attack_interval":0,"attack_range":0,"ability_parameters":{"slow_multiplier":0.75,"attack_interval_multiplier":1.25,"radius":1.25}
+    },
+    {
+      "card_id":"pharaoh_quicksand","visual_id":"pharaoh_quicksand","display_name":"Areia Movediça","hud_label":"AREIA MOVEDIÇA","description":"Prende uma vez cada invasor que entra na área.",
+      "type":"Field","deck":"LandsOfPharaoh","faction_id":"pharaoh","rarity":"Common","draw_weight":1,"copies":4,"gold_cost":3,"max_level":3,"unit_variant":1,"ability":"Quicksand","combat_role":"None","target_mode":"AlliedCell",
+      "base_health":100,"base_damage":0,"move_speed":0,"attack_interval":0,"attack_range":0,"ability_parameters":{"root_duration":2.5,"radius":1.1}
+    },
+    {
+      "card_id":"pharaoh_hieroglyph_pillar","visual_id":"pharaoh_hieroglyph_pillar","display_name":"Pilar de Hieróglifos","hud_label":"PILAR","description":"Emite pulsos que empurram invasores.",
+      "type":"Field","deck":"LandsOfPharaoh","faction_id":"pharaoh","rarity":"Rare","draw_weight":1,"copies":4,"gold_cost":4,"max_level":3,"unit_variant":1,"ability":"HieroglyphPillar","combat_role":"None","target_mode":"AlliedCell",
+      "base_health":150,"base_damage":0,"move_speed":0,"attack_interval":0,"attack_range":0,"ability_parameters":{"pulse_interval":2,"push_distance":0.5,"radius":1.4}
+    },
+    {
+      "card_id":"pharaoh_guardian_statue","visual_id":"pharaoh_guardian_statue","display_name":"Estátua Guardiã","hud_label":"ESTÁTUA","description":"Reduz o dano recebido por aliados próximos.",
+      "type":"Field","deck":"LandsOfPharaoh","faction_id":"pharaoh","rarity":"Epic","draw_weight":1,"copies":4,"gold_cost":4,"max_level":3,"unit_variant":1,"ability":"GuardianStatue","combat_role":"None","target_mode":"AlliedCell",
+      "base_health":180,"base_damage":0,"move_speed":0,"attack_interval":0,"attack_range":0,"ability_parameters":{"damage_reduction":0.2,"radius":1.4}
+    }
+  ]
+}

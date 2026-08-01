@@ -18,3 +18,12 @@ Detalhes em [[unidades e posicionamento]].
 - A troca de arte não deve alterar custo, habilidade, cópias, posicionamento ou lógica de combate.
 
 Direções temáticas: [[Terras do Faraó]] e [[Era do Vapor]].
+
+## Evolução visual de 2026-08-01
+
+- Arenas V4 simplificam as V3 para a mesma linguagem dos bonecos: contorno preto grosso, cores chapadas, formas largas e quase nenhuma microtextura.
+- Faraó e Vapor possuem atlas 6×4: Soldado da Base + cinco Guerreiros, com duas poses reais de Idle e duas de Walk.
+- Soldados no mesmo slot continuam entidades independentes e recebem fases de animação diferentes.
+- A direção segue alvo/movimento apenas no Combate. Quando o Combate termina, as unidades do jogador voltam a olhar para a direita.
+- Ataques e Campos concentram a expressividade em projéteis e VFX reutilizáveis, mantendo bonecos simples.
+- Ver [[Docs/Sprites_Animacoes]] e [[Docs/Efeitos_Combate]].

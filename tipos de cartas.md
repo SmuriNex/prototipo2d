@@ -6,17 +6,24 @@ Cria uma unidade persistente no tabuleiro. Duas cartas idênticas e do mesmo ní
 
 ## Suporte
 
-Aplicará bônus em aliados ou penalidades no inimigo. **Não evolui.** Seus efeitos ainda não estão ativos no protótipo.
+Aplica bônus em aliados, economia ou efeito pendente. **Não evolui.** Todos os seis Suportes estão ativos no protótipo.
 
 ## Campo
 
-Representará armadilhas e estruturas que funcionam durante a defesa. Duas cartas idênticas e do mesmo nível podem ser fundidas na mão. Nível máximo: **3**. Posicionamento e efeitos ainda serão implementados.
+Representa armadilhas, magias territoriais e estruturas que funcionam durante a defesa. Duas cartas idênticas e do mesmo nível podem ser fundidas na mão ou sobre o Campo implantado. Nível máximo: **3**. Os oito Campos possuem efeitos ativos.
 
 ## Regras comuns
 
 - Mão máxima de 5 cartas.
-- A mão inicial garante 3 Guerreiros, 1 Suporte e 1 Campo.
+- Compras vêm do pool infinito da Facção usando raridades 55/28/13/4.
+- A mão inicial não tem composição fixa; apenas não pode ser formada somente por Suportes.
 - Fusões não custam Ouro.
 - Dados e visuais usam IDs estáveis para futura troca por sprites e VFX.
 
 Composição e listas: [[decks]], [[Terras do Faraó]] e [[Era do Vapor]].
+
+## Regra vigente de Campo (2026-07-30)
+
+- Estruturas defensivas sao posicionadas na metade aliada e podem ser atacadas.
+- Praga de Gafanhotos e Areia Movedica sao magias de nerf: sao lancadas na metade inimiga e nao funcionam como estruturas com Vida.
+- Dois Campos identicos e do mesmo nivel podem ser fundidos na mao ou arrastando a copia sobre o Campo ja implantado. Nivel maximo: **3**.

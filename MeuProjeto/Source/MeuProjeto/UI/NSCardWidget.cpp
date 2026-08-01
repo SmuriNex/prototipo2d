@@ -1,0 +1,244 @@
+#include "UI/NSCardWidget.h"
+
+#include "Blueprint/WidgetTree.h"
+#include "Components/Border.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/Image.h"
+#include "Components/ScaleBox.h"
+#include "Components/TextBlock.h"
+#include "Styling/CoreStyle.h"
+#include "Visual/NSVisualCatalogSubsystem.h"
+#include "Visual/NSVisualBrush.h"
+
+namespace NSCardVisual
+{
+    template <typename T>
+    T* Add(UWidgetTree* Tree, UCanvasPanel* Canvas, const FName Name,
+        const FVector2D Position, const FVector2D Size, const int32 Z)
+    {
+        T* Widget = Tree->ConstructWidget<T>(T::StaticClass(), Name);
+        UCanvasPanelSlot* Slot = Canvas->AddChildToCanvas(Widget);
+        Slot->SetPosition(Position);
+        Slot->SetSize(Size);
+        Slot->SetZOrder(Z);
+        return Widget;
+    }
+}
+
+void UNSCardWidget::NativeOnInitialized()
+{
+    Super::NativeOnInitialized();
+    if (!WidgetTree || WidgetTree->RootWidget) return;
+
+    RootScaleBox = WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass(), TEXT("CardScale"));
+    RootScaleBox->SetStretch(EStretch::ScaleToFit);
+    RootScaleBox->SetStretchDirection(EStretchDirection::Both);
+    WidgetTree->RootWidget = RootScaleBox;
+    RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("CardRoot"));
+    RootCanvas->SetVisibility(ESlateVisibility::HitTestInvisible);
+    RootScaleBox->AddChild(RootCanvas);
+
+    OuterFrame = NSCardVisual::Add<UBorder>(WidgetTree, RootCanvas, TEXT("OuterFrame"),
+        FVector2D(0.0f, 0.0f), FVector2D(180.0f, 250.0f), 0);
+    OuterFrame->SetPadding(FMargin(5.0f));
+    InnerFrame = NSCardVisual::Add<UBorder>(WidgetTree, RootCanvas, TEXT("InnerFrame"),
+        FVector2D(5.0f, 5.0f), FVector2D(170.0f, 240.0f), 1);
+    InnerFrame->SetBrushColor(FLinearColor(0.045f, 0.052f, 0.058f, 0.98f));
+
+    Portrait = NSCardVisual::Add<UImage>(WidgetTree, RootCanvas, TEXT("Portrait"),
+        FVector2D(12.0f, 48.0f), FVector2D(156.0f, 102.0f), 2);
+    FallbackGlyph = NSCardVisual::Add<UTextBlock>(WidgetTree, RootCanvas, TEXT("FallbackGlyph"),
+        FVector2D(12.0f, 52.0f), FVector2D(156.0f, 90.0f), 3);
+    FallbackGlyph->SetJustification(ETextJustify::Center);
+    FallbackGlyph->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 18));
+
+    TypeText = NSCardVisual::Add<UTextBlock>(WidgetTree, RootCanvas, TEXT("Type"),
+        FVector2D(10.0f, 8.0f), FVector2D(100.0f, 18.0f), 3);
+    TypeText->SetColorAndOpacity(FSlateColor(FLinearColor(0.78f, 0.82f, 0.83f)));
+    TypeText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 8));
+    NameText = NSCardVisual::Add<UTextBlock>(WidgetTree, RootCanvas, TEXT("Name"),
+        FVector2D(10.0f, 26.0f), FVector2D(160.0f, 24.0f), 3);
+    NameText->SetJustification(ETextJustify::Center);
+    NameText->SetColorAndOpacity(FSlateColor(FLinearColor(0.98f, 0.94f, 0.78f)));
+    NameText->SetAutoWrapText(true);
+    NameText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 12));
+
+    LevelText = NSCardVisual::Add<UTextBlock>(WidgetTree, RootCanvas, TEXT("Level"),
+        FVector2D(10.0f, 151.0f), FVector2D(72.0f, 22.0f), 3);
+    LevelText->SetColorAndOpacity(FSlateColor(FLinearColor(0.95f, 0.77f, 0.24f)));
+    LevelText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
+    CostText = NSCardVisual::Add<UTextBlock>(WidgetTree, RootCanvas, TEXT("Cost"),
+        FVector2D(98.0f, 151.0f), FVector2D(72.0f, 22.0f), 3);
+    CostText->SetJustification(ETextJustify::Right);
+    CostText->SetColorAndOpacity(FSlateColor(FLinearColor(0.95f, 0.77f, 0.24f)));
+    CostText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
+
+    DescriptionText = NSCardVisual::Add<UTextBlock>(WidgetTree, RootCanvas, TEXT("Description"),
+        FVector2D(12.0f, 176.0f), FVector2D(156.0f, 62.0f), 3);
+    DescriptionText->SetAutoWrapText(true);
+    DescriptionText->SetColorAndOpacity(FSlateColor(FLinearColor(0.77f, 0.80f, 0.79f)));
+    DescriptionText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 8));
+
+    MergeText = NSCardVisual::Add<UTextBlock>(WidgetTree, RootCanvas, TEXT("Merge"),
+        FVector2D(50.0f, 218.0f), FVector2D(80.0f, 24.0f), 5);
+    MergeText->SetText(NSLOCTEXT("NSVisual", "MergeReady", "▲ FUSÃO"));
+    MergeText->SetJustification(ETextJustify::Center);
+    MergeText->SetColorAndOpacity(FSlateColor(FLinearColor(0.28f, 1.0f, 0.50f)));
+    MergeText->SetVisibility(ESlateVisibility::Collapsed);
+    MergeText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
+}
+
+void UNSCardWidget::Configure(const FNSCardInstance* Card, const FNSCardDefinition* Definition,
+    const ENSDeckTheme Theme, const UNSVisualCatalogSubsystem* VisualCatalog,
+    const bool bHovered, const bool bDragged, const bool bMergePossible)
+{
+    if (!Card || !Definition)
+    {
+        SetVisibility(ESlateVisibility::Hidden);
+        return;
+    }
+    SetVisibility(ESlateVisibility::HitTestInvisible);
+    const FLinearColor Accent = TypeColor(Definition->Type, Theme);
+    const FLinearColor RarityAccent = RarityColor(Definition->Rarity);
+    if (OuterFrame)
+    {
+        const FLinearColor FrameColor = bMergePossible
+            ? FLinearColor(0.24f, 1.0f, 0.48f, 1.0f)
+            : (bHovered ? FLinearColor::White : RarityAccent);
+        OuterFrame->SetBrushColor(FrameColor);
+    }
+    if (InnerFrame)
+    {
+        const FLinearColor Base = Theme == ENSDeckTheme::SteamAge
+            ? FLinearColor(0.055f, 0.065f, 0.075f, 0.98f)
+            : FLinearColor(0.095f, 0.065f, 0.025f, 0.98f);
+        InnerFrame->SetBrushColor(Base);
+    }
+    if (NameText) NameText->SetText(FText::FromString(Definition->DisplayName));
+    if (TypeText) TypeText->SetText(FText::Format(
+        NSLOCTEXT("NSVisual", "CardTypeRarity", "{0} - {1}"),
+        TypeLabel(Definition->Type), RarityLabel(Definition->Rarity)));
+    if (LevelText) LevelText->SetText(FText::Format(NSLOCTEXT("NSVisual", "CardLevel", "NV {0}"),
+        FText::AsNumber(Card->Level)));
+    if (CostText) CostText->SetText(FText::Format(NSLOCTEXT("NSVisual", "CardCost", "{0} OURO"),
+        FText::AsNumber(Definition->GoldCost)));
+    if (DescriptionText)
+    {
+        FString Description = Definition->Description;
+        const FString Synergy = SynergyHint(Definition->Ability);
+        if (!Synergy.IsEmpty()) Description += TEXT("\nSINERGIA: ") + Synergy;
+        DescriptionText->SetText(FText::FromString(Description));
+    }
+    if (MergeText) MergeText->SetVisibility(bMergePossible
+        ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+
+    bool bUseFallbackGlyph = Definition->Type == ENSCardType::Support || !VisualCatalog;
+    if (VisualCatalog && Definition->Type != ENSCardType::Support)
+    {
+        const FNSVisualRegion& Region = VisualCatalog->GetCardVisual(Definition->VisualId,
+            Definition->Type, Theme, Definition->UnitVariant);
+        if (Portrait && Region.Texture)
+        {
+            NSVisualBrush::ApplyRegion(Portrait, Region);
+            Portrait->SetColorAndOpacity(FLinearColor::White);
+        }
+        bUseFallbackGlyph = Region.bFallback;
+    }
+    if (Portrait) Portrait->SetVisibility(bUseFallbackGlyph
+        ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+    if (FallbackGlyph)
+    {
+        FallbackGlyph->SetText(Definition->Type == ENSCardType::Support
+            ? SupportGlyph(Definition->Ability) : FText::FromString(TEXT("?")));
+        FallbackGlyph->SetColorAndOpacity(FSlateColor(Accent));
+        FallbackGlyph->SetVisibility(bUseFallbackGlyph
+            ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+    }
+
+    FWidgetTransform Transform;
+    Transform.Scale = bHovered && !bDragged ? FVector2D(1.06f, 1.06f) : FVector2D(1.0f, 1.0f);
+    Transform.Translation.Y = bHovered && !bDragged ? -8.0f : 0.0f;
+    SetRenderTransformPivot(FVector2D(0.5f, 1.0f));
+    SetRenderTransform(Transform);
+    SetRenderOpacity(bDragged ? 0.35f : 1.0f);
+}
+
+FLinearColor UNSCardWidget::TypeColor(const ENSCardType Type, const ENSDeckTheme Theme)
+{
+    if (Type == ENSCardType::Support)
+        return Theme == ENSDeckTheme::SteamAge
+            ? FLinearColor(0.18f, 0.76f, 0.92f) : FLinearColor(0.18f, 0.72f, 0.84f);
+    if (Type == ENSCardType::Field)
+        return Theme == ENSDeckTheme::SteamAge
+            ? FLinearColor(0.72f, 0.40f, 0.18f) : FLinearColor(0.64f, 0.72f, 0.22f);
+    return Theme == ENSDeckTheme::SteamAge
+        ? FLinearColor(0.82f, 0.35f, 0.18f) : FLinearColor(0.96f, 0.66f, 0.16f);
+}
+
+FText UNSCardWidget::TypeLabel(const ENSCardType Type)
+{
+    if (Type == ENSCardType::Support) return NSLOCTEXT("NSVisual", "Support", "SUPORTE");
+    if (Type == ENSCardType::Field) return NSLOCTEXT("NSVisual", "Field", "CAMPO");
+    return NSLOCTEXT("NSVisual", "Warrior", "GUERREIRO");
+}
+
+FText UNSCardWidget::SupportGlyph(const ENSCardAbility Ability)
+{
+    switch (Ability)
+    {
+    case ENSCardAbility::DesertWind: return FText::FromString(TEXT("VENTO"));
+    case ENSCardAbility::EmbalmingShield: return FText::FromString(TEXT("ESCUDO"));
+    case ENSCardAbility::NileRiches: return FText::FromString(TEXT("OURO"));
+    case ENSCardAbility::PressureOverload: return FText::FromString(TEXT("PRESSÃO"));
+    case ENSCardAbility::LubricatedGears: return FText::FromString(TEXT("MARCHA"));
+    case ENSCardAbility::FactoryWhistle: return FText::FromString(TEXT("APITO"));
+    default: return FText::FromString(TEXT("SUP"));
+    }
+}
+
+FText UNSCardWidget::RarityLabel(const ENSCardRarity Rarity)
+{
+    switch (Rarity)
+    {
+    case ENSCardRarity::Common: return FText::FromString(TEXT("COMUM"));
+    case ENSCardRarity::Uncommon: return FText::FromString(TEXT("INCOMUM"));
+    case ENSCardRarity::Rare: return FText::FromString(TEXT("RARA"));
+    case ENSCardRarity::Epic: return FText::FromString(TEXT("EPICA"));
+    default: return FText::GetEmpty();
+    }
+}
+
+FLinearColor UNSCardWidget::RarityColor(const ENSCardRarity Rarity)
+{
+    switch (Rarity)
+    {
+    case ENSCardRarity::Common: return FLinearColor(0.72f, 0.72f, 0.66f);
+    case ENSCardRarity::Uncommon: return FLinearColor(0.26f, 0.82f, 0.48f);
+    case ENSCardRarity::Rare: return FLinearColor(0.28f, 0.58f, 1.0f);
+    case ENSCardRarity::Epic: return FLinearColor(0.72f, 0.34f, 0.94f);
+    default: return FLinearColor::White;
+    }
+}
+
+FString UNSCardWidget::SynergyHint(const ENSCardAbility Ability)
+{
+    switch (Ability)
+    {
+    case ENSCardAbility::MedjayBaseGuard:
+    case ENSCardAbility::NileFireArrow: return TEXT("Medjay protege Arqueiro proximo (-10% dano)");
+    case ENSCardAbility::RaAreaHeal:
+    case ENSCardAbility::GuardianStatue: return TEXT("Sacerdote na aura cura +15%");
+    case ENSCardAbility::BastetCritical: return TEXT("Alvo controlado: +10% critico");
+    case ENSCardAbility::DesertChariotPush:
+    case ENSCardAbility::Quicksand: return TEXT("Alvo na Areia: +15% empurrao");
+    case ENSCardAbility::KeyGuard:
+    case ENSCardAbility::PressureRifle: return TEXT("Fuzileiro protegido: +10% velocidade");
+    case ENSCardAbility::GiantElectromagnet:
+    case ENSCardAbility::SteamMortar: return TEXT("Alvo puxado: +15% dano do Morteiro");
+    case ENSCardAbility::ArmoredWelder: return TEXT("Alvo pesado: +10% dano");
+    case ENSCardAbility::BoilerWorker:
+    case ENSCardAbility::CoalColossus: return TEXT("Proximos: +8% resistencia/velocidade");
+    default: return FString();
+    }
+}

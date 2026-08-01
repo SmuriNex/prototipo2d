@@ -5,6 +5,8 @@
 #include "Cards/NSCardTypes.h"
 #include "NSDeckComponent.generated.h"
 
+class UNSCardCatalogSubsystem;
+
 UCLASS(ClassGroup = (Cards), meta = (BlueprintSpawnableComponent))
 class MEUPROJETO_API UNSDeckComponent : public UActorComponent
 {
@@ -17,13 +19,25 @@ public:
     void InitializeDeck(ENSDeckTheme DeckTheme);
     void DrawToHand(int32 TargetHandSize = 5);
     bool MoveWarriorFromHandToBoard(int32 HandIndex, FNSCardInstance& OutCard);
+    bool MoveSupportFromHandToDiscard(int32 HandIndex, FNSCardInstance& OutCard);
+    bool MoveFieldFromHandToBoard(int32 HandIndex, FNSCardInstance& OutCard);
     bool CanMergeHandCards(int32 SourceIndex, int32 TargetIndex) const;
     bool MergeHandCards(int32 SourceIndex, int32 TargetIndex, FNSCardInstance& OutUpgradedCard);
     bool CanMergeHandCardWithDeployed(int32 SourceIndex, const FGuid& TargetInstanceId) const;
     bool MergeHandCardIntoDeployed(int32 SourceIndex, const FGuid& TargetInstanceId,
         FNSCardInstance& OutUpgradedCard);
+    bool RemoveDeployedCardForSale(const FGuid& InstanceId, FNSCardInstance& OutRemovedCard);
+    void RestoreDeployedCardAfterFailedSale(const FNSCardInstance& Card);
     const FNSCardInstance* FindDeployedCard(const FGuid& InstanceId) const;
+    bool SetDeployedPermanentBuffs(const FGuid& InstanceId,
+        const TArray<FNSBuffInstance>& Buffs);
+    const FNSCardDefinition* GetCardDefinition(const FNSCardInstance& Card) const;
+    const FNSCardDefinition* GetCardDefinition(FName CardId) const;
     bool RunAutomatedEvolutionRulesTest();
+    bool DrawFactionCardForTest(FNSCardInstance& OutCard);
+    bool AddCardToHandForTest(FName CardId);
+    int32 SanitizeUnavailableCards(bool bRefillToPreviousSize = true);
+    void ClearHandForTest() { Hand.Reset(); }
 
     const TArray<FNSCardInstance>& GetHand() const { return Hand; }
     int32 GetDrawPileCount() const { return DrawPile.Num(); }
@@ -38,36 +52,20 @@ public:
     FName GetSelectedBaseVisualId() const;
 
 private:
-    void BuildLandsOfPharaohDeck();
-    void BuildSteamAgeDeck();
-    void AddCopies(const TCHAR* CardId, const TCHAR* DisplayName, const TCHAR* HudLabel,
-        const TCHAR* Description, ENSCardType Type, int32 CopyCount, int32 GoldCost,
-        ENSCardAbility Ability, int32 UnitVariant = 1);
-    void ShuffleDrawPile();
-    void EnsureOpeningHandComposition();
-    static int32 GetMaximumLevel(ENSCardType CardType);
+    UNSCardCatalogSubsystem* GetCatalog() const;
+    bool BuildDeckFromCatalog(ENSDeckTheme DeckTheme);
+    const FNSCardDefinition* ChooseWeightedCard(bool bRequireBoardPlayable);
+    ENSCardType ChooseActiveCardType(const TArray<const FNSCardDefinition*>& Cards);
+    float GetRarityWeight(ENSCardRarity Rarity) const;
+    void EnsureUsableHand();
 
-    UPROPERTY(VisibleInstanceOnly, Category = "Deck")
-    TArray<FNSCardInstance> DrawPile;
-
-    UPROPERTY(VisibleInstanceOnly, Category = "Deck")
-    TArray<FNSCardInstance> Hand;
-
-    UPROPERTY(VisibleInstanceOnly, Category = "Deck")
-    TArray<FNSCardInstance> DiscardPile;
-
-    UPROPERTY(VisibleInstanceOnly, Category = "Deck")
-    TArray<FNSCardInstance> DeployedCards;
-
-    UPROPERTY(VisibleInstanceOnly, Category = "Deck")
-    int32 InitialWarriorCount = 0;
-
-    UPROPERTY(VisibleInstanceOnly, Category = "Deck")
-    int32 InitialSupportCount = 0;
-
-    UPROPERTY(VisibleInstanceOnly, Category = "Deck")
-    int32 InitialFieldCount = 0;
-
-    UPROPERTY(VisibleInstanceOnly, Category = "Deck")
-    ENSDeckTheme SelectedDeckTheme = ENSDeckTheme::None;
+    UPROPERTY(VisibleInstanceOnly, Category = "Deck") TArray<FNSCardInstance> DrawPile;
+    UPROPERTY(VisibleInstanceOnly, Category = "Deck") TArray<FNSCardInstance> Hand;
+    UPROPERTY(VisibleInstanceOnly, Category = "Deck") TArray<FNSCardInstance> DiscardPile;
+    UPROPERTY(VisibleInstanceOnly, Category = "Deck") TArray<FNSCardInstance> DeployedCards;
+    UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 InitialWarriorCount = 0;
+    UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 InitialSupportCount = 0;
+    UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 InitialFieldCount = 0;
+    UPROPERTY(VisibleInstanceOnly, Category = "Deck") ENSDeckTheme SelectedDeckTheme = ENSDeckTheme::None;
+    FRandomStream PoolRandom;
 };

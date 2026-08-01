@@ -1,0 +1,20 @@
+{
+  "theme": "LandsOfPharaoh",
+  "display_name": "Terras do Faraó",
+  "base_name": "Pirâmide Incompleta",
+  "base_visual_id": "base_pharaoh_incomplete_pyramid",
+  "cards": [
+    {"card_id":"pharaoh_bastet_assassin","copies":16},
+    {"card_id":"pharaoh_medjay_guard","copies":16},
+    {"card_id":"pharaoh_ra_priest","copies":16},
+    {"card_id":"pharaoh_desert_chariot","copies":16},
+    {"card_id":"pharaoh_nile_archer","copies":16},
+    {"card_id":"pharaoh_desert_wind","copies":2},
+    {"card_id":"pharaoh_embalming_ritual","copies":2},
+    {"card_id":"pharaoh_nile_riches","copies":2},
+    {"card_id":"pharaoh_locust_plague","copies":4},
+    {"card_id":"pharaoh_quicksand","copies":4},
+    {"card_id":"pharaoh_hieroglyph_pillar","copies":4},
+    {"card_id":"pharaoh_guardian_statue","copies":4}
+  ]
+}

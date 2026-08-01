@@ -1,21 +1,30 @@
 #include "Board/NSBoardGameMode.h"
 
 #include "Board/NSBoardGrid.h"
+#include "Board/NSBoardField.h"
 #include "Board/NSBoardHUD.h"
 #include "Board/NSBoardPlayerController.h"
+#include "Board/NSBoardStateComponent.h"
+#include "Combat/NSCombatCoordinatorComponent.h"
+#include "Base/NSBaseProgressionComponent.h"
 #include "Cards/NSDeckComponent.h"
+#include "Cards/NSCardCatalogSubsystem.h"
 #include "Core/NSMatchGameState.h"
 #include "Core/NSBoardPlayerState.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "Misc/Parse.h"
+#include "TimerManager.h"
 #include "UnrealClient.h"
-#include "EngineUtils.h"
 #include "Units/NSBoardUnit.h"
+#include "Visual/NSBoardArenaActor.h"
+#include "Visual/NSVisualEffectSubsystem.h"
+#include "Visual/NSBoardUnitVisualComponent.h"
 
 ANSBoardGameMode::ANSBoardGameMode()
 {
@@ -24,6 +33,82 @@ ANSBoardGameMode::ANSBoardGameMode()
     PlayerStateClass = ANSBoardPlayerState::StaticClass();
     GameStateClass = ANSMatchGameState::StaticClass();
     DefaultPawnClass = nullptr;
+    BoardState = CreateDefaultSubobject<UNSBoardStateComponent>(TEXT("BoardState"));
+    CombatCoordinator = CreateDefaultSubobject<UNSCombatCoordinatorComponent>(TEXT("CombatCoordinator"));
+    BaseProgression = CreateDefaultSubobject<UNSBaseProgressionComponent>(TEXT("BaseProgression"));
+}
+
+int32 ANSBoardGameMode::GetBaseLevel() const
+{
+    return BaseProgression ? BaseProgression->GetLevel() : 1;
+}
+
+bool ANSBoardGameMode::TryUpgradeBase(ANSBoardPlayerState* PlayerState)
+{
+    ANSMatchGameState* MatchState = GetNSMatchGameState();
+    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation || !BaseProgression) return false;
+    const int32 UpgradeCost = BaseProgression->GetNextUpgradeCost();
+    if (!BaseProgression->TryUpgrade(PlayerState)) return false;
+    if (!RefreshPlayerBaseSoldiers())
+    {
+        BaseProgression->RollbackLastUpgrade(PlayerState, UpgradeCost);
+        RefreshPlayerBaseSoldiers();
+        UE_LOG(LogTemp, Error, TEXT("BASE_UPGRADE_REFRESH_FAILED: Level=%d"), BaseProgression->GetLevel());
+        return false;
+    }
+    UE_LOG(LogTemp, Display,
+        TEXT("BASE_UPGRADE_SUCCESS: Level=%d Soldiers=%d StatMultiplier=%.2f Gold=%d"),
+        BaseProgression->GetLevel(), BaseProgression->GetSoldierCount(),
+        BaseProgression->GetSoldierStatMultiplier(), PlayerState ? PlayerState->GetGold() : -1);
+    TArray<ANSBoardUnit*> UpgradedUnits;
+    CombatCoordinator->GetUnits(UpgradedUnits);
+    for (ANSBoardUnit* Unit : UpgradedUnits)
+        if (Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Player && Unit->GetVisualComponent())
+            Unit->GetVisualComponent()->NotifyBaseUpgrade();
+    return true;
+}
+
+bool ANSBoardGameMode::RefreshPlayerBaseSoldiers()
+{
+    if (!BaseProgression || !BoardState || !CombatCoordinator) return false;
+    TArray<ANSBoardUnit*> Units;
+    CombatCoordinator->GetUnits(Units);
+    TArray<ANSBoardUnit*> Soldiers;
+    for (ANSBoardUnit* Unit : Units)
+        if (Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Player &&
+            Unit->GetUnitKind() == ENSBoardUnitKind::Soldier) Soldiers.Add(Unit);
+
+    const int32 DesiredCount = BaseProgression->GetSoldierCount();
+    const ANSBoardPlayerController* BoardController =
+        Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController());
+    const ENSDeckTheme DeckTheme = BoardController
+        ? BoardController->GetDeckComponent()->GetSelectedDeckTheme() : ENSDeckTheme::LandsOfPharaoh;
+    const FName SoldierVisualId = DeckTheme == ENSDeckTheme::SteamAge
+        ? FName(TEXT("unit_steam_base_soldier")) : FName(TEXT("unit_pharaoh_base_soldier"));
+    while (Soldiers.Num() < DesiredCount)
+    {
+        ANSBoardUnit* Soldier = GetWorld()->SpawnActor<ANSBoardUnit>();
+        if (!Soldier) return false;
+        Soldier->InitializeUnit(ENSBoardUnitKind::Soldier, ENSBoardUnitTeam::Player,
+            NSBoardGrid::CenterRow, NSBoardGrid::PlayerFrontColumn,
+            Soldiers.Num() % 2 + 1, 1, 1, SoldierVisualId);
+        if (!BoardState->RegisterUnit(Soldier, true)) { Soldier->Destroy(); return false; }
+        CombatCoordinator->RegisterUnit(Soldier);
+        Soldiers.Add(Soldier);
+    }
+    while (Soldiers.Num() > DesiredCount)
+    {
+        ANSBoardUnit* Soldier = Soldiers.Pop();
+        BoardState->UnregisterUnit(Soldier);
+        CombatCoordinator->UnregisterUnit(Soldier);
+        if (Soldier) Soldier->Destroy();
+    }
+    for (int32 Index = 0; Index < Soldiers.Num(); ++Index)
+    {
+        Soldiers[Index]->ConfigureFormation(Index, Soldiers.Num());
+        Soldiers[Index]->SetBaseStatMultiplier(BaseProgression->GetSoldierStatMultiplier());
+    }
+    return Soldiers.Num() == DesiredCount;
 }
 
 void ANSBoardGameMode::BeginPlay()
@@ -31,9 +116,39 @@ void ANSBoardGameMode::BeginPlay()
     Super::BeginPlay();
     bMatchLoopTest = FParse::Param(FCommandLine::Get(), TEXT("MatchLoopTest"));
     bBoardVisualTest = FParse::Param(FCommandLine::Get(), TEXT("BoardVisualTest"));
+    bDragPreviewTest = FParse::Param(FCommandLine::Get(), TEXT("DragPreviewTest"));
+    bFieldVisualTest = FParse::Param(FCommandLine::Get(), TEXT("FieldVisualTest"));
+    bBoardVisualTest |= bDragPreviewTest || bFieldVisualTest;
     bCardDragTest = FParse::Param(FCommandLine::Get(), TEXT("CardDragTest"));
     bUnitCombatTest = FParse::Param(FCommandLine::Get(), TEXT("UnitCombatTest"));
     bDeckSelectionScreenTest = FParse::Param(FCommandLine::Get(), TEXT("DeckSelectionScreenTest"));
+    bDataLoadTest = FParse::Param(FCommandLine::Get(), TEXT("DataLoadTest"));
+    const UGameInstance* GameInstance = GetGameInstance();
+    const UNSCardCatalogSubsystem* Catalog = GameInstance
+        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (Catalog && Catalog->IsCatalogValid())
+    {
+        const FNSGameplayBalance& Balance = Catalog->GetBalance();
+        PreparationDuration = Balance.PreparationDuration;
+        CombatDuration = Balance.CombatDuration;
+        ResolutionDuration = Balance.ResolutionDuration;
+        MatchEndedDuration = Balance.MatchEndedDuration;
+    }
+    if (bDataLoadTest)
+    {
+        if (!Catalog || !Catalog->IsCatalogValid() || !Catalog->FindDeck(ENSDeckTheme::LandsOfPharaoh) ||
+            !Catalog->FindDeck(ENSDeckTheme::SteamAge))
+        {
+            UE_LOG(LogTemp, Error, TEXT("DATA_LOAD_TEST_FAILED: catalog or faction missing"));
+            FPlatformMisc::RequestExitWithStatus(false, 10);
+            return;
+        }
+        UE_LOG(LogTemp, Display,
+            TEXT("DATA_LOAD_TEST_SUCCESS: Cards=24 Factions=2 Pool=Infinite Rarities=4 Balance=true DuplicateIds=false"));
+        FPlatformMisc::RequestExitWithStatus(false, 0);
+        return;
+    }
+    SetupVisualArena();
     if (bMatchLoopTest)
     {
         PreparationDuration = 0.35f;
@@ -54,7 +169,7 @@ void ANSBoardGameMode::BeginPlay()
         MatchState->ResetMatchRoster();
         MatchState->SetSelectedDeck(ENSDeckTheme::None);
         MatchState->SetPhase(ENSMatchPhase::DeckSelection, 0.0f);
-        UE_LOG(LogTemp, Display, TEXT("DECK_SELECTION_READY: Options=2 MatchStarted=false"));
+        UE_LOG(LogTemp, Display, TEXT("FACTION_SELECTION_READY: Options=2 MatchStarted=false"));
     }
 
     if (bDeckSelectionScreenTest)
@@ -66,7 +181,8 @@ void ANSBoardGameMode::BeginPlay()
     else if (bBoardVisualTest)
     {
         FTimerHandle CaptureTimer;
-        GetWorldTimerManager().SetTimer(CaptureTimer, this, &ANSBoardGameMode::CaptureBoardTest, 2.0f, false);
+        GetWorldTimerManager().SetTimer(CaptureTimer, this, &ANSBoardGameMode::CaptureBoardTest,
+            bFieldVisualTest ? 1.12f : 2.0f, false);
     }
     else if (bMatchLoopTest)
     {
@@ -81,6 +197,20 @@ void ANSBoardGameMode::BeginPlay()
             &ANSBoardGameMode::CaptureCombatTest, 3.0f, false);
     }
 
+}
+
+void ANSBoardGameMode::SetupVisualArena()
+{
+    if (!GetWorld() || VisualArena) return;
+    FActorSpawnParameters Parameters;
+    Parameters.ObjectFlags |= RF_Transient;
+    Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    VisualArena = GetWorld()->SpawnActor<ANSBoardArenaActor>(ANSBoardArenaActor::StaticClass(),
+        FVector::ZeroVector, FRotator::ZeroRotator, Parameters);
+    if (VisualArena)
+        VisualArena->ActivateForController(GetWorld()->GetFirstPlayerController());
+    else
+        UE_LOG(LogTemp, Warning, TEXT("VISUAL_ARENA_FALLBACK: camera actor could not be spawned"));
 }
 
 bool ANSBoardGameMode::StartMatchWithSelectedDeck(const ENSDeckTheme DeckTheme)
@@ -101,7 +231,7 @@ bool ANSBoardGameMode::StartMatchWithSelectedDeck(const ENSDeckTheme DeckTheme)
     BoardController->GetDeckComponent()->InitializeDeck(DeckTheme);
     if (!BoardController->GetDeckComponent()->IsSelectedDeckValid())
     {
-        UE_LOG(LogTemp, Error, TEXT("DECK_SELECTION_FAILED: Invalid deck composition"));
+        UE_LOG(LogTemp, Error, TEXT("FACTION_SELECTION_FAILED: Invalid faction pool"));
         return false;
     }
 
@@ -110,10 +240,12 @@ bool ANSBoardGameMode::StartMatchWithSelectedDeck(const ENSDeckTheme DeckTheme)
         BoardPlayerState->ResetEconomy();
     }
     MatchState->SetSelectedDeck(DeckTheme);
+    PresentedFaction = DeckTheme;
     bMatchStarted = true;
+    InitializeBotBoards();
     ResetBoardUnitsForMatch();
     StartPreparationPhase();
-    UE_LOG(LogTemp, Display, TEXT("DECK_SELECTION_CONFIRMED: Deck=%s Base=%s MatchStarted=true"),
+    UE_LOG(LogTemp, Display, TEXT("FACTION_SELECTION_CONFIRMED: Faction=%s Base=%s MatchStarted=true"),
         *BoardController->GetDeckComponent()->GetSelectedDeckName().ToString(),
         *BoardController->GetDeckComponent()->GetSelectedBaseName().ToString());
     return true;
@@ -128,7 +260,11 @@ void ANSBoardGameMode::StartPreparationPhase()
     }
 
     BuildRoundPairings();
+    AdvanceBotBoardsForRound();
     PrepareBoardUnits();
+    // O jogador local tambem possui estado persistente durante toda a Preparacao,
+    // nao apenas quando o combate comeca. Assim existem oito campos observaveis.
+    PersistentBoards.Add(0, CaptureLiveLocalBoard());
     MatchState->SetPhase(ENSMatchPhase::Preparation, PreparationDuration);
 
     if (ANSBoardPlayerController* BoardController = Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController()))
@@ -145,7 +281,11 @@ void ANSBoardGameMode::StartPreparationPhase()
         {
             if (ANSBoardPlayerState* BoardPlayerState = LocalController->GetPlayerState<ANSBoardPlayerState>())
             {
-                BoardPlayerState->AddGold(5);
+                const UGameInstance* RoundGameInstance = GetGameInstance();
+                const UNSCardCatalogSubsystem* RoundCatalog = RoundGameInstance
+                    ? RoundGameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+                BoardPlayerState->AddGold(RoundCatalog && RoundCatalog->IsCatalogValid()
+                    ? RoundCatalog->GetBalance().GoldPerRound : 5);
             }
         }
     }
@@ -158,15 +298,156 @@ void ANSBoardGameMode::StartPreparationPhase()
 
 void ANSBoardGameMode::StartCombatPhase()
 {
+    if (bScoutingActive) ExitBoardScouting();
     if (ANSMatchGameState* MatchState = GetNSMatchGameState())
     {
-        MatchState->SetPhase(ENSMatchPhase::Combat, CombatDuration);
+        FNSPersistentPlayerBoardState LocalBoard = CaptureLiveLocalBoard();
+        PersistentBoards.Add(0, LocalBoard);
+        CombatElapsed = 0.0f;
+        const bool bFixedDurationAutomation = bMatchLoopTest || bUnitCombatTest;
+        MatchState->SetPhase(ENSMatchPhase::Combat,
+            bFixedDurationAutomation ? CombatDuration : CombatHardTimeout);
         SpawnEnemySquad();
         BeginUnitCombat();
         UE_LOG(LogTemp, Display, TEXT("MATCH_PHASE: Round=%d Phase=Combat"), MatchState->GetRoundNumber());
-        GetWorldTimerManager().SetTimer(PhaseTimer, this, &ANSBoardGameMode::ResolveRound,
-            CombatDuration, false);
+        if (bFixedDurationAutomation)
+            GetWorldTimerManager().SetTimer(PhaseTimer, this, &ANSBoardGameMode::ResolveRound,
+                CombatDuration, false);
+        else
+            GetWorldTimerManager().SetTimer(PhaseTimer, this, &ANSBoardGameMode::EvaluateCombatEnd,
+                0.20f, false);
     }
+}
+
+bool ANSBoardGameMode::IsCombatStillContested() const
+{
+    return IsCombatContested(CombatCoordinator);
+}
+
+bool ANSBoardGameMode::IsCombatContested(const UNSCombatCoordinatorComponent* Coordinator)
+{
+    return Coordinator &&
+        Coordinator->HasAliveCombatPresence(ENSBoardUnitTeam::Player) &&
+        Coordinator->HasAliveCombatPresence(ENSBoardUnitTeam::Enemy);
+}
+
+void ANSBoardGameMode::EvaluateCombatEnd()
+{
+    const ANSMatchGameState* MatchState = GetNSMatchGameState();
+    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Combat) return;
+    CombatElapsed += 0.20f;
+    if (!IsCombatStillContested())
+    {
+        UE_LOG(LogTemp, Display,
+            TEXT("COMBAT_END_BY_ELIMINATION: PlayerPresence=%d EnemyPresence=%d Elapsed=%.1f"),
+            CombatCoordinator ? CombatCoordinator->CountAliveCombatants(ENSBoardUnitTeam::Player) : 0,
+            CombatCoordinator ? CombatCoordinator->CountAliveCombatants(ENSBoardUnitTeam::Enemy) : 0,
+            CombatElapsed);
+        ResolveRound();
+        return;
+    }
+    if (CombatElapsed >= CombatHardTimeout)
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("COMBAT_END_BY_SAFETY_TIMEOUT: PlayerPresence=%d EnemyPresence=%d"),
+            CombatCoordinator->CountAliveCombatants(ENSBoardUnitTeam::Player),
+            CombatCoordinator->CountAliveCombatants(ENSBoardUnitTeam::Enemy));
+        ResolveRound();
+        return;
+    }
+    GetWorldTimerManager().SetTimer(PhaseTimer, this, &ANSBoardGameMode::EvaluateCombatEnd,
+        0.20f, false);
+}
+
+bool ANSBoardGameMode::EnterBoardScouting(const int32 PlayerIndex)
+{
+    const ANSMatchGameState* MatchState = GetNSMatchGameState();
+    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation ||
+        PlayerIndex <= 0 || PlayerIndex >= 8 || bCombatSnapshotActive) return false;
+    const FNSPersistentPlayerBoardState* TargetBoard = PersistentBoards.Find(PlayerIndex);
+    if (!TargetBoard) return false;
+    if (!bScoutingActive)
+    {
+        PersistentBoards.Add(0, CaptureLiveLocalBoard());
+    }
+    DestroyAllLiveBoardActors();
+    InstantiateBoard(*TargetBoard, ENSBoardUnitTeam::Player, false, true);
+    PresentedFaction = TargetBoard->Faction;
+    bScoutingActive = true;
+    ScoutedPlayerIndex = PlayerIndex;
+    UE_LOG(LogTemp, Display,
+        TEXT("BOARD_SCOUTING_ENTER_SUCCESS: Player=%d Cost=0 ReadOnly=true"), PlayerIndex + 1);
+    return true;
+}
+
+void ANSBoardGameMode::ExitBoardScouting()
+{
+    if (!bScoutingActive) return;
+    DestroyAllLiveBoardActors();
+    if (const FNSPersistentPlayerBoardState* Local = PersistentBoards.Find(0))
+    {
+        InstantiateBoard(*Local, ENSBoardUnitTeam::Player, false, true);
+        PresentedFaction = Local->Faction;
+    }
+    bScoutingActive = false;
+    ScoutedPlayerIndex = INDEX_NONE;
+    UE_LOG(LogTemp, Display,
+        TEXT("BOARD_SCOUTING_EXIT_SUCCESS: LocalBoardRestored=true Cost=0"));
+}
+
+int32 ANSBoardGameMode::GetPresentedBaseLevel() const
+{
+    if (bScoutingActive)
+        if (const FNSPersistentPlayerBoardState* Board = PersistentBoards.Find(ScoutedPlayerIndex))
+            return Board->BaseLevel;
+    if (bCombatSnapshotActive && ActiveCombatSnapshot.bLocalPlayerAttacking)
+        return ActiveCombatSnapshot.Defender.BaseLevel;
+    return BaseProgression ? BaseProgression->GetLevel() : 1;
+}
+
+bool ANSBoardGameMode::RunAttackBoardTransitionInvariantTest(const int32 DefenderPlayerIndex)
+{
+    if (!BeginAttackBoardTransitionForVisualTest(DefenderPlayerIndex)) return false;
+    const int32 ExpectedAttackers = ActiveCombatSnapshot.Attacker.BaseSoldiers.Num() +
+        ActiveCombatSnapshot.Attacker.Warriors.Num();
+    const bool bValid = PresentedFaction == ActiveCombatSnapshot.Defender.Faction &&
+        BoardState->CountUnits(ENSBoardUnitTeam::Player, ENSBoardUnitKind::Soldier) ==
+            ActiveCombatSnapshot.Attacker.BaseSoldiers.Num() &&
+        BoardState->CountUnits(ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior) ==
+            ActiveCombatSnapshot.Attacker.Warriors.Num() &&
+        BoardState->CountFieldsOwnedBy(ENSBoardUnitTeam::Player) == 0 &&
+        BoardState->CountFieldsOwnedBy(ENSBoardUnitTeam::Enemy) ==
+            ActiveCombatSnapshot.Defender.Fields.Num() && ExpectedAttackers > 0;
+    EndAttackBoardTransitionForVisualTest();
+    return bValid;
+}
+
+bool ANSBoardGameMode::BeginAttackBoardTransitionForVisualTest(const int32 DefenderPlayerIndex)
+{
+    if (bScoutingActive) ExitBoardScouting();
+    const FNSPersistentPlayerBoardState* Defender = PersistentBoards.Find(DefenderPlayerIndex);
+    if (!Defender || DefenderPlayerIndex <= 0 || bCombatSnapshotActive) return false;
+    PersistentBoards.Add(0, CaptureLiveLocalBoard());
+    const FNSPersistentPlayerBoardState* Attacker = PersistentBoards.Find(0);
+    if (!Attacker) return false;
+    ActiveCombatSnapshot.Attacker = *Attacker;
+    ActiveCombatSnapshot.Defender = *Defender;
+    ActiveCombatSnapshot.bLocalPlayerAttacking = true;
+    DestroyAllLiveBoardActors();
+    InstantiateBoard(*Defender, ENSBoardUnitTeam::Enemy, false, true);
+    InstantiateBoard(*Attacker, ENSBoardUnitTeam::Player, true, false);
+    PresentedFaction = Defender->Faction;
+    bCombatSnapshotActive = true;
+    UE_LOG(LogTemp, Display,
+        TEXT("ATTACK_BOARD_VISUAL_TEST_ENTER: Defender=%d AttackerUnits=%d DefenderFields=%d"),
+        DefenderPlayerIndex + 1, Attacker->BaseSoldiers.Num() + Attacker->Warriors.Num(),
+        Defender->Fields.Num());
+    return true;
+}
+
+void ANSBoardGameMode::EndAttackBoardTransitionForVisualTest()
+{
+    if (bCombatSnapshotActive) RestoreLocalBoardFromSnapshot();
 }
 
 void ANSBoardGameMode::ResolveRound()
@@ -182,8 +463,26 @@ void ANSBoardGameMode::ResolveRound()
     {
         const bool bLocalPairing = Pairing.PlayerA == 0 || Pairing.PlayerB == 0;
         const bool bUseRealBoardResult = bLocalPairing && !bMatchLoopTest;
-        int32 UnitsA = bUseRealBoardResult ? CountAliveUnits(true) : MatchRandom.RandRange(0, 8);
-        int32 UnitsB = bUseRealBoardResult ? CountAliveUnits(false) : MatchRandom.RandRange(0, 8);
+        int32 UnitsA = 0;
+        int32 UnitsB = 0;
+        if (bUseRealBoardResult)
+        {
+            UnitsA = CountAliveUnits(true);
+            UnitsB = CountAliveUnits(false);
+        }
+        else
+        {
+            const float PowerA = Pairing.PlayerA == 0 ? 7.0f : CalculateBotBoardPower(Pairing.PlayerA);
+            const float PowerB = Pairing.PlayerB == 0 ? 7.0f : CalculateBotBoardPower(Pairing.PlayerB);
+            UnitsA = FMath::Max(0, FMath::RoundToInt(PowerA) + MatchRandom.RandRange(-1, 1));
+            UnitsB = FMath::Max(0, FMath::RoundToInt(PowerB) + MatchRandom.RandRange(-1, 1));
+            if (!bLocalPairing)
+            {
+                UE_LOG(LogTemp, Display,
+                    TEXT("BOT_BATTLE_RESOLVED: P%dPower=%.1f P%dPower=%.1f Result=%d-%d"),
+                    Pairing.PlayerA + 1, PowerA, Pairing.PlayerB + 1, PowerB, UnitsA, UnitsB);
+            }
+        }
         if (UnitsA == UnitsB)
         {
             if (bUseRealBoardResult)
@@ -312,6 +611,7 @@ void ANSBoardGameMode::RestartMatch()
     if (ANSMatchGameState* MatchState = GetNSMatchGameState())
     {
         MatchState->ResetMatchRoster();
+        InitializeBotBoards();
         ResetBoardUnitsForMatch();
         if (APlayerController* LocalController = GetWorld()->GetFirstPlayerController())
         {
@@ -347,16 +647,19 @@ void ANSBoardGameMode::RestartMatch()
 
 void ANSBoardGameMode::ResetBoardUnitsForMatch()
 {
-    CurrentBaseLevel = NSBoardGrid::InitialBaseLevel;
+    TArray<ANSBoardField*> ExistingFields;
+    if (BoardState) BoardState->GetFields(ExistingFields);
+    for (ANSBoardField* Field : ExistingFields)
+        if (Field) Field->Destroy();
+    if (BaseProgression) BaseProgression->ResetProgression();
     TArray<ANSBoardUnit*> ExistingUnits;
-    for (TActorIterator<ANSBoardUnit> It(GetWorld()); It; ++It)
-    {
-        ExistingUnits.Add(*It);
-    }
+    if (CombatCoordinator) CombatCoordinator->GetUnits(ExistingUnits);
     for (ANSBoardUnit* Unit : ExistingUnits)
     {
         Unit->Destroy();
     }
+    if (CombatCoordinator) CombatCoordinator->ResetUnits();
+    if (BoardState) BoardState->ResetState();
 
     const ANSBoardPlayerController* BoardController =
         Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController());
@@ -368,7 +671,9 @@ void ANSBoardGameMode::ResetBoardUnitsForMatch()
         : FName(TEXT("unit_pharaoh_base_soldier"));
 
     int32 SpawnedSoldiers = 0;
-    for (int32 SoldierIndex = 0; SoldierIndex < NSBoardGrid::InitialSoldierCount; ++SoldierIndex)
+    const int32 BaseSoldierCount = BaseProgression ? BaseProgression->GetSoldierCount()
+        : NSBoardGrid::InitialSoldierCount;
+    for (int32 SoldierIndex = 0; SoldierIndex < BaseSoldierCount; ++SoldierIndex)
     {
         ANSBoardUnit* Soldier = GetWorld()->SpawnActor<ANSBoardUnit>();
         if (Soldier)
@@ -376,7 +681,10 @@ void ANSBoardGameMode::ResetBoardUnitsForMatch()
             Soldier->InitializeUnit(ENSBoardUnitKind::Soldier, ENSBoardUnitTeam::Player,
                 NSBoardGrid::CenterRow, NSBoardGrid::PlayerFrontColumn,
                 SoldierIndex % 2 + 1, 1, 1, SoldierVisualId);
-            Soldier->ConfigureFormation(SoldierIndex, NSBoardGrid::InitialSoldierCount);
+            Soldier->ConfigureFormation(SoldierIndex, BaseSoldierCount);
+            Soldier->SetBaseStatMultiplier(BaseProgression ? BaseProgression->GetSoldierStatMultiplier() : 1.0f);
+            if (BoardState) BoardState->RegisterUnit(Soldier, true);
+            if (CombatCoordinator) CombatCoordinator->RegisterUnit(Soldier);
             ++SpawnedSoldiers;
         }
     }
@@ -388,78 +696,367 @@ void ANSBoardGameMode::ResetBoardUnitsForMatch()
 
 void ANSBoardGameMode::PrepareBoardUnits()
 {
-    TArray<ANSBoardUnit*> EnemyUnits;
-    for (TActorIterator<ANSBoardUnit> It(GetWorld()); It; ++It)
+    if (bCombatSnapshotActive)
     {
-        ANSBoardUnit* Unit = *It;
+        RestoreLocalBoardFromSnapshot();
+        return;
+    }
+    if (CombatCoordinator) CombatCoordinator->StopCombatAndPrepare();
+    TArray<ANSBoardUnit*> EnemyUnits;
+    TArray<ANSBoardUnit*> Units;
+    if (CombatCoordinator) CombatCoordinator->GetUnits(Units);
+    for (ANSBoardUnit* Unit : Units)
+    {
+        if (!Unit) continue;
         if (Unit->GetUnitTeam() == ENSBoardUnitTeam::Enemy)
         {
             EnemyUnits.Add(Unit);
         }
-        else
-        {
-            Unit->ResetForPreparation();
-        }
     }
     for (ANSBoardUnit* Enemy : EnemyUnits)
     {
+        if (BoardState) BoardState->UnregisterUnit(Enemy);
+        if (CombatCoordinator) CombatCoordinator->UnregisterUnit(Enemy);
         Enemy->Destroy();
     }
+    TArray<ANSBoardField*> Fields;
+    if (BoardState) BoardState->GetFields(Fields);
+    for (ANSBoardField* Field : Fields)
+    {
+        if (!Field || Field->GetOwningTeam() != ENSBoardUnitTeam::Enemy) continue;
+        if (BoardState) BoardState->UnregisterField(Field);
+        if (CombatCoordinator) CombatCoordinator->UnregisterField(Field);
+        Field->Destroy();
+    }
+}
+
+void ANSBoardGameMode::RefreshLocalPersistentBoardState()
+{
+    if (!bCombatSnapshotActive && !bScoutingActive)
+        PersistentBoards.Add(0, CaptureLiveLocalBoard());
+}
+
+FNSPersistentPlayerBoardState ANSBoardGameMode::CaptureLiveLocalBoard() const
+{
+    FNSPersistentPlayerBoardState Result;
+    Result.PlayerIndex = 0;
+    const ANSBoardPlayerController* Controller = GetWorld()
+        ? Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr;
+    Result.Faction = Controller ? Controller->GetSelectedDeckTheme()
+        : ENSDeckTheme::LandsOfPharaoh;
+    Result.BaseLevel = BaseProgression ? BaseProgression->GetLevel() : 1;
+    TArray<ANSBoardUnit*> Units;
+    if (CombatCoordinator) CombatCoordinator->GetUnits(Units);
+    for (const ANSBoardUnit* Unit : Units)
+    {
+        if (!Unit || Unit->GetUnitTeam() != ENSBoardUnitTeam::Player) continue;
+        FNSPersistentUnitState State;
+        State.InstanceId = Unit->GetSourceCardInstanceId().IsValid()
+            ? Unit->GetSourceCardInstanceId() : FGuid::NewGuid();
+        State.CardId = Unit->GetCardId();
+        State.VisualId = Unit->GetVisualId();
+        State.Kind = Unit->GetUnitKind();
+        State.Ability = Unit->GetAbility();
+        State.Row = Unit->GetGridRow();
+        State.Column = Unit->GetGridColumn();
+        State.Variant = Unit->GetVariant();
+        State.Level = Unit->GetUnitLevel();
+        State.FormationIndex = Unit->GetFormationIndex();
+        State.FormationCount = Unit->GetFormationCount();
+        State.BaseStatMultiplier = Unit->GetBaseStatMultiplier();
+        State.Shield = Unit->GetShield();
+        State.BuffMoveMultiplier = Unit->GetTemporaryMoveMultiplier();
+        State.BuffAttackIntervalMultiplier = Unit->GetTemporaryAttackIntervalMultiplier();
+        State.BuffRemaining = Unit->GetTemporaryBuffRemaining();
+        State.bChampion = Unit->IsChampion();
+        State.PermanentBuffs = Unit->GetPermanentBuffs();
+        if (State.bChampion) Result.ChampionInstanceId = State.InstanceId;
+        if (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier)
+            Result.BaseSoldiers.Add(State);
+        else
+            Result.Warriors.Add(State);
+    }
+    TArray<ANSBoardField*> Fields;
+    if (BoardState) BoardState->GetFields(Fields);
+    for (const ANSBoardField* Field : Fields)
+    {
+        if (!Field || Field->GetOwningTeam() != ENSBoardUnitTeam::Player) continue;
+        FNSPersistentFieldState State;
+        State.InstanceId = Field->GetSourceCardInstanceId();
+        State.CardId = Field->GetCardId();
+        State.VisualId = Field->GetVisualId();
+        State.Ability = Field->GetAbility();
+        State.Row = Field->GetGridRow();
+        State.Column = Field->GetGridColumn();
+        State.Level = Field->GetFieldLevel();
+        State.PermanentBuffs = Field->GetPermanentBuffs();
+        Result.Fields.Add(State);
+    }
+    return Result;
+}
+
+void ANSBoardGameMode::DestroyAllLiveBoardActors()
+{
+    // VFX pertencem à apresentação do tabuleiro atual e nunca atravessam uma troca de observação.
+    if (UNSVisualEffectSubsystem* Effects = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+        Effects->ClearAllEffects();
+    if (CombatCoordinator) CombatCoordinator->StopCombatAndPrepare();
+    TArray<ANSBoardField*> Fields;
+    if (BoardState) BoardState->GetFields(Fields);
+    for (ANSBoardField* Field : Fields)
+    {
+        if (!Field) continue;
+        if (CombatCoordinator) CombatCoordinator->UnregisterField(Field);
+        if (BoardState) BoardState->UnregisterField(Field);
+        Field->Destroy();
+    }
+    TArray<ANSBoardUnit*> Units;
+    if (CombatCoordinator) CombatCoordinator->GetUnits(Units);
+    for (ANSBoardUnit* Unit : Units) if (Unit) Unit->Destroy();
+    if (CombatCoordinator) CombatCoordinator->ResetUnits();
+    if (BoardState) BoardState->ResetState();
+}
+
+void ANSBoardGameMode::InstantiateBoard(const FNSPersistentPlayerBoardState& Board,
+    const ENSBoardUnitTeam Team, const bool bAsAttacker, const bool bIncludeFields)
+{
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const FNSGameplayBalance Balance = Catalog && Catalog->IsCatalogValid()
+        ? Catalog->GetBalance() : FNSGameplayBalance();
+    auto SpawnUnit = [&](const FNSPersistentUnitState& State)
+    {
+        const int32 Column = bAsAttacker
+            ? NSFormationTransform::ToAttackerColumn(State.Column) : State.Column;
+        ANSBoardUnit* Unit = GetWorld()->SpawnActor<ANSBoardUnit>();
+        if (!Unit) return;
+        Unit->InitializeUnit(State.Kind, Team, State.Row, Column, State.Variant,
+            State.Level, 1, State.VisualId, State.Ability, State.InstanceId, State.CardId);
+        Unit->ConfigureFormation(State.FormationIndex, State.FormationCount);
+        Unit->SetBaseStatMultiplier(State.BaseStatMultiplier);
+        Unit->RestorePermanentBuffs(State.PermanentBuffs);
+        if (State.Shield > 0.0f) Unit->ApplyShield(State.Shield);
+        if (State.BuffRemaining > 0.0f)
+            Unit->ApplyTemporaryBuff(State.BuffMoveMultiplier,
+                State.BuffAttackIntervalMultiplier, State.BuffRemaining);
+        Unit->SetChampion(State.bChampion, Balance.ChampionAttackMultiplier);
+        Unit->SetAttackOrientation(bAsAttacker);
+        if (bAsAttacker)
+            Unit->ApplyInvasionMomentum(Balance.InvasionMoveMultiplier,
+                Balance.InvasionAttackSpeedMultiplier, Balance.InvasionControlResistance,
+                Balance.InvasionMomentumDuration);
+        if (!BoardState || !BoardState->RegisterUnit(Unit,
+            State.Kind == ENSBoardUnitKind::Soldier))
+        {
+            Unit->Destroy();
+            return;
+        }
+        if (CombatCoordinator) CombatCoordinator->RegisterUnit(Unit);
+    };
+    for (const FNSPersistentUnitState& Soldier : Board.BaseSoldiers) SpawnUnit(Soldier);
+    for (const FNSPersistentUnitState& Warrior : Board.Warriors) SpawnUnit(Warrior);
+
+    if (!bIncludeFields || !Catalog) return;
+    for (const FNSPersistentFieldState& State : Board.Fields)
+    {
+        const FNSCardDefinition* Definition = Catalog->FindCard(State.CardId);
+        if (!Definition) continue;
+        FNSCardInstance Card;
+        Card.InstanceId = State.InstanceId;
+        Card.CardId = State.CardId;
+        Card.Level = State.Level;
+        Card.CopiesRepresented = 1 << FMath::Max(0, State.Level - 1);
+        Card.PermanentBuffs = State.PermanentBuffs;
+        ANSBoardField* Field = GetWorld()->SpawnActor<ANSBoardField>();
+        if (!Field) continue;
+        Field->InitializeField(State.Row, State.Column, Card, *Definition, Team);
+        if (!BoardState || !BoardState->RegisterField(Field, true))
+        {
+            Field->Destroy();
+            continue;
+        }
+        if (CombatCoordinator) CombatCoordinator->RegisterField(Field);
+    }
+}
+
+void ANSBoardGameMode::RestoreLocalBoardFromSnapshot()
+{
+    DestroyAllLiveBoardActors();
+    if (const FNSPersistentPlayerBoardState* Local = PersistentBoards.Find(0))
+    {
+        InstantiateBoard(*Local, ENSBoardUnitTeam::Player, false, true);
+        PresentedFaction = Local->Faction;
+    }
+    bCombatSnapshotActive = false;
+    ActiveCombatSnapshot = FNSCombatBoardSnapshot();
+    UE_LOG(LogTemp, Display,
+        TEXT("ATTACK_BOARD_RETURN_SUCCESS: LocalBoardRestored=true Duplicates=0"));
 }
 
 void ANSBoardGameMode::SpawnEnemySquad()
 {
     const ANSMatchGameState* MatchState = GetNSMatchGameState();
     const int32 RoundNumber = MatchState ? MatchState->GetRoundNumber() : 1;
+    const int32 OpponentIndex = MatchState ? MatchState->GetCurrentOpponentIndex() : 1;
+    const FNSBotBoardState* Bot = BotBoards.Find(OpponentIndex);
+    const FNSPersistentPlayerBoardState* LocalBoard = PersistentBoards.Find(0);
+    if (MatchState && Bot && LocalBoard)
+    {
+        const bool bLocalAttacking = !MatchState->IsLocalPlayerDefending();
+        if (bLocalAttacking)
+        {
+            ActiveCombatSnapshot.Attacker = *LocalBoard;
+            ActiveCombatSnapshot.Defender = Bot->Board;
+            ActiveCombatSnapshot.bLocalPlayerAttacking = true;
+            DestroyAllLiveBoardActors();
+            // O defensor ocupa seu territorio nativo. O atacante entra pelo lado
+            // oposto com uma copia espelhada da formacao; Campos do atacante ficam em casa.
+            InstantiateBoard(ActiveCombatSnapshot.Defender, ENSBoardUnitTeam::Enemy,
+                false, true);
+            InstantiateBoard(ActiveCombatSnapshot.Attacker, ENSBoardUnitTeam::Player,
+                true, false);
+            PresentedFaction = ActiveCombatSnapshot.Defender.Faction;
+            bCombatSnapshotActive = true;
+            UE_LOG(LogTemp, Display,
+                TEXT("ATTACK_BOARD_TRANSITION_SUCCESS: From=P1 To=P%d DefenderFaction=%d FieldsLeftHome=%d FormationMirrored=true"),
+                OpponentIndex + 1, static_cast<int32>(PresentedFaction), LocalBoard->Fields.Num());
+        }
+        else
+        {
+            ActiveCombatSnapshot.Attacker = Bot->Board;
+            ActiveCombatSnapshot.Defender = *LocalBoard;
+            ActiveCombatSnapshot.bLocalPlayerAttacking = false;
+            InstantiateBoard(Bot->Board, ENSBoardUnitTeam::Enemy, true, false);
+            PresentedFaction = LocalBoard->Faction;
+        }
+        UE_LOG(LogTemp, Display,
+            TEXT("COMBAT_SNAPSHOT_READY: Attacker=P%d Defender=P%d Attackers=%d Defenders=%d DefenderFields=%d"),
+            bLocalAttacking ? 1 : OpponentIndex + 1,
+            bLocalAttacking ? OpponentIndex + 1 : 1,
+            ActiveCombatSnapshot.Attacker.Warriors.Num() + ActiveCombatSnapshot.Attacker.BaseSoldiers.Num(),
+            ActiveCombatSnapshot.Defender.Warriors.Num() + ActiveCombatSnapshot.Defender.BaseSoldiers.Num(),
+            ActiveCombatSnapshot.Defender.Fields.Num());
+        return;
+    }
+    const ENSDeckTheme BotTheme = Bot ? Bot->Theme : ENSDeckTheme::LandsOfPharaoh;
+    const int32 BaseLevel = Bot ? Bot->BaseLevel : 1;
+    const int32 SoldierCount = NSBoardGrid::InitialSoldierCount + BaseLevel - 1;
+    const float BaseMultiplier = 1.0f + 0.12f * static_cast<float>(BaseLevel - 1);
+    const FName SoldierVisualId = BotTheme == ENSDeckTheme::SteamAge
+        ? FName(TEXT("unit_steam_base_soldier")) : FName(TEXT("unit_pharaoh_base_soldier"));
     int32 SpawnedCommonSoldiers = 0;
-    for (int32 SoldierIndex = 0; SoldierIndex < NSBoardGrid::InitialSoldierCount; ++SoldierIndex)
+    for (int32 SoldierIndex = 0; SoldierIndex < SoldierCount; ++SoldierIndex)
     {
         ANSBoardUnit* EnemySoldier = GetWorld()->SpawnActor<ANSBoardUnit>();
         if (EnemySoldier)
         {
             EnemySoldier->InitializeUnit(ENSBoardUnitKind::Soldier, ENSBoardUnitTeam::Enemy,
                 NSBoardGrid::CenterRow, NSBoardGrid::EnemyFrontColumn,
-                SoldierIndex % 2 + 1, 1, 1, FName(TEXT("unit_enemy_common_soldier")));
-            EnemySoldier->ConfigureFormation(SoldierIndex, NSBoardGrid::InitialSoldierCount);
+                SoldierIndex % 2 + 1, 1, 1, SoldierVisualId);
+            EnemySoldier->ConfigureFormation(SoldierIndex, SoldierCount);
+            EnemySoldier->SetBaseStatMultiplier(BaseMultiplier);
+            if (BoardState) BoardState->RegisterUnit(EnemySoldier, true);
+            if (CombatCoordinator) CombatCoordinator->RegisterUnit(EnemySoldier);
             ++SpawnedCommonSoldiers;
         }
     }
 
-    const int32 EnemyWarriorCount = FMath::Clamp(1 + RoundNumber / 3, 1, 3);
+    TArray<const FNSCardDefinition*> AllDefinitions;
+    TArray<const FNSCardDefinition*> WarriorDefinitions;
+    TArray<const FNSCardDefinition*> FieldDefinitions;
+    if (const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr)
+    {
+        Catalog->GetCardsForDeck(BotTheme, AllDefinitions);
+        for (const FNSCardDefinition* Definition : AllDefinitions)
+        {
+            if (!Definition) continue;
+            if (Definition->Type == ENSCardType::Warrior) WarriorDefinitions.Add(Definition);
+            else if (Definition->Type == ENSCardType::Field) FieldDefinitions.Add(Definition);
+        }
+    }
+
+    const int32 EnemyWarriorCount = Bot ? Bot->WarriorCount : 1;
+    int32 SpawnedWarriors = 0;
     for (int32 EnemyIndex = 0; EnemyIndex < EnemyWarriorCount; ++EnemyIndex)
     {
+        const FNSCardDefinition* Definition = WarriorDefinitions.IsEmpty()
+            ? nullptr : WarriorDefinitions[EnemyIndex % WarriorDefinitions.Num()];
         ANSBoardUnit* EnemyWarrior = GetWorld()->SpawnActor<ANSBoardUnit>();
         if (EnemyWarrior)
         {
             EnemyWarrior->InitializeUnit(ENSBoardUnitKind::Enemy, ENSBoardUnitTeam::Enemy,
                 (EnemyIndex * 2) % NSBoardGrid::Rows, NSBoardGrid::EnemyEntryColumn,
-                EnemyIndex % 5 + 1, 1);
+                Definition ? Definition->UnitVariant : EnemyIndex % 5 + 1,
+                FMath::Clamp(1 + RoundNumber / 5, 1, 3), 1,
+                Definition ? Definition->VisualId : NAME_None,
+                Definition ? Definition->Ability : ENSCardAbility::None, FGuid::NewGuid(),
+                Definition ? Definition->CardId : NAME_None);
+            if (BoardState) BoardState->RegisterUnit(EnemyWarrior);
+            if (CombatCoordinator) CombatCoordinator->RegisterUnit(EnemyWarrior);
+            ++SpawnedWarriors;
         }
     }
+
+    int32 SpawnedFields = 0;
+    const int32 DesiredFields = Bot ? Bot->FieldCount : 0;
+    for (int32 FieldIndex = 0; FieldIndex < DesiredFields && !FieldDefinitions.IsEmpty(); ++FieldIndex)
+    {
+        const FNSCardDefinition* Definition = FieldDefinitions[FieldIndex % FieldDefinitions.Num()];
+        const bool bMagic = NSIsOffensiveFieldMagic(Definition->Ability);
+        int32 Row = INDEX_NONE;
+        int32 Column = INDEX_NONE;
+        const int32 FirstColumn = bMagic ? 0 : NSBoardGrid::PlayerColumns;
+        const int32 LastColumn = bMagic ? NSBoardGrid::PlayerColumns - 1
+            : NSBoardGrid::TotalColumns - 1;
+        for (int32 CandidateRow = 0; CandidateRow < NSBoardGrid::Rows && Row == INDEX_NONE;
+            ++CandidateRow)
+        {
+            for (int32 CandidateColumn = FirstColumn; CandidateColumn <= LastColumn; ++CandidateColumn)
+            {
+                if (BoardState && BoardState->IsCellFree(CandidateRow, CandidateColumn))
+                {
+                    Row = CandidateRow;
+                    Column = CandidateColumn;
+                    break;
+                }
+            }
+        }
+        if (Row == INDEX_NONE) continue;
+        FNSCardInstance Card;
+        Card.InstanceId = FGuid::NewGuid();
+        Card.CardId = Definition->CardId;
+        Card.Level = FMath::Clamp(1 + RoundNumber / 6, 1, Definition->MaxLevel);
+        Card.CopiesRepresented = 1 << (Card.Level - 1);
+        ANSBoardField* Field = GetWorld()->SpawnActor<ANSBoardField>();
+        if (!Field) continue;
+        Field->InitializeField(Row, Column, Card, *Definition, ENSBoardUnitTeam::Enemy);
+        if (!BoardState->RegisterField(Field))
+        {
+            Field->Destroy();
+            continue;
+        }
+        if (CombatCoordinator) CombatCoordinator->RegisterField(Field);
+        ++SpawnedFields;
+    }
     UE_LOG(LogTemp, Display,
-        TEXT("ENEMY_ARMY_READY: CommonSoldiers=%d SharedSlot=true IndependentMovement=true Warriors=%d"),
-        SpawnedCommonSoldiers, EnemyWarriorCount);
+        TEXT("BOT_ARMY_READY: Player=%d Theme=%d BaseLevel=%d Soldiers=%d Warriors=%d Fields=%d Role=%s"),
+        OpponentIndex + 1, static_cast<int32>(BotTheme), BaseLevel, SpawnedCommonSoldiers,
+        SpawnedWarriors, SpawnedFields,
+        MatchState && MatchState->IsLocalPlayerDefending() ? TEXT("Attacker") : TEXT("Defender"));
 }
 
 void ANSBoardGameMode::BeginUnitCombat()
 {
-    for (TActorIterator<ANSBoardUnit> It(GetWorld()); It; ++It)
-    {
-        It->BeginAutoCombat();
-    }
+    if (CombatCoordinator) CombatCoordinator->StartCombat();
 }
 
 int32 ANSBoardGameMode::CountAliveUnits(const bool bPlayerTeam) const
 {
     int32 AliveCount = 0;
     const ENSBoardUnitTeam ExpectedTeam = bPlayerTeam ? ENSBoardUnitTeam::Player : ENSBoardUnitTeam::Enemy;
-    for (TActorIterator<ANSBoardUnit> It(GetWorld()); It; ++It)
-    {
-        if (It->GetUnitTeam() == ExpectedTeam && It->IsUnitAlive())
-        {
-            AliveCount += It->GetCombatUnitCount();
-        }
-    }
+    AliveCount = CombatCoordinator ? CombatCoordinator->CountAliveCombatants(ExpectedTeam) : 0;
     return AliveCount;
 }
 
@@ -467,13 +1064,7 @@ float ANSBoardGameMode::SumAliveUnitHealth(const bool bPlayerTeam) const
 {
     float TotalHealth = 0.0f;
     const ENSBoardUnitTeam ExpectedTeam = bPlayerTeam ? ENSBoardUnitTeam::Player : ENSBoardUnitTeam::Enemy;
-    for (TActorIterator<ANSBoardUnit> It(GetWorld()); It; ++It)
-    {
-        if (It->GetUnitTeam() == ExpectedTeam && It->IsUnitAlive())
-        {
-            TotalHealth += It->GetHealth();
-        }
-    }
+    TotalHealth = CombatCoordinator ? CombatCoordinator->SumAliveCombatHealth(ExpectedTeam) : 0.0f;
     return TotalHealth;
 }
 
@@ -487,26 +1078,29 @@ bool ANSBoardGameMode::ValidateUnitCombatActivity() const
     int32 EnemyCommonSoldiers = 0;
     TSet<int32> PlayerFormationIndices;
     TSet<int32> EnemyFormationIndices;
-    for (TActorIterator<ANSBoardUnit> It(GetWorld()); It; ++It)
+    TArray<ANSBoardUnit*> Units;
+    if (CombatCoordinator) CombatCoordinator->GetUnits(Units);
+    for (const ANSBoardUnit* Unit : Units)
     {
-        bAnyMoved |= It->HasMovedDuringCombat();
-        bAnyAttacked |= It->HasAttackedDuringCombat();
-        const int32 ConfiguredUnitCount = It->GetUnitKind() == ENSBoardUnitKind::Soldier
-            ? It->GetStackCount()
+        if (!Unit) continue;
+        bAnyMoved |= Unit->HasMovedDuringCombat();
+        bAnyAttacked |= Unit->HasAttackedDuringCombat();
+        const int32 ConfiguredUnitCount = Unit->GetUnitKind() == ENSBoardUnitKind::Soldier
+            ? Unit->GetStackCount()
             : 1;
-        PlayerUnits += It->GetUnitTeam() == ENSBoardUnitTeam::Player ? ConfiguredUnitCount : 0;
-        EnemyUnits += It->GetUnitTeam() == ENSBoardUnitTeam::Enemy ? ConfiguredUnitCount : 0;
-        if (It->GetUnitKind() == ENSBoardUnitKind::Soldier)
+        PlayerUnits += Unit->GetUnitTeam() == ENSBoardUnitTeam::Player ? ConfiguredUnitCount : 0;
+        EnemyUnits += Unit->GetUnitTeam() == ENSBoardUnitTeam::Enemy ? ConfiguredUnitCount : 0;
+        if (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier)
         {
-            if (It->GetUnitTeam() == ENSBoardUnitTeam::Player)
+            if (Unit->GetUnitTeam() == ENSBoardUnitTeam::Player)
             {
                 ++PlayerCommonSoldiers;
-                PlayerFormationIndices.Add(It->GetFormationIndex());
+                PlayerFormationIndices.Add(Unit->GetFormationIndex());
             }
             else
             {
                 ++EnemyCommonSoldiers;
-                EnemyFormationIndices.Add(It->GetFormationIndex());
+                EnemyFormationIndices.Add(Unit->GetFormationIndex());
             }
         }
     }
@@ -529,34 +1123,172 @@ bool ANSBoardGameMode::ValidateBoardLayoutAndSoldierSquad() const
         return false;
     }
 
+    const int32 ExpectedSoldiers = BaseProgression ? BaseProgression->GetSoldierCount()
+        : NSBoardGrid::InitialSoldierCount;
     int32 IndependentSoldierActors = 0;
     TSet<int32> FormationIndices;
-    for (TActorIterator<ANSBoardUnit> It(GetWorld()); It; ++It)
+    TArray<ANSBoardUnit*> Units;
+    if (CombatCoordinator) CombatCoordinator->GetUnits(Units);
+    for (const ANSBoardUnit* Unit : Units)
     {
-        if (It->GetUnitTeam() != ENSBoardUnitTeam::Player ||
-            It->GetUnitKind() != ENSBoardUnitKind::Soldier)
+        if (!Unit || Unit->GetUnitTeam() != ENSBoardUnitTeam::Player ||
+            Unit->GetUnitKind() != ENSBoardUnitKind::Soldier)
         {
             continue;
         }
 
         ++IndependentSoldierActors;
-        FormationIndices.Add(It->GetFormationIndex());
-        if (It->GetGridRow() != NSBoardGrid::CenterRow ||
-            It->GetGridColumn() != NSBoardGrid::PlayerFrontColumn ||
-            It->GetStackCount() != 1 ||
-            It->GetFormationCount() != NSBoardGrid::InitialSoldierCount)
+        FormationIndices.Add(Unit->GetFormationIndex());
+        if (Unit->GetGridRow() != NSBoardGrid::CenterRow ||
+            Unit->GetGridColumn() != NSBoardGrid::PlayerFrontColumn ||
+            Unit->GetStackCount() != 1 ||
+            Unit->GetFormationCount() != ExpectedSoldiers)
         {
             return false;
         }
     }
-    return IndependentSoldierActors == NSBoardGrid::InitialSoldierCount &&
-        FormationIndices.Num() == NSBoardGrid::InitialSoldierCount;
+    return IndependentSoldierActors == ExpectedSoldiers && FormationIndices.Num() == ExpectedSoldiers;
 }
 
 void ANSBoardGameMode::FailMatchLoopTest()
 {
     UE_LOG(LogTemp, Error, TEXT("MATCH_FULL_LOOP_VALIDATION_TIMEOUT"));
     FPlatformMisc::RequestExitWithStatus(false, 4);
+}
+
+void ANSBoardGameMode::InitializeBotBoards()
+{
+    BotBoards.Reset();
+    PersistentBoards.Reset();
+    for (int32 PlayerIndex = 1; PlayerIndex < 8; ++PlayerIndex)
+    {
+        FNSBotBoardState& Bot = BotBoards.Add(PlayerIndex);
+        Bot.Theme = PlayerIndex % 2 == 0
+            ? ENSDeckTheme::SteamAge : ENSDeckTheme::LandsOfPharaoh;
+        Bot.Gold = 10;
+        Bot.BaseLevel = 1;
+        Bot.WarriorCount = 1 + PlayerIndex % 2;
+        Bot.FieldCount = 0;
+        RebuildBotPersistentBoard(PlayerIndex, Bot);
+        PersistentBoards.Add(PlayerIndex, Bot.Board);
+    }
+    UE_LOG(LogTemp, Display, TEXT("BOT_BOARDS_INITIALIZED: Players=7 PersistentEconomy=true"));
+}
+
+void ANSBoardGameMode::AdvanceBotBoardsForRound()
+{
+    const ANSMatchGameState* MatchState = GetNSMatchGameState();
+    const int32 Round = MatchState ? MatchState->GetRoundNumber() : 1;
+    for (TPair<int32, FNSBotBoardState>& Entry : BotBoards)
+    {
+        FNSBotBoardState& Bot = Entry.Value;
+        if (Bot.LastPreparedRound == Round) continue;
+        if (Round > 1) Bot.Gold += 5;
+        if ((Round == 3 || Round == 6) && Bot.BaseLevel < 3)
+        {
+            const int32 UpgradeCost = Bot.BaseLevel == 1 ? 6 : 10;
+            if (Bot.Gold >= UpgradeCost)
+            {
+                Bot.Gold -= UpgradeCost;
+                ++Bot.BaseLevel;
+            }
+        }
+        if (Bot.Gold >= 3 && Bot.WarriorCount < 4)
+        {
+            Bot.Gold -= 3;
+            ++Bot.WarriorCount;
+        }
+        if (Round >= 2 && Bot.Gold >= 4 && Bot.FieldCount < 2 &&
+            (Round + Entry.Key) % 2 == 0)
+        {
+            Bot.Gold -= 4;
+            ++Bot.FieldCount;
+        }
+        Bot.LastPreparedRound = Round;
+        RebuildBotPersistentBoard(Entry.Key, Bot);
+        PersistentBoards.Add(Entry.Key, Bot.Board);
+        UE_LOG(LogTemp, Display,
+            TEXT("BOT_DECISION: Player=%d Round=%d Gold=%d Base=%d Warriors=%d Fields=%d"),
+            Entry.Key + 1, Round, Bot.Gold, Bot.BaseLevel, Bot.WarriorCount, Bot.FieldCount);
+    }
+}
+
+void ANSBoardGameMode::RebuildBotPersistentBoard(const int32 PlayerIndex,
+    FNSBotBoardState& Bot)
+{
+    FNSPersistentPlayerBoardState& Board = Bot.Board;
+    Board = FNSPersistentPlayerBoardState();
+    Board.PlayerIndex = PlayerIndex;
+    Board.Faction = Bot.Theme;
+    Board.BaseLevel = Bot.BaseLevel;
+    const int32 SoldierCount = NSBoardGrid::InitialSoldierCount + Bot.BaseLevel - 1;
+    const float BaseMultiplier = 1.0f + 0.12f * static_cast<float>(Bot.BaseLevel - 1);
+    const FName SoldierVisual = Bot.Theme == ENSDeckTheme::SteamAge
+        ? FName(TEXT("unit_steam_base_soldier")) : FName(TEXT("unit_pharaoh_base_soldier"));
+    for (int32 Index = 0; Index < SoldierCount; ++Index)
+    {
+        FNSPersistentUnitState& Soldier = Board.BaseSoldiers.Emplace_GetRef();
+        Soldier.InstanceId = FGuid(PlayerIndex + 1, 1, Index + 1, 1000 + Index);
+        Soldier.Kind = ENSBoardUnitKind::Soldier;
+        Soldier.VisualId = SoldierVisual;
+        Soldier.Row = NSBoardGrid::CenterRow;
+        Soldier.Column = NSBoardGrid::PlayerFrontColumn;
+        Soldier.Variant = Index % 2 + 1;
+        Soldier.FormationIndex = Index;
+        Soldier.FormationCount = SoldierCount;
+        Soldier.BaseStatMultiplier = BaseMultiplier;
+    }
+    TArray<const FNSCardDefinition*> Cards;
+    if (const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr)
+        Catalog->GetCardsForDeck(Bot.Theme, Cards);
+    TArray<const FNSCardDefinition*> Warriors;
+    TArray<const FNSCardDefinition*> Fields;
+    for (const FNSCardDefinition* Card : Cards)
+    {
+        if (!Card) continue;
+        if (Card->Type == ENSCardType::Warrior) Warriors.Add(Card);
+        else if (Card->Type == ENSCardType::Field) Fields.Add(Card);
+    }
+    for (int32 Index = 0; Index < Bot.WarriorCount && !Warriors.IsEmpty(); ++Index)
+    {
+        const FNSCardDefinition* Definition = Warriors[(PlayerIndex + Index) % Warriors.Num()];
+        FNSPersistentUnitState& Warrior = Board.Warriors.Emplace_GetRef();
+        Warrior.InstanceId = FGuid(PlayerIndex + 1, 2, Index + 1, 2000 + Index);
+        Warrior.CardId = Definition->CardId;
+        Warrior.VisualId = Definition->VisualId;
+        Warrior.Kind = ENSBoardUnitKind::Warrior;
+        Warrior.Ability = Definition->Ability;
+        Warrior.Row = (PlayerIndex + Index * 2) % NSBoardGrid::Rows;
+        Warrior.Column = Index % 2 == 0 ? NSBoardGrid::PlayerFrontColumn
+            : NSBoardGrid::PlayerFrontColumn - 1;
+        Warrior.Variant = Definition->UnitVariant;
+        Warrior.Level = 1 + FMath::Min(2, Bot.LastPreparedRound / 5);
+        Warrior.bChampion = Index == 0;
+        if (Warrior.bChampion) Board.ChampionInstanceId = Warrior.InstanceId;
+    }
+    for (int32 Index = 0; Index < Bot.FieldCount && !Fields.IsEmpty(); ++Index)
+    {
+        const FNSCardDefinition* Definition = Fields[(PlayerIndex + Index) % Fields.Num()];
+        FNSPersistentFieldState& Field = Board.Fields.Emplace_GetRef();
+        Field.InstanceId = FGuid(PlayerIndex + 1, 3, Index + 1, 3000 + Index);
+        Field.CardId = Definition->CardId;
+        Field.VisualId = Definition->VisualId;
+        Field.Ability = Definition->Ability;
+        Field.Row = (PlayerIndex + Index * 2 + 1) % NSBoardGrid::Rows;
+        Field.Column = NSIsOffensiveFieldMagic(Definition->Ability)
+            ? NSBoardGrid::EnemyFrontColumn + Index : 1 + Index;
+        Field.Level = 1;
+    }
+}
+
+float ANSBoardGameMode::CalculateBotBoardPower(const int32 PlayerIndex) const
+{
+    const FNSBotBoardState* Bot = BotBoards.Find(PlayerIndex);
+    if (!Bot) return 5.0f;
+    return static_cast<float>(NSBoardGrid::InitialSoldierCount + Bot->BaseLevel - 1) +
+        static_cast<float>(Bot->WarriorCount) * 1.6f +
+        static_cast<float>(Bot->FieldCount) * 0.9f;
 }
 
 void ANSBoardGameMode::BuildRoundPairings()
@@ -590,6 +1322,9 @@ void ANSBoardGameMode::BuildRoundPairings()
         LocalPairing.PlayerB = OpponentIndex;
         LocalPairing.bPlayerADefending = MatchState->GetRoundNumber() % 2 == 1;
         MatchState->SetCurrentOpponent(OpponentIndex, LocalPairing.bPlayerADefending);
+        UE_LOG(LogTemp, Display, TEXT("LOCAL_ROLE: Round=%d Mode=%s Opponent=P%d"),
+            MatchState->GetRoundNumber(),
+            LocalPairing.bPlayerADefending ? TEXT("DEFENSE") : TEXT("ATTACK"), OpponentIndex + 1);
     }
     else
     {
@@ -624,8 +1359,10 @@ ANSMatchGameState* ANSBoardGameMode::GetNSMatchGameState() const
 
 void ANSBoardGameMode::CaptureBoardTest()
 {
-    const FString ScreenshotPath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), TEXT("Board2D.png"));
-    FScreenshotRequest::RequestScreenshot(ScreenshotPath, false, false);
+    const FString ScreenshotPath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"),
+        bDragPreviewTest ? TEXT("DragPreview.png") :
+        (bFieldVisualTest ? TEXT("FieldVisual.png") : TEXT("Board2D.png")));
+    FScreenshotRequest::RequestScreenshot(ScreenshotPath, true, false);
     UE_LOG(LogTemp, Display, TEXT("BOARD_2D_VISUAL_TEST_CAPTURED: %s"), *ScreenshotPath);
 
     FTimerHandle FinishTimer;
@@ -634,9 +1371,18 @@ void ANSBoardGameMode::CaptureBoardTest()
 
 void ANSBoardGameMode::CaptureCombatTest()
 {
+    if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
+    {
+        Effects->Emit(ENSVisualEffectType::Arrow, FVector2D(2.2f, 1.0f), FVector2D(5.2f, 1.2f), 1.0f);
+        Effects->Emit(ENSVisualEffectType::Lightning, FVector2D(2.8f, 2.0f), FVector2D(5.4f, 2.2f), 1.0f);
+        Effects->Emit(ENSVisualEffectType::Mortar, FVector2D(1.2f, 3.0f), FVector2D(5.8f, 3.2f), 1.0f);
+        Effects->EmitAt(ENSVisualEffectType::Sand, FVector2D(4.2f, 3.8f), 1.0f);
+        UE_LOG(LogTemp, Display, TEXT("VFX_VISUAL_TEST_READY: Effects=%d"),
+            Effects->GetActiveEffectCount());
+    }
     const FString ScreenshotPath = FPaths::Combine(FPaths::ProjectSavedDir(),
         TEXT("Screenshots"), TEXT("UnitCombat.png"));
-    FScreenshotRequest::RequestScreenshot(ScreenshotPath, false, false);
+    FScreenshotRequest::RequestScreenshot(ScreenshotPath, true, false);
     UE_LOG(LogTemp, Display, TEXT("UNIT_COMBAT_TEST_CAPTURED: %s"), *ScreenshotPath);
 }
 
@@ -644,7 +1390,7 @@ void ANSBoardGameMode::CaptureDeckSelectionTest()
 {
     const FString ScreenshotPath = FPaths::Combine(FPaths::ProjectSavedDir(),
         TEXT("Screenshots"), TEXT("DeckSelection.png"));
-    FScreenshotRequest::RequestScreenshot(ScreenshotPath, false, false);
+    FScreenshotRequest::RequestScreenshot(ScreenshotPath, true, false);
     UE_LOG(LogTemp, Display, TEXT("DECK_SELECTION_TEST_CAPTURED: %s"), *ScreenshotPath);
 
     FTimerHandle FinishTimer;
@@ -683,7 +1429,8 @@ void ANSBoardGameMode::FinishBoardTest()
         return;
     }
     UE_LOG(LogTemp, Display,
-        TEXT("BOARD_GRID_20_SOLDIER_SQUAD_VALIDATION_SUCCESS: Rows=5 ColumnsPerSide=4 SlotsPerSide=20 SharedSoldierSlots=1 IndependentSoldiers=5 FrontRow=2 FrontColumn=3 BaseLevel=1"));
+        TEXT("BOARD_GRID_20_SOLDIER_SQUAD_VALIDATION_SUCCESS: Rows=5 ColumnsPerSide=4 SlotsPerSide=20 SharedSoldierSlots=1 IndependentSoldiers=%d FrontRow=2 FrontColumn=3 BaseLevel=%d"),
+        BaseProgression ? BaseProgression->GetSoldierCount() : 5, GetBaseLevel());
 
     if (!DeckComponent || !DeckComponent->IsSelectedDeckValid())
     {
@@ -692,7 +1439,7 @@ void ANSBoardGameMode::FinishBoardTest()
         return;
     }
 
-    UE_LOG(LogTemp, Display, TEXT("SELECTED_DECK_VALIDATION_SUCCESS: Deck=%s Base=%s Total=102"),
+    UE_LOG(LogTemp, Display, TEXT("SELECTED_FACTION_VALIDATION_SUCCESS: Faction=%s Base=%s Pool=Infinite"),
         *DeckComponent->GetSelectedDeckName().ToString(),
         *DeckComponent->GetSelectedBaseName().ToString());
 

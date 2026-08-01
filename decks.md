@@ -1,37 +1,30 @@
-# Decks
+# Facções
 
-Esta nota é o índice oficial dos decks jogáveis. O jogador escolhe um deles antes da partida; a escolha define a Base, as cartas e a futura direção visual do exército.
+Esta nota substitui o conceito antigo de deck finito. A escolha pré-partida define **Facção**, Base, identidade visual e pool infinito de cartas.
 
-## Decks disponíveis
-
-| Deck | Base | Identidade | Documento |
+| Facção | Base | Identidade | Documento |
 |---|---|---|---|
-| Terras do Faraó | Pirâmide Incompleta | velocidade, magia, cura e controle espacial | [[Terras do Faraó]] |
-| Era do Vapor | Casa de Máquinas | armadura, pressão, dano contínuo e artilharia | [[Era do Vapor]] |
+| Terras do Faraó | Pirâmide Incompleta | velocidade, cura, controle de área e reposicionamento | [[Terras do Faraó]] |
+| Era do Vapor | Casa de Máquinas | resistência, cadência, atração e artilharia | [[Era do Vapor]] |
 
-## Composição provisória comum
+## Pool de compra
 
-Cada deck de teste possui **102 cartas**:
+- Não existe monte com 102 cartas nem esgotamento.
+- Cada compra escolhe Guerreiro/Campo com pesos 78/22 e então usa raridade e `draw_weight`.
+- Com dois Campos implantados, o peso de Campo é reduzido para 72% do valor normal, sem bloqueio absoluto.
+- A mão tem até 5 cartas e é reposta no início de cada rodada.
+- As seis cartas de Suporte permanecem como `FutureContent` e não aparecem na abertura, compra ou reroll.
 
-- 5 Guerreiros diferentes, com 16 cópias de cada: 80 cartas. Isso permite fusões até o nível 5.
-- 3 Suportes diferentes, com 2 cópias de cada: 6 cartas. Suportes não evoluem.
-- 4 Campos diferentes, com 4 cópias de cada: 16 cartas. Campos evoluem no máximo até o nível 3.
-- Mão inicial: 5 cartas, garantindo 3 Guerreiros (incluindo um par idêntico), 1 Suporte e 1 Campo.
+## Evolução e limites
 
-## Regras de evolução
+- Duas cópias idênticas e do mesmo nível formam o nível seguinte, na mão ou sobre o Actor implantado.
+- Guerreiro: NV5. Campo: NV3. Suporte está temporariamente fora do pool ativo.
+- Fusão não cobra Ouro adicional e preserva identidade de Campeão.
+- Máximo simultâneo: 4 Guerreiros e 2 Campos. Rejeições preservam carta e Ouro.
+- A Base evolui por sua própria economia até NV3 e não usa fusão.
 
-- Duas cartas idênticas do mesmo nível formam uma carta do nível seguinte.
-- Guerreiro: nível máximo 5; pode ser fundido na mão ou arrastando uma cópia sobre a unidade no campo.
-- Campo: nível máximo 3; por enquanto a fusão carta-sobre-carta funciona na mão, e a ativação no tabuleiro será implementada junto dos efeitos de Campo.
-- Suporte: não evolui.
-- A fusão não cobra Ouro adicional. O custo é pago somente ao posicionar uma unidade pela primeira vez.
-- A evolução da Base está adiada e não faz parte deste sistema.
+## Distribuição atual por Facção
 
-## Estado atual
+Cada Facção possui 12 definições preservadas: 5 Guerreiros, 3 Suportes futuros e 4 Campos. O pool jogável atual possui 9 cartas por Facção. As quantidades antigas em `copies` permanecem apenas como metadado compatível e não limitam compras.
 
-- Tela de escolha e início da partida com o deck selecionado: implementados.
-- Guerreiros podem ser posicionados, evoluídos e participam do auto-combate.
-- Suporte e Campo aparecem obrigatoriamente na mão inicial.
-- Os efeitos ativos de Suportes e Campos permanecem como próxima camada de gameplay.
-
-Ver também: [[tipos de cartas]], [[unidades e posicionamento]] e [[loop da partida]].
+Ver também: [[tipos de cartas]], [[unidades e posicionamento]], [[loop da partida]] e [[Docs/Faccoes_Pool_Raridades]].

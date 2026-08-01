@@ -1,0 +1,48 @@
+# Pipeline de sprites
+
+## Regra central
+
+Nenhum pixel opaco de uma pose pode cruzar a margem segura de sua célula. `Clamp`, inset UV e material não substituem padding físico.
+
+## Geração e importação
+
+1. Preserve o atlas-fonte; não sobrescreva.
+2. Rode `python MeuProjeto/Scripts/repack_unit_atlases.py`.
+3. O script exige 24 componentes grandes por atlas de unidades e 8 no atlas de Campos.
+4. Saída: unidades 320×320; Campos 416×512; padding mínimo 24 px.
+5. Importe atualizando os assets no lugar:
+
+```powershell
+UnrealEditor-Cmd.exe MeuProjeto.uproject -ExecutePythonScript=MeuProjeto/Scripts/create_unit_flipbooks.py -unattended -nosplash -NoSound
+```
+
+## Configuração obrigatória
+
+- Address X/Y: Clamp
+- Filter: Nearest
+- Mip Gen: NoMipmaps
+- LOD Group: Pixels2D
+- Never Stream: true
+- SRGB: true
+
+`ValidateAndNormalizeSpriteAsset` reaplica essas regras no runtime. O material deve respeitar transparência e UV do brush. O runtime apresenta frames por UImage/Slate; os PaperFlipbooks persistentes continuam como fonte de produção e validação.
+
+## Recorte e pivot
+
+- Source rect positivo, dentro da textura.
+- Pivot PaperSprite: BottomCenter; pivot UMG: `(0.5, 0.72)`.
+- Espelhamento somente no corpo, nunca em barras/textos/ícones.
+- Exatamente um `UNSBoardUnitVisualComponent` visível por entidade.
+
+## Validação obrigatória
+
+```powershell
+python MeuProjeto/Scripts/validate_sprite_frames.py -SpriteFrameValidationTest --phase Depois
+UnrealEditor-Cmd.exe MeuProjeto.uproject -ExecutePythonScript=MeuProjeto/Scripts/validate_paper2d_assets.py -SpriteFrameValidationTest -unattended
+```
+
+Critérios: nenhum frame vazio/duplicado, margem mínima, recortes dentro do atlas, 48 sprites, 24 flipbooks, dois frames por estado, FPS positivo, pivot e texturas normalizadas.
+
+O executável também possui `-SpriteFrameValidationTest`. Ele percorre todos os 12 `VisualId`, 48 regiões de Idle/Walk e os 8 Campos carregados pelo catálogo, registrando textura, tamanho, UV, pivot lógico, filtro, mip, address, streaming, duração, duplicidade e fallback. A auditoria Python verifica adicionalmente os pixels RGBA, padding físico, material e geometria editorial Paper2D.
+
+Finalize com `SpriteArtifactReproductionTest`, `SpriteFacingTest`, `WalkAnimationTest`, `AttackVisualTest`, `FieldVfxTest` e `SpriteArtifactStressTest`.

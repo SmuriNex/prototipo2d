@@ -2,7 +2,7 @@
 
 > Armadura, pressão, dano contínuo e artilharia. Base: **Casa de Máquinas**.
 
-## Guerreiros — 16 cópias de cada
+## Guerreiros — pool infinito
 
 | Carta | Ouro | Papel |
 |---|---:|---|
@@ -12,12 +12,14 @@
 | Guarda-Chaves | 3 | tanque e proteção de retaguarda |
 | Colosso a Carvão | 6 | unidade pesada de alto impacto |
 
-## Suportes — 2 cópias de cada, sem evolução
+## Suportes — pool infinito, sem evolução
 
 Sobrecarga de Pressão, Engrenagens Lubrificadas e Apito da Fábrica.
 
-## Campos — 4 cópias de cada, máximo NV3
+## Campos — pool infinito, máximo NV3
 
 Torre de Tesla, Morteiro a Vapor, Eletroímã Gigante e Canhão Ferroviário.
 
 Direção visual: cobre, ferro escuro, madeira queimada, luzes ciano, fumaça e vapor. Chave da Base: `base_steam_machine_house`.
+
+Raridades e frequência são definidas por carta; consulte [[Docs/Balanceamento_Raridades]].

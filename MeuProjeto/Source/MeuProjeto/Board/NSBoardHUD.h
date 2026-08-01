@@ -6,6 +6,7 @@
 #include "NSBoardHUD.generated.h"
 
 class ANSMatchGameState;
+class UNSBoardHUDWidget;
 
 UCLASS()
 class MEUPROJETO_API ANSBoardHUD : public AHUD
@@ -17,13 +18,23 @@ public:
 
     bool HitTestHandCard(const FVector2D& ScreenPosition, int32& OutHandIndex) const;
     bool HitTestPlayerCell(const FVector2D& ScreenPosition, int32& OutRow, int32& OutColumn) const;
+    bool HitTestBoardCell(const FVector2D& ScreenPosition, int32& OutRow, int32& OutColumn) const;
     bool GetHandCardCenter(int32 HandIndex, FVector2D& OutCenter) const;
     bool GetPlayerCellCenter(int32 Row, int32 Column, FVector2D& OutCenter) const;
+    bool GetBoardCellCenter(int32 Row, int32 Column, FVector2D& OutCenter) const;
     bool HitTestDeckOption(const FVector2D& ScreenPosition, ENSDeckTheme& OutDeckTheme) const;
     bool GetDeckOptionCenter(ENSDeckTheme DeckTheme, FVector2D& OutCenter) const;
+    bool HitTestBase(const FVector2D& ScreenPosition) const;
+    bool GetBaseCenter(FVector2D& OutCenter) const;
+    bool HitTestStandingRow(const FVector2D& ScreenPosition, int32& OutPlayerIndex) const;
+    bool HitTestChampionToken(const FVector2D& ScreenPosition) const;
+    bool GetChampionTokenCenter(FVector2D& OutCenter) const;
     bool AreDeckOptionsReady() const { return bDeckOptionsReady; }
+    bool IsMatchHudFactionPanelRemoved() const;
 
 private:
+    bool EnsureVerticalSliceWidget();
+    void UpdateInteractionLayout(float ViewWidth, float ViewHeight, bool bDeckSelection);
     void DrawPanel(const FLinearColor& FillColor, const FLinearColor& BorderColor,
         float X, float Y, float Width, float Height, float BorderThickness = 4.0f);
     void DrawCenteredLabel(const FString& Label, float X, float Y, float Width, float Height,
@@ -45,4 +56,12 @@ private:
     FBox2D PharaohDeckHitBox;
     FBox2D SteamDeckHitBox;
     bool bDeckOptionsReady = false;
+    FBox2D BaseHitBox;
+    TArray<FBox2D> StandingHitBoxes;
+    FBox2D ChampionTokenHitBox;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UNSBoardHUDWidget> VerticalSliceWidget;
+
+    bool bLegacyHudRequested = false;
 };

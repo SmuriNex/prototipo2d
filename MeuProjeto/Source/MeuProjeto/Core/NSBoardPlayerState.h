@@ -19,8 +19,16 @@ public:
     bool TrySpendGold(int32 Cost);
     void AddGold(int32 Amount);
     void ResetEconomy();
+    bool HasChampionToken() const { return bChampionTokenAvailable; }
+    const FGuid& GetChampionInstanceId() const { return ChampionInstanceId; }
+    bool TryConsumeChampionToken(const FGuid& UnitInstanceId);
+    void ReturnChampionToken(const FGuid& UnitInstanceId);
 
 private:
     UPROPERTY(Replicated)
     int32 Gold = 10;
+    UPROPERTY(Replicated)
+    bool bChampionTokenAvailable = true;
+    UPROPERTY(Replicated)
+    FGuid ChampionInstanceId;
 };

@@ -1,14 +1,24 @@
 #include "Units/NSBoardUnit.h"
 
 #include "Board/NSBoardGrid.h"
-#include "EngineUtils.h"
+#include "Board/NSBoardField.h"
+#include "Cards/NSCardCatalogSubsystem.h"
+#include "Combat/NSCombatCoordinatorComponent.h"
+#include "Engine/GameInstance.h"
 #include "Net/UnrealNetwork.h"
+#include "Components/SceneComponent.h"
+#include "Visual/NSBoardUnitVisualComponent.h"
+#include "Visual/NSVisualEffectSubsystem.h"
 
 ANSBoardUnit::ANSBoardUnit()
 {
     PrimaryActorTick.bCanEverTick = true;
     bReplicates = true;
     SetReplicateMovement(false);
+    SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
+    SetRootComponent(SceneRoot);
+    VisualComponent = CreateDefaultSubobject<UNSBoardUnitVisualComponent>(TEXT("UnitVisual"));
+    VisualComponent->SetupAttachment(SceneRoot);
 }
 
 void ANSBoardUnit::Tick(const float DeltaSeconds)
@@ -20,66 +30,184 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
     }
 
     AttackCooldown = FMath::Max(0.0f, AttackCooldown - DeltaSeconds);
+    CombatDebuffRemaining = FMath::Max(0.0f, CombatDebuffRemaining - DeltaSeconds);
+    RootRemaining = FMath::Max(0.0f, RootRemaining - DeltaSeconds);
+    ControlResistanceRemaining = FMath::Max(0.0f, ControlResistanceRemaining - DeltaSeconds);
+    RecentlyPulledRemaining = FMath::Max(0.0f, RecentlyPulledRemaining - DeltaSeconds);
+    if (ControlResistanceRemaining <= 0.0f) ControlDurationMultiplier = 1.0f;
+    if (ForcedMovementRemaining > 0.0f)
+    {
+        const float Step = FMath::Min(ForcedMovementRemaining, DeltaSeconds);
+        VisualColumn = FMath::Clamp(VisualColumn + ForcedMovementDirection.X * ForcedMovementSpeed * Step,
+            0.0f, static_cast<float>(NSBoardGrid::TotalColumns - 1));
+        VisualRow = FMath::Clamp(VisualRow + ForcedMovementDirection.Y * ForcedMovementSpeed * Step,
+            0.0f, static_cast<float>(NSBoardGrid::Rows - 1));
+        ForcedMovementRemaining -= Step;
+    }
+    if (TemporaryBuffRemaining > 0.0f)
+    {
+        TemporaryBuffRemaining = FMath::Max(0.0f, TemporaryBuffRemaining - DeltaSeconds);
+        if (TemporaryHealthDrainPerSecond > 0.0f)
+        {
+            Health = FMath::Max(1.0f, Health - MaxHealth * TemporaryHealthDrainPerSecond * DeltaSeconds);
+        }
+    }
     if (!CurrentTarget.IsValid() || !CurrentTarget->IsUnitAlive())
     {
         CurrentTarget = FindNearestEnemy();
     }
 
+    if (!CurrentFieldTarget.IsValid() || !CurrentFieldTarget->IsTargetable() ||
+        CurrentFieldTarget->GetOwningTeam() == Team)
+    {
+        CurrentFieldTarget = FindNearestEnemyField();
+    }
+
     ANSBoardUnit* Target = CurrentTarget.Get();
-    if (!Target)
+    ANSBoardField* FieldTarget = CurrentFieldTarget.Get();
+    const FVector2D CurrentPosition(VisualColumn, VisualRow);
+    const float UnitDistance = Target
+        ? FVector2D::Distance(CurrentPosition,
+            FVector2D(Target->GetVisualColumn(), Target->GetVisualRow()))
+        : TNumericLimits<float>::Max();
+    const float FieldDistance = FieldTarget
+        ? FVector2D::Distance(CurrentPosition,
+            FVector2D(FieldTarget->GetGridColumn(), FieldTarget->GetGridRow()))
+        : TNumericLimits<float>::Max();
+    // Estruturas interceptam inimigos apenas quando estao realmente no caminho.
+    // Assim continuam sendo alvos relevantes sem substituir os guerreiros como prioridade.
+    const bool bAttackField = FieldTarget && FieldDistance <= UnitDistance + 0.12f;
+    if (!Target && !bAttackField)
     {
         return;
     }
 
-    const FVector2D CurrentPosition(VisualColumn, VisualRow);
-    const FVector2D TargetPosition(Target->GetVisualColumn(), Target->GetVisualRow());
+    const FVector2D TargetPosition = bAttackField
+        ? FVector2D(FieldTarget->GetGridColumn(), FieldTarget->GetGridRow())
+        : FVector2D(Target->GetVisualColumn(), Target->GetVisualRow());
     const FVector2D ToTarget = TargetPosition - CurrentPosition;
     const float Distance = ToTarget.Size();
+    const float EffectiveMoveSpeed = MoveSpeed * (TemporaryBuffRemaining > 0.0f
+        ? TemporaryMoveMultiplier : 1.0f) *
+        (CombatDebuffRemaining > 0.0f ? CombatMoveMultiplier : 1.0f);
+    const bool bKeepsDistance = CombatRole == ENSCombatRole::Ranged ||
+        CombatRole == ENSCombatRole::Support;
+    const float PreferredRange = GetAbilityParameter(TEXT("preferred_range"), AttackRange * 0.82f);
+    if (bKeepsDistance && Distance < PreferredRange * 0.62f && RootRemaining <= 0.0f)
+    {
+        const FVector2D RetreatDirection = (-ToTarget).GetSafeNormal();
+        VisualColumn = FMath::Clamp(VisualColumn + RetreatDirection.X * EffectiveMoveSpeed * DeltaSeconds,
+            0.0f, static_cast<float>(NSBoardGrid::TotalColumns - 1));
+        VisualRow = FMath::Clamp(VisualRow + RetreatDirection.Y * EffectiveMoveSpeed * DeltaSeconds,
+            0.0f, static_cast<float>(NSBoardGrid::Rows - 1));
+        bMovedDuringCombat = true;
+        return;
+    }
     if (Distance <= AttackRange)
     {
         if (AttackCooldown <= 0.0f)
         {
             float EffectiveDamage = Kind == ENSBoardUnitKind::Soldier
                 ? AttackDamage * static_cast<float>(GetActiveMemberCount())
-                : AttackDamage;
-            if (Ability == ENSCardAbility::BastetCritical && FMath::FRand() <= 0.35f)
+                : AttackDamage * ActiveCombatAttackMultiplier;
+            EffectiveDamage *= ChampionAttackMultiplier * SynergyDamageMultiplier;
+            bool bCritical = false;
+            const float AbilityCritChance = Ability == ENSCardAbility::BastetCritical
+                ? GetAbilityParameter(TEXT("critical_chance"), 0.35f) : 0.0f;
+            if (CombatRandom.FRand() <= AbilityCritChance + PermanentCritChanceBonus +
+                    ((Target && (Target->IsRooted() || Target->IsSlowed()))
+                        ? SynergyCritChanceBonus : 0.0f))
             {
-                EffectiveDamage *= 2.0f;
+                EffectiveDamage *= (Ability == ENSCardAbility::BastetCritical
+                    ? GetAbilityParameter(TEXT("critical_multiplier"), 2.0f) : 2.0f) *
+                    PermanentCritDamageMultiplier;
+                bCritical = true;
             }
             else if (Ability == ENSCardAbility::NileFireArrow)
             {
-                EffectiveDamage += 4.0f; // protótipo do dano de queimadura
+                EffectiveDamage += GetAbilityParameter(TEXT("fire_damage"), 4.0f);
             }
-            Target->ReceiveUnitDamage(EffectiveDamage, this);
-            if (Ability == ENSCardAbility::DesertChariotPush && Target->IsUnitAlive())
+            else if (!bAttackField && Ability == ENSCardAbility::ArmoredWelder &&
+                Target->GetMaxHealth() >= GetAbilityParameter(TEXT("high_health_threshold"), 140.0f))
             {
+                EffectiveDamage *= GetAbilityParameter(TEXT("high_health_bonus"), 1.10f);
+            }
+            if (bAttackField)
+            {
+                FieldTarget->ReceiveUnitDamage(EffectiveDamage, this);
+            }
+            else
+            {
+                Target->ReceiveUnitDamage(EffectiveDamage, this, bCritical);
+            }
+            if (UNSVisualEffectSubsystem* Effects = GetWorld()
+                ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+            {
+                Effects->EmitUnitAttack(VisualId, CurrentPosition, TargetPosition, bCritical);
+                if (bCritical)
+                    Effects->EmitNamed(TEXT("critical_impact"), ENSVisualEffectType::Critical,
+                        TargetPosition, TargetPosition, 0.48f, 0.0f, 1.25f, true);
+            }
+            if (VisualComponent) VisualComponent->NotifyAttack();
+            if (!bAttackField && Ability == ENSCardAbility::DesertChariotPush && Target->IsUnitAlive())
+            {
+                const bool bControlled = Target->IsRooted() || Target->IsSlowed();
                 Target->VisualColumn = FMath::Clamp(Target->VisualColumn +
-                    (Team == ENSBoardUnitTeam::Player ? 0.55f : -0.55f),
+                    (bInvasionAttacker ? -1.0f : 1.0f) *
+                    GetAbilityParameter(TEXT("push_distance"), 0.55f) *
+                    (bControlled ? SynergyPushMultiplier : 1.0f),
                     0.0f, static_cast<float>(NSBoardGrid::TotalColumns - 1));
             }
-            if (Ability == ENSCardAbility::RaAreaHeal)
+            if (!bAttackField && Ability == ENSCardAbility::RaAreaHeal)
             {
-                for (TActorIterator<ANSBoardUnit> It(GetWorld()); It; ++It)
+                TArray<ANSBoardUnit*> Allies;
+                if (CombatCoordinator.IsValid()) CombatCoordinator->GetAllies(this, Allies);
+                for (ANSBoardUnit* Ally : Allies)
                 {
-                    ANSBoardUnit* Ally = *It;
-                    if (Ally != this && Ally->GetUnitTeam() == Team && Ally->IsUnitAlive() &&
+                    if (Ally &&
                         FVector2D::Distance(FVector2D(VisualColumn, VisualRow),
-                            FVector2D(Ally->GetVisualColumn(), Ally->GetVisualRow())) <= 1.35f)
+                            FVector2D(Ally->GetVisualColumn(), Ally->GetVisualRow())) <=
+                            GetAbilityParameter(TEXT("heal_radius"), 1.35f))
                     {
-                        Ally->HealUnit(4.0f * static_cast<float>(UnitLevel));
+                        Ally->HealUnit(GetAbilityParameter(TEXT("heal_amount"), 4.0f) *
+                            static_cast<float>(UnitLevel) * SynergyHealMultiplier);
+                        if (UNSVisualEffectSubsystem* Effects = GetWorld()
+                            ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+                            Effects->EmitNamed(TEXT("ra_heal"), ENSVisualEffectType::Heal,
+                                FVector2D(VisualColumn, VisualRow),
+                                FVector2D(Ally->GetVisualColumn(), Ally->GetVisualRow()), 0.58f);
                     }
                 }
             }
-            AttackCooldown = AttackInterval;
+            AttackCooldown = AttackInterval * (TemporaryBuffRemaining > 0.0f
+                ? TemporaryAttackIntervalMultiplier : 1.0f) *
+                (CombatDebuffRemaining > 0.0f ? CombatAttackIntervalMultiplier : 1.0f) *
+                SynergyAttackIntervalMultiplier;
             bAttackedDuringCombat = true;
         }
         return;
     }
 
-    const FVector2D Direction = ToTarget.GetSafeNormal();
-    const FVector2D NewPosition = CurrentPosition + Direction * FMath::Min(Distance - AttackRange, MoveSpeed * DeltaSeconds);
-    VisualColumn = NewPosition.X;
-    VisualRow = NewPosition.Y;
+    FVector2D Direction = ToTarget.GetSafeNormal();
+    if (RootRemaining > 0.0f) return;
+    if (CombatRole == ENSCombatRole::Assassin)
+        Direction = (Direction + FVector2D(0.0f,
+            (GetTypeHash(CardId) & 1) == 0 ? 0.16f : -0.16f)).GetSafeNormal();
+    TArray<ANSBoardUnit*> Allies;
+    if (CombatCoordinator.IsValid()) CombatCoordinator->GetAllies(this, Allies);
+    FVector2D Separation = FVector2D::ZeroVector;
+    for (const ANSBoardUnit* Ally : Allies)
+    {
+        const FVector2D Delta = CurrentPosition - FVector2D(Ally->GetVisualColumn(), Ally->GetVisualRow());
+        const float AllyDistance = Delta.Size();
+        if (AllyDistance > KINDA_SMALL_NUMBER && AllyDistance < 0.34f)
+            Separation += Delta.GetSafeNormal() * (0.34f - AllyDistance) / 0.34f;
+    }
+    Direction = (Direction + Separation * 0.32f).GetSafeNormal();
+    const FVector2D NewPosition = CurrentPosition + Direction *
+        FMath::Min(FMath::Max(0.0f, Distance - AttackRange), EffectiveMoveSpeed * DeltaSeconds);
+    VisualColumn = FMath::Clamp(NewPosition.X, 0.0f, static_cast<float>(NSBoardGrid::TotalColumns - 1));
+    VisualRow = FMath::Clamp(NewPosition.Y, 0.0f, static_cast<float>(NSBoardGrid::Rows - 1));
     bMovedDuringCombat = true;
 }
 
@@ -95,6 +223,8 @@ void ANSBoardUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     DOREPLIFETIME(ANSBoardUnit, StackCount);
     DOREPLIFETIME(ANSBoardUnit, VisualId);
     DOREPLIFETIME(ANSBoardUnit, Ability);
+    DOREPLIFETIME(ANSBoardUnit, CombatRole);
+    DOREPLIFETIME(ANSBoardUnit, CardId);
     DOREPLIFETIME(ANSBoardUnit, SourceCardInstanceId);
     DOREPLIFETIME(ANSBoardUnit, FormationIndex);
     DOREPLIFETIME(ANSBoardUnit, FormationCount);
@@ -108,7 +238,7 @@ void ANSBoardUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 void ANSBoardUnit::InitializeUnit(const ENSBoardUnitKind NewKind, const ENSBoardUnitTeam NewTeam,
     const int32 NewRow, const int32 NewColumn, const int32 NewVariant, const int32 NewLevel,
     const int32 NewStackCount, const FName NewVisualId, const ENSCardAbility NewAbility,
-    const FGuid NewSourceCardInstanceId)
+    const FGuid NewSourceCardInstanceId, const FName NewCardId)
 {
     Kind = NewKind;
     Team = NewTeam;
@@ -118,7 +248,21 @@ void ANSBoardUnit::InitializeUnit(const ENSBoardUnitKind NewKind, const ENSBoard
     UnitLevel = FMath::Clamp(NewLevel, 1, 5);
     StackCount = Kind == ENSBoardUnitKind::Soldier ? FMath::Max(1, NewStackCount) : 1;
     Ability = NewAbility;
+    CardId = NewCardId;
     SourceCardInstanceId = NewSourceCardInstanceId;
+    CombatRandomSeed = HashCombine(GetTypeHash(CardId),
+        HashCombine(GetTypeHash(GridRow), GetTypeHash(GridColumn))) & 0x7fffffff;
+    CombatRandom.Initialize(FMath::Max(1, CombatRandomSeed));
+    if (const UGameInstance* GameInstance = GetGameInstance())
+    {
+        if (const UNSCardCatalogSubsystem* Catalog = GameInstance->GetSubsystem<UNSCardCatalogSubsystem>())
+        {
+            if (const FNSCardDefinition* Definition = Catalog->FindCard(CardId))
+            {
+                CombatRole = Definition->CombatRole;
+            }
+        }
+    }
     if (!NewVisualId.IsNone())
     {
         VisualId = NewVisualId;
@@ -141,10 +285,16 @@ void ANSBoardUnit::InitializeUnit(const ENSBoardUnitKind NewKind, const ENSBoard
     Health = MaxHealth;
     bAlive = true;
     bInCombat = false;
+    if (VisualComponent) VisualComponent->RefreshDefinition();
 }
 
 bool ANSBoardUnit::UpgradeToLevel(const int32 NewLevel)
 {
+    if (bForceNextUpgradeFailureForTest)
+    {
+        bForceNextUpgradeFailureForTest = false;
+        return false;
+    }
     if (Kind != ENSBoardUnitKind::Warrior || NewLevel != UnitLevel + 1 || NewLevel > 5)
     {
         return false;
@@ -153,7 +303,31 @@ bool ANSBoardUnit::UpgradeToLevel(const int32 NewLevel)
     ConfigureStats();
     Health = MaxHealth;
     bAlive = true;
+    if (VisualComponent) VisualComponent->RefreshDefinition();
+    EmitVisualGameplayEvent(ENSVisualGameplayEventType::Evolved,
+        static_cast<float>(UnitLevel), TEXT("WarriorLevel"));
     return true;
+}
+
+void ANSBoardUnit::RestoreLevelForTransaction(const int32 PreviousLevel)
+{
+    UnitLevel = FMath::Clamp(PreviousLevel, 1, 5);
+    ConfigureStats();
+    Health = FMath::Min(Health, MaxHealth);
+}
+
+void ANSBoardUnit::SetGridCell(const int32 NewRow, const int32 NewColumn)
+{
+    GridRow = FMath::Clamp(NewRow, 0, NSBoardGrid::Rows - 1);
+    GridColumn = FMath::Clamp(NewColumn, 0, NSBoardGrid::TotalColumns - 1);
+    const FVector2D Offset = GetFormationOffset();
+    VisualRow = static_cast<float>(GridRow) + Offset.Y;
+    VisualColumn = static_cast<float>(GridColumn) + Offset.X;
+}
+
+void ANSBoardUnit::SetCombatCoordinator(UNSCombatCoordinatorComponent* Coordinator)
+{
+    CombatCoordinator = Coordinator;
 }
 
 void ANSBoardUnit::ConfigureFormation(const int32 NewFormationIndex, const int32 NewFormationCount)
@@ -167,14 +341,21 @@ void ANSBoardUnit::ConfigureFormation(const int32 NewFormationIndex, const int32
 
 FVector2D ANSBoardUnit::GetFormationOffset() const
 {
-    static const FVector2D FiveMemberOffsets[5] =
-    {
-        FVector2D(-0.22f, -0.18f), FVector2D(0.0f, -0.20f), FVector2D(0.22f, -0.18f),
-        FVector2D(-0.12f, 0.20f), FVector2D(0.12f, 0.20f)
-    };
-    return FormationCount == 5 && FormationIndex >= 0 && FormationIndex < 5
-        ? FiveMemberOffsets[FormationIndex]
-        : FVector2D::ZeroVector;
+    if (FormationCount <= 1) return FVector2D::ZeroVector;
+    const float Angle = -HALF_PI + (2.0f * PI * static_cast<float>(FormationIndex) /
+        static_cast<float>(FormationCount));
+    const float HorizontalRadius = FormationCount >= 6 ? 0.25f : 0.22f;
+    const float VerticalRadius = FormationCount >= 6 ? 0.28f : 0.23f;
+    return FVector2D(FMath::Cos(Angle) * HorizontalRadius,
+        FMath::Sin(Angle) * VerticalRadius);
+}
+
+void ANSBoardUnit::SetBaseStatMultiplier(const float NewMultiplier)
+{
+    if (Kind != ENSBoardUnitKind::Soldier) return;
+    BaseStatMultiplier = FMath::Max(0.1f, NewMultiplier);
+    ConfigureStats();
+    Health = MaxHealth;
 }
 
 void ANSBoardUnit::SetStackCount(const int32 NewStackCount, const bool bRestoreHealth)
@@ -219,8 +400,12 @@ void ANSBoardUnit::BeginAutoCombat()
     bInCombat = true;
     bMovedDuringCombat = false;
     bAttackedDuringCombat = false;
-    AttackCooldown = FMath::FRandRange(0.0f, 0.18f);
+    CombatRandom.Initialize(FMath::Max(1, CombatRandomSeed));
+    ActiveCombatAttackMultiplier = PendingCombatAttackMultiplier;
+    PendingCombatAttackMultiplier = 1.0f;
+    AttackCooldown = CombatRandom.FRandRange(0.0f, 0.18f);
     CurrentTarget.Reset();
+    CurrentFieldTarget.Reset();
 }
 
 void ANSBoardUnit::ResetForPreparation()
@@ -233,10 +418,23 @@ void ANSBoardUnit::ResetForPreparation()
     bInCombat = false;
     bMovedDuringCombat = false;
     bAttackedDuringCombat = false;
+    Shield = PermanentShieldBonus;
+    TemporaryMoveMultiplier = 1.0f;
+    TemporaryAttackIntervalMultiplier = 1.0f;
+    TemporaryBuffRemaining = 0.0f;
+    TemporaryHealthDrainPerSecond = 0.0f;
+    CombatMoveMultiplier = 1.0f;
+    CombatAttackIntervalMultiplier = 1.0f;
+    CombatDebuffRemaining = 0.0f;
+    RootRemaining = 0.0f;
+    ForcedMovementRemaining = 0.0f;
+    ActiveCombatAttackMultiplier = 1.0f;
     CurrentTarget.Reset();
+    CurrentFieldTarget.Reset();
 }
 
-void ANSBoardUnit::ReceiveUnitDamage(const float Damage, ANSBoardUnit* DamageSource)
+void ANSBoardUnit::ReceiveUnitDamage(const float Damage, ANSBoardUnit* DamageSource,
+    const bool bCritical)
 {
     if (!bAlive || Damage <= 0.0f || !DamageSource || DamageSource->GetUnitTeam() == Team)
     {
@@ -244,135 +442,469 @@ void ANSBoardUnit::ReceiveUnitDamage(const float Damage, ANSBoardUnit* DamageSou
     }
 
     float EffectiveDamage = Damage;
-    if (Ability == ENSCardAbility::MedjayBaseGuard && VisualColumn <= 1.5f)
+    bool bDefensiveAbilityApplied = false;
+    if (Ability == ENSCardAbility::MedjayBaseGuard &&
+        VisualColumn <= GetAbilityParameter(TEXT("base_guard_columns"), 1.5f))
     {
-        EffectiveDamage *= 0.72f;
+        EffectiveDamage *= 1.0f - GetAbilityParameter(TEXT("base_damage_reduction"), 0.28f);
+        bDefensiveAbilityApplied = true;
     }
     else if (Ability == ENSCardAbility::KeyGuard)
     {
-        EffectiveDamage *= 0.82f;
+        EffectiveDamage *= 1.0f - GetAbilityParameter(TEXT("damage_reduction"), 0.18f);
+        bDefensiveAbilityApplied = true;
     }
 
-    Health = FMath::Max(0.0f, Health - EffectiveDamage);
+    if (bDefensiveAbilityApplied)
+        if (UNSVisualEffectSubsystem* Effects = GetWorld()
+            ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+            Effects->EmitNamed(Ability == ENSCardAbility::KeyGuard
+                    ? TEXT("key_guard_defense_flash") : TEXT("medjay_defense_flash"),
+                ENSVisualEffectType::Shield, FVector2D(VisualColumn, VisualRow),
+                FVector2D(VisualColumn, VisualRow), 0.36f);
+
+    ApplyDamageInternal(EffectiveDamage);
+    if (VisualComponent) VisualComponent->NotifyDamage(EffectiveDamage, bCritical);
+}
+
+void ANSBoardUnit::ReceiveFieldDamage(const float Damage)
+{
+    if (bAlive && Damage > 0.0f)
+    {
+        ApplyDamageInternal(Damage);
+        if (VisualComponent) VisualComponent->NotifyDamage(Damage);
+    }
+}
+
+void ANSBoardUnit::ApplyDamageInternal(float Damage)
+{
+    Damage *= 1.0f - FMath::Clamp(PermanentDefenseBonus, 0.0f, 0.85f);
+    Damage *= SynergyDamageTakenMultiplier;
+    if (CombatCoordinator.IsValid())
+    {
+        Damage *= 1.0f - CombatCoordinator->GetGuardianDamageReduction(this);
+    }
+    const float Absorbed = FMath::Min(Shield, Damage);
+    Shield -= Absorbed;
+    Damage -= Absorbed;
+    Health = FMath::Max(0.0f, Health - Damage);
+    if (UNSVisualEffectSubsystem* Effects = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+        Effects->EmitNamed(TEXT("hit_feedback"), ENSVisualEffectType::Impact,
+            FVector2D(VisualColumn, VisualRow), FVector2D(VisualColumn, VisualRow), 0.24f);
+    EmitVisualGameplayEvent(ENSVisualGameplayEventType::DamageReceived, Damage);
     if (Health <= 0.0f)
     {
         bAlive = false;
         bInCombat = false;
         CurrentTarget.Reset();
+        CurrentFieldTarget.Reset();
+        if (VisualComponent) VisualComponent->NotifyDeath();
+        if (UNSVisualEffectSubsystem* Effects = GetWorld()
+            ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+            Effects->EmitNamed(TEXT("unit_death"), ENSVisualEffectType::Death,
+                FVector2D(VisualColumn, VisualRow), FVector2D(VisualColumn, VisualRow), 0.78f);
+        EmitVisualGameplayEvent(ENSVisualGameplayEventType::Died);
     }
+}
+
+void ANSBoardUnit::ResetSynergyModifiers()
+{
+    SynergyDamageMultiplier = 1.0f;
+    SynergyDamageTakenMultiplier = 1.0f;
+    SynergyAttackIntervalMultiplier = 1.0f;
+    SynergyHealMultiplier = 1.0f;
+    SynergyCritChanceBonus = 0.0f;
+    SynergyPushMultiplier = 1.0f;
+    ActiveSynergySources.Reset();
+}
+
+void ANSBoardUnit::AddSynergyModifier(const FName Source, const float DamageMultiplier,
+    const float DamageTakenMultiplier, const float AttackIntervalMultiplier,
+    const float HealMultiplier, const float CritChanceBonus, const float PushMultiplier)
+{
+    if (Source.IsNone() || ActiveSynergySources.Contains(Source)) return;
+    ActiveSynergySources.Add(Source);
+    SynergyDamageMultiplier *= FMath::Max(0.1f, DamageMultiplier);
+    SynergyDamageTakenMultiplier *= FMath::Max(0.1f, DamageTakenMultiplier);
+    SynergyAttackIntervalMultiplier *= FMath::Max(0.1f, AttackIntervalMultiplier);
+    SynergyHealMultiplier *= FMath::Max(0.1f, HealMultiplier);
+    SynergyCritChanceBonus += FMath::Max(0.0f, CritChanceBonus);
+    SynergyPushMultiplier *= FMath::Max(0.1f, PushMultiplier);
+}
+
+void ANSBoardUnit::ApplyShield(const float Amount)
+{
+    if (Amount > 0.0f)
+    {
+        Shield += Amount;
+        if (VisualComponent)
+            VisualComponent->NotifyHeal(Amount);
+        if (UNSVisualEffectSubsystem* Effects = GetWorld()
+            ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+            Effects->EmitNamed(TEXT("shield_gain"), ENSVisualEffectType::Shield,
+                FVector2D(VisualColumn, VisualRow), FVector2D(VisualColumn, VisualRow), 0.62f);
+    }
+}
+
+void ANSBoardUnit::ApplyTemporaryBuff(const float MoveMultiplier,
+    const float AttackIntervalMultiplier, const float Duration, const float MaxHealthDrainPerSecond)
+{
+    TemporaryMoveMultiplier = FMath::Max(0.1f, MoveMultiplier);
+    TemporaryAttackIntervalMultiplier = FMath::Max(0.1f, AttackIntervalMultiplier);
+    TemporaryBuffRemaining = FMath::Max(TemporaryBuffRemaining, Duration);
+    TemporaryHealthDrainPerSecond = FMath::Max(0.0f, MaxHealthDrainPerSecond);
+    EmitVisualGameplayEvent(ENSVisualGameplayEventType::TemporaryBuffApplied,
+        Duration, TEXT("TemporaryUnitBuff"));
+}
+
+void ANSBoardUnit::ApplyPermanentAttackMultiplier(const float Multiplier)
+{
+    FNSBuffInstance Buff;
+    Buff.BuffId = FGuid::NewGuid();
+    Buff.Source = TEXT("LegacyPermanentAttack");
+    Buff.TargetInstanceId = SourceCardInstanceId;
+    Buff.DisplayName = TEXT("Ataque Permanente");
+    Buff.Description = TEXT("Aumenta o Ataque ate o final da partida.");
+    Buff.Persistence = ENSBuffPersistence::PermanentMatch;
+    Buff.Magnitude = Multiplier;
+    Buff.Modifiers.AttackMultiplier = FMath::Max(0.1f, Multiplier);
+    Buff.VisualId = TEXT("buff_attack_permanent");
+    Buff.Tooltip = TEXT("Permanente | Fonte: carta de Suporte");
+    ApplyPermanentBuff(Buff);
+}
+
+bool ANSBoardUnit::ApplyPermanentBuff(const FNSBuffInstance& InBuff)
+{
+    if (!SourceCardInstanceId.IsValid() || InBuff.Persistence != ENSBuffPersistence::PermanentMatch)
+        return false;
+    FNSBuffInstance Buff = InBuff;
+    if (!Buff.BuffId.IsValid()) Buff.BuffId = FGuid::NewGuid();
+    Buff.TargetInstanceId = SourceCardInstanceId;
+    const int32 ExistingIndex = PermanentBuffs.IndexOfByPredicate([&Buff](const FNSBuffInstance& Existing)
+    {
+        return Existing.BuffId == Buff.BuffId ||
+            (Buff.StackRule == ENSBuffStackRule::UniqueBySource && Existing.Source == Buff.Source &&
+                Existing.SourceInstanceId == Buff.SourceInstanceId);
+    });
+    if (ExistingIndex != INDEX_NONE)
+    {
+        if (Buff.StackRule == ENSBuffStackRule::AddStacks)
+            Buff.Stacks = FMath::Max(1, PermanentBuffs[ExistingIndex].Stacks + Buff.Stacks);
+        PermanentBuffs[ExistingIndex] = Buff;
+    }
+    else PermanentBuffs.Add(Buff);
+    RebuildPermanentModifiers();
+    EmitVisualGameplayEvent(ENSVisualGameplayEventType::PermanentBuffApplied,
+        Buff.Magnitude, Buff.Source.ToString());
+    return true;
+}
+
+void ANSBoardUnit::RestorePermanentBuffs(const TArray<FNSBuffInstance>& Buffs)
+{
+    PermanentBuffs = Buffs;
+    PermanentBuffs.RemoveAll([this](const FNSBuffInstance& Buff)
+    {
+        return !Buff.IsPermanent() ||
+            (Buff.TargetInstanceId.IsValid() && Buff.TargetInstanceId != SourceCardInstanceId);
+    });
+    RebuildPermanentModifiers();
+}
+
+void ANSBoardUnit::ClearPermanentBuffs()
+{
+    PermanentBuffs.Reset();
+    RebuildPermanentModifiers();
+    EmitVisualGameplayEvent(ENSVisualGameplayEventType::BuffRemoved, 0.0f,
+        TEXT("AllPermanentBuffs"));
+}
+
+void ANSBoardUnit::ApplyCombatDebuff(const float MoveMultiplier,
+    const float AttackIntervalMultiplier, const float Duration)
+{
+    CombatMoveMultiplier = FMath::Min(CombatMoveMultiplier, FMath::Clamp(MoveMultiplier, 0.1f, 1.0f));
+    CombatAttackIntervalMultiplier = FMath::Max(CombatAttackIntervalMultiplier,
+        FMath::Max(1.0f, AttackIntervalMultiplier));
+    CombatDebuffRemaining = FMath::Max(CombatDebuffRemaining,
+        Duration * ControlDurationMultiplier);
+}
+
+void ANSBoardUnit::ApplyRoot(const float Duration)
+{
+    RootRemaining = FMath::Max(RootRemaining,
+        FMath::Max(0.0f, Duration * ControlDurationMultiplier));
+}
+
+void ANSBoardUnit::ApplyInvasionMomentum(const float MoveMultiplier,
+    const float AttackSpeedMultiplier, const float ControlDurationResistance,
+    const float Duration)
+{
+    ApplyTemporaryBuff(MoveMultiplier, 1.0f / FMath::Max(0.1f, AttackSpeedMultiplier), Duration);
+    ControlDurationMultiplier = 1.0f - FMath::Clamp(ControlDurationResistance, 0.0f, 0.9f);
+    ControlResistanceRemaining = FMath::Max(ControlResistanceRemaining, Duration);
+}
+
+void ANSBoardUnit::SetChampion(const bool bNewChampion, const float BasicAttackMultiplier)
+{
+    bChampion = bNewChampion;
+    ChampionAttackMultiplier = bChampion ? FMath::Max(1.0f, BasicAttackMultiplier) : 1.0f;
+    EmitVisualGameplayEvent(bChampion ? ENSVisualGameplayEventType::ChampionAssigned
+        : ENSVisualGameplayEventType::ChampionReturned, ChampionAttackMultiplier);
+}
+
+void ANSBoardUnit::ApplyForcedMovement(const FVector2D& Direction, const float Distance,
+    const float Duration)
+{
+    const float SafeDuration = FMath::Max(0.05f, Duration);
+    ForcedMovementDirection = Direction.GetSafeNormal();
+    ForcedMovementSpeed = FMath::Max(0.0f, Distance) / SafeDuration;
+    ForcedMovementRemaining = SafeDuration;
 }
 
 void ANSBoardUnit::HealUnit(const float Amount)
 {
     if (bAlive && Amount > 0.0f)
     {
+        const float Before = Health;
         Health = FMath::Min(MaxHealth, Health + Amount);
+        if (VisualComponent && Health > Before)
+            VisualComponent->NotifyHeal(Health - Before);
+        if (Health > Before)
+            if (UNSVisualEffectSubsystem* Effects = GetWorld()
+                ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+                Effects->EmitNamed(TEXT("heal_feedback"), ENSVisualEffectType::Heal,
+                    FVector2D(VisualColumn, VisualRow), FVector2D(VisualColumn, VisualRow), 0.58f);
+        if (Health > Before)
+            EmitVisualGameplayEvent(ENSVisualGameplayEventType::Healed, Health - Before);
     }
 }
 
 ANSBoardUnit* ANSBoardUnit::FindNearestEnemy() const
 {
-    ANSBoardUnit* NearestEnemy = nullptr;
-    float NearestDistanceSquared = TNumericLimits<float>::Max();
-    const FVector2D CurrentPosition(VisualColumn, VisualRow);
-    for (TActorIterator<ANSBoardUnit> It(GetWorld()); It; ++It)
-    {
-        ANSBoardUnit* Candidate = *It;
-        if (Candidate == this || !Candidate->IsUnitAlive() || Candidate->GetUnitTeam() == Team)
-        {
-            continue;
-        }
+    return CombatCoordinator.IsValid() ? CombatCoordinator->SelectTarget(this) : nullptr;
+}
 
-        const FVector2D CandidatePosition(Candidate->GetVisualColumn(), Candidate->GetVisualRow());
-        const float DistanceSquared = FVector2D::DistSquared(CurrentPosition, CandidatePosition);
-        if (DistanceSquared < NearestDistanceSquared)
+ANSBoardField* ANSBoardUnit::FindNearestEnemyField() const
+{
+    if (!CombatCoordinator.IsValid())
+    {
+        return nullptr;
+    }
+
+    TArray<ANSBoardField*> Fields;
+    CombatCoordinator->GetFields(Fields);
+    ANSBoardField* Nearest = nullptr;
+    float BestDistanceSquared = TNumericLimits<float>::Max();
+    const FVector2D Position(VisualColumn, VisualRow);
+    for (ANSBoardField* Field : Fields)
+    {
+        if (!Field || !Field->IsTargetable() || Field->GetOwningTeam() == Team) continue;
+        const float DistanceSquared = FVector2D::DistSquared(Position,
+            FVector2D(Field->GetGridColumn(), Field->GetGridRow()));
+        if (DistanceSquared < BestDistanceSquared)
         {
-            NearestDistanceSquared = DistanceSquared;
-            NearestEnemy = Candidate;
+            BestDistanceSquared = DistanceSquared;
+            Nearest = Field;
         }
     }
-    return NearestEnemy;
+    return Nearest;
 }
 
 void ANSBoardUnit::ConfigureStats()
 {
-    float HealthMultiplier = 1.0f;
-    float DamageMultiplier = 1.0f;
-    switch (UnitLevel)
-    {
-    case 2:
-        HealthMultiplier = DamageMultiplier = 1.70f;
-        break;
-    case 3:
-        HealthMultiplier = DamageMultiplier = 2.80f;
-        break;
-    case 4:
-        HealthMultiplier = DamageMultiplier = 4.60f;
-        break;
-    case 5:
-        HealthMultiplier = DamageMultiplier = 7.40f;
-        break;
-    default:
-        break;
-    }
+    const UGameInstance* GameInstance = GetGameInstance();
+    const UNSCardCatalogSubsystem* Catalog = GameInstance
+        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const FNSGameplayBalance* Balance = Catalog ? &Catalog->GetBalance() : nullptr;
+    const int32 LevelIndex = FMath::Clamp(UnitLevel - 1, 0, 4);
+    const float LevelMultiplier = Balance && Balance->CardLevelMultipliers.IsValidIndex(LevelIndex)
+        ? Balance->CardLevelMultipliers[LevelIndex] : 1.0f;
 
     if (Kind == ENSBoardUnitKind::Soldier)
     {
-        MemberMaxHealth = 65.0f;
+        MemberMaxHealth = (Balance ? Balance->SoldierBaseHealth : 65.0f) * BaseStatMultiplier;
         MaxHealth = MemberMaxHealth * static_cast<float>(StackCount);
-        AttackDamage = 11.0f;
-        MoveSpeed = 0.90f;
-        AttackInterval = 0.78f;
+        AttackDamage = (Balance ? Balance->SoldierBaseDamage : 11.0f) * BaseStatMultiplier;
+        MoveSpeed = Balance ? Balance->SoldierMoveSpeed : 0.9f;
+        AttackInterval = Balance ? Balance->SoldierAttackInterval : 0.78f;
+        AttackRange = 0.58f;
     }
     else if (Kind == ENSBoardUnitKind::Enemy)
     {
-        MemberMaxHealth = 68.0f + Variant * 3.0f;
+        MemberMaxHealth = (Balance ? Balance->EnemyBaseHealth : 68.0f) + Variant * 3.0f;
         MaxHealth = MemberMaxHealth;
-        AttackDamage = 10.0f + Variant;
-        MoveSpeed = 0.88f + Variant * 0.025f;
-        AttackInterval = 0.80f;
+        AttackDamage = (Balance ? Balance->EnemyBaseDamage : 10.0f) + Variant;
+        MoveSpeed = (Balance ? Balance->EnemyMoveSpeed : 0.88f) + Variant * 0.025f;
+        AttackInterval = Balance ? Balance->EnemyAttackInterval : 0.8f;
+        AttackRange = 0.58f;
     }
     else
     {
-        static const float WarriorHealth[5] = { 100.0f, 82.0f, 132.0f, 72.0f, 94.0f };
-        static const float WarriorDamage[5] = { 16.0f, 22.0f, 13.0f, 29.0f, 19.0f };
-        static const float WarriorSpeed[5] = { 0.95f, 1.08f, 0.78f, 1.18f, 1.00f };
-        const int32 Index = FMath::Clamp(Variant - 1, 0, 4);
-        float BaseHealth = WarriorHealth[Index];
-        float BaseDamage = WarriorDamage[Index];
-        float BaseSpeed = WarriorSpeed[Index];
-        AttackRange = 0.58f;
-        AttackInterval = 0.72f;
-
-        switch (Ability)
-        {
-        case ENSCardAbility::BastetCritical:
-            BaseHealth = 78.0f; BaseDamage = 21.0f; BaseSpeed = 1.35f; AttackInterval = 0.55f; break;
-        case ENSCardAbility::MedjayBaseGuard:
-            BaseHealth = 118.0f; BaseDamage = 14.0f; BaseSpeed = 0.82f; break;
-        case ENSCardAbility::RaAreaHeal:
-            BaseHealth = 92.0f; BaseDamage = 15.0f; BaseSpeed = 0.88f; AttackRange = 1.35f; break;
-        case ENSCardAbility::DesertChariotPush:
-            BaseHealth = 148.0f; BaseDamage = 20.0f; BaseSpeed = 1.18f; AttackInterval = 0.90f; break;
-        case ENSCardAbility::NileFireArrow:
-            BaseHealth = 74.0f; BaseDamage = 17.0f; BaseSpeed = 0.82f; AttackRange = 2.20f; break;
-        case ENSCardAbility::BoilerWorker:
-            BaseHealth = 126.0f; BaseDamage = 15.0f; BaseSpeed = 0.82f; break;
-        case ENSCardAbility::PressureRifle:
-            BaseHealth = 76.0f; BaseDamage = 21.0f; BaseSpeed = 0.78f; AttackRange = 2.35f; AttackInterval = 0.88f; break;
-        case ENSCardAbility::ArmoredWelder:
-            BaseHealth = 112.0f; BaseDamage = 8.0f; BaseSpeed = 0.90f; AttackInterval = 0.28f; break;
-        case ENSCardAbility::KeyGuard:
-            BaseHealth = 158.0f; BaseDamage = 11.0f; BaseSpeed = 0.68f; AttackInterval = 0.82f; break;
-        case ENSCardAbility::CoalColossus:
-            BaseHealth = 265.0f; BaseDamage = 28.0f; BaseSpeed = 0.62f; AttackRange = 0.72f; AttackInterval = 0.95f; break;
-        default:
-            break;
-        }
-
-        MemberMaxHealth = BaseHealth * HealthMultiplier;
+        const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(CardId) : nullptr;
+        const float BaseHealth = Definition ? Definition->BaseHealth : 100.0f;
+        const float BaseDamage = Definition ? Definition->BaseDamage : 16.0f;
+        const float BaseSpeed = Definition ? Definition->MoveSpeed : 0.95f;
+        AttackRange = Definition ? Definition->AttackRange : 0.58f;
+        AttackInterval = Definition ? Definition->AttackInterval : 0.72f;
+        CombatRole = Definition ? Definition->CombatRole : ENSCombatRole::Bruiser;
+        MemberMaxHealth = BaseHealth * LevelMultiplier;
         MaxHealth = MemberMaxHealth;
-        AttackDamage = BaseDamage * DamageMultiplier;
+        AttackDamage = BaseDamage * LevelMultiplier;
         MoveSpeed = BaseSpeed;
     }
+    MemberMaxHealth *= PermanentHealthMultiplier;
+    MaxHealth *= PermanentHealthMultiplier;
+    AttackDamage *= PermanentAttackMultiplier;
+    MoveSpeed *= PermanentMoveMultiplier;
+    AttackInterval /= FMath::Max(0.1f, PermanentAttackSpeedMultiplier);
+    AttackRange += PermanentRangeBonus;
+}
+
+void ANSBoardUnit::RebuildPermanentModifiers()
+{
+    const float PreviousRatio = MaxHealth > 0.0f ? Health / MaxHealth : 1.0f;
+    PermanentAttackMultiplier = 1.0f;
+    PermanentDefenseBonus = 0.0f;
+    PermanentHealthMultiplier = 1.0f;
+    PermanentMoveMultiplier = 1.0f;
+    PermanentAttackSpeedMultiplier = 1.0f;
+    PermanentRangeBonus = 0.0f;
+    PermanentCritChanceBonus = 0.0f;
+    PermanentCritDamageMultiplier = 1.0f;
+    PermanentShieldBonus = 0.0f;
+    for (const FNSBuffInstance& Buff : PermanentBuffs)
+    {
+        const float Stacks = static_cast<float>(FMath::Max(1, Buff.Stacks));
+        PermanentAttackMultiplier *= FMath::Pow(FMath::Max(0.1f,
+            Buff.Modifiers.AttackMultiplier), Stacks);
+        PermanentDefenseBonus += Buff.Modifiers.DefenseBonus * Stacks;
+        PermanentHealthMultiplier *= FMath::Pow(FMath::Max(0.1f,
+            Buff.Modifiers.MaxHealthMultiplier), Stacks);
+        PermanentMoveMultiplier *= FMath::Pow(FMath::Max(0.1f,
+            Buff.Modifiers.MoveSpeedMultiplier), Stacks);
+        PermanentAttackSpeedMultiplier *= FMath::Pow(FMath::Max(0.1f,
+            Buff.Modifiers.AttackSpeedMultiplier), Stacks);
+        PermanentRangeBonus += Buff.Modifiers.RangeBonus * Stacks;
+        PermanentCritChanceBonus += Buff.Modifiers.CriticalChanceBonus * Stacks;
+        PermanentCritDamageMultiplier *= FMath::Pow(FMath::Max(0.1f,
+            Buff.Modifiers.CriticalDamageMultiplier), Stacks);
+        PermanentShieldBonus += Buff.Modifiers.ShieldBonus * Stacks;
+    }
+    ConfigureStats();
+    Health = FMath::Clamp(MaxHealth * PreviousRatio, 0.0f, MaxHealth);
+    Shield = FMath::Max(Shield, PermanentShieldBonus);
+}
+
+FNSResolvedUnitStats ANSBoardUnit::GetResolvedStats() const
+{
+    FNSResolvedUnitStats Result;
+    Result.Attack = AttackDamage * ActiveCombatAttackMultiplier * ChampionAttackMultiplier *
+        SynergyDamageMultiplier;
+    Result.Defense = FMath::Clamp(PermanentDefenseBonus +
+        (1.0f - SynergyDamageTakenMultiplier), 0.0f, 0.85f);
+    Result.MaxHealth = MaxHealth;
+    Result.CurrentHealth = Health;
+    Result.MoveSpeed = MoveSpeed * (TemporaryBuffRemaining > 0.0f
+        ? TemporaryMoveMultiplier : 1.0f) *
+        (CombatDebuffRemaining > 0.0f ? CombatMoveMultiplier : 1.0f);
+    Result.AttackInterval = AttackInterval * (TemporaryBuffRemaining > 0.0f
+        ? TemporaryAttackIntervalMultiplier : 1.0f) *
+        (CombatDebuffRemaining > 0.0f ? CombatAttackIntervalMultiplier : 1.0f) *
+        SynergyAttackIntervalMultiplier;
+    Result.AttackSpeed = Result.AttackInterval > KINDA_SMALL_NUMBER
+        ? 1.0f / Result.AttackInterval : 0.0f;
+    Result.Range = AttackRange;
+    Result.CriticalChance = PermanentCritChanceBonus +
+        (Ability == ENSCardAbility::BastetCritical
+            ? GetAbilityParameter(TEXT("critical_chance"), 0.35f) : 0.0f);
+    Result.CriticalDamage = (Ability == ENSCardAbility::BastetCritical
+        ? GetAbilityParameter(TEXT("critical_multiplier"), 2.0f) : 2.0f) *
+        PermanentCritDamageMultiplier;
+    Result.Shield = Shield;
+    Result.CombatRole = CombatRole;
+    Result.Level = UnitLevel;
+    Result.bChampion = bChampion;
+    if (const UGameInstance* GameInstance = GetGameInstance())
+        if (const UNSCardCatalogSubsystem* Catalog = GameInstance->GetSubsystem<UNSCardCatalogSubsystem>())
+            if (const FNSCardDefinition* Definition = Catalog->FindCard(CardId))
+            {
+                Result.Rarity = Definition->Rarity;
+                Result.Cost = Definition->GoldCost;
+                const int32 Copies = FMath::Max(1, 1 << FMath::Clamp(UnitLevel - 1, 0, 4));
+                Result.SaleValue = FMath::Max(1, FMath::FloorToInt(
+                    Definition->GoldCost * Copies * Catalog->GetBalance().SellRefundRatio));
+            }
+    return Result;
+}
+
+void ANSBoardUnit::GetInspectionBuffs(TArray<FNSBuffInstance>& OutBuffs) const
+{
+    OutBuffs = PermanentBuffs;
+    if (TemporaryBuffRemaining > 0.0f)
+    {
+        FNSBuffInstance Buff;
+        Buff.BuffId = FGuid(0, 0, 0, 1);
+        Buff.Source = TEXT("TemporarySupport");
+        Buff.DisplayName = TEXT("Efeito Temporario");
+        Buff.Description = TEXT("Modificador com duracao limitada.");
+        Buff.Persistence = ENSBuffPersistence::TemporaryCombat;
+        Buff.Duration = TemporaryBuffRemaining;
+        Buff.RemainingDuration = TemporaryBuffRemaining;
+        Buff.Modifiers.MoveSpeedMultiplier = TemporaryMoveMultiplier;
+        Buff.Modifiers.AttackSpeedMultiplier = 1.0f /
+            FMath::Max(0.1f, TemporaryAttackIntervalMultiplier);
+        Buff.Tooltip = TEXT("Temporario");
+        OutBuffs.Add(Buff);
+    }
+    if (HasInvasionMomentum())
+    {
+        FNSBuffInstance Buff;
+        Buff.BuffId = FGuid(0, 0, 0, 2);
+        Buff.Source = TEXT("InvasionMomentum");
+        Buff.DisplayName = TEXT("Momentum de Invasao");
+        Buff.Description = TEXT("Bonus inicial concedido ao atacante.");
+        Buff.Persistence = ENSBuffPersistence::TemporaryCombat;
+        Buff.RemainingDuration = ControlResistanceRemaining;
+        Buff.Tooltip = TEXT("Temporario de Combate");
+        OutBuffs.Add(Buff);
+    }
+}
+
+float ANSBoardUnit::GetFacingTargetColumn() const
+{
+    if (const ANSBoardUnit* Target = CurrentTarget.Get()) return Target->GetVisualColumn();
+    if (const ANSBoardField* Target = CurrentFieldTarget.Get())
+        return static_cast<float>(Target->GetGridColumn());
+    return NAN;
+}
+
+void ANSBoardUnit::EmitVisualGameplayEvent(const ENSVisualGameplayEventType Type,
+    const float Value, const FString& Context) const
+{
+    if (UNSVisualEffectSubsystem* Effects = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+    {
+        FNSVisualGameplayEvent Event;
+        Event.Type = Type;
+        Event.EntityInstanceId = SourceCardInstanceId;
+        Event.VisualId = VisualId;
+        Event.BoardPosition = FVector2D(VisualColumn, VisualRow);
+        Event.Value = Value;
+        Event.Context = Context;
+        Effects->EmitGameplayEvent(Event);
+    }
+}
+
+float ANSBoardUnit::GetAbilityParameter(const FName Parameter, const float Fallback) const
+{
+    const UGameInstance* GameInstance = GetGameInstance();
+    const UNSCardCatalogSubsystem* Catalog = GameInstance
+        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(CardId) : nullptr;
+    if (!Definition)
+    {
+        return Fallback;
+    }
+    const float* Value = Definition->AbilityParameters.Find(Parameter);
+    return Value ? *Value : Fallback;
 }

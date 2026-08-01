@@ -33,3 +33,271 @@ O histórico das iterações antigas foi movido para `_Arquivo/2026-07-prototipo
 - Teste pós-limpeza aprovado: seleção de deck, composição da mão, fusão NV1→NV2, grade e pelotão independente.
 - Captura vigente: `MeuProjeto/Saved/Screenshots/CurrentPrototype.png`.
 - Log vigente: `MeuProjeto/Saved/Logs/PostCleanupValidation.log`.
+
+## 2026-07-28 — Dados externos e regras de evolução
+
+- As 24 definições de carta, os dois decks de 102 cartas e o balanceamento inicial foram movidos para JSON em `Content/Data`.
+- A mão e as pilhas guardam apenas o estado da instância; nome, custo, tipo, atributos e habilidades vêm do catálogo central.
+- Regra confirmada: Guerreiro evolui até NV5, Campo evolui até NV3 e Suporte nunca evolui.
+- A abertura continua garantindo três Guerreiros (com um par), um Suporte e um Campo.
+- Criados registros centrais para unidades, ocupação de slots, combate e progressão da Base, reduzindo buscas globais por Actor.
+
+## 2026-07-28 — Primeira passagem funcional de Suporte e Campo
+
+- Os seis Suportes agora saem da mão, consomem Ouro e vão ao descarte somente após alvo/custo válidos.
+- Efeitos iniciais implementados: Vento do Deserto, Ritual de Embalsamamento, Riquezas do Nilo, Sobrecarga de Pressão, Engrenagens Lubrificadas e Apito da Fábrica.
+- Campos podem ser arrastados para slot livre, ficam registrados no tabuleiro e aparecem no HUD com seu nível.
+- Dois Campos iguais e do mesmo nível podem ser fundidos apenas na mão; o limite rígido é NV3.
+- Tentativas inválidas preservam carta e Ouro. Suportes não entram na lógica de fusão.
+- Build `Game` e `Editor` aprovados. Teste automatizado isolado aprovou catálogo, tabuleiro e limites de evolução (`CARD_EVOLUTION_LIMITS_SUCCESS`).
+- Captura enviada no chat: `C:/Users/ruben/AppData/Local/Temp/CodexVerticalSlice_20260728/Saved/Screenshots/Board2D.png`.
+- Teste de ação executado nos dois decks: Faraó usou Embalsamamento + Pilar; Vapor usou Apito + Morteiro. Ambos terminaram com `CARD_ACTION_TEST_SUCCESS` e código de saída 0.
+
+### Pendências registradas naquele ponto (resolvidas abaixo)
+
+- Os Atores de Campo já eram posicionados, mas seus oito efeitos de combate ainda seriam conectados ao coordenador.
+- Reposicionamento de unidades já colocadas e confirmação de evolução da Base seguem como próximas prioridades.
+
+## 2026-07-28 — Vertical slice estratégica concluída
+
+- Criado `UNSCardActionComponent`: o PlayerController encaminha as ações e o componente centraliza validação, Ouro, criação, descarte, fusão e rollback.
+- Os oito Campos agora atuam no Combate: Gafanhotos, Areia Movediça, Pilar, Estátua, Tesla, Morteiro, Eletroímã e Canhão Ferroviário.
+- Campo evolui apenas na mão até NV3. Campo já posicionado não recebe fusão nesta etapa.
+- Guerreiros implantados podem ser reposicionados gratuitamente durante a Preparação; lado inimigo, Soldados, Campos e slots ocupados são bloqueados.
+- Papéis estratégicos ativos: Tank, Assassin, Ranged, Bruiser, Support, Disruptor e AntiTank. Ranged recua, Assassin busca alvo frágil e AntiTank busca maior Vida.
+- Combate usa separação suave e aleatoriedade determinística por unidade. Não existe mais `TActorIterator` para busca de alvo.
+- Base implementada até NV3 com confirmação em dois cliques: 5/6/7 soldados e multiplicadores x1,00/x1,12/x1,25.
+- HUD procedural mostra Base/custo, função da unidade, escudo, lentidão/root e Campo/nível/atividade.
+- README, documentação técnica e notas do GDD foram atualizados.
+
+## Evidência de testes finais
+
+- Build `Game` e `Editor`: aprovados.
+- `DATA_LOAD_TEST_SUCCESS`: 24 cartas, 2 decks, 102 cartas por deck e parâmetros válidos.
+- `SUPPORT_PLAY_TEST_SUCCESS`: Faraó e Vapor, com alvo, descarte, efeito, bloqueio em Combate e Ouro transacional.
+- `FIELD_EFFECT_TEST_SUCCESS`: 8/8 efeitos observados, ocupação e Ouro validados.
+- `UNIT_REPOSITION_TEST_SUCCESS`: movimento livre e todos os bloqueios validados.
+- `MERGE_TRANSACTION_TEST_SUCCESS`: falha forçada preservou carta, nível, cópias e Ouro.
+- `COMBAT_ROLES_TEST_SUCCESS`: Assassino, AntiTank, Ranged, Tank e separação validados.
+- `BASE_UPGRADE_TEST_SUCCESS`: NV1→NV2→NV3, falta de Ouro, Combate e limite máximo validados.
+- Regressões aprovadas: evolução, drag-and-drop, combate, loop de oito participantes e seleção dos dois decks.
+- Layout exercitado em 1280×720, 1920×1080 e 2560×1080.
+- Capturas foram enviadas diretamente no chat, sem fechar a sessão Unreal do usuário.
+
+## Limitações reais restantes
+
+- Sete adversários externos ainda são simulados; não há multiplayer real.
+- Naquele ponto, inimigos ainda não escolhiam Campos como alvos; resolvido na vertical slice visual abaixo.
+- Naquele ponto, arte e animações ainda eram procedurais; substituídas pela apresentação visual abaixo.
+
+## 2026-07-29 — Correção da versão carregada no Editor
+
+- A captura do usuário comprovou que o PIE ainda executava a versão antiga: a Base não exibia nível/custo e os Guerreiros não exibiam seus papéis.
+- `Ctrl+Alt+F11` não substituiu o módulo principal porque esta refatoração adicionou novas classes refletidas (`UCLASS`) e alterou layouts C++; esse tipo de mudança exige compilação completa com o Editor fechado.
+- A DLL principal estava datada de 27/07. Ela foi recompilada diretamente no projeto e atualizada em 29/07 às 20:40.
+- Build `MeuProjetoEditor Win64 Development`: `Result: Succeeded`.
+- Teste do projeto principal: `DATA_LOAD_TEST_SUCCESS` (24 cartas, 2 decks de 102 e balanceamento válido).
+- Teste visual do projeto principal: `BOARD_2D_VISUAL_TEST_SUCCESS`, incluindo 20 slots por lado, 5 Soldados independentes no slot compartilhado e Base NV1.
+- Captura atual: `MeuProjeto/Saved/Screenshots/Board2D.png`.
+
+## 2026-07-29 — Vertical slice visual 2D
+
+- O `DrawHUD` procedural deixou de ser a apresentação principal; a interface agora é uma árvore UMG persistente. O modo antigo permanece somente com `-LegacyHUD`.
+- Criados catálogo visual central, câmera ortográfica/arena, componentes visuais próprios para unidades e Campos e conversão única da grade para o mundo.
+- Terras do Faraó e Era do Vapor receberam arenas próprias. Base, entrada inimiga, zonas de combate e identidade de cada deck são reconhecíveis sem uma grade permanente.
+- Cartas agora possuem moldura por tipo/tema, retrato, nome, custo, nível, descrição, hover, arraste e indicação de fusão.
+- Unidades usam desenhos chapados, contorno forte e poucas cores. Essa é uma decisão deliberada para permitir poses, recorte e animação futura; artes detalhadas de personagem não foram incorporadas.
+- Feedbacks implementados: Idle/Walk/Attack/Hit/Death, Vida, escudo, crítico, dano/cura flutuante, buffs/debuffs, pulso de Campo e melhoria da Base.
+- Campos têm estrutura própria, Vida, reação de dano e estado destruído. Inimigos agora podem atacá-los quando bloqueiam o caminho, sem abandonar a prioridade geral por unidades.
+- Layout validado em 1280×720, 1920×1080 e 2560×1080 ultrawide, com compensação de DPI do viewport.
+- Build `MeuProjetoEditor Win64 Development`: aprovado.
+- Teste visual dos dois temas: aprovado (`VISUAL_CATALOG_READY`, `BOARD_GRID_20_SOLDIER_SQUAD_VALIDATION_SUCCESS`, `SELECTED_DECK_VALIDATION_SUCCESS`).
+- Teste funcional dos oito Campos: aprovado, incluindo posicionamento transacional e alvo inimigo (`FIELD_EFFECT_TEST_SUCCESS ... EnemyTargeting=true`).
+- Regressão final aprovada: catálogo/dados, evolução, drag-and-drop, Suporte, Base NV1→NV3, combate automático e loop completo de oito participantes.
+- Capturas foram enviadas diretamente no chat durante o trabalho.
+
+### Decisões para revisão
+
+- Manter cenários estáticos relativamente ricos, mas personagens/estruturas animáveis simples e modulares.
+- Próxima evolução artística recomendada: separar cada personagem em cabeça, tronco, braços e arma e criar um pequeno conjunto de poses/flipbooks, sem redesenhar gameplay ou decks.
+
+## 2026-07-29 — Fechamento dos feedbacks visuais
+
+- Criado `UNSVisualEffectSubsystem`, desacoplado da lógica de desenho, para flecha, impacto, Tesla, Morteiro, Praga, Areia, escudo, vapor, buff e efeitos de área.
+- O HUD usa pool fixo de 20 conjuntos de linha/pulso/rótulo; não cria widgets durante o combate.
+- Suportes emitem feedback visual no alvo ou centro aliado. Os testes agora exigem `VisualFeedback=true`.
+- Campos emitem efeitos específicos e o teste dos oito Campos exige feedback ativo, além do alvo inimigo.
+- Durante drag-and-drop, a mensagem contextual mostra custo e destino, células inválidas ficam vermelhas, Campos mostram área e Suportes globais destacam a Base.
+- A Base agora reage a hover, preservando o pulso de evolução.
+- Novos cenários automatizados: `DragPreviewTest`, `FieldVisualTest` e captura de VFX no `UnitCombatTest`.
+- Capturas enviadas no chat: arraste com preview, Campo ativo e combate com flecha/raio/Morteiro/Areia.
+- Regressão pós-VFX aprovada: dados, evolução, drag, reposicionamento, rollback, papéis, Base, Suporte, oito Campos, combate, loop completo e seleção de decks.
+- Layout pós-VFX aprovado em 1280×720, 1920×1080 e 2560×1080.
+
+## 2026-07-30 - Campo ofensivo, fusao implantada, bots e cenarios simplificados
+
+- Removida a segunda imagem recortada da Base. A Piramide/Casa de Maquinas pintada no proprio cenario e agora a unica representacao visual; a regiao continua clicavel, mostra nivel/custo e reage ao hover.
+- Campos foram separados por funcao. Estruturas continuam no lado aliado. Praga de Gafanhotos e Areia Movedica sao magias de debuff e devem ser lancadas em slots da metade inimiga.
+- A grade e o preview de arraste mostram lados validos e invalidos de acordo com a carta. Magias ofensivas nao possuem barra de Vida e nao podem ser atacadas como estruturas.
+- Fusao em campo implementada para Guerreiro e Campo: arrastar uma copia de mesmo ID e mesmo nivel sobre o Actor implantado evolui sem custo adicional. Guerreiro vai ate NV5; Campo ate NV3; Suporte continua sem evolucao. A transacao restaura o estado se qualquer etapa falhar.
+- Os sete bots agora possuem estado persistente de Ouro, tema, nivel de Base, quantidade de Guerreiros e quantidade de Campos. Eles compram/melhoram o tabuleiro a cada rodada e o adversario local e criado a partir desse estado real.
+- O papel local alterna: rodadas impares defendendo e pares atacando. As batalhas entre bots usam a forca dos tabuleiros montados, com pequena variacao deterministica, em vez de um resultado totalmente aleatorio.
+- Os cenarios Farao e Vapor foram redesenhados em linguagem 2D simplificada: formas grandes, contorno forte, cel shading leve, paleta limitada e menos microtextura, para combinar com os bonecos e facilitar a leitura do combate.
+- As versoes detalhadas anteriores foram preservadas em `Docs/ArtArchive/DetailedArenas`.
+- Capturas aprovadas: `Docs/Screenshots/Board_Pharaoh_Stylized.png` e `Docs/Screenshots/Board_Steam_Stylized.png`.
+
+### Evidencia desta entrega
+
+- Build `MeuProjeto Win64 Development`: aprovado.
+- Build `MeuProjetoEditor Win64 Development`: aprovado depois que o processo do Editor deixou de estar ativo.
+- Build cozida e staged sem interromper o Unreal Editor aberto: aprovada.
+- `CARD_FIELD_EVOLUTION_TEST_SUCCESS`: fusao mao -> Guerreiro implantado, NV2, 2 copias, custo adicional zero.
+- `CARD_ACTION_TEST_SUCCESS`: Suporte e Campo transacionais; Praga posicionada na coluna 4, metade inimiga.
+- `FIELD_EFFECT_TEST_SUCCESS`: 8/8 efeitos, alvo, Ouro, registro e feedback visual aprovados.
+- `MATCH_FULL_LOOP_VALIDATION_SUCCESS`: 8 participantes, partida concluida e reiniciada.
+- Logs `LOCAL_ROLE` confirmam DEFENSE na rodada 1 e ATTACK na rodada 2.
+- Logs `BOT_DECISION`, `BOT_ARMY_READY` e `BOT_BATTLE_RESOLVED` confirmam economia, exercitos e confrontos dos bots.
+
+### Observacao para a sessao aberta
+
+- O Editor foi mantido aberto conforme solicitado. Como houve alteracao de classes C++ refletidas, a sessao atualmente carregada continua com a DLL anterior. As capturas e testes vieram de uma build separada atualizada. Reiniciar o Editor quando for conveniente carregara esta versao no PIE.
+
+## 2026-07-30 — Refatoração de Facções, invasão real e leitura visual V2
+
+### Gameplay implementada
+
+- O conceito visível de Deck foi migrado para **Facção**. Terras do Faraó e Era do Vapor compram de pools infinitos; não existe mais monte fixo de 102 cartas.
+- Compra em duas etapas implementada: Comum 55%, Incomum 28%, Rara 13% e Épica 4%, seguida do peso individual da carta. A abertura não força composição nem par; apenas impede uma mão inteira de Suportes.
+- Os oito tabuleiros agora têm estado persistente. Bots guardam Facção, Base, Ouro, Guerreiros, Campos e formação entre rodadas.
+- Ataques locais ocorrem na arena real do defensor. Soldados, no máximo quatro Guerreiros, Campeão e buffs ofensivos viajam; Base, Campos e auras territoriais do atacante permanecem em casa.
+- A formação atacante usa espelhamento horizontal único e reversível. Snapshot de combate restaura o tabuleiro local sem duplicar Actors.
+- Momentum de Invasão por 3 segundos: +12% de movimento, +10% de velocidade de ataque e 35% de resistência à duração de controle.
+- Limites transacionais: 4 Guerreiros e 2 Campos. Quinta/terceiro rejeitados preservam Ouro e mão.
+- Venda de Guerreiro e Campo durante a Preparação: `máximo(1, piso(custo × cópias × 50%))`. `Delete` mostra o valor e pede confirmação; Combate bloqueia a operação.
+- Uma Moeda de Campeão por partida. `C` marca uma instância, concede +20% aos ataques básicos, persiste na evolução e retorna após venda.
+- Observação gratuita dos outros sete tabuleiros durante a Preparação, em tempo real, somente leitura e com mão oculta.
+- Oito sinergias posicionais/condicionais implementadas e recalculadas sem acumular por frame; o bônus some quando a condição deixa de existir.
+
+### Direção visual
+
+- Removidas molduras quadradas persistentes de unidades/Campos e a grade permanente. Grade e validação aparecem apenas durante arraste.
+- Criados cenários V2 de Faraó e Vapor com formas largas, contorno firme, paleta limitada e cel shading leve. Eles combinam com os bonecos simplificados e evitam microdetalhe difícil de separar ou animar.
+- Fontes: `MeuProjeto/Content/Art/Board/Arena_Pharaoh_V2.png` e `Arena_Steam_V2.png`; assets Unreal importados no mesmo diretório.
+- Prompt de direção: arena 2D horizontal vazia, leitura clara, poucos adereços nas bordas, sem personagens, texto ou grade, sem fotorrealismo e sem microtexturas.
+
+### Documentação consolidada
+
+- `README.md` e `decks.md` removem as regras antigas de 102 cartas e composição fixa.
+- Criados `Docs/Faccoes_Pool_Raridades.md`, `Docs/Ataque_Defesa_Formacoes.md`, `Docs/Campeao_Venda_Sinergias.md` e `Docs/Balanceamento_Raridades.md`.
+- `Docs/Refatoracao_Gameplay.md` descreve as autoridades atuais, snapshots, transações e critérios de extensão.
+
+### Decisões temporárias para revisão
+
+- Mantidos os custos atuais das 24 cartas; raridade altera frequência, não aplica fórmula automática de custo.
+- O bônus anti-tanque inato de 35% do Soldador foi removido e substituído pela sinergia condicional de +10%, reduzindo vantagem automática.
+- Os bots continuam locais e determinísticos. Rede multiplayer fica fora desta vertical slice, mas o estado persistente já separa cada participante.
+- Próxima revisão de arte recomendada: transformar os bonecos em peças modulares/flipbooks mantendo exatamente a linguagem simples dos cenários V2.
+
+### Evidência final desta refatoração
+
+- Builds `MeuProjeto Win64 Development` e `MeuProjetoEditor Win64 Development`: aprovadas.
+- Dez testes de aceitação executados após a build final: 10 marcadores de sucesso, 0 falhas e código 0 em todos os processos.
+- `FactionPoolTest`: 20.000 compras, duas Facções, distribuição 55/28/13/4 e todas as cartas observadas.
+- `AttackDefenseBalanceTest`: 1.000 confrontos, taxa ofensora 51,2%, formação e Campos alterando o resultado sem vitória garantida.
+- Regressões aprovadas nos dois temas: evolução, Suporte, Campo, rollback de fusão e drag renderizado; loop completo com oito participantes aprovado.
+- Capturas finais inspecionadas e enviadas no chat: `Docs/Screenshots/Board_Pharaoh_FactionOverhaul.png` e `Board_Steam_FactionOverhaul.png`.
+
+## 2026-07-31 — Inspeção, buffs permanentes, interação TFT e arte V3
+
+- Sprites agora encaram automaticamente o alvo; sem alvo, usam o deslocamento horizontal. Uma tolerância evita tremulação e somente a imagem do personagem é espelhada.
+- Criado modelo de buffs permanentes vinculado a `InstanceId`, com origem, persistência, modificadores, snapshots e estatísticas resolvidas para combate/UI.
+- Clique em Guerreiro, Soldado, inimigo ou Campo abre inspeção somente leitura com atributos finais, buffs e sinergias. Funciona na Preparação, Combate e observação; `Esc` fecha.
+- Criado painel de sinergias derivado do `CombatCoordinator`, com progresso por componentes distintos, estado ativo e contribuidores. A captura manual encontrou e corrigiu um falso `Eletroímã + Morteiro 2/2` causado por unidades sem habilidade.
+- Estruturas implantadas podem ser reposicionadas gratuitamente na Preparação, preservando identidade e buffs. Magias ofensivas, lado inimigo, slots ocupados e Combate continuam bloqueados.
+- O atalho `C` foi removido. A Moeda de Campeão agora é arrastada do HUD para um Guerreiro válido; drop inválido não consome.
+- Removido o bloco persistente `FACÇÃO ∞` do HUD da partida. Seleção inicial de Facção e regras de pool permanecem.
+- Adicionados slots de assets futuros por referências suaves e eventos visuais desacoplados para flipbooks, VFX, buffs, sinergias, Campeão e seleção.
+- Arenas V3 geradas como edição dos V2 e integradas sem sobrescrever originais: contorno firme, cores chapadas e menos microtextura para combinar com os bonecos.
+- Capturas reais enviadas no chat e salvas em `Docs/Screenshots/Board_Pharaoh_VisualSystems_V3.png` e `Board_Steam_VisualSystems_V3.png`.
+
+### Validação
+
+- Builds `MeuProjeto` e `MeuProjetoEditor` Win64 Development aprovadas também em compilação sem PCH/unity.
+- Sete novos testes aprovados: `SpriteFacingTest`, `PermanentBuffTest`, `EntityInspectionTest`, `SynergyPanelTest`, `FieldRepositionTest`, `ChampionTokenDragTest` e `MatchHudCleanupTest`.
+- Dez testes de aceitação anteriores aprovados, sem falhas.
+- Regressões aprovadas: dados, evolução NV5/NV3, Suporte e oito Campos nas duas Facções, rollback de fusão, combate real e loop completo de oito jogadores.
+
+### Decisões para revisão
+
+- Defesa resolvida permanece normalizada como redução de dano (`0–0,85`), não pontos absolutos.
+- O painel de inspeção ocupa uma sobreposição lateral apenas quando há entidade selecionada; o tabuleiro permanece inteiro no restante do tempo.
+- Próxima etapa visual recomendada: validar um único Guerreiro com flipbooks modulares antes de produzir todo o elenco.
+
+## 2026-08-01 — animações reais, VFX de combate, arenas V4 e Suportes suspensos
+
+- Criadas arenas V4 do Faraó e Vapor a partir das V3, sem sobrescrever versões antigas. O desenho agora usa menos volume/microtextura e combina com o contorno e as cores chapadas dos bonecos.
+- Criados dois atlases originais 6×4 com fundo transparente. Cada Soldado/Guerreiro possui Idle A/B e Walk A/B com poses reais.
+- A máquina visual mantém Idle, Walk, Attack, Hit e Death. Idle/Walk trocam frames; unidades recebem fase determinística independente.
+- A direção automática permanece presa somente ao personagem. Ao sair do Combate, todas as unidades do jogador voltam a olhar para a direita.
+- Criado catálogo reutilizável e pool fixo de 64 eventos. Foram adicionados golpe, flecha, fogo, impacto, crítico, cura, escudo, morte, Tesla segmentada, morteiro em arco, atração, onda, aura e canhão ferroviário.
+- Os oito Campos receberam sinais próprios. A camada visual não calcula ou aplica dano.
+- As seis cartas de Suporte foram marcadas `FutureContent`; definições, IDs, enums e código foram preservados. A sanitização de mãos antigas não concede Ouro e repõe somente quando necessário.
+- Pool ativo configurado em Guerreiro 78 / Campo 22; com dois Campos, o peso de Campo recebe multiplicador 0,72.
+- Builds Game e Editor `Development -NoPCH -NoUnity`: aprovadas.
+- Novos testes aprovados: `WalkAnimationTest`, `AttackVisualTest`, `FieldVfxTest`, `BaseSoldierVisualTest`, `SupportPoolRemovalTest` e `VisualStressTest`.
+- Regressões aprovadas: dados, evolução, Campos, compatibilidade interna de Suporte, fusão, combate, loop de 8 jogadores, ataque/defesa, bots, limites, venda, Campeão, scouting, sinergias, inspeção, drag, reposicionamento, base e direção pós-combate.
+- Validação visual em velocidade normal aprovada para as duas Facções; capturas: `Docs/Screenshots/Board_Pharaoh_VisualEvolution_V4.png` e `Docs/Screenshots/Board_Steam_VisualEvolution_V4.png`.
+- Decisão temporária para revisão: atlases PNG são usados diretamente pelo renderer runtime atual. Os slots Paper2D/flipbook permanecem prontos para futura importação de produção.
+
+### Auditoria final de aceite
+
+- Os seis testes visuais foram fortalecidos para validar comportamento, não somente presença de dados: transição Idle/Walk/Idle, fallback ausente, overlays sem espelho, impactos atrasados, ausência de dano duplicado, formações 5/6/7, ativação real dos oito Campos, troca de campo observado e combate máximo.
+- Criados perfis próprios para os dez Guerreiros e o Soldado comum. Ataque, projétil, impacto, cor, largura, velocidade e efeito secundário são resolvidos no catálogo visual sem participar do cálculo de dano.
+- Impactos de projétil agora podem começar após atraso visual; eventos pendentes não são desenhados antes da chegada e são limpos com segurança.
+- A troca de tabuleiro observado limpa efeitos ativos e pendentes. `SpawnActor` não exibe mais o fallback magenta antes de `InitializeUnit/InitializeField` definir o `VisualId`.
+- Pulsos e áreas UMG foram arredondados; os quadrados provisórios observados na primeira captura de combate foram removidos.
+- Seleção de Facção atualizada de `3 SUPORTES | 4 CAMPOS` para `POOL ATIVO: 78% GUERREIROS | 22% CAMPOS`.
+- Builds Editor e Game `Development -NoPCH -NoUnity` aprovadas. Os seis testes visuais, Campos nas duas Facções, compatibilidade interna de Suporte, direção pós-combate, scouting, transição de ataque, combate real e loop completo passaram.
+- Capturas de combate em velocidade normal: `Docs/Screenshots/Combat_VisualEvolution_Final.png` e `Docs/Screenshots/Combat_Steam_VisualEvolution_Final.png`.
+
+### Fechamento Paper2D da auditoria
+
+- O script `MeuProjeto/Scripts/create_unit_flipbooks.py` importou os atlases e gerou 48 `PaperSprite`, 24 `PaperFlipbook` e 2 texturas persistentes, totalizando 74 assets validados pelo Unreal.
+- `FNSVisualAssetSlots` agora aponta para Idle/Walk de todas as 12 unidades. O catálogo prefere as texturas importadas e conserva o PNG bruto como fallback seguro.
+- Corrigidas as linhas do atlas Vapor para Operário da Caldeira e Colosso do Carvão, evitando que reutilizassem por engano as poses do Soldado/Guarda.
+- `WalkAnimationTest` passou carregando os 24 flipbooks e validando dois keyframes reais em cada estado, além de retorno a Idle, direção, fases independentes e fallback estático.
+- Validação final em velocidade normal passou para Faraó e Vapor (`UnitsMoved=true`, `UnitsAttacked=true`, `BoardResultUsed=true`). Capturas enviadas no chat e salvas em `Docs/Screenshots/Combat_VisualEvolution_Paper2D_Pharaoh.png` e `Combat_VisualEvolution_Paper2D_Steam.png`.
+- Regressão final `SpriteFacingTest` aprovada: prioridade do alvo, fallback por movimento, zona morta, espelho somente do personagem e `CombatEndResetsPlayerRight=true`.
+
+## 2026-08-01 — correção sistêmica de sprites, Campos sobreviventes e inspeção
+
+- As quatro capturas do usuário mostravam fragmentos de pés, armas e capacetes, barras sem corpo e pilhas de sprites mortos. A correção foi aplicada no pipeline inteiro: atlas em `Clamp`, brush `NoTile`, inset de meio texel e apresentação de morte sem rotação para fora do widget.
+- Death agora oculta Vida, Escudo, nível, status, Campeão e seleção imediatamente; o corpo dissipa em 0,7 s e a UI volta ao normal na Preparação.
+- O combate real passou de timer fixo para eliminação: Soldados, Guerreiros e todos os Campos vivos contam. Estruturas e magias ofensivas podem ser atacadas; o último Campo mantém o round ativo e participa da contagem/desempate. Timeout de 60 s existe apenas como proteção contra impasse.
+- Clique fora de uma entidade limpa `SelectedUnit/SelectedField`, fechando o painel sem consumir o clique que pode iniciar carta, drag ou Base.
+- Novos testes aprovados: `SpriteIntegrityTest` (12 unidades/48 frames), `CombatFieldPersistenceTest` (estrutura e magia) e `EntityInspectionTest` com `ClickOutsideClose=true`.
+- Regressões aprovadas: `FieldVfxTest`, `AttackVisualTest`, `SpriteFacingTest`, `MatchLoopTest` e `UnitCombatTest` nos dois temas.
+- Capturas após a correção, inspecionadas e enviadas no chat: `Docs/Screenshots/Combat_SpriteCleanup_Pharaoh.png` e `Combat_SpriteCleanup_Steam.png`.
+
+## 2026-08-01 — diagnóstico definitivo e correção global dos atlas
+
+- A nova captura do usuário provou que o inset de meio texel não resolvia a causa. A reprodução controlada confirmou que pedaços de armas, pés e capacetes já existiam dentro das células erradas dos PNGs V1.
+- Causa exata: desenhos ultrapassavam a grade do atlas. O Rifleiro de Pressão excedia 20 px para a célula seguinte; Anúbis e Canhão Ferroviário também invadiam células vizinhas.
+- Os atlas V1 foram preservados. Foram gerados atlas `Isolated_V2` com componentes separados e padding real: 320×320 para unidades e 416×512 para Campos.
+- Atualizados no lugar 48 PaperSprites, 24 PaperFlipbooks e 2 texturas persistentes. Criado normalizador central com Clamp, Nearest, NoMipmaps, Pixels2D e NeverStream.
+- Criados `-SpriteArtifactReproductionTest`, `-SpriteArtifactUseLegacyAtlases` e `-SpriteArtifactDebug`. O debug exibe recorte/pivot/frame/componentes e oferece F1–F7 para isolar camadas disponíveis.
+- Evidências completas antes/depois foram enviadas no chat e estão em `Docs/Screenshots/SpriteArtifacts/`.
+- Validação anterior: 48 frames de unidade + 8 Campos, 49 erros de margem. Validação posterior: 56/56, zero erro.
+- Suíte final aprovada com código 0: reprodução, frame validation, facing, walk, attack, 8 Field VFX, visual stress e artifact stress. Estresse: 26 atores, 320 efeitos, pool 64, zero resíduo.
+- Documentação: `Docs/Diagnostico_Artefatos_Sprites.md` e `Docs/Pipeline_Sprites.md`.
+- Não há decisão de design pendente. Sombra e arma continuam embutidas no sprite 2D; isso é explicitado pelo modo debug.
+
+### Complemento final da auditoria de artefatos
+
+- O teste de reprodução foi expandido para 13 capturas imutáveis por fase: Spawn, Idle, Walk, Facing, segunda inversão, Combate, Campos, troca/fallback de `VisualId`, recriação, scouting, retorno, ataque no tabuleiro inimigo e retorno para casa.
+- As 26 evidências finais estão em `Docs/Screenshots/SpriteArtifacts/SpriteArtifact_Before_*.png` e `SpriteArtifact_After_*.png`; nenhum arquivo é sobrescrito pelo teste.
+- Campos agora emitem o mesmo diagnóstico detalhado das unidades: identidade, carta, nível, célula, textura, source rect, tamanho, pivot, material, componentes e filhos.
+- `SpriteFrameValidationTest` passou no runtime (12 visuais, 48 frames, 8 Campos), no RGBA (56/56 com padding seguro) e nos assets (24 flipbooks, 48 PaperSprites, 2 texturas, materiais/geometria/pivot/duração normalizados).
+- `SpriteArtifactStressTest` passou com 7 Soldados + 4 Guerreiros + 2 Campos de cada lado, 26 atores, 344 emissões, 2,4 segundos, movimento, ataques, projéteis, buff, debuff, facing, scouting, pool fixo 64 e zero resíduo.
+- Regressões finais aprovadas: `SpriteFacingTest`, `WalkAnimationTest`, `AttackVisualTest`, `FieldVfxTest` e `EntityInspectionTest`. O último confirma `ClickOutsideClose=true`; o primeiro confirma `CombatEndResetsPlayerRight=true`.
+- Decisão técnica documentada: sombra e arma pertencem ao mesmo bitmap achatado do corpo. O debug registra `Independent=false EmbeddedInBody=true`; separá-las visualmente exigiria novos assets em camadas e não é necessário para corrigir o vazamento entre frames.
