@@ -61,6 +61,10 @@ public:
     void ApplyTemporaryBuff(float MoveMultiplier, float AttackIntervalMultiplier,
         float Duration, float MaxHealthDrainPerSecond = 0.0f);
     void ApplyPermanentAttackMultiplier(float Multiplier);
+    void QueueNextCombatAttackMultiplier(float Multiplier);
+    void SetNonLethalCombatDrain(float MaxHealthRatioPerSecond);
+    void SetStrategicDamageMultipliers(float FieldMultiplier,
+        float EnemyChampionMultiplier);
     bool ApplyPermanentBuff(const FNSBuffInstance& Buff);
     void RestorePermanentBuffs(const TArray<FNSBuffInstance>& Buffs);
     void ClearPermanentBuffs();
@@ -240,6 +244,8 @@ private:
     float PermanentCritChanceBonus = 0.0f;
     float PermanentCritDamageMultiplier = 1.0f;
     float PermanentShieldBonus = 0.0f;
+    float PermanentFieldDamageMultiplier = 1.0f;
+    float EnemyChampionDamageMultiplier = 1.0f;
     bool bChampion = false;
     bool bInvasionAttacker = false;
     TArray<FName> ActiveSynergySources;

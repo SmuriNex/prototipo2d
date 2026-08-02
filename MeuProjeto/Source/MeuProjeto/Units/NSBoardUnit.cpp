@@ -144,10 +144,13 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
             }
             if (bAttackField)
             {
-                FieldTarget->ReceiveUnitDamage(EffectiveDamage, this);
+                FieldTarget->ReceiveUnitDamage(
+                    EffectiveDamage * PermanentFieldDamageMultiplier, this);
             }
             else
             {
+                if (bChampion && Target->IsChampion())
+                    EffectiveDamage *= EnemyChampionDamageMultiplier;
                 Target->ReceiveUnitDamage(EffectiveDamage, this, bCritical);
             }
             if (UNSVisualEffectSubsystem* Effects = GetWorld()
@@ -669,9 +672,31 @@ void ANSBoardUnit::ApplyPermanentAttackMultiplier(const float Multiplier)
     ApplyPermanentBuff(Buff);
 }
 
+void ANSBoardUnit::QueueNextCombatAttackMultiplier(const float Multiplier)
+{
+    PendingCombatAttackMultiplier = FMath::Max(PendingCombatAttackMultiplier,
+        FMath::Max(1.0f, Multiplier));
+}
+
+void ANSBoardUnit::SetNonLethalCombatDrain(const float MaxHealthRatioPerSecond)
+{
+    TemporaryHealthDrainPerSecond = FMath::Max(TemporaryHealthDrainPerSecond,
+        FMath::Max(0.0f, MaxHealthRatioPerSecond));
+    TemporaryBuffRemaining = FMath::Max(TemporaryBuffRemaining, 999.0f);
+}
+
+void ANSBoardUnit::SetStrategicDamageMultipliers(const float FieldMultiplier,
+    const float EnemyChampionMultiplier)
+{
+    if (FieldMultiplier > 0.0f)
+        PermanentFieldDamageMultiplier = FMath::Max(1.0f, FieldMultiplier);
+    EnemyChampionDamageMultiplier = FMath::Max(1.0f, EnemyChampionMultiplier);
+}
+
 bool ANSBoardUnit::ApplyPermanentBuff(const FNSBuffInstance& InBuff)
 {
-    if (!SourceCardInstanceId.IsValid() || InBuff.Persistence != ENSBuffPersistence::PermanentMatch)
+    if ((!SourceCardInstanceId.IsValid() && Kind != ENSBoardUnitKind::Soldier) ||
+        InBuff.Persistence != ENSBuffPersistence::PermanentMatch)
         return false;
     FNSBuffInstance Buff = InBuff;
     if (!Buff.BuffId.IsValid()) Buff.BuffId = FGuid::NewGuid();
@@ -890,6 +915,7 @@ void ANSBoardUnit::RebuildPermanentModifiers()
     PermanentCritChanceBonus = 0.0f;
     PermanentCritDamageMultiplier = 1.0f;
     PermanentShieldBonus = 0.0f;
+    PermanentFieldDamageMultiplier = 1.0f;
     for (const FNSBuffInstance& Buff : PermanentBuffs)
     {
         const float Stacks = static_cast<float>(FMath::Max(1, Buff.Stacks));
@@ -907,6 +933,8 @@ void ANSBoardUnit::RebuildPermanentModifiers()
         PermanentCritDamageMultiplier *= FMath::Pow(FMath::Max(0.1f,
             Buff.Modifiers.CriticalDamageMultiplier), Stacks);
         PermanentShieldBonus += Buff.Modifiers.ShieldBonus * Stacks;
+        PermanentFieldDamageMultiplier *= FMath::Pow(FMath::Max(0.1f,
+            Buff.Modifiers.FieldDamageMultiplier), Stacks);
     }
     ConfigureStats();
     Health = FMath::Clamp(MaxHealth * PreviousRatio, 0.0f, MaxHealth);

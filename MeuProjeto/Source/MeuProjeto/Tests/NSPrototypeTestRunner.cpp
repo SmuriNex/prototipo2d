@@ -1,6 +1,7 @@
 #include "Tests/NSPrototypeTestRunner.h"
 
 #include "Board/NSBoardGameMode.h"
+#include "Board/NSBoardField.h"
 #include "Board/NSBoardPlayerController.h"
 #include "Board/NSPersistentBoardState.h"
 #include "Board/NSBoardStateComponent.h"
@@ -181,11 +182,59 @@ bool UNSPrototypeTestRunner::RunWarCouncilTest(FString& OutDetails) const
         Flow->GetEventAfterRound(11) == ENSStrategicEvent::WarCouncil &&
         Flow->GetEventAfterRound(5) == ENSStrategicEvent::WarMarket &&
         Flow->GetEventAfterRound(3) != ENSStrategicEvent::WarMarket;
-    OutDetails = FString::Printf(TEXT("Options=3 Unique=true FactionAndGeneric=true Tier3=%s InvalidTargetPreservesChoice=%s BotChoice=%s Persistence=%s Schedule=%s"),
+
+    FNSPlayerStrategicState EffectState;
+    const FGuid TargetId = FGuid::NewGuid();
+    auto AddDirective = [&EffectState, TargetId](const TCHAR* Id, const int32 Tier = 1,
+        const bool bTargeted = false)
+    {
+        FNSOwnedDirective& Owned = EffectState.Directives.Emplace_GetRef();
+        Owned.DirectiveId = FName(Id); Owned.Tier = Tier;
+        if (bTargeted) Owned.TargetInstanceId = TargetId;
+    };
+    AddDirective(TEXT("directive_veteran_platoon"));
+    AddDirective(TEXT("directive_siege_doctrine"));
+    AddDirective(TEXT("directive_embalming_ritual"), 1, true);
+    AddDirective(TEXT("directive_pressure_overload"), 1, true);
+    AddDirective(TEXT("directive_lubricated_gears"));
+    AddDirective(TEXT("directive_reinforced_fortifications"));
+    AddDirective(TEXT("directive_campaign_vaults"), 3);
+    AddDirective(TEXT("directive_nile_riches"), 2);
+    AddDirective(TEXT("directive_factory_whistle"), 2);
+    Council->RestorePlayerState(4, EffectState);
+    ANSBoardUnit* Soldier = PC->GetWorld()->SpawnActor<ANSBoardUnit>();
+    ANSBoardUnit* Targeted = PC->GetWorld()->SpawnActor<ANSBoardUnit>();
+    bool bEffects = Soldier && Targeted;
+    if (bEffects)
+    {
+        Soldier->InitializeUnit(ENSBoardUnitKind::Soldier, ENSBoardUnitTeam::Player,
+            0, 0, 1, 1, 1, TEXT("unit_pharaoh_base_soldier"));
+        Targeted->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
+            1, 1, 2, 1, 1, TEXT("pharaoh_bastet_assassin"),
+            ENSCardAbility::BastetCritical, TargetId, TEXT("pharaoh_bastet_assassin"));
+        const FNSResolvedUnitStats SoldierBefore = Soldier->GetResolvedStats();
+        const FNSResolvedUnitStats TargetBefore = Targeted->GetResolvedStats();
+        Council->ApplyUnitEffects(4, Soldier, false);
+        Council->ApplyUnitEffects(4, Targeted, false);
+        const FNSResolvedUnitStats SoldierAfter = Soldier->GetResolvedStats();
+        const FNSResolvedUnitStats TargetAfter = Targeted->GetResolvedStats();
+        FNSBuffModifiers Whistle;
+        bEffects = SoldierAfter.MaxHealth > SoldierBefore.MaxHealth &&
+            SoldierAfter.Attack > SoldierBefore.Attack &&
+            TargetAfter.AttackSpeed > TargetBefore.AttackSpeed && TargetAfter.Shield > 0.0f &&
+            FMath::IsNearlyEqual(Council->GetSellRefundRatio(4, 0.5f), 0.65f) &&
+            Council->GetImmediateGoldValue(4, TEXT("directive_nile_riches")) == 5 &&
+            Council->ConsumeFactoryWhistle(4, 3, Whistle) &&
+            !Council->ConsumeFactoryWhistle(4, 3, Whistle) &&
+            Whistle.AttackMultiplier > 1.0f;
+    }
+    if (Soldier) Soldier->Destroy();
+    if (Targeted) Targeted->Destroy();
+    OutDetails = FString::Printf(TEXT("Options=3 Unique=true FactionAndGeneric=true Tier3=%s InvalidTargetPreservesChoice=%s BotChoice=%s Persistence=%s Schedule=%s Effects=%s"),
         bTiering ? TEXT("true") : TEXT("false"), bInvalidTargetSafe ? TEXT("true") : TEXT("false"),
         bBot ? TEXT("true") : TEXT("false"), bPersistence ? TEXT("true") : TEXT("false"),
-        bSchedule ? TEXT("true") : TEXT("false"));
-    return bTiering && bInvalidTargetSafe && bBot && bPersistence && bSchedule;
+        bSchedule ? TEXT("true") : TEXT("false"), bEffects ? TEXT("true") : TEXT("false"));
+    return bTiering && bInvalidTargetSafe && bBot && bPersistence && bSchedule && bEffects;
 }
 
 bool UNSPrototypeTestRunner::RunSupportDirectiveMigrationTest(FString& OutDetails) const

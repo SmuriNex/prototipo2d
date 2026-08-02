@@ -14,6 +14,7 @@
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "Units/NSBoardUnit.h"
+#include "Strategy/NSWarCouncilComponent.h"
 #include "Visual/NSVisualEffectSubsystem.h"
 
 UNSCardActionComponent::UNSCardActionComponent()
@@ -85,6 +86,14 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
             Unit->GetPermanentBuffs());
         PendingPermanentWarriorBuff = FNSBuffInstance();
         PendingPermanentWarriorBuff.Modifiers.AttackMultiplier = 1.0f;
+    }
+    if (Mode && Mode->GetWarCouncil())
+    {
+        FNSBuffModifiers Whistle;
+        if (Mode->GetWarCouncil()->ConsumeFactoryWhistle(0,
+            MatchState->GetRoundNumber(), Whistle))
+            Unit->QueueNextCombatAttackMultiplier(Whistle.AttackMultiplier);
+        Mode->GetWarCouncil()->ApplyUnitEffects(0, Unit, false);
     }
     OutMessage = FString::Printf(TEXT("%s entrou no campo | -%d Ouro"),
         *Definition->DisplayName, Definition->GoldCost);
@@ -220,6 +229,7 @@ bool UNSCardActionComponent::TryPlaceField(const int32 HandIndex, const int32 Ro
     ANSBoardField* Field = GetWorld()->SpawnActor<ANSBoardField>();
     if (!Field) { OutMessage = TEXT("Falha ao criar Campo"); return false; }
     Field->InitializeField(Row, Column, Card, *Definition, ENSBoardUnitTeam::Player);
+    if (Mode->GetWarCouncil()) Mode->GetWarCouncil()->ApplyFieldEffects(0, Field);
     if (!BoardState->RegisterField(Field)) { Field->Destroy(); return false; }
     if (Mode->GetCombatCoordinator()) Mode->GetCombatCoordinator()->RegisterField(Field);
     if (!State->TrySpendGold(Definition->GoldCost))
@@ -272,6 +282,15 @@ bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardU
         OutMessage = TEXT("Falha na fusao; estado anterior restaurado"); return false;
     }
     const FNSCardDefinition* Definition = Deck->GetCardDefinition(Upgraded);
+    if (ANSBoardGameMode* Mode = GetWorld()->GetAuthGameMode<ANSBoardGameMode>())
+        if (Mode->GetWarCouncil())
+        {
+            FNSBuffModifiers Whistle;
+            if (Mode->GetWarCouncil()->ConsumeFactoryWhistle(0,
+                GetWorld()->GetGameState<ANSMatchGameState>()->GetRoundNumber(), Whistle))
+                TargetUnit->QueueNextCombatAttackMultiplier(Whistle.AttackMultiplier);
+            Mode->GetWarCouncil()->ApplyUnitEffects(0, TargetUnit, false);
+        }
     OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d no campo"),
         Definition ? *Definition->DisplayName : *Upgraded.CardId.ToString(), Upgraded.Level);
     return true;
@@ -444,8 +463,11 @@ int32 UNSCardActionComponent::CalculateSaleValue(const FGuid& InstanceId) const
     const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
     const UNSCardCatalogSubsystem* Catalog = GameInstance
         ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
-    const float Ratio = Catalog && Catalog->IsCatalogValid()
+    float Ratio = Catalog && Catalog->IsCatalogValid()
         ? Catalog->GetBalance().SellRefundRatio : 0.5f;
+    if (const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr)
+        if (Mode->GetWarCouncil()) Ratio = Mode->GetWarCouncil()->GetSellRefundRatio(0, Ratio);
     return FMath::Max(1, FMath::FloorToInt(
         static_cast<float>(Definition->GoldCost * Card->CopiesRepresented) * Ratio));
 }
@@ -479,6 +501,8 @@ bool UNSCardActionComponent::TrySellUnit(ANSBoardUnit* Unit, FString& OutMessage
         Unit->SetChampion(false);
     }
     Unit->ClearPermanentBuffs();
+    if (Mode->GetWarCouncil())
+        Mode->GetWarCouncil()->ClearBrokenTarget(0, Unit->GetSourceCardInstanceId());
     Mode->GetBoardState()->UnregisterUnit(Unit);
     Mode->GetCombatCoordinator()->UnregisterUnit(Unit);
     PlayerState->AddGold(Value);

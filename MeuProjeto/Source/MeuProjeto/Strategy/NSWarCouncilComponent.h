@@ -24,6 +24,10 @@ public:
         FNSBuffModifiers& OutModifiers);
     float GetSellRefundRatio(int32 PlayerIndex, float DefaultRatio) const;
     bool UpgradeOwnedDirectiveWithSeal(int32 PlayerIndex);
+    void ApplyUnitEffects(int32 PlayerIndex, class ANSBoardUnit* Unit,
+        bool bInvading) const;
+    void ApplyFieldEffects(int32 PlayerIndex, class ANSBoardField* Field) const;
+    int32 GetImmediateGoldValue(int32 PlayerIndex, FName DirectiveId) const;
 
 private:
     UPROPERTY(Transient) TMap<int32, FNSPlayerStrategicState> PlayerStates;

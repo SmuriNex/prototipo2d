@@ -819,6 +819,19 @@ void ANSBoardGameMode::StartWarCouncilPhase()
         FString Message;
         if (WarCouncil->ChooseDirective(Player.PlayerIndex, Choice, Round, Target, Targets, Message))
         {
+            const int32 ImmediateGold = WarCouncil->GetImmediateGoldValue(
+                Player.PlayerIndex, Choice);
+            if (ImmediateGold > 0)
+            {
+                if (Player.PlayerIndex == 0)
+                {
+                    if (ANSBoardPlayerState* LocalState = GetWorld()->GetFirstPlayerController()
+                        ? GetWorld()->GetFirstPlayerController()->GetPlayerState<ANSBoardPlayerState>() : nullptr)
+                        LocalState->AddGold(ImmediateGold);
+                }
+                else if (FNSBotBoardState* Bot = BotBoards.Find(Player.PlayerIndex))
+                    Bot->Gold += ImmediateGold;
+            }
             if (FNSPersistentPlayerBoardState* Mutable = PersistentBoards.Find(Player.PlayerIndex))
                 Mutable->StrategicState = WarCouncil->GetPlayerState(Player.PlayerIndex);
             if (FNSBotBoardState* Bot = BotBoards.Find(Player.PlayerIndex))
@@ -858,7 +871,7 @@ bool ANSBoardGameMode::ChooseWarCouncilDirective(const FName DirectiveId,
     if (DirectiveId == TEXT("directive_nile_riches"))
         if (ANSBoardPlayerState* State = GetWorld()->GetFirstPlayerController()
             ? GetWorld()->GetFirstPlayerController()->GetPlayerState<ANSBoardPlayerState>() : nullptr)
-            State->AddGold(2);
+            State->AddGold(WarCouncil->GetImmediateGoldValue(0, DirectiveId));
     GetWorldTimerManager().ClearTimer(PhaseTimer);
     CompleteWarCouncilPhase();
     return true;
@@ -907,6 +920,10 @@ void ANSBoardGameMode::CompleteWarCouncilPhase()
         const FGuid Target = Choice->bRequiresWarriorTarget && !Targets.IsEmpty() ? Targets[0] : FGuid();
         WarCouncil->ChooseDirective(0, Choice->DirectiveId, MatchState->GetRoundNumber(),
             Target, Targets, Message);
+        if (Choice->DirectiveId == TEXT("directive_nile_riches"))
+            if (ANSBoardPlayerState* State = GetWorld()->GetFirstPlayerController()
+                ? GetWorld()->GetFirstPlayerController()->GetPlayerState<ANSBoardPlayerState>() : nullptr)
+                State->AddGold(WarCouncil->GetImmediateGoldValue(0, Choice->DirectiveId));
         if (FNSPersistentPlayerBoardState* Mutable = PersistentBoards.Find(0))
             Mutable->StrategicState = WarCouncil->GetPlayerState(0);
         UE_LOG(LogTemp, Display,
@@ -1073,6 +1090,17 @@ void ANSBoardGameMode::PrepareBoardUnits()
         if (CombatCoordinator) CombatCoordinator->UnregisterField(Field);
         Field->Destroy();
     }
+    for (ANSBoardUnit* Unit : Units)
+        if (Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Player && WarCouncil)
+            WarCouncil->ApplyUnitEffects(0, Unit, false);
+    if (WarCouncil && BoardState)
+    {
+        TArray<ANSBoardField*> PlayerFields;
+        BoardState->GetFields(PlayerFields);
+        for (ANSBoardField* Field : PlayerFields)
+            if (Field && Field->GetOwningTeam() == ENSBoardUnitTeam::Player)
+                WarCouncil->ApplyFieldEffects(0, Field);
+    }
 }
 
 void ANSBoardGameMode::RefreshLocalPersistentBoardState()
@@ -1188,6 +1216,7 @@ void ANSBoardGameMode::InstantiateBoard(const FNSPersistentPlayerBoardState& Boa
         Unit->ConfigureFormation(State.FormationIndex, State.FormationCount);
         Unit->SetBaseStatMultiplier(State.BaseStatMultiplier);
         Unit->RestorePermanentBuffs(State.PermanentBuffs);
+        if (WarCouncil) WarCouncil->ApplyUnitEffects(Board.PlayerIndex, Unit, bAsAttacker);
         if (State.Shield > 0.0f) Unit->ApplyShield(State.Shield);
         if (State.BuffRemaining > 0.0f)
             Unit->ApplyTemporaryBuff(State.BuffMoveMultiplier,
@@ -1223,6 +1252,7 @@ void ANSBoardGameMode::InstantiateBoard(const FNSPersistentPlayerBoardState& Boa
         ANSBoardField* Field = GetWorld()->SpawnActor<ANSBoardField>();
         if (!Field) continue;
         Field->InitializeField(State.Row, State.Column, Card, *Definition, Team);
+        if (WarCouncil) WarCouncil->ApplyFieldEffects(Board.PlayerIndex, Field);
         if (!BoardState || !BoardState->RegisterField(Field, true))
         {
             Field->Destroy();
@@ -1536,6 +1566,7 @@ void ANSBoardGameMode::AdvanceBotBoardsForRound()
         FNSBotBoardState& Bot = Entry.Value;
         if (Bot.LastPreparedRound == Round) continue;
         if (Round > 1) Bot.Gold += 5;
+        if (WarCouncil) Bot.Gold += WarCouncil->CollectPeriodicIncome(Entry.Key, Round);
         if ((Round == 3 || Round == 6) && Bot.BaseLevel < 3)
         {
             const int32 UpgradeCost = Bot.BaseLevel == 1 ? 6 : 10;

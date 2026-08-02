@@ -1,5 +1,8 @@
 #include "Strategy/NSWarCouncilComponent.h"
 
+#include "Board/NSBoardField.h"
+#include "Units/NSBoardUnit.h"
+
 #include "Strategy/NSStrategicCatalogSubsystem.h"
 #include "Engine/GameInstance.h"
 
@@ -172,4 +175,124 @@ bool UNSWarCouncilComponent::UpgradeOwnedDirectiveWithSeal(const int32 PlayerInd
         { ++Owned.Tier; return true; }
     ++State->PendingCouncilRerolls;
     return false;
+}
+
+int32 UNSWarCouncilComponent::GetImmediateGoldValue(const int32 PlayerIndex,
+    const FName DirectiveId) const
+{
+    const FNSPlayerStrategicState* State = PlayerStates.Find(PlayerIndex);
+    const UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    const UNSStrategicCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSStrategicCatalogSubsystem>() : nullptr;
+    const FNSOwnedDirective* Owned = State ? State->Directives.FindByPredicate(
+        [DirectiveId](const FNSOwnedDirective& D)
+        { return D.DirectiveId == DirectiveId; }) : nullptr;
+    const FNSWarCouncilDirective* Definition = Owned && Catalog
+        ? Catalog->FindDirective(DirectiveId) : nullptr;
+    return Definition && Definition->TierPrimaryValues.IsValidIndex(Owned->Tier - 1)
+        ? FMath::RoundToInt(Definition->TierPrimaryValues[Owned->Tier - 1]) : 0;
+}
+
+void UNSWarCouncilComponent::ApplyUnitEffects(const int32 PlayerIndex,
+    ANSBoardUnit* Unit, const bool bInvading) const
+{
+    const FNSPlayerStrategicState* State = PlayerStates.Find(PlayerIndex);
+    const UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    const UNSStrategicCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSStrategicCatalogSubsystem>() : nullptr;
+    if (!State || !Catalog || !Unit) return;
+    float ChampionMultiplier = 1.0f;
+    for (const FNSOwnedDirective& Owned : State->Directives)
+    {
+        const FNSWarCouncilDirective* Definition = Catalog->FindDirective(Owned.DirectiveId);
+        const int32 TierIndex = Owned.Tier - 1;
+        if (!Definition || !Definition->TierModifiers.IsValidIndex(TierIndex)) continue;
+        const FNSBuffModifiers& SourceModifiers = Definition->TierModifiers[TierIndex];
+        FNSBuffModifiers Modifiers;
+        bool bApply = false;
+        if (Owned.DirectiveId == TEXT("directive_desert_wind"))
+        {
+            Modifiers.MoveSpeedMultiplier = SourceModifiers.MoveSpeedMultiplier;
+            Modifiers.AttackSpeedMultiplier = bInvading
+                ? SourceModifiers.AttackSpeedMultiplier : 1.0f;
+            bApply = true;
+        }
+        else if (Owned.DirectiveId == TEXT("directive_embalming_ritual") &&
+            Unit->GetSourceCardInstanceId() == Owned.TargetInstanceId)
+        {
+            Modifiers.ShieldBonus = Unit->GetMaxHealth() * SourceModifiers.ShieldBonus;
+            bApply = true;
+        }
+        else if (Owned.DirectiveId == TEXT("directive_pressure_overload") &&
+            Unit->GetSourceCardInstanceId() == Owned.TargetInstanceId)
+        {
+            Modifiers.AttackSpeedMultiplier = SourceModifiers.AttackSpeedMultiplier;
+            if (Definition->TierSecondaryValues.IsValidIndex(TierIndex))
+                Unit->SetNonLethalCombatDrain(Definition->TierSecondaryValues[TierIndex]);
+            bApply = true;
+        }
+        else if (Owned.DirectiveId == TEXT("directive_lubricated_gears"))
+        {
+            Modifiers.MoveSpeedMultiplier = SourceModifiers.MoveSpeedMultiplier;
+            bApply = true;
+        }
+        else if (Owned.DirectiveId == TEXT("directive_veteran_platoon") &&
+            Unit->GetUnitKind() == ENSBoardUnitKind::Soldier)
+        {
+            Modifiers = SourceModifiers;
+            bApply = true;
+        }
+        else if (Owned.DirectiveId == TEXT("directive_siege_doctrine"))
+        {
+            Modifiers.FieldDamageMultiplier = SourceModifiers.FieldDamageMultiplier;
+            bApply = true;
+        }
+        else if (Owned.DirectiveId == TEXT("directive_champion_hunters") &&
+            Definition->TierPrimaryValues.IsValidIndex(TierIndex))
+            ChampionMultiplier = 1.0f + Definition->TierPrimaryValues[TierIndex];
+        if (!bApply) continue;
+        FNSBuffInstance Buff;
+        Buff.Source = Owned.DirectiveId;
+        Buff.DisplayName = Definition->DisplayName;
+        Buff.Description = Definition->Description;
+        Buff.Persistence = ENSBuffPersistence::PermanentMatch;
+        Buff.StackRule = ENSBuffStackRule::UniqueBySource;
+        Buff.Modifiers = Modifiers;
+        Buff.Tooltip = FString::Printf(TEXT("Conselho de Guerra | Tier %d"), Owned.Tier);
+        Unit->ApplyPermanentBuff(Buff);
+    }
+    Unit->SetStrategicDamageMultipliers(0.0f, ChampionMultiplier);
+}
+
+void UNSWarCouncilComponent::ApplyFieldEffects(const int32 PlayerIndex,
+    ANSBoardField* Field) const
+{
+    const FNSPlayerStrategicState* State = PlayerStates.Find(PlayerIndex);
+    const UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    const UNSStrategicCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSStrategicCatalogSubsystem>() : nullptr;
+    if (!State || !Catalog || !Field) return;
+    for (const FNSOwnedDirective& Owned : State->Directives)
+    {
+        const FNSWarCouncilDirective* Definition = Catalog->FindDirective(Owned.DirectiveId);
+        const int32 TierIndex = Owned.Tier - 1;
+        if (!Definition || !Definition->TierModifiers.IsValidIndex(TierIndex)) continue;
+        FNSBuffModifiers Modifiers;
+        bool bApply = false;
+        if (Owned.DirectiveId == TEXT("directive_lubricated_gears"))
+        { Modifiers.IntervalMultiplier = Definition->TierModifiers[TierIndex].IntervalMultiplier; bApply = true; }
+        else if (Owned.DirectiveId == TEXT("directive_reinforced_fortifications") &&
+            !Field->IsOffensiveMagic())
+        { Modifiers = Definition->TierModifiers[TierIndex]; bApply = true; }
+        if (!bApply) continue;
+        FNSBuffInstance Buff;
+        Buff.Source = Owned.DirectiveId;
+        Buff.DisplayName = Definition->DisplayName;
+        Buff.Description = Definition->Description;
+        Buff.Persistence = ENSBuffPersistence::PermanentMatch;
+        Buff.StackRule = ENSBuffStackRule::UniqueBySource;
+        Buff.Modifiers = Modifiers;
+        Buff.Tooltip = FString::Printf(TEXT("Conselho de Guerra | Tier %d"), Owned.Tier);
+        Field->ApplyPermanentBuff(Buff);
+    }
 }
