@@ -108,6 +108,40 @@ void UNSVisualEffectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
         ENSVisualEffectType::MeleeSlash, TEXT("coal_heavy_impact"),
         FLinearColor(0.95f, 0.38f, 0.12f), 6.0f, 11.0f,
         TEXT("coal_steam_wave"), ENSVisualEffectType::Steam);
+    AddAttack(TEXT("pharaoh_sekhmet_warrior"), TEXT("sekhmet_fury_slash"),
+        ENSVisualEffectType::MeleeSlash, TEXT("sekhmet_fury_impact"),
+        FLinearColor(1.0f, 0.38f, 0.10f), 12.0f, 7.0f);
+    AddAttack(TEXT("pharaoh_anubis_spear"), TEXT("anubis_judgment_thrust"),
+        ENSVisualEffectType::MeleeSlash, TEXT("anubis_judgment_impact"),
+        FLinearColor(0.62f, 0.46f, 1.0f), 11.0f, 6.0f);
+    AddAttack(TEXT("pharaoh_thoth_scribe"), TEXT("thoth_glyph_bolt"),
+        ENSVisualEffectType::Arrow, TEXT("thoth_glyph_impact"),
+        FLinearColor(0.30f, 0.86f, 1.0f), 8.0f, 5.0f);
+    AddAttack(TEXT("pharaoh_khepri_scarab"), TEXT("khepri_scarab_strike"),
+        ENSVisualEffectType::MeleeSlash, TEXT("khepri_shell_impact"),
+        FLinearColor(0.12f, 0.76f, 0.82f), 8.0f, 8.0f,
+        TEXT("khepri_shell_flash"), ENSVisualEffectType::Shield);
+    AddAttack(TEXT("pharaoh_sobek_champion"), TEXT("sobek_heavy_cleave"),
+        ENSVisualEffectType::MeleeSlash, TEXT("sobek_bite_impact"),
+        FLinearColor(0.28f, 0.78f, 0.34f), 9.0f, 10.0f);
+    AddAttack(TEXT("steam_soot_saboteur"), TEXT("soot_bomb_arc"),
+        ENSVisualEffectType::Mortar, TEXT("soot_blast_impact"),
+        FLinearColor(1.0f, 0.36f, 0.08f), 7.0f, 8.0f,
+        TEXT("soot_smoke_puff"), ENSVisualEffectType::Steam);
+    AddAttack(TEXT("steam_brass_automaton"), TEXT("automaton_piston_punch"),
+        ENSVisualEffectType::MeleeSlash, TEXT("automaton_brass_impact"),
+        FLinearColor(0.90f, 0.55f, 0.18f), 8.0f, 10.0f,
+        TEXT("automaton_steam_puff"), ENSVisualEffectType::Steam);
+    AddAttack(TEXT("steam_tesla_engineer"), TEXT("engineer_tesla_arc"),
+        ENSVisualEffectType::Lightning, TEXT("engineer_tesla_impact"),
+        FLinearColor(0.10f, 0.90f, 1.0f), 10.0f, 6.0f);
+    AddAttack(TEXT("steam_rail_gunner"), TEXT("railgunner_tracer"),
+        ENSVisualEffectType::RailBeam, TEXT("railgunner_metal_impact"),
+        FLinearColor(0.18f, 0.88f, 1.0f), 14.0f, 6.0f);
+    AddAttack(TEXT("steam_field_medic"), TEXT("medic_pressure_dart"),
+        ENSVisualEffectType::Arrow, TEXT("medic_dart_impact"),
+        FLinearColor(0.20f, 1.0f, 0.64f), 9.0f, 5.0f,
+        TEXT("medic_support_pulse"), ENSVisualEffectType::Heal);
     AddAttack(TEXT("unit_base_soldier"), TEXT("soldier_short_thrust"),
         ENSVisualEffectType::MeleeSlash, TEXT("soldier_impact"),
         FLinearColor(0.94f, 0.88f, 0.56f), 10.0f, 4.0f);

@@ -34,7 +34,7 @@ private:
     void AddUnit(FName Id, UTexture2D* Texture, int32 Column, int32 Row,
         const FLinearColor& Accent);
     void AddAnimatedUnit(FName Id, UTexture2D* Texture, int32 Row,
-        const FLinearColor& Accent);
+        const FLinearColor& Accent, int32 TotalRows = 6);
     void AddFlipbookSlots(FName Id, const TCHAR* FactionFolder);
     void AddField(FName Id, int32 Column, int32 Row, const FLinearColor& Accent);
     static FNSVisualRegion MakeRegion(UTexture2D* Texture, int32 Column, int32 Row,
@@ -57,6 +57,12 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> SteamUnitAnimations;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> PharaohNewWarriorAnimations;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> SteamNewWarriorAnimations;
 
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> FieldAtlas;

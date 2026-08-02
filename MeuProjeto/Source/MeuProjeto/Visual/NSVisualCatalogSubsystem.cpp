@@ -48,6 +48,20 @@ void UNSVisualCatalogSubsystem::Initialize(FSubsystemCollectionBase& Collection)
                 : TEXT("Units_Steam_Animation_Isolated_V2"));
     ValidateAndNormalizeSpriteAsset(PharaohUnitAnimations, TEXT("PharaohUnitAnimations"));
     ValidateAndNormalizeSpriteAsset(SteamUnitAnimations, TEXT("SteamUnitAnimations"));
+    PharaohNewWarriorAnimations = LoadObject<UTexture2D>(nullptr,
+        TEXT("/Game/Art/Units/Flipbooks/Pharaoh/Textures/T_Pharaoh_NewWarriorAnimation.T_Pharaoh_NewWarriorAnimation"));
+    if (!PharaohNewWarriorAnimations)
+        PharaohNewWarriorAnimations = LoadTexture(
+            TEXT("Art/Units/Pharaoh/Units_Pharaoh_NewWarriors_Isolated_V2.png"),
+            TEXT("Units_Pharaoh_NewWarriors_Isolated_V2"));
+    SteamNewWarriorAnimations = LoadObject<UTexture2D>(nullptr,
+        TEXT("/Game/Art/Units/Flipbooks/Steam/Textures/T_Steam_NewWarriorAnimation.T_Steam_NewWarriorAnimation"));
+    if (!SteamNewWarriorAnimations)
+        SteamNewWarriorAnimations = LoadTexture(
+            TEXT("Art/Units/Steam/Units_Steam_NewWarriors_Isolated_V2.png"),
+            TEXT("Units_Steam_NewWarriors_Isolated_V2"));
+    ValidateAndNormalizeSpriteAsset(PharaohNewWarriorAnimations, TEXT("PharaohNewWarriorAnimations"));
+    ValidateAndNormalizeSpriteAsset(SteamNewWarriorAnimations, TEXT("SteamNewWarriorAnimations"));
     FieldAtlas = LoadTexture(bUseLegacyAtlases ? TEXT("Art/Fields/Fields_All.png")
         : TEXT("Art/Fields/Fields_All_Isolated_V2.png"),
         bUseLegacyAtlases ? TEXT("Fields_All") : TEXT("Fields_All_Isolated_V2"));
@@ -78,6 +92,21 @@ void UNSVisualCatalogSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     AddFlipbookSlots(TEXT("pharaoh_nile_archer"), TEXT("Pharaoh"));
     AddFlipbookSlots(TEXT("pharaoh_ra_priest"), TEXT("Pharaoh"));
     AddFlipbookSlots(TEXT("pharaoh_desert_chariot"), TEXT("Pharaoh"));
+    const FName PharaohNewIds[] = { TEXT("pharaoh_sekhmet_warrior"),
+        TEXT("pharaoh_anubis_spear"), TEXT("pharaoh_thoth_scribe"),
+        TEXT("pharaoh_khepri_scarab"), TEXT("pharaoh_sobek_champion") };
+    const FLinearColor PharaohNewAccents[] = {
+        FLinearColor(0.92f, 0.49f, 0.12f), FLinearColor(0.28f, 0.32f, 0.38f),
+        FLinearColor(0.96f, 0.88f, 0.62f), FLinearColor(0.10f, 0.58f, 0.68f),
+        FLinearColor(0.28f, 0.56f, 0.24f) };
+    for (int32 Index = 0; Index < 5; ++Index)
+    {
+        UnitVisuals.Add(PharaohNewIds[Index], MakeRegion(PharaohNewWarriorAnimations,
+            0, Index, 4, 5, PharaohNewAccents[Index]));
+        AddAnimatedUnit(PharaohNewIds[Index], PharaohNewWarriorAnimations,
+            Index, PharaohNewAccents[Index], 5);
+        AddFlipbookSlots(PharaohNewIds[Index], TEXT("Pharaoh"));
+    }
 
     AddUnit(TEXT("unit_base_soldier_steam"), SteamUnits, 0, 0, NSVisualCatalog::SteamCyan);
     AddUnit(TEXT("unit_steam_base_soldier"), SteamUnits, 0, 0, NSVisualCatalog::SteamCyan);
@@ -100,6 +129,21 @@ void UNSVisualCatalogSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     AddFlipbookSlots(TEXT("steam_pressure_rifleman"), TEXT("Steam"));
     AddFlipbookSlots(TEXT("steam_coal_colossus"), TEXT("Steam"));
     AddFlipbookSlots(TEXT("steam_armored_welder"), TEXT("Steam"));
+    const FName SteamNewIds[] = { TEXT("steam_soot_saboteur"),
+        TEXT("steam_brass_automaton"), TEXT("steam_tesla_engineer"),
+        TEXT("steam_rail_gunner"), TEXT("steam_field_medic") };
+    const FLinearColor SteamNewAccents[] = {
+        FLinearColor(0.40f, 0.22f, 0.16f), FLinearColor(0.76f, 0.42f, 0.14f),
+        FLinearColor(0.14f, 0.82f, 0.92f), FLinearColor(0.44f, 0.48f, 0.52f),
+        FLinearColor(0.20f, 0.76f, 0.78f) };
+    for (int32 Index = 0; Index < 5; ++Index)
+    {
+        UnitVisuals.Add(SteamNewIds[Index], MakeRegion(SteamNewWarriorAnimations,
+            0, Index, 4, 5, SteamNewAccents[Index]));
+        AddAnimatedUnit(SteamNewIds[Index], SteamNewWarriorAnimations,
+            Index, SteamNewAccents[Index], 5);
+        AddFlipbookSlots(SteamNewIds[Index], TEXT("Steam"));
+    }
 
     AddField(TEXT("pharaoh_locust_plague"), 0, 0, NSVisualCatalog::PharaohGold);
     AddField(TEXT("pharaoh_quicksand"), 1, 0, NSVisualCatalog::PharaohBlue);
@@ -208,14 +252,14 @@ void UNSVisualCatalogSubsystem::AddField(const FName Id, const int32 Column,
 }
 
 void UNSVisualCatalogSubsystem::AddAnimatedUnit(const FName Id, UTexture2D* Texture,
-    const int32 Row, const FLinearColor& Accent)
+    const int32 Row, const FLinearColor& Accent, const int32 TotalRows)
 {
     if (!Texture) return;
     FNSUnitAnimationSet Set;
-    Set.IdleFrames.Add(MakeRegion(Texture, 0, Row, 4, 6, Accent));
-    Set.IdleFrames.Add(MakeRegion(Texture, 1, Row, 4, 6, Accent));
-    Set.WalkFrames.Add(MakeRegion(Texture, 2, Row, 4, 6, Accent));
-    Set.WalkFrames.Add(MakeRegion(Texture, 3, Row, 4, 6, Accent));
+    Set.IdleFrames.Add(MakeRegion(Texture, 0, Row, 4, TotalRows, Accent));
+    Set.IdleFrames.Add(MakeRegion(Texture, 1, Row, 4, TotalRows, Accent));
+    Set.WalkFrames.Add(MakeRegion(Texture, 2, Row, 4, TotalRows, Accent));
+    Set.WalkFrames.Add(MakeRegion(Texture, 3, Row, 4, TotalRows, Accent));
     UnitAnimations.Add(Id, MoveTemp(Set));
 }
 

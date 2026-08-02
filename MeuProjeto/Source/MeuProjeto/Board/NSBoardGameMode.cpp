@@ -1827,7 +1827,30 @@ void ANSBoardGameMode::StartStrategicUITest()
     GetWorldTimerManager().ClearTimer(PhaseTimer);
     ANSMatchGameState* State = GetNSMatchGameState();
     if (!State) { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
-    if (StrategicUITestMode.Equals(TEXT("Summary"), ESearchCase::IgnoreCase))
+    if (StrategicUITestMode.Equals(TEXT("NewWarriors"), ESearchCase::IgnoreCase))
+    {
+        const FName PharaohIds[] = { TEXT("pharaoh_sekhmet_warrior"),
+            TEXT("pharaoh_anubis_spear"), TEXT("pharaoh_thoth_scribe"),
+            TEXT("pharaoh_khepri_scarab"), TEXT("pharaoh_sobek_champion") };
+        const FName SteamIds[] = { TEXT("steam_soot_saboteur"),
+            TEXT("steam_brass_automaton"), TEXT("steam_tesla_engineer"),
+            TEXT("steam_rail_gunner"), TEXT("steam_field_medic") };
+        for (int32 Row = 0; Row < 5; ++Row)
+        {
+            ANSBoardUnit* Pharaoh = GetWorld()->SpawnActor<ANSBoardUnit>();
+            ANSBoardUnit* Steam = GetWorld()->SpawnActor<ANSBoardUnit>();
+            if (!Pharaoh || !Steam)
+            { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
+            Pharaoh->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
+                Row, 2, 1, 1, 1, PharaohIds[Row]);
+            Steam->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Enemy,
+                Row, 5, 1, 1, 1, SteamIds[Row]);
+            CombatCoordinator->RegisterUnit(Pharaoh);
+            CombatCoordinator->RegisterUnit(Steam);
+        }
+        State->SetPhase(ENSMatchPhase::Preparation, 30.0f);
+    }
+    else if (StrategicUITestMode.Equals(TEXT("Summary"), ESearchCase::IgnoreCase))
     {
         UNSDeckComponent* Deck = Controller->GetDeckComponent();
         const FNSCardDefinition* WarriorDef = Deck
@@ -1903,7 +1926,9 @@ void ANSBoardGameMode::StartStrategicUITest()
 
 void ANSBoardGameMode::CaptureStrategicUITest()
 {
-    const FString Name = StrategicUITestMode.Equals(TEXT("Market"), ESearchCase::IgnoreCase)
+    const FString Name = StrategicUITestMode.Equals(TEXT("NewWarriors"), ESearchCase::IgnoreCase)
+        ? TEXT("NewWarriorsUI.png")
+        : StrategicUITestMode.Equals(TEXT("Market"), ESearchCase::IgnoreCase)
         ? TEXT("WarMarketUI.png")
         : StrategicUITestMode.Equals(TEXT("Summary"), ESearchCase::IgnoreCase)
             ? TEXT("CombatSummaryUI.png")

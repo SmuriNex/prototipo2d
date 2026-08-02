@@ -8,6 +8,8 @@ ASSET_ROOT = "/Game/Art/Units/Flipbooks"
 
 FACTIONS = {
     "Pharaoh": {
+        "folder": "Pharaoh",
+        "texture_name": "T_Pharaoh_UnitAnimation",
         "source": os.path.join(SOURCE_ROOT, "Pharaoh", "Units_Pharaoh_Animation_Isolated_V2.png"),
         "units": [
             "unit_base_soldier_pharaoh",
@@ -21,6 +23,8 @@ FACTIONS = {
         "walk_fps": 6.5,
     },
     "Steam": {
+        "folder": "Steam",
+        "texture_name": "T_Steam_UnitAnimation",
         "source": os.path.join(SOURCE_ROOT, "Steam", "Units_Steam_Animation_Isolated_V2.png"),
         "units": [
             "unit_base_soldier_steam",
@@ -33,14 +37,42 @@ FACTIONS = {
         "idle_fps": 2.4,
         "walk_fps": 6.5,
     },
+    "PharaohNew": {
+        "folder": "Pharaoh",
+        "texture_name": "T_Pharaoh_NewWarriorAnimation",
+        "source": os.path.join(SOURCE_ROOT, "Pharaoh", "Units_Pharaoh_NewWarriors_Isolated_V2.png"),
+        "units": [
+            "pharaoh_sekhmet_warrior",
+            "pharaoh_anubis_spear",
+            "pharaoh_thoth_scribe",
+            "pharaoh_khepri_scarab",
+            "pharaoh_sobek_champion",
+        ],
+        "idle_fps": 2.4,
+        "walk_fps": 6.5,
+    },
+    "SteamNew": {
+        "folder": "Steam",
+        "texture_name": "T_Steam_NewWarriorAnimation",
+        "source": os.path.join(SOURCE_ROOT, "Steam", "Units_Steam_NewWarriors_Isolated_V2.png"),
+        "units": [
+            "steam_soot_saboteur",
+            "steam_brass_automaton",
+            "steam_tesla_engineer",
+            "steam_rail_gunner",
+            "steam_field_medic",
+        ],
+        "idle_fps": 2.4,
+        "walk_fps": 6.5,
+    },
 }
 
 
-def import_texture(asset_tools, source_file, faction):
+def import_texture(asset_tools, source_file, folder, texture_name):
     task = unreal.AssetImportTask()
     task.set_editor_property("filename", source_file)
-    task.set_editor_property("destination_path", f"{ASSET_ROOT}/{faction}/Textures")
-    task.set_editor_property("destination_name", f"T_{faction}_UnitAnimation")
+    task.set_editor_property("destination_path", f"{ASSET_ROOT}/{folder}/Textures")
+    task.set_editor_property("destination_name", texture_name)
     task.set_editor_property("automated", True)
     task.set_editor_property("replace_existing", True)
     task.set_editor_property("save", True)
@@ -69,7 +101,8 @@ def import_texture(asset_tools, source_file, faction):
 
 def create_sprite(asset_tools, texture, package_path, asset_name, x, y, width, height):
     full_path = f"{package_path}/{asset_name}"
-    sprite = unreal.EditorAssetLibrary.load_asset(full_path)
+    sprite = unreal.EditorAssetLibrary.load_asset(full_path) \
+        if unreal.EditorAssetLibrary.does_asset_exist(full_path) else None
     if not sprite:
         sprite = asset_tools.create_asset(asset_name, package_path,
                                           unreal.PaperSprite, unreal.PaperSpriteFactory())
@@ -89,7 +122,8 @@ def create_sprite(asset_tools, texture, package_path, asset_name, x, y, width, h
 
 def create_flipbook(asset_tools, package_path, asset_name, sprites, fps):
     full_path = f"{package_path}/{asset_name}"
-    flipbook = unreal.EditorAssetLibrary.load_asset(full_path)
+    flipbook = unreal.EditorAssetLibrary.load_asset(full_path) \
+        if unreal.EditorAssetLibrary.does_asset_exist(full_path) else None
     if not flipbook:
         flipbook = asset_tools.create_asset(asset_name, package_path,
                                             unreal.PaperFlipbook, unreal.PaperFlipbookFactory())
@@ -111,16 +145,18 @@ def main():
     asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
     created_sprites = 0
     created_flipbooks = 0
-    for faction, data in FACTIONS.items():
-        texture = import_texture(asset_tools, data["source"], faction)
+    for _, data in FACTIONS.items():
+        folder = data["folder"]
+        texture = import_texture(asset_tools, data["source"], folder, data["texture_name"])
         texture_width = texture.blueprint_get_size_x()
         texture_height = texture.blueprint_get_size_y()
-        if texture_width != 1280 or texture_height != 1920:
-            raise RuntimeError(f"Atlas isolado invalido {faction}: {texture_width}x{texture_height}")
+        expected_height = 320 * len(data["units"])
+        if texture_width != 1280 or texture_height != expected_height:
+            raise RuntimeError(f"Atlas isolado invalido {folder}: {texture_width}x{texture_height}")
         column_edges = [index * 320 for index in range(5)]
-        row_edges = [index * 320 for index in range(7)]
+        row_edges = [index * 320 for index in range(len(data["units"]) + 1)]
         for row, unit_id in enumerate(data["units"]):
-            package_path = f"{ASSET_ROOT}/{faction}/{unit_id}"
+            package_path = f"{ASSET_ROOT}/{folder}/{unit_id}"
             sprites = []
             for column, state_frame in enumerate(("Idle_0", "Idle_1", "Walk_0", "Walk_1")):
                 sprite = create_sprite(
@@ -141,7 +177,7 @@ def main():
                             sprites[2:4], data["walk_fps"])
             created_flipbooks += 2
     unreal.EditorAssetLibrary.save_directory(ASSET_ROOT, only_if_is_dirty=False, recursive=True)
-    unreal.log(f"PAPER2D_FLIPBOOK_GENERATION_SUCCESS: Sprites={created_sprites} Flipbooks={created_flipbooks} Units=12")
+    unreal.log(f"PAPER2D_FLIPBOOK_GENERATION_SUCCESS: Sprites={created_sprites} Flipbooks={created_flipbooks} Units=22")
 
 
 if __name__ == "__main__":

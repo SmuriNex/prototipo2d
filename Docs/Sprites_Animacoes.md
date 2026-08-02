@@ -33,4 +33,15 @@ Os dois atlases também foram importados como `Texture2D` e recortados em 48 `Pa
 
 O renderer UMG atual reproduz as mesmas regiões e timings para preservar a composição horizontal do HUD. Se a apresentação migrar depois para componentes Paper2D no mundo, os assets e IDs já estão prontos sem alteração no gameplay. Slots Attack/Hit/Death continuam reservados para animações corporais futuras; hoje esses estados usam pose curta e VFX desacoplado.
 
-O gerador reproduzível fica em `MeuProjeto/Scripts/create_unit_flipbooks.py` e registra `PAPER2D_FLIPBOOK_GENERATION_SUCCESS` ao concluir os 74 assets.
+O gerador reproduzível fica em `MeuProjeto/Scripts/create_unit_flipbooks.py` e registra `PAPER2D_FLIPBOOK_GENERATION_SUCCESS` ao concluir os assets.
+
+## Ampliação visual dos dez novos Guerreiros
+
+Os novos atlas V2 foram produzidos usando os atlas vigentes como referência direta de estilo. Eles preservam contorno preto limpo, cel shading, proporções humanoides, leitura lateral e as paletas ouro/azul do Faraó e cobre/ciano do Vapor:
+
+- `Content/Art/Units/Pharaoh/Units_Pharaoh_NewWarriors_Isolated_V2.png`
+- `Content/Art/Units/Steam/Units_Steam_NewWarriors_Isolated_V2.png`
+
+Cada atlas novo tem 5 linhas por 4 colunas (`Idle A`, `Idle B`, `Walk A`, `Walk B`). O normalizador `normalize_new_warrior_atlases.py` remove franjas do chroma, isola cada célula e garante padding. O gerador Paper2D agora conclui 88 sprites e 44 flipbooks para 22 identidades visuais, além das quatro texturas importadas: 136 assets persistentes no conjunto.
+
+O teste `-NewWarriorVisualIntegrityTest` exige, para os dez novos IDs, retrato sem fallback, dois frames de Idle, dois de Walk, flipbooks carregáveis, perfil próprio de ataque/impacto, orientação bilateral e estabilidade do pool fixo de efeitos. A captura comparativa real fica em `Saved/Screenshots/NewWarriorsUI.png`.

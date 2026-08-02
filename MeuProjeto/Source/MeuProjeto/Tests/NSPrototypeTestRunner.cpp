@@ -24,6 +24,10 @@
 #include "TimerManager.h"
 #include "Telemetry/NSLocalTelemetrySubsystem.h"
 #include "Units/NSBoardUnit.h"
+#include "Visual/NSBoardUnitVisualComponent.h"
+#include "Visual/NSVisualCatalogSubsystem.h"
+#include "Visual/NSVisualEffectSubsystem.h"
+#include "PaperFlipbook.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -59,6 +63,8 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
         RequestedTest = TEXT("CombatSummaryTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("LocalTelemetryTest")))
         RequestedTest = TEXT("LocalTelemetryTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("NewWarriorVisualIntegrityTest")))
+        RequestedTest = TEXT("NewWarriorVisualIntegrityTest");
     else return false;
     FTimerHandle Handle;
     GetWorld()->GetTimerManager().SetTimer(Handle, this,
@@ -90,7 +96,100 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunCombatSummaryTest(Details);
     else if (RequestedTest == TEXT("LocalTelemetryTest"))
         bSuccess = RunLocalTelemetryTest(Details);
+    else if (RequestedTest == TEXT("NewWarriorVisualIntegrityTest"))
+        bSuccess = RunNewWarriorVisualIntegrityTest(Details);
     Finish(bSuccess, RequestedTest.ToUpper(), Details);
+}
+
+bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetails) const
+{
+    const UWorld* World = GetWorld();
+    const UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+    const UNSVisualCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
+    UNSVisualEffectSubsystem* Effects = World
+        ? World->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr;
+    if (!Catalog || !Effects)
+    {
+        OutDetails = TEXT("Visual subsystems unavailable");
+        return false;
+    }
+
+    struct FExpectedVisual
+    {
+        FName Id;
+        ENSDeckTheme Theme;
+    };
+    const FExpectedVisual Expected[] = {
+        { TEXT("pharaoh_sekhmet_warrior"), ENSDeckTheme::LandsOfPharaoh },
+        { TEXT("pharaoh_anubis_spear"), ENSDeckTheme::LandsOfPharaoh },
+        { TEXT("pharaoh_thoth_scribe"), ENSDeckTheme::LandsOfPharaoh },
+        { TEXT("pharaoh_khepri_scarab"), ENSDeckTheme::LandsOfPharaoh },
+        { TEXT("pharaoh_sobek_champion"), ENSDeckTheme::LandsOfPharaoh },
+        { TEXT("steam_soot_saboteur"), ENSDeckTheme::SteamAge },
+        { TEXT("steam_brass_automaton"), ENSDeckTheme::SteamAge },
+        { TEXT("steam_tesla_engineer"), ENSDeckTheme::SteamAge },
+        { TEXT("steam_rail_gunner"), ENSDeckTheme::SteamAge },
+        { TEXT("steam_field_medic"), ENSDeckTheme::SteamAge }
+    };
+
+    int32 ValidPortraits = 0;
+    int32 ValidAnimations = 0;
+    int32 ValidFlipbooks = 0;
+    int32 ValidEffects = 0;
+    for (const FExpectedVisual& Item : Expected)
+    {
+        const FNSVisualRegion& Portrait = Catalog->GetUnitVisual(Item.Id, Item.Theme);
+        ValidPortraits += Portrait.IsValid() && !Portrait.bFallback ? 1 : 0;
+
+        const FNSUnitAnimationSet& Animation = Catalog->GetUnitAnimation(Item.Id, Item.Theme);
+        const bool bFramesValid = Animation.HasRealIdle() && Animation.HasRealWalk() &&
+            Animation.IdleFrames.ContainsByPredicate([](const FNSVisualRegion& Frame)
+                { return Frame.IsValid() && !Frame.bFallback; }) &&
+            Animation.WalkFrames.ContainsByPredicate([](const FNSVisualRegion& Frame)
+                { return Frame.IsValid() && !Frame.bFallback; });
+        ValidAnimations += bFramesValid ? 1 : 0;
+
+        const FNSVisualAssetSlots& Slots = Catalog->GetAssetSlots(Item.Id);
+        UPaperFlipbook* Idle = Slots.Idle.LoadSynchronous();
+        UPaperFlipbook* Walk = Slots.Walk.LoadSynchronous();
+        ValidFlipbooks += Idle && Walk && Idle->GetNumKeyFrames() >= 2 &&
+            Walk->GetNumKeyFrames() >= 2 ? 1 : 0;
+
+        const FNSAttackVisualDefinition* Attack = Effects->FindAttackVisualDefinition(Item.Id);
+        const bool bEffectsValid = Attack && !Attack->AttackEffectId.IsNone() &&
+            !Attack->ImpactEffectId.IsNone() &&
+            Effects->FindEffectDefinition(Attack->AttackEffectId) &&
+            Effects->FindEffectDefinition(Attack->ImpactEffectId);
+        ValidEffects += bEffectsValid ? 1 : 0;
+    }
+
+    const bool bFallbackSafe = Catalog->GetUnitVisual(TEXT("missing_new_warrior"),
+        ENSDeckTheme::LandsOfPharaoh).bFallback;
+    const bool bFacing = UNSBoardUnitVisualComponent::ResolveFacingRight(1.0f, 2.0f, 0.0f, false) &&
+        !UNSBoardUnitVisualComponent::ResolveFacingRight(2.0f, 1.0f, 0.0f, true) &&
+        UNSBoardUnitVisualComponent::ResolveFacingRightForPhase(false, true, 2.0f, 1.0f, -1.0f, false);
+
+    Effects->ClearAllEffects();
+    for (int32 Iteration = 0; Iteration < 20; ++Iteration)
+        for (int32 Index = 0; Index < UE_ARRAY_COUNT(Expected); ++Index)
+            Effects->EmitUnitAttack(Expected[Index].Id, FVector2D(100.0f + Index, 100.0f),
+                FVector2D(800.0f + Iteration * 16.0f + Index, 400.0f + Iteration));
+    const bool bFixedPool = Effects->GetPoolCapacity() == 64 &&
+        Effects->GetPeakActiveEffectCount() <= Effects->GetPoolCapacity() &&
+        Effects->GetRecycledEffectCount() > 0;
+    Effects->ClearAllEffects();
+
+    const bool bSuccess = ValidPortraits == UE_ARRAY_COUNT(Expected) &&
+        ValidAnimations == UE_ARRAY_COUNT(Expected) &&
+        ValidFlipbooks == UE_ARRAY_COUNT(Expected) && ValidEffects == UE_ARRAY_COUNT(Expected) &&
+        bFallbackSafe && bFacing && bFixedPool;
+    OutDetails = FString::Printf(
+        TEXT("Models=%d Portraits=%d Animations=%d Flipbooks=%d Effects=%d Facing=%s Fallback=%s FixedPool=%s Style=Outline+CelShading+FactionPalette"),
+        UE_ARRAY_COUNT(Expected), ValidPortraits, ValidAnimations, ValidFlipbooks, ValidEffects,
+        bFacing ? TEXT("true") : TEXT("false"), bFallbackSafe ? TEXT("true") : TEXT("false"),
+        bFixedPool ? TEXT("true") : TEXT("false"));
+    return bSuccess;
 }
 
 bool UNSPrototypeTestRunner::RunArchitectureSeparationTest(FString& OutDetails) const

@@ -354,3 +354,14 @@ O histórico das iterações antigas foi movido para `_Arquivo/2026-07-prototipo
 - 2026-08-01 — Diretivas do Conselho que exigem Guerreiro deixaram de escolher silenciosamente a primeira unidade. Depois da diretiva, uma segunda tela lista os Guerreiros persistentes com nível e estado de Campeão; a escolha só é confirmada ao selecionar um alvo e pode ser cancelada. Build aprovada e regressões `BranchEvolutionTest` e `WarCouncilTest` aprovadas.
 - 2026-08-01 — Resumo de combate funcional criado em componente separado: dano efetivamente aplicado após defesa/escudo, dano recebido, cura, eliminações, Campos, Campeão, especialização, Diretivas e sinergias. A fase Resultado mostra visão curta e `Abrir detalhes`; captura real `CombatSummaryUI.png` enviada no chat. `CombatSummaryTest` aprovado com todos os sinais e fechamento do painel.
 - 2026-08-01 — Telemetria exclusivamente local criada em `UNSLocalTelemetrySubsystem`, salvando JSON em `Saved/Telemetry`. A configuração `bEnabled` permite desativar totalmente a gravação. Não há rede nem dados pessoais. `LocalTelemetryTest` aprovado: arquivo criado, dados corretos, ausência de informação pessoal e desativação funcional. Detalhes em `Docs/Telemetria_e_Balanceamento.md`.
+
+## 2026-08-01 — auditoria e integração visual dos dez novos Guerreiros
+
+- A primeira proposta visual foi rejeitada antes da integração por destoar das proporções vigentes; somente seus arquivos novos de rascunho foram removidos. Nenhum asset anterior foi apagado.
+- A versão V2 foi criada usando os atlas existentes como referência direta. Foram mantidos contorno preto, cel shading, proporção humanoide lateral, baixa complexidade de animação e paletas próprias das duas Facções.
+- Integrados cinco visuais novos para Terras do Faraó e cinco para Era do Vapor, cada um com retrato, dois frames Idle, dois Walk e perfil próprio de ataque/impacto.
+- O pipeline agora gera 88 PaperSprites e 44 PaperFlipbooks para 22 identidades. Os atlas transparentes passaram pelo normalizador com 20 células por Facção, padding seguro e zero franja magenta.
+- Build `MeuProjetoEditor Win64 Development` aprovada sem fechar o Editor normal do usuário.
+- `NewWarriorVisualIntegrityTest` aprovado: `Models=10 Portraits=10 Animations=10 Flipbooks=10 Effects=10 Facing=true Fallback=true FixedPool=true`.
+- Captura real renderizada e enviada no chat: `MeuProjeto/Saved/Screenshots/NewWarriorsUI.png`, mostrando os cinco novos Faraó e os cinco novos Vapor simultaneamente no tabuleiro.
+- Decisão visual temporária: os novos Vapor possuem um pouco mais de detalhe interno para distinguir suas funções, mas permanecem dentro do mesmo limite de contorno, escala e animação dos existentes. Revisar apenas se a futura direção de arte decidir simplificar toda a Facção de forma global.

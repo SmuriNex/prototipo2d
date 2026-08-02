@@ -46,3 +46,5 @@ Critérios: nenhum frame vazio/duplicado, margem mínima, recortes dentro do atl
 O executável também possui `-SpriteFrameValidationTest`. Ele percorre todos os 12 `VisualId`, 48 regiões de Idle/Walk e os 8 Campos carregados pelo catálogo, registrando textura, tamanho, UV, pivot lógico, filtro, mip, address, streaming, duração, duplicidade e fallback. A auditoria Python verifica adicionalmente os pixels RGBA, padding físico, material e geometria editorial Paper2D.
 
 Finalize com `SpriteArtifactReproductionTest`, `SpriteFacingTest`, `WalkAnimationTest`, `AttackVisualTest`, `FieldVfxTest` e `SpriteArtifactStressTest`.
+
+Para os atlas V2 dos dez Guerreiros adicionais, rode também `python MeuProjeto/Scripts/normalize_new_warrior_atlases.py` antes da importação e finalize com `-NewWarriorVisualIntegrityTest`. O critério adicional é 10/10 retratos, animações, flipbooks e perfis de VFX sem fallback, com o pool visual permanecendo fixo em 64 entradas.
