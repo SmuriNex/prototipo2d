@@ -3,9 +3,11 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Cards/NSCardTypes.h"
+#include "Strategy/NSWarSystemsTypes.h"
 #include "NSDeckComponent.generated.h"
 
 class UNSCardCatalogSubsystem;
+class ANSBoardPlayerState;
 
 UCLASS(ClassGroup = (Cards), meta = (BlueprintSpawnableComponent))
 class MEUPROJETO_API UNSDeckComponent : public UActorComponent
@@ -40,6 +42,13 @@ public:
     bool RunAutomatedEvolutionRulesTest();
     bool DrawFactionCardForTest(FNSCardInstance& OutCard);
     bool AddCardToHandForTest(FName CardId);
+    bool SetRecruitmentFocus(FName CardId, ANSBoardPlayerState* PlayerState,
+        int32 Round, FString& OutMessage);
+    void RestoreRecruitmentFocusState(const FNSRecruitmentFocusState& State,
+        int32 Round);
+    const FNSRecruitmentFocusState& GetRecruitmentFocusState() const
+        { return RecruitmentFocus; }
+    float GetEffectiveDrawWeightForTest(FName CardId) const;
     int32 SanitizeUnavailableCards(bool bRefillToPreviousSize = true);
     void ClearHandForTest() { Hand.Reset(); }
 
@@ -62,6 +71,12 @@ private:
     UNSCardCatalogSubsystem* GetCatalog() const;
     bool BuildDeckFromCatalog(ENSDeckTheme DeckTheme);
     const FNSCardDefinition* ChooseWeightedCard(bool bRequireBoardPlayable);
+    const FNSCardDefinition* ChooseOwnedDuplicate(
+        const TArray<const FNSCardDefinition*>& Cards);
+    bool IsWarriorOwned(FName CardId) const;
+    float GetEffectiveCardWeight(const FNSCardDefinition& Card) const;
+    void RecordRecruitmentResult(const FNSCardDefinition& Card,
+        bool bWasOwnedBeforeDraw);
     ENSCardType ChooseActiveCardType(const TArray<const FNSCardDefinition*>& Cards);
     float GetRarityWeight(ENSCardRarity Rarity) const;
     void EnsureUsableHand();
@@ -74,5 +89,8 @@ private:
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 InitialSupportCount = 0;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 InitialFieldCount = 0;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") ENSDeckTheme SelectedDeckTheme = ENSDeckTheme::None;
+    UPROPERTY(VisibleInstanceOnly, Category = "Deck") FNSRecruitmentFocusState RecruitmentFocus;
+    UPROPERTY(VisibleInstanceOnly, Category = "Deck") TSet<FName> DiscoveredWarriors;
+    UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 RecruitmentFocusRound = INDEX_NONE;
     FRandomStream PoolRandom;
 };

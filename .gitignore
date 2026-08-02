@@ -10,4 +10,5 @@ MeuProjeto/*.sln
 .obsidian/workspace.json
 .obsidian/workspace-mobile.json
 tmp/
+TestLogs/*.log
 MeuProjeto/Content/Art/**/*_Chroma.png

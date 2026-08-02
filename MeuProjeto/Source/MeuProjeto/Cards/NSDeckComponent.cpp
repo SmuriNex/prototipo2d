@@ -1,6 +1,7 @@
 #include "Cards/NSDeckComponent.h"
 
 #include "Cards/NSCardCatalogSubsystem.h"
+#include "Core/NSBoardPlayerState.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 
@@ -37,6 +38,9 @@ void UNSDeckComponent::InitializeDeck(const ENSDeckTheme DeckTheme)
 {
     DrawPile.Reset(); Hand.Reset(); DiscardPile.Reset(); DeployedCards.Reset();
     InitialWarriorCount = 0; InitialSupportCount = 0; InitialFieldCount = 0;
+    RecruitmentFocus = FNSRecruitmentFocusState();
+    RecruitmentFocusRound = INDEX_NONE;
+    DiscoveredWarriors.Reset();
     SelectedDeckTheme = DeckTheme;
     if (!BuildDeckFromCatalog(DeckTheme))
     {
@@ -342,6 +346,19 @@ const FNSCardDefinition* UNSDeckComponent::ChooseWeightedCard(const bool bRequir
     });
     if (Cards.IsEmpty()) return nullptr;
 
+    if (RecruitmentFocus.bDuplicateProtectionReady)
+    {
+        if (const FNSCardDefinition* Protected = ChooseOwnedDuplicate(Cards))
+        {
+            RecruitmentFocus.bDuplicateProtectionReady = false;
+            RecruitmentFocus.PurchasesWithoutOwnedDuplicate = 0;
+            UE_LOG(LogTemp, Display,
+                TEXT("RECRUITMENT_DUPLICATE_PROTECTION: Card=%s"),
+                *Protected->CardId.ToString());
+            return Protected;
+        }
+    }
+
     const ENSCardType SelectedType = ChooseActiveCardType(Cards);
     Cards.RemoveAll([SelectedType](const FNSCardDefinition* Card)
     {
@@ -362,15 +379,125 @@ const FNSCardDefinition* UNSDeckComponent::ChooseWeightedCard(const bool bRequir
 
     float TotalCardWeight = 0.0f;
     for (const FNSCardDefinition* Card : Cards)
-        if (Card->Rarity == SelectedRarity) TotalCardWeight += Card->DrawWeight;
+        if (Card->Rarity == SelectedRarity) TotalCardWeight += GetEffectiveCardWeight(*Card);
     Roll = PoolRandom.FRandRange(0.0f, TotalCardWeight);
     for (const FNSCardDefinition* Card : Cards)
     {
         if (Card->Rarity != SelectedRarity) continue;
-        Roll -= Card->DrawWeight;
+        Roll -= GetEffectiveCardWeight(*Card);
         if (Roll <= 0.0f) return Card;
     }
     return Cards.Last();
+}
+
+float UNSDeckComponent::GetEffectiveCardWeight(const FNSCardDefinition& Card) const
+{
+    const UNSCardCatalogSubsystem* Catalog = GetCatalog();
+    const float Multiplier = Catalog && Card.Type == ENSCardType::Warrior &&
+        Card.CardId == RecruitmentFocus.FocusCardId
+        ? Catalog->GetBalance().RecruitmentFocusWeightMultiplier : 1.0f;
+    return Card.DrawWeight * Multiplier;
+}
+
+float UNSDeckComponent::GetEffectiveDrawWeightForTest(const FName CardId) const
+{
+    const FNSCardDefinition* Card = GetCardDefinition(CardId);
+    return Card ? GetEffectiveCardWeight(*Card) : 0.0f;
+}
+
+bool UNSDeckComponent::IsWarriorOwned(const FName CardId) const
+{
+    const auto Matches = [this, CardId](const FNSCardInstance& Card)
+    {
+        const FNSCardDefinition* Definition = GetCardDefinition(Card);
+        return Card.CardId == CardId && Definition && Definition->Type == ENSCardType::Warrior;
+    };
+    return Hand.ContainsByPredicate(Matches) || DeployedCards.ContainsByPredicate(Matches);
+}
+
+const FNSCardDefinition* UNSDeckComponent::ChooseOwnedDuplicate(
+    const TArray<const FNSCardDefinition*>& Cards)
+{
+    TArray<const FNSCardDefinition*> Candidates;
+    for (const FNSCardDefinition* Card : Cards)
+        if (Card && Card->Type == ENSCardType::Warrior && IsWarriorOwned(Card->CardId))
+            Candidates.Add(Card);
+    if (Candidates.IsEmpty()) return nullptr;
+    float Total = 0.0f;
+    for (const FNSCardDefinition* Card : Candidates) Total += GetEffectiveCardWeight(*Card);
+    float Roll = PoolRandom.FRandRange(0.0f, Total);
+    for (const FNSCardDefinition* Card : Candidates)
+    {
+        Roll -= GetEffectiveCardWeight(*Card);
+        if (Roll <= 0.0f) return Card;
+    }
+    return Candidates.Last();
+}
+
+void UNSDeckComponent::RecordRecruitmentResult(const FNSCardDefinition& Card,
+    const bool bWasOwnedBeforeDraw)
+{
+    if (Card.Type != ENSCardType::Warrior) return;
+    DiscoveredWarriors.Add(Card.CardId);
+    if (bWasOwnedBeforeDraw)
+    {
+        RecruitmentFocus.PurchasesWithoutOwnedDuplicate = 0;
+        RecruitmentFocus.bDuplicateProtectionReady = false;
+        return;
+    }
+    ++RecruitmentFocus.PurchasesWithoutOwnedDuplicate;
+    const UNSCardCatalogSubsystem* Catalog = GetCatalog();
+    const int32 Threshold = Catalog ? Catalog->GetBalance().DuplicateProtectionThreshold : 6;
+    RecruitmentFocus.bDuplicateProtectionReady =
+        RecruitmentFocus.PurchasesWithoutOwnedDuplicate >= Threshold;
+}
+
+bool UNSDeckComponent::SetRecruitmentFocus(const FName CardId,
+    ANSBoardPlayerState* PlayerState, const int32 Round, FString& OutMessage)
+{
+    const FNSCardDefinition* Card = GetCardDefinition(CardId);
+    if (!Card || Card->Type != ENSCardType::Warrior ||
+        Card->Deck != SelectedDeckTheme || !DiscoveredWarriors.Contains(CardId))
+    {
+        OutMessage = TEXT("O foco precisa ser um guerreiro ja descoberto desta faccao.");
+        return false;
+    }
+    if (RecruitmentFocus.FocusCardId == CardId)
+    {
+        OutMessage = TEXT("Este guerreiro ja e o foco atual.");
+        return true;
+    }
+    if (RecruitmentFocusRound != Round)
+    {
+        RecruitmentFocusRound = Round;
+        RecruitmentFocus.ChangesThisRound = 0;
+    }
+    const UNSCardCatalogSubsystem* Catalog = GetCatalog();
+    const FNSGameplayBalance* Balance = Catalog ? &Catalog->GetBalance() : nullptr;
+    const int32 FreeChanges = Balance ? Balance->RecruitmentFocusFreeChangesPerRound : 1;
+    const int32 Cost = RecruitmentFocus.ChangesThisRound >= FreeChanges
+        ? (Balance ? Balance->RecruitmentFocusExtraChangeCost : 1) : 0;
+    if (Cost > 0 && (!PlayerState || !PlayerState->TrySpendGold(Cost)))
+    {
+        OutMessage = TEXT("Ouro insuficiente para trocar o foco novamente nesta rodada.");
+        return false;
+    }
+    RecruitmentFocus.FocusCardId = CardId;
+    ++RecruitmentFocus.ChangesThisRound;
+    OutMessage = Cost > 0
+        ? FString::Printf(TEXT("Foco alterado por %d ouro."), Cost)
+        : TEXT("Foco de recrutamento definido gratuitamente.");
+    UE_LOG(LogTemp, Display, TEXT("RECRUITMENT_FOCUS_CHANGED: Card=%s Round=%d Cost=%d"),
+        *CardId.ToString(), Round, Cost);
+    return true;
+}
+
+void UNSDeckComponent::RestoreRecruitmentFocusState(
+    const FNSRecruitmentFocusState& State, const int32 Round)
+{
+    RecruitmentFocus = State;
+    RecruitmentFocusRound = Round;
+    if (!State.FocusCardId.IsNone()) DiscoveredWarriors.Add(State.FocusCardId);
 }
 
 ENSCardType UNSDeckComponent::ChooseActiveCardType(
@@ -403,10 +530,12 @@ bool UNSDeckComponent::DrawFactionCardForTest(FNSCardInstance& OutCard)
 {
     const FNSCardDefinition* Definition = ChooseWeightedCard(false);
     if (!Definition) return false;
+    const bool bWasOwnedBeforeDraw = IsWarriorOwned(Definition->CardId);
     OutCard.InstanceId = FGuid::NewGuid();
     OutCard.CardId = Definition->CardId;
     OutCard.Level = 1;
     OutCard.CopiesRepresented = 1;
+    RecordRecruitmentResult(*Definition, bWasOwnedBeforeDraw);
     return true;
 }
 
@@ -418,6 +547,7 @@ bool UNSDeckComponent::AddCardToHandForTest(const FName CardId)
     Card.InstanceId = FGuid::NewGuid(); Card.CardId = CardId;
     Card.Level = 1; Card.CopiesRepresented = 1;
     Hand.Add(Card);
+    if (Definition->Type == ENSCardType::Warrior) DiscoveredWarriors.Add(CardId);
     return true;
 }
 

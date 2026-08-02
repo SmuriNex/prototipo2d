@@ -73,6 +73,7 @@ public:
     static bool IsCombatContested(const UNSCombatCoordinatorComponent* Coordinator);
     bool ChooseWarCouncilDirective(FName DirectiveId, const FGuid& TargetInstanceId,
         FString& OutMessage);
+    bool SetLocalRecruitmentFocus(FName CardId, FString& OutMessage);
 
 private:
     void StartPreparationPhase();

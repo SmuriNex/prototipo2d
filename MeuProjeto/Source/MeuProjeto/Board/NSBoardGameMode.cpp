@@ -700,6 +700,31 @@ bool ANSBoardGameMode::ChooseWarCouncilDirective(const FName DirectiveId,
     return true;
 }
 
+bool ANSBoardGameMode::SetLocalRecruitmentFocus(const FName CardId,
+    FString& OutMessage)
+{
+    ANSMatchGameState* MatchState = GetNSMatchGameState();
+    ANSBoardPlayerController* Controller = GetWorld()
+        ? Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr;
+    ANSBoardPlayerState* PlayerState = Controller
+        ? Controller->GetPlayerState<ANSBoardPlayerState>() : nullptr;
+    UNSDeckComponent* Deck = Controller ? Controller->GetDeckComponent() : nullptr;
+    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation ||
+        !Deck || !PlayerState)
+    {
+        OutMessage = TEXT("O foco so pode ser alterado durante a Preparacao.");
+        return false;
+    }
+    if (!Deck->SetRecruitmentFocus(CardId, PlayerState,
+        MatchState->GetRoundNumber(), OutMessage)) return false;
+    FNSPlayerStrategicState Strategic = WarCouncil
+        ? WarCouncil->GetPlayerState(0) : FNSPlayerStrategicState();
+    Strategic.RecruitmentFocus = Deck->GetRecruitmentFocusState();
+    if (WarCouncil) WarCouncil->RestorePlayerState(0, Strategic);
+    RefreshLocalPersistentBoardState();
+    return true;
+}
+
 void ANSBoardGameMode::CompleteWarCouncilPhase()
 {
     ANSMatchGameState* MatchState = GetNSMatchGameState();
@@ -902,6 +927,9 @@ FNSPersistentPlayerBoardState ANSBoardGameMode::CaptureLiveLocalBoard() const
         : ENSDeckTheme::LandsOfPharaoh;
     Result.BaseLevel = BaseProgression ? BaseProgression->GetLevel() : 1;
     if (WarCouncil) Result.StrategicState = WarCouncil->GetPlayerState(0);
+    if (Controller && Controller->GetDeckComponent())
+        Result.StrategicState.RecruitmentFocus =
+            Controller->GetDeckComponent()->GetRecruitmentFocusState();
     TArray<ANSBoardUnit*> Units;
     if (CombatCoordinator) CombatCoordinator->GetUnits(Units);
     for (const ANSBoardUnit* Unit : Units)
@@ -1366,6 +1394,10 @@ void ANSBoardGameMode::AdvanceBotBoardsForRound()
         }
         Bot.LastPreparedRound = Round;
         RebuildBotPersistentBoard(Entry.Key, Bot);
+        if (BotStrategyDirector)
+            Bot.Board.StrategicState.RecruitmentFocus.FocusCardId =
+                BotStrategyDirector->ChooseRecruitmentFocus(Bot.Board);
+        Bot.Board.StrategicState.RecruitmentFocus.ChangesThisRound = 1;
         PersistentBoards.Add(Entry.Key, Bot.Board);
         UE_LOG(LogTemp, Display,
             TEXT("BOT_DECISION: Player=%d Round=%d Gold=%d Base=%d Warriors=%d Fields=%d"),

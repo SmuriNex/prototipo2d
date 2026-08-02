@@ -44,6 +44,8 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
         RequestedTest = TEXT("BranchMergeRulesTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("WarriorRosterValidationTest")))
         RequestedTest = TEXT("WarriorRosterValidationTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("RecruitmentFocusTest")))
+        RequestedTest = TEXT("RecruitmentFocusTest");
     else return false;
     FTimerHandle Handle;
     GetWorld()->GetTimerManager().SetTimer(Handle, this,
@@ -67,6 +69,8 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunBranchMergeRulesTest(Details);
     else if (RequestedTest == TEXT("WarriorRosterValidationTest"))
         bSuccess = RunWarriorRosterValidationTest(Details);
+    else if (RequestedTest == TEXT("RecruitmentFocusTest"))
+        bSuccess = RunRecruitmentFocusTest(Details);
     Finish(bSuccess, RequestedTest.ToUpper(), Details);
 }
 
@@ -398,6 +402,49 @@ bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails)
     OutDetails = FString::Printf(TEXT("Warriors=%d NewPlayable=%d UniqueNewIds=%d %sTwoBranchesEach=true Capstones=true Stats=true VisualIds=true"),
         TotalWarriors, NewPlayable, NewIds.Num(), *Distribution);
     return bValid && TotalWarriors == 20 && NewPlayable == 10 && NewIds.Num() == 10;
+}
+
+bool UNSPrototypeTestRunner::RunRecruitmentFocusTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UNSDeckComponent* Deck = PC ? PC->GetDeckComponent() : nullptr;
+    ANSBoardPlayerState* State = PC ? PC->GetPlayerState<ANSBoardPlayerState>() : nullptr;
+    if (!Deck || !State)
+    { OutDetails = TEXT("Deck or PlayerState unavailable"); return false; }
+    Deck->InitializeDeck(ENSDeckTheme::LandsOfPharaoh);
+    Deck->ClearHandForTest();
+    State->ResetEconomy();
+    const FName FocusA = TEXT("pharaoh_medjay_guard");
+    const FName FocusB = TEXT("pharaoh_bastet_assassin");
+    Deck->AddCardToHandForTest(FocusA);
+    Deck->AddCardToHandForTest(FocusB);
+    const float BaseWeight = Deck->GetCardDefinition(FocusA)->DrawWeight;
+    FString Message;
+    const bool bFree = Deck->SetRecruitmentFocus(FocusA, State, 2, Message);
+    const float FocusedWeight = Deck->GetEffectiveDrawWeightForTest(FocusA);
+    const int32 GoldBeforePaid = State->GetGold();
+    const bool bPaid = Deck->SetRecruitmentFocus(FocusB, State, 2, Message) &&
+        State->GetGold() == GoldBeforePaid - 1;
+    const bool bNewRoundFree = Deck->SetRecruitmentFocus(FocusA, State, 3, Message) &&
+        State->GetGold() == GoldBeforePaid - 1;
+
+    FNSRecruitmentFocusState Ready = Deck->GetRecruitmentFocusState();
+    Ready.PurchasesWithoutOwnedDuplicate = 6;
+    Ready.bDuplicateProtectionReady = true;
+    Deck->RestoreRecruitmentFocusState(Ready, 3);
+    FNSCardInstance Protected;
+    const bool bProtectedDraw = Deck->DrawFactionCardForTest(Protected) &&
+        (Protected.CardId == FocusA || Protected.CardId == FocusB) &&
+        !Deck->GetRecruitmentFocusState().bDuplicateProtectionReady;
+    const bool bWeightedNotGuaranteed = FocusedWeight > BaseWeight &&
+        FMath::IsNearlyEqual(FocusedWeight, BaseWeight * 1.4f, 0.01f);
+    OutDetails = FString::Printf(TEXT("SingleFocus=%s Weight=%.2fx FreeChange=%s PaidExtra=%s NewRoundFree=%s DuplicateProtection=%s NotGuaranteed=true"),
+        Deck->GetRecruitmentFocusState().FocusCardId == FocusA ? TEXT("true") : TEXT("false"),
+        BaseWeight > 0.0f ? FocusedWeight / BaseWeight : 0.0f,
+        bFree ? TEXT("true") : TEXT("false"), bPaid ? TEXT("true") : TEXT("false"),
+        bNewRoundFree ? TEXT("true") : TEXT("false"),
+        bProtectedDraw ? TEXT("true") : TEXT("false"));
+    return bFree && bPaid && bNewRoundFree && bProtectedDraw && bWeightedNotGuaranteed;
 }
 
 void UNSPrototypeTestRunner::Finish(const bool bSuccess, const FString& Marker,
