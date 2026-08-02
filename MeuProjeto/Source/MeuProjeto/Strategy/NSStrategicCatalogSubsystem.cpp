@@ -184,9 +184,24 @@ void UNSStrategicCatalogSubsystem::BuildCouncilOptions(const FName FactionId,
         [](const FNSWarCouncilDirective* D) { return D && D->FactionId.IsNone(); });
     const FNSWarCouncilDirective* FactionOption = FactionResult ? *FactionResult : nullptr;
     const FNSWarCouncilDirective* GenericOption = GenericResult ? *GenericResult : nullptr;
+    const FNSWarCouncilDirective* OwnedUpgradeOption = nullptr;
+    for (const FNSOwnedDirective& Owned : State.Directives)
+    {
+        const FNSWarCouncilDirective* Definition = FindDirective(Owned.DirectiveId);
+        if (Definition && Owned.Tier < Definition->MaximumTier &&
+            (Definition->FactionId.IsNone() || Definition->FactionId == FactionId))
+        {
+            OwnedUpgradeOption = Definition;
+            break;
+        }
+    }
     if (FactionOption) OutOptions.Add(*FactionOption);
     if (GenericOption && (!FactionOption || GenericOption->DirectiveId != FactionOption->DirectiveId))
         OutOptions.Add(*GenericOption);
+    if (OwnedUpgradeOption && OutOptions.Num() < 3 &&
+        !OutOptions.ContainsByPredicate([OwnedUpgradeOption](const FNSWarCouncilDirective& Existing)
+            { return Existing.DirectiveId == OwnedUpgradeOption->DirectiveId; }))
+        OutOptions.Add(*OwnedUpgradeOption);
     for (const FNSWarCouncilDirective* Candidate : Compatible)
         if (Candidate && OutOptions.Num() < 3 &&
             !OutOptions.ContainsByPredicate([Candidate](const FNSWarCouncilDirective& Existing)

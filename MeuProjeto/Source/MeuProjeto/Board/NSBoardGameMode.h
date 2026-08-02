@@ -71,6 +71,8 @@ public:
     void RefreshLocalPersistentBoardState();
     bool IsCombatStillContested() const;
     static bool IsCombatContested(const UNSCombatCoordinatorComponent* Coordinator);
+    bool ChooseWarCouncilDirective(FName DirectiveId, const FGuid& TargetInstanceId,
+        FString& OutMessage);
 
 private:
     void StartPreparationPhase();
@@ -78,6 +80,9 @@ private:
     void ResolveRound();
     void EvaluateCombatEnd();
     void AdvanceAfterResolution();
+    void StartWarCouncilPhase();
+    void CompleteWarCouncilPhase();
+    void ContinueAfterStrategicEvent();
     void StartMatchEndedPhase();
     void RestartMatch();
     void FailMatchLoopTest();

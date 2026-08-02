@@ -301,3 +301,19 @@ O histórico das iterações antigas foi movido para `_Arquivo/2026-07-prototipo
 - `SpriteArtifactStressTest` passou com 7 Soldados + 4 Guerreiros + 2 Campos de cada lado, 26 atores, 344 emissões, 2,4 segundos, movimento, ataques, projéteis, buff, debuff, facing, scouting, pool fixo 64 e zero resíduo.
 - Regressões finais aprovadas: `SpriteFacingTest`, `WalkAnimationTest`, `AttackVisualTest`, `FieldVfxTest` e `EntityInspectionTest`. O último confirma `ClickOutsideClose=true`; o primeiro confirma `CombatEndResetsPlayerRight=true`.
 - Decisão técnica documentada: sombra e arma pertencem ao mesmo bitmap achatado do corpo. O debug registra `Independent=false EmbeddedInBody=true`; separá-las visualmente exigiria novos assets em camadas e não é necessário para corrigir o vazamento entre frames.
+
+## 2026-08-01 — clique fora da inspeção e Conselho de Guerra integrado
+
+- Revalidado com renderização real o painel de informações de unidade/Campo. Clicar em uma célula vazia limpa a seleção e fecha o painel sem consumir o clique; `EntityInspectionTest` passou com `ClickOutsideClose=true`.
+- O Conselho de Guerra foi ligado ao fluxo após as rodadas configuradas. A fase reconhece jogadores eliminados, oferece três opções únicas ao jogador vivo e nunca bloqueia a partida: no fim do tempo escolhe automaticamente uma opção válida.
+- Os sete bots escolhem Diretivas a partir da composição, economia e alvos do próprio campo. Estado e tiers das Diretivas persistem nos snapshots de todos os oito tabuleiros.
+- Uma Diretiva já possuída e ainda abaixo do tier máximo reaparece nas opções seguintes, permitindo evolução consistente até Tier 3. Escolhas que exigem Guerreiro não são consumidas quando o alvo é inválido.
+- `WarCouncilTest` aprovado: três opções, Facção + genérica, Tier 3, validação de alvo, escolha de bot, persistência e calendário 3/7/11 sem conflito com Mercado 5/9/13.
+- `SupportDirectiveMigrationTest` aprovado: seis definições antigas preservadas como `FutureContent`, seis migrações para Diretivas, zero Suporte no pool ativo e sanitização sem conceder Ouro.
+- Build `MeuProjetoEditor Win64 Development` aprovada. O Editor normal permaneceu fechado durante compilação e testes.
+- Regressão `MatchLoopTest` aprovada: os oito jogadores concluíram escolhas do Conselho na rodada 3 e a partida completou, reiniciou e resolveu cinco rodadas sem congelamento.
+
+### Decisão temporária para revisão
+
+- `Riquezas do Nilo` concede provisoriamente 2 de Ouro no momento da escolha; os valores definitivos serão lidos por tier do catálogo na etapa de balanceamento.
+- O Mercado de Guerra já possui calendário reconhecido, mas por enquanto apenas deixa o loop continuar. A fase coletiva e suas ofertas serão implementadas na etapa própria.
