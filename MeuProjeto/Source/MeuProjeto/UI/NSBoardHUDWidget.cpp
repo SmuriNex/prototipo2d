@@ -319,9 +319,10 @@ void UNSBoardHUDWidget::BuildDeckSelectionLayer()
         CanvasSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
         CanvasSlot->SetOffsets(FMargin(0.0f));
     }
-    DeckSelectionLayer->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+    DeckSelectionLayer->SetVisibility(ESlateVisibility::HitTestInvisible);
     UBorder* Backdrop = NSBoardUMG::Add<UBorder>(WidgetTree, DeckSelectionLayer, TEXT("DeckBackdrop"), 0);
     Backdrop->SetBrushColor(FLinearColor(0.008f, 0.014f, 0.020f, 0.98f));
+    Backdrop->SetVisibility(ESlateVisibility::HitTestInvisible);
     if (UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(Backdrop->Slot))
     {
         CanvasSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
@@ -357,7 +358,7 @@ void UNSBoardHUDWidget::Refresh(const FNSBoardScreenLayout& Layout,
     const bool bSelectingDeck = Controller->IsAwaitingDeckSelection();
     GameLayer->SetVisibility(bSelectingDeck ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
     DeckSelectionLayer->SetVisibility(bSelectingDeck
-        ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+        ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
     if (bSelectingDeck)
     {
         RefreshDeckSelection(VisualLayout, Controller);

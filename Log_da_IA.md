@@ -365,3 +365,10 @@ O histórico das iterações antigas foi movido para `_Arquivo/2026-07-prototipo
 - `NewWarriorVisualIntegrityTest` aprovado: `Models=10 Portraits=10 Animations=10 Flipbooks=10 Effects=10 Facing=true Fallback=true FixedPool=true`.
 - Captura real renderizada e enviada no chat: `MeuProjeto/Saved/Screenshots/NewWarriorsUI.png`, mostrando os cinco novos Faraó e os cinco novos Vapor simultaneamente no tabuleiro.
 - Decisão visual temporária: os novos Vapor possuem um pouco mais de detalhe interno para distinguir suas funções, mas permanecem dentro do mesmo limite de contorno, escala e animação dos existentes. Revisar apenas se a futura direção de arte decidir simplificar toda a Facção de forma global.
+
+## 2026-08-01 — correção do clique na seleção de Facção
+
+- Causa encontrada: a camada UMG da tela `ESCOLHA SUA FACÇÃO` estava visível para hit-test. Como os cards são desenhados e a confirmação real acontece pelo `PlayerController`, essa camada podia consumir o clique antes de `SelectDeck`.
+- Ajuste feito em `UNSBoardHUDWidget`: `DeckSelectionLayer` e o `DeckBackdrop` agora são `HitTestInvisible`, mantendo a aparência igual e deixando o clique chegar ao fluxo de seleção.
+- Build `MeuProjetoEditor Win64 Development` aprovada.
+- Validação em execução separada da Unreal confirmou `FACTION_SELECTION_CONFIRMED` e entrada em `MATCH_PHASE: Round=1 Phase=Preparation`.
