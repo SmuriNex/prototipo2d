@@ -8,6 +8,7 @@
 class ANSBoardPlayerController;
 class ANSMatchGameState;
 class UBorder;
+class UButton;
 class UCanvasPanel;
 class UImage;
 class UProgressBar;
@@ -53,6 +54,17 @@ private:
     void RefreshVisualEffects(const FNSBoardScreenLayout& Layout);
     void RefreshSpriteArtifactDebug(const FNSBoardScreenLayout& Layout,
         ANSBoardPlayerController* Controller);
+    void RefreshStrategicOverlay(const FNSBoardScreenLayout& Layout,
+        ANSBoardPlayerController* Controller, const ANSMatchGameState* MatchState);
+    void HandleStrategicChoice(int32 Index);
+    UFUNCTION() void OnStrategicChoice0();
+    UFUNCTION() void OnStrategicChoice1();
+    UFUNCTION() void OnStrategicChoice2();
+    UFUNCTION() void OnStrategicChoice3();
+    UFUNCTION() void OnStrategicChoice4();
+    UFUNCTION() void OnStrategicChoice5();
+    UFUNCTION() void OnStrategicChoice6();
+    UFUNCTION() void OnStrategicChoice7();
     static FText PhaseText(const ANSMatchGameState* MatchState);
 
     UPROPERTY(Transient) TObjectPtr<UCanvasPanel> RootCanvas;
@@ -96,6 +108,11 @@ private:
     UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> EffectLabels;
     UPROPERTY(Transient) TObjectPtr<UBorder> SpriteArtifactDebugPanel;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> SpriteArtifactDebugText;
+    UPROPERTY(Transient) TObjectPtr<UBorder> StrategicBackdrop;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> StrategicTitle;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> StrategicSubtitle;
+    UPROPERTY(Transient) TArray<TObjectPtr<UButton>> StrategicButtons;
+    UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> StrategicButtonTexts;
 
     UPROPERTY(Transient) TObjectPtr<UCanvasPanel> DeckSelectionLayer;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> DeckSelectionTitle;
@@ -106,4 +123,5 @@ private:
     int32 LastBaseLevel = INDEX_NONE;
     float BasePulseRemaining = 0.0f;
     float CurrentViewportScale = 1.0f;
+    TWeakObjectPtr<ANSBoardPlayerController> CurrentController;
 };

@@ -123,6 +123,9 @@ private:
     void CaptureDeckSelectionTest();
     void FinishDeckSelectionTest();
     void FinishBoardTest();
+    void StartStrategicUITest();
+    void CaptureStrategicUITest();
+    void FinishStrategicUITest();
 
     FTimerHandle PhaseTimer;
     FTimerHandle WarMarketTurnTimer;
@@ -146,6 +149,7 @@ private:
     bool bUnitCombatTest = false;
     bool bDeckSelectionScreenTest = false;
     bool bDataLoadTest = false;
+    FString StrategicUITestMode;
     bool bMatchStarted = false;
     bool bCombatSnapshotActive = false;
     bool bScoutingActive = false;

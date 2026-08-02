@@ -139,6 +139,7 @@ void ANSBoardGameMode::BeginPlay()
     bUnitCombatTest = FParse::Param(FCommandLine::Get(), TEXT("UnitCombatTest"));
     bDeckSelectionScreenTest = FParse::Param(FCommandLine::Get(), TEXT("DeckSelectionScreenTest"));
     bDataLoadTest = FParse::Param(FCommandLine::Get(), TEXT("DataLoadTest"));
+    FParse::Value(FCommandLine::Get(), TEXT("StrategicUITest="), StrategicUITestMode);
     const UGameInstance* GameInstance = GetGameInstance();
     const UNSCardCatalogSubsystem* Catalog = GameInstance
         ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
@@ -189,7 +190,13 @@ void ANSBoardGameMode::BeginPlay()
         UE_LOG(LogTemp, Display, TEXT("FACTION_SELECTION_READY: Options=2 MatchStarted=false"));
     }
 
-    if (bDeckSelectionScreenTest)
+    if (!StrategicUITestMode.IsEmpty())
+    {
+        FTimerHandle StrategicStartTimer;
+        GetWorldTimerManager().SetTimer(StrategicStartTimer, this,
+            &ANSBoardGameMode::StartStrategicUITest, 0.8f, false);
+    }
+    else if (bDeckSelectionScreenTest)
     {
         FTimerHandle SelectionCaptureTimer;
         GetWorldTimerManager().SetTimer(SelectionCaptureTimer, this,
@@ -1763,6 +1770,51 @@ void ANSBoardGameMode::CaptureBoardTest()
 
     FTimerHandle FinishTimer;
     GetWorldTimerManager().SetTimer(FinishTimer, this, &ANSBoardGameMode::FinishBoardTest, 1.0f, false);
+}
+
+void ANSBoardGameMode::StartStrategicUITest()
+{
+    ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(
+        GetWorld()->GetFirstPlayerController());
+    if (!Controller || !Controller->SelectDeck(ENSDeckTheme::LandsOfPharaoh))
+    { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
+    GetWorldTimerManager().ClearTimer(PhaseTimer);
+    ANSMatchGameState* State = GetNSMatchGameState();
+    if (!State) { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
+    if (StrategicUITestMode.Equals(TEXT("Market"), ESearchCase::IgnoreCase))
+    {
+        State->SetRoundNumber(5);
+        State->ApplyDamage(0, 70);
+        StartWarMarketPhase();
+    }
+    else
+    {
+        State->SetRoundNumber(3);
+        StartWarCouncilPhase();
+    }
+    FTimerHandle CaptureTimer;
+    GetWorldTimerManager().SetTimer(CaptureTimer, this,
+        &ANSBoardGameMode::CaptureStrategicUITest, 1.2f, false);
+}
+
+void ANSBoardGameMode::CaptureStrategicUITest()
+{
+    const FString Name = StrategicUITestMode.Equals(TEXT("Market"), ESearchCase::IgnoreCase)
+        ? TEXT("WarMarketUI.png") : TEXT("WarCouncilUI.png");
+    const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), Name);
+    FScreenshotRequest::RequestScreenshot(Path, true, false);
+    UE_LOG(LogTemp, Display, TEXT("STRATEGIC_UI_CAPTURED: Mode=%s Path=%s"),
+        *StrategicUITestMode, *Path);
+    FTimerHandle FinishTimer;
+    GetWorldTimerManager().SetTimer(FinishTimer, this,
+        &ANSBoardGameMode::FinishStrategicUITest, 1.0f, false);
+}
+
+void ANSBoardGameMode::FinishStrategicUITest()
+{
+    UE_LOG(LogTemp, Display, TEXT("STRATEGIC_UI_TEST_SUCCESS: Mode=%s Interactive=true"),
+        *StrategicUITestMode);
+    FPlatformMisc::RequestExitWithStatus(false, 0);
 }
 
 void ANSBoardGameMode::CaptureCombatTest()

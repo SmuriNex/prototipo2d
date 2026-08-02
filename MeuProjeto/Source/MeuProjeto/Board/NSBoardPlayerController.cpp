@@ -202,6 +202,8 @@ void ANSBoardPlayerController::SetupInputComponent()
         this, &ANSBoardPlayerController::HandleLeftMousePressed);
     InputComponent->BindKey(EKeys::LeftMouseButton, IE_Released,
         this, &ANSBoardPlayerController::HandleLeftMouseReleased);
+    InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed,
+        this, &ANSBoardPlayerController::HandleRightMousePressed);
     InputComponent->BindKey(EKeys::Escape, IE_Pressed,
         this, &ANSBoardPlayerController::HandleEscapeKey);
     InputComponent->BindKey(EKeys::Delete, IE_Pressed,
@@ -345,6 +347,22 @@ void ANSBoardPlayerController::HandleLeftMouseReleased()
         DraggedField.Reset();
         bDraggingChampionToken = false;
     }
+}
+
+void ANSBoardPlayerController::HandleRightMousePressed()
+{
+    float MouseX = 0.0f, MouseY = 0.0f;
+    ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    int32 HandIndex = INDEX_NONE;
+    if (!GetMousePosition(MouseX, MouseY) || !BoardHUD || !Mode ||
+        !BoardHUD->HitTestHandCard(FVector2D(MouseX, MouseY), HandIndex) ||
+        !DeckComponent->GetHand().IsValidIndex(HandIndex)) return;
+    const FNSCardInstance& Card = DeckComponent->GetHand()[HandIndex];
+    const FNSCardDefinition* Definition = DeckComponent->GetCardDefinition(Card);
+    if (!Definition || Definition->Type != ENSCardType::Warrior)
+    { InteractionMessage = TEXT("Somente Guerreiros podem ser Foco de Recrutamento"); return; }
+    Mode->SetLocalRecruitmentFocus(Card.CardId, InteractionMessage);
 }
 
 void ANSBoardPlayerController::HandleEscapeKey()
