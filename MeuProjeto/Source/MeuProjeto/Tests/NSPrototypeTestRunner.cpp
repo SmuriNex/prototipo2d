@@ -42,6 +42,8 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
         RequestedTest = TEXT("BranchEvolutionTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("BranchMergeRulesTest")))
         RequestedTest = TEXT("BranchMergeRulesTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("WarriorRosterValidationTest")))
+        RequestedTest = TEXT("WarriorRosterValidationTest");
     else return false;
     FTimerHandle Handle;
     GetWorld()->GetTimerManager().SetTimer(Handle, this,
@@ -63,6 +65,8 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunBranchEvolutionTest(Details);
     else if (RequestedTest == TEXT("BranchMergeRulesTest"))
         bSuccess = RunBranchMergeRulesTest(Details);
+    else if (RequestedTest == TEXT("WarriorRosterValidationTest"))
+        bSuccess = RunWarriorRosterValidationTest(Details);
     Finish(bSuccess, RequestedTest.ToUpper(), Details);
 }
 
@@ -329,6 +333,71 @@ bool UNSPrototypeTestRunner::RunBranchMergeRulesTest(FString& OutDetails) const
         !Definition->Specializations[0].CapstoneDescription.IsEmpty() ? TEXT("true") : TEXT("false"));
     return bDifferentRejected && bSameBranchToLevel5 &&
         !Definition->Specializations[0].CapstoneDescription.IsEmpty();
+}
+
+bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UGameInstance* GI = PC && PC->GetWorld() ? PC->GetWorld()->GetGameInstance() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!Catalog || !Catalog->IsCatalogValid())
+    { OutDetails = TEXT("Card catalog unavailable"); return false; }
+    const TSet<FName> NewIds = {
+        TEXT("pharaoh_sekhmet_warrior"), TEXT("pharaoh_anubis_spear"),
+        TEXT("pharaoh_thoth_scribe"), TEXT("pharaoh_khepri_scarab"),
+        TEXT("pharaoh_sobek_champion"), TEXT("steam_soot_saboteur"),
+        TEXT("steam_brass_automaton"), TEXT("steam_tesla_engineer"),
+        TEXT("steam_rail_gunner"), TEXT("steam_field_medic") };
+    bool bValid = true;
+    int32 TotalWarriors = 0, NewPlayable = 0;
+    FString Distribution;
+    for (const ENSDeckTheme Theme : { ENSDeckTheme::LandsOfPharaoh, ENSDeckTheme::SteamAge })
+    {
+        TArray<const FNSCardDefinition*> Cards;
+        Catalog->GetCardsForDeck(Theme, Cards, true);
+        int32 Rarity[4] = { 0, 0, 0, 0 };
+        int32 Warriors = 0;
+        for (const FNSCardDefinition* Card : Cards)
+        {
+            if (!Card || Card->Type != ENSCardType::Warrior) continue;
+            ++Warriors; ++TotalWarriors; ++Rarity[static_cast<int32>(Card->Rarity)];
+            TSet<FName> Branches;
+            for (const FNSSpecializationDefinition& Specialization : Card->Specializations)
+            {
+                Branches.Add(Specialization.SpecializationId);
+                bValid &= !Specialization.DisplayName.IsEmpty() &&
+                    !Specialization.Description.IsEmpty() &&
+                    !Specialization.CapstoneDescription.IsEmpty();
+            }
+            bValid &= Card->Specializations.Num() == 2 && Branches.Num() == 2 &&
+                Card->BaseHealth > 0.0f && Card->BaseDamage > 0.0f &&
+                !Card->VisualId.IsNone() && Card->Ability != ENSCardAbility::None;
+            if (NewIds.Contains(Card->CardId))
+            {
+                ANSBoardUnit* Unit = PC->GetWorld()->SpawnActor<ANSBoardUnit>();
+                if (Unit)
+                {
+                    Unit->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
+                        NewPlayable % NSBoardGrid::Rows, 0, Card->UnitVariant, 1, 1,
+                        Card->VisualId, Card->Ability, FGuid::NewGuid(), Card->CardId);
+                    const FNSResolvedUnitStats Stats = Unit->GetResolvedStats();
+                    bValid &= Unit->GetAbility() == Card->Ability && Stats.Attack > 0.0f &&
+                        Stats.MaxHealth > 0.0f && Stats.AttackInterval > 0.0f;
+                    ++NewPlayable;
+                    Unit->Destroy();
+                }
+                else bValid = false;
+            }
+        }
+        bValid &= Warriors == 10 && Rarity[0] == 2 && Rarity[1] == 3 &&
+            Rarity[2] == 3 && Rarity[3] == 2;
+        Distribution += FString::Printf(TEXT("%s=10[2C/3U/3R/2E] "),
+            Theme == ENSDeckTheme::SteamAge ? TEXT("Steam") : TEXT("Pharaoh"));
+    }
+    OutDetails = FString::Printf(TEXT("Warriors=%d NewPlayable=%d UniqueNewIds=%d %sTwoBranchesEach=true Capstones=true Stats=true VisualIds=true"),
+        TotalWarriors, NewPlayable, NewIds.Num(), *Distribution);
+    return bValid && TotalWarriors == 20 && NewPlayable == 10 && NewIds.Num() == 10;
 }
 
 void UNSPrototypeTestRunner::Finish(const bool bSuccess, const FString& Marker,

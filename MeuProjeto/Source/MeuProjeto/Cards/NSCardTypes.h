@@ -62,17 +62,17 @@ enum class ENSCardAbility : uint8
     TeslaTower,
     SteamMortar,
     GiantElectromagnet,
-    RailCannon
-    ,SekhmetFury
-    ,AnubisSpear
-    ,ThothScribe
-    ,KhepriScarab
-    ,SobekChampion
-    ,SootSaboteur
-    ,BrassAutomaton
-    ,TeslaEngineer
-    ,RailGunner
-    ,SteamFieldMedic
+    RailCannon,
+    SekhmetFury,
+    AnubisSpear,
+    ThothScribe,
+    KhepriScarab,
+    SobekChampion,
+    SootSaboteur,
+    BrassAutomaton,
+    TeslaEngineer,
+    RailGunner,
+    SteamFieldMedic
 };
 
 FORCEINLINE bool NSIsOffensiveFieldMagic(const ENSCardAbility Ability)

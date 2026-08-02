@@ -111,6 +111,16 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
                 ? AttackDamage * static_cast<float>(GetActiveMemberCount())
                 : AttackDamage * ActiveCombatAttackMultiplier;
             EffectiveDamage *= ChampionAttackMultiplier * SynergyDamageMultiplier;
+            if (!bAttackField && Ability == ENSCardAbility::AnubisSpear)
+            {
+                EffectiveDamage += Target->GetMaxHealth() *
+                    GetAbilityParameter(TEXT("max_health_damage_ratio"), 0.025f);
+                if (Target->GetHealth() / FMath::Max(1.0f, Target->GetMaxHealth()) <=
+                    GetAbilityParameter(TEXT("execute_threshold"), 0.16f))
+                    EffectiveDamage *= 1.45f;
+            }
+            if (!bAttackField && Ability == ENSCardAbility::SootSaboteur && CombatAttackCount == 0)
+                EffectiveDamage *= 1.0f + GetAbilityParameter(TEXT("opening_blast_ratio"), 0.35f);
             bool bCritical = false;
             const float AbilityCritChance = Ability == ENSCardAbility::BastetCritical
                 ? GetAbilityParameter(TEXT("critical_chance"), 0.35f) : 0.0f;
@@ -179,10 +189,50 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
                     }
                 }
             }
+            if (!bAttackField && Ability == ENSCardAbility::SobekChampion)
+                HealUnit(EffectiveDamage * GetAbilityParameter(TEXT("lifesteal"), 0.06f));
+            if (!bAttackField && Ability == ENSCardAbility::ThothScribe && Target->IsUnitAlive())
+                Target->ApplyCombatDebuff(1.0f,
+                    1.0f + GetAbilityParameter(TEXT("enemy_interval_debuff"), 0.08f), 1.5f);
+            if (!bAttackField && Ability == ENSCardAbility::BrassAutomaton &&
+                Target->IsUnitAlive() && CombatAttackCount == 0)
+                Target->ApplyForcedMovement(FVector2D(bInvasionAttacker ? -1.0f : 1.0f, 0.0f),
+                    GetAbilityParameter(TEXT("push_distance"), 0.4f), 0.25f);
+            if (!bAttackField && Ability == ENSCardAbility::TeslaEngineer &&
+                CombatCoordinator.IsValid())
+            {
+                TArray<ANSBoardUnit*> Enemies;
+                CombatCoordinator->GetEnemies(Team, Enemies);
+                ANSBoardUnit* Secondary = nullptr;
+                for (ANSBoardUnit* Enemy : Enemies)
+                    if (Enemy && Enemy != Target && Enemy->IsUnitAlive())
+                    { Secondary = Enemy; break; }
+                if (Secondary)
+                    Secondary->ReceiveUnitDamage(EffectiveDamage *
+                        GetAbilityParameter(TEXT("chain_ratio"), 0.45f), this);
+            }
+            if (!bAttackField && Ability == ENSCardAbility::SteamFieldMedic &&
+                CombatCoordinator.IsValid())
+            {
+                TArray<ANSBoardUnit*> Allies;
+                CombatCoordinator->GetAllies(this, Allies);
+                ANSBoardUnit* Wounded = nullptr;
+                for (ANSBoardUnit* Ally : Allies)
+                    if (Ally && Ally->IsUnitAlive() && Ally->GetHealth() < Ally->GetMaxHealth() &&
+                        (!Wounded || Ally->GetHealth() / Ally->GetMaxHealth() <
+                            Wounded->GetHealth() / Wounded->GetMaxHealth())) Wounded = Ally;
+                if (Wounded)
+                    Wounded->HealUnit(GetAbilityParameter(TEXT("heal_amount"), 5.0f) * UnitLevel);
+            }
+            ++CombatAttackCount;
             AttackCooldown = AttackInterval * (TemporaryBuffRemaining > 0.0f
                 ? TemporaryAttackIntervalMultiplier : 1.0f) *
                 (CombatDebuffRemaining > 0.0f ? CombatAttackIntervalMultiplier : 1.0f) *
                 SynergyAttackIntervalMultiplier;
+            if (Ability == ENSCardAbility::SekhmetFury &&
+                Health / FMath::Max(1.0f, MaxHealth) <=
+                    GetAbilityParameter(TEXT("low_health_threshold"), 0.5f))
+                AttackCooldown /= GetAbilityParameter(TEXT("low_health_attack_speed"), 1.18f);
             bAttackedDuringCombat = true;
         }
         return;
@@ -247,7 +297,7 @@ void ANSBoardUnit::InitializeUnit(const ENSBoardUnitKind NewKind, const ENSBoard
     Team = NewTeam;
     GridRow = FMath::Clamp(NewRow, 0, NSBoardGrid::Rows - 1);
     GridColumn = FMath::Clamp(NewColumn, 0, NSBoardGrid::TotalColumns - 1);
-    Variant = FMath::Clamp(NewVariant, 1, 5);
+    Variant = FMath::Clamp(NewVariant, 1, 10);
     UnitLevel = FMath::Clamp(NewLevel, 1, 5);
     StackCount = Kind == ENSBoardUnitKind::Soldier ? FMath::Max(1, NewStackCount) : 1;
     Ability = NewAbility;
@@ -432,6 +482,8 @@ void ANSBoardUnit::BeginAutoCombat()
     ActiveCombatAttackMultiplier = PendingCombatAttackMultiplier;
     PendingCombatAttackMultiplier = 1.0f;
     AttackCooldown = CombatRandom.FRandRange(0.0f, 0.18f);
+    CombatAttackCount = 0;
+    bReviveConsumed = false;
     CurrentTarget.Reset();
     CurrentFieldTarget.Reset();
 }
@@ -447,6 +499,10 @@ void ANSBoardUnit::ResetForPreparation()
     bMovedDuringCombat = false;
     bAttackedDuringCombat = false;
     Shield = PermanentShieldBonus;
+    if (Ability == ENSCardAbility::KhepriScarab)
+        Shield += MaxHealth * GetAbilityParameter(TEXT("shield_ratio"), 0.12f);
+    CombatAttackCount = 0;
+    bReviveConsumed = false;
     TemporaryMoveMultiplier = 1.0f;
     TemporaryAttackIntervalMultiplier = 1.0f;
     TemporaryBuffRemaining = 0.0f;
@@ -523,6 +579,17 @@ void ANSBoardUnit::ApplyDamageInternal(float Damage)
     EmitVisualGameplayEvent(ENSVisualGameplayEventType::DamageReceived, Damage);
     if (Health <= 0.0f)
     {
+        if (Ability == ENSCardAbility::KhepriScarab && !bReviveConsumed)
+        {
+            bReviveConsumed = true;
+            Health = MaxHealth * GetAbilityParameter(TEXT("revive_health_ratio"), 0.28f);
+            bAlive = true;
+            if (UNSVisualEffectSubsystem* Effects = GetWorld()
+                ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+                Effects->EmitNamed(TEXT("shield_gain"), ENSVisualEffectType::Shield,
+                    FVector2D(VisualColumn, VisualRow), FVector2D(VisualColumn, VisualRow), 0.72f);
+            return;
+        }
         bAlive = false;
         bInCombat = false;
         CurrentTarget.Reset();
@@ -956,6 +1023,12 @@ float ANSBoardUnit::GetAbilityParameter(const FName Parameter, const float Fallb
     {
         return Fallback;
     }
+    if (bSpecializationChosen)
+        if (const FNSSpecializationDefinition* Specialization =
+            Definition->Specializations.FindByPredicate([this](const FNSSpecializationDefinition& Entry)
+            { return Entry.SpecializationId == SpecializationId; }))
+            if (const float* SpecializedValue = Specialization->AbilityParameters.Find(Parameter))
+                return *SpecializedValue;
     const float* Value = Definition->AbilityParameters.Find(Parameter);
     return Value ? *Value : Fallback;
 }

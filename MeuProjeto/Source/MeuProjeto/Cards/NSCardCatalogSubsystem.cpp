@@ -369,7 +369,7 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
 
 bool UNSCardCatalogSubsystem::ValidateCatalog()
 {
-    bool bValid = CardsById.Num() == 24 && DecksByTheme.Num() == 2 &&
+    bool bValid = CardsById.Num() == 34 && DecksByTheme.Num() == 2 &&
         Balance.CardLevelMultipliers.Num() == 5 && Balance.FieldLevelMultipliers.Num() == 3 &&
         Balance.BaseLevels.Num() == 3 && Balance.InitialGold >= 0 && Balance.GoldPerRound >= 0;
     for (const TPair<ENSDeckTheme, FNSDeckDefinition>& DeckPair : DecksByTheme)
@@ -395,7 +395,7 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
                 else if (Card->Type == ENSCardType::Field) ++Fields;
             }
         }
-        bValid &= SeenIds.Num() == 12 && Warriors == 5 && Supports == 3 && Fields == 4 &&
+        bValid &= SeenIds.Num() == 17 && Warriors == 10 && Supports == 3 && Fields == 4 &&
             ActiveSupports == 0;
     }
     for (const TPair<FName, FNSCardDefinition>& Pair : CardsById)
@@ -409,7 +409,15 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
         {
             bValid &= Card.BaseHealth > 0.0f && Card.BaseDamage > 0.0f && Card.MoveSpeed > 0.0f &&
                 Card.AttackInterval > 0.0f && Card.AttackRange > 0.0f &&
-                Card.CombatRole != ENSCombatRole::None && Card.MaxLevel == 5;
+                Card.CombatRole != ENSCombatRole::None && Card.MaxLevel == 5 &&
+                Card.Specializations.Num() == 2;
+            if (Card.Specializations.Num() == 2)
+                bValid &= Card.Specializations[0].SpecializationId !=
+                    Card.Specializations[1].SpecializationId &&
+                    !Card.Specializations[0].SpecializationId.IsNone() &&
+                    !Card.Specializations[1].SpecializationId.IsNone() &&
+                    !Card.Specializations[0].CapstoneDescription.IsEmpty() &&
+                    !Card.Specializations[1].CapstoneDescription.IsEmpty();
         }
         else if (Card.Type == ENSCardType::Support)
             bValid &= Card.MaxLevel == 1 &&

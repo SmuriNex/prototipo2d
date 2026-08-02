@@ -250,6 +250,8 @@ private:
     bool bMovedDuringCombat = false;
     bool bAttackedDuringCombat = false;
     bool bForceNextUpgradeFailureForTest = false;
+    bool bReviveConsumed = false;
+    int32 CombatAttackCount = 0;
     TWeakObjectPtr<ANSBoardUnit> CurrentTarget;
     TWeakObjectPtr<ANSBoardField> CurrentFieldTarget;
     TWeakObjectPtr<UNSCombatCoordinatorComponent> CombatCoordinator;

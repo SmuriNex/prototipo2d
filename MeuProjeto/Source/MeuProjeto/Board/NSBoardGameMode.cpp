@@ -151,7 +151,7 @@ void ANSBoardGameMode::BeginPlay()
             return;
         }
         UE_LOG(LogTemp, Display,
-            TEXT("DATA_LOAD_TEST_SUCCESS: Cards=24 Factions=2 Pool=Infinite Rarities=4 Balance=true DuplicateIds=false"));
+            TEXT("DATA_LOAD_TEST_SUCCESS: Cards=34 Factions=2 Warriors=20 Pool=Infinite Rarities=4 Balance=true DuplicateIds=false"));
         FPlatformMisc::RequestExitWithStatus(false, 0);
         return;
     }

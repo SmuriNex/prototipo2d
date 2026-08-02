@@ -329,3 +329,20 @@ O histórico das iterações antigas foi movido para `_Arquivo/2026-07-prototipo
 - Build `MeuProjetoEditor Win64 Development` aprovada.
 - Testes aprovados: `DataLoadTest`, `BranchEvolutionTest`, `BranchMergeRulesTest`, `EvolutionTest=Rules`, `EvolutionTest=Hand`, `EvolutionTest=Field`, `MergeTransactionTest` e `PermanentBuffTest`.
 - Documentação criada: `Docs/Evolucoes_Ramificadas.md`.
+
+## 2026-08-01 — elenco ampliado para vinte Guerreiros
+
+- Terras do Faraó recebeu Guerreira de Sekhmet, Lança de Anúbis, Escriba de Thoth, Escaravelho de Khepri e Campeão de Sobek.
+- Era do Vapor recebeu Sabotador de Fuligem, Autômato de Latão, Engenheira Tesla, Artilheiro de Trilhos e Médica de Campo a Vapor.
+- Cada Facção agora possui exatamente dez Guerreiros ativos com distribuição 2 Comuns, 3 Incomuns, 3 Raros e 2 Épicos.
+- Os JSONs e decks contêm 34 cartas totais: vinte Guerreiros, seis Suportes preservados fora do pool e oito Campos.
+- Os dez novos possuem atributos, custo, peso, função, habilidade-base, tags, duas especializações e Capstone. Todos entram no pool infinito, podem ser comprados, implantados e participar do combate.
+- Implementadas identidades-base: aceleração de Sekhmet, execução de Anúbis, atraso de Thoth, renascimento de Khepri, roubo de Vida de Sobek, abertura explosiva do Sabotador, empurrão do Autômato, corrente Tesla e cura da Médica.
+- `WarriorRosterValidationTest` aprovado: 20/20, dez novos jogáveis, IDs únicos, duas especializações, Capstones, atributos e raridades.
+- Regressões aprovadas: `DataLoadTest`, `BranchEvolutionTest` e `BranchMergeRulesTest`.
+- Build `MeuProjetoEditor Win64 Development` aprovada.
+- Documentos criados: `Docs/Guerreiros_Terras_do_Farao.md` e `Docs/Guerreiros_Era_do_Vapor.md`.
+
+### Limitação conhecida desta fase
+
+- Os dez novos ainda usam fallback visual. Sprites isolados, Idle/Walk, retratos e perfis próprios de VFX serão produzidos e validados na fase visual; por isso nenhuma captura foi apresentada como se a arte já estivesse pronta.
