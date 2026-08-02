@@ -37,6 +37,7 @@ void UNSDeckComponent::InitializeTestDeck()
 void UNSDeckComponent::InitializeDeck(const ENSDeckTheme DeckTheme)
 {
     DrawPile.Reset(); Hand.Reset(); DiscardPile.Reset(); DeployedCards.Reset();
+    PendingMarketRewards.Reset();
     InitialWarriorCount = 0; InitialSupportCount = 0; InitialFieldCount = 0;
     RecruitmentFocus = FNSRecruitmentFocusState();
     RecruitmentFocusRound = INDEX_NONE;
@@ -264,6 +265,11 @@ void UNSDeckComponent::DrawToHand(const int32 TargetHandSize)
 {
     SanitizeUnavailableCards(false);
     const int32 Target = FMath::Clamp(TargetHandSize, 0, 5);
+    while (Hand.Num() < Target && !PendingMarketRewards.IsEmpty())
+    {
+        Hand.Add(PendingMarketRewards[0]);
+        PendingMarketRewards.RemoveAt(0);
+    }
     while (Hand.Num() < Target)
     {
         FNSCardInstance Drawn;
@@ -271,6 +277,45 @@ void UNSDeckComponent::DrawToHand(const int32 TargetHandSize)
         Hand.Add(MoveTemp(Drawn));
     }
     EnsureUsableHand();
+}
+
+bool UNSDeckComponent::GrantWarMarketCard(const ENSCardType Type,
+    const ENSCardRarity PreferredRarity, FNSCardInstance& OutCard, bool& bOutQueued)
+{
+    bOutQueued = false;
+    if (Type != ENSCardType::Warrior && Type != ENSCardType::Field) return false;
+    TArray<const FNSCardDefinition*> Cards;
+    if (const UNSCardCatalogSubsystem* Catalog = GetCatalog())
+        Catalog->GetCardsForDeck(SelectedDeckTheme, Cards, true);
+    Cards.RemoveAll([Type](const FNSCardDefinition* Card)
+        { return !Card || Card->Type != Type; });
+    TArray<const FNSCardDefinition*> Preferred = Cards.FilterByPredicate(
+        [PreferredRarity](const FNSCardDefinition* Card)
+        { return Card && Card->Rarity == PreferredRarity; });
+    const TArray<const FNSCardDefinition*>& Pool = Preferred.IsEmpty() ? Cards : Preferred;
+    if (Pool.IsEmpty()) return false;
+    float TotalWeight = 0.0f;
+    for (const FNSCardDefinition* Card : Pool) TotalWeight += GetEffectiveCardWeight(*Card);
+    float Roll = PoolRandom.FRandRange(0.0f, TotalWeight);
+    const FNSCardDefinition* Selected = Pool.Last();
+    for (const FNSCardDefinition* Card : Pool)
+    {
+        Roll -= GetEffectiveCardWeight(*Card);
+        if (Roll <= 0.0f) { Selected = Card; break; }
+    }
+    OutCard.InstanceId = FGuid::NewGuid();
+    OutCard.CardId = Selected->CardId;
+    OutCard.Level = 1;
+    OutCard.CopiesRepresented = 1;
+    DiscoveredWarriors.Add(Selected->Type == ENSCardType::Warrior
+        ? Selected->CardId : NAME_None);
+    DiscoveredWarriors.Remove(NAME_None);
+    if (Hand.Num() < 5) Hand.Add(OutCard);
+    else { PendingMarketRewards.Add(OutCard); bOutQueued = true; }
+    UE_LOG(LogTemp, Display,
+        TEXT("WAR_MARKET_CARD_GRANTED: Card=%s Queued=%s"), *OutCard.CardId.ToString(),
+        bOutQueued ? TEXT("true") : TEXT("false"));
+    return true;
 }
 
 int32 UNSDeckComponent::GetDeployedGoldCost() const

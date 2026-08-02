@@ -16,6 +16,7 @@
 #include "Strategy/NSBotStrategyDirector.h"
 #include "Strategy/NSStrategicCatalogSubsystem.h"
 #include "Strategy/NSWarCouncilComponent.h"
+#include "Strategy/NSWarMarketComponent.h"
 #include "Engine/GameInstance.h"
 #include "TimerManager.h"
 #include "Units/NSBoardUnit.h"
@@ -46,6 +47,8 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
         RequestedTest = TEXT("WarriorRosterValidationTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("RecruitmentFocusTest")))
         RequestedTest = TEXT("RecruitmentFocusTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("WarMarketTest")))
+        RequestedTest = TEXT("WarMarketTest");
     else return false;
     FTimerHandle Handle;
     GetWorld()->GetTimerManager().SetTimer(Handle, this,
@@ -71,6 +74,8 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunWarriorRosterValidationTest(Details);
     else if (RequestedTest == TEXT("RecruitmentFocusTest"))
         bSuccess = RunRecruitmentFocusTest(Details);
+    else if (RequestedTest == TEXT("WarMarketTest"))
+        bSuccess = RunWarMarketTest(Details);
     Finish(bSuccess, RequestedTest.ToUpper(), Details);
 }
 
@@ -445,6 +450,71 @@ bool UNSPrototypeTestRunner::RunRecruitmentFocusTest(FString& OutDetails) const
         bNewRoundFree ? TEXT("true") : TEXT("false"),
         bProtectedDraw ? TEXT("true") : TEXT("false"));
     return bFree && bPaid && bNewRoundFree && bProtectedDraw && bWeightedNotGuaranteed;
+}
+
+bool UNSPrototypeTestRunner::RunWarMarketTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    ANSBoardGameMode* Mode = PC && PC->GetWorld()
+        ? PC->GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    UNSWarMarketComponent* Market = Mode ? Mode->GetWarMarket() : nullptr;
+    UNSBotStrategyDirector* Director = Mode ? Mode->GetBotStrategyDirector() : nullptr;
+    UNSDeckComponent* Deck = PC ? PC->GetDeckComponent() : nullptr;
+    ANSBoardPlayerState* State = PC ? PC->GetPlayerState<ANSBoardPlayerState>() : nullptr;
+    if (!Market || !Director || !Deck || !State)
+    { OutDetails = TEXT("Market services unavailable"); return false; }
+    TArray<FNSMatchPlayerData> Players;
+    for (int32 Index = 0; Index < 8; ++Index)
+    {
+        FNSMatchPlayerData& Player = Players.Emplace_GetRef();
+        Player.PlayerIndex = Index;
+        Player.Health = Index == 0 ? 10 : (Index <= 2 ? 30 : 60);
+    }
+    const bool bStarted = Market->BeginMarket(Players, 5);
+    const bool bEightOffers = Market->GetOffers().Num() == 8;
+    const bool bRecoveryOrder = Market->GetPickOrder().Num() == 8 &&
+        Market->GetPickOrder()[0] == 0 && Market->GetPickOrder()[1] == 2 &&
+        Market->GetPickOrder()[2] == 1;
+    const int32 GoldOffer = Market->GetOffers().IndexOfByPredicate(
+        [](const FNSWarMarketOffer& Offer)
+        { return Offer.Type == ENSWarMarketOfferType::Gold; });
+    FNSWarMarketOffer Pick; FString Message;
+    const bool bLocalPick = Market->TryChooseOffer(0, GoldOffer, Pick, Message);
+    const int32 GoldBefore = State->GetGold();
+    if (bLocalPick) State->AddGold(Pick.Amount);
+    const bool bRewardApplied = State->GetGold() == GoldBefore + Pick.Amount;
+    FNSWarMarketOffer Rejected;
+    const bool bConsumedRejected = !Market->TryChooseOffer(
+        Market->GetCurrentPlayerIndex(), GoldOffer, Rejected, Message);
+    bool bBots = true;
+    while (!Market->IsComplete() && Market->GetCompletedPickCount() < 7)
+    {
+        FNSPersistentPlayerBoardState Board;
+        Board.PlayerIndex = Market->GetCurrentPlayerIndex();
+        const int32 Choice = Director->ChooseMarketOffer(Market->GetOffers(), Board, 5);
+        bBots &= Market->TryChooseOffer(Board.PlayerIndex, Choice, Pick, Message);
+    }
+    const bool bTimeout = !Market->IsComplete() &&
+        Market->AutoChooseFirstAvailable(Pick, Message) && Market->IsComplete();
+    Deck->InitializeDeck(ENSDeckTheme::LandsOfPharaoh);
+    Deck->ClearHandForTest();
+    FNSCardInstance CardReward; bool bQueued = true;
+    const bool bFactionReward = Deck->GrantWarMarketCard(ENSCardType::Warrior,
+        ENSCardRarity::Common, CardReward, bQueued) && !bQueued &&
+        Deck->GetCardDefinition(CardReward)->Deck == ENSDeckTheme::LandsOfPharaoh;
+    const bool bSchedule = Mode->GetMatchFlow()->GetEventAfterRound(5) ==
+        ENSStrategicEvent::WarMarket && Mode->GetMatchFlow()->GetEventAfterRound(6) ==
+        ENSStrategicEvent::None;
+    OutDetails = FString::Printf(TEXT("Offers=8 RecoveryOrder=%s Consumed=%s Bots=%s TimeoutAutopick=%s RewardApplied=%s FactionCard=%s ReturnSchedule=%s"),
+        bRecoveryOrder ? TEXT("true") : TEXT("false"),
+        bConsumedRejected ? TEXT("true") : TEXT("false"),
+        bBots ? TEXT("true") : TEXT("false"), bTimeout ? TEXT("true") : TEXT("false"),
+        bRewardApplied ? TEXT("true") : TEXT("false"),
+        bFactionReward ? TEXT("true") : TEXT("false"),
+        bSchedule ? TEXT("true") : TEXT("false"));
+    return bStarted && bEightOffers && bRecoveryOrder && bLocalPick &&
+        bConsumedRejected && bBots && bTimeout && bRewardApplied &&
+        bFactionReward && bSchedule;
 }
 
 void UNSPrototypeTestRunner::Finish(const bool bSuccess, const FString& Marker,

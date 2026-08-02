@@ -333,6 +333,10 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
     if (Root->TryGetNumberField(TEXT("war_market_duration"), Number)) Balance.WarMarketDuration = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("war_market_bot_pick_delay"), Number)) Balance.WarMarketBotPickDelay = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("war_market_gold_offer"), Number)) Balance.WarMarketGoldOffer = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("war_market_offer_count"), Number)) Balance.WarMarketOfferCount = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("war_market_warrior_offers"), Number)) Balance.WarMarketWarriorOffers = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("war_market_field_offers"), Number)) Balance.WarMarketFieldOffers = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("war_market_base_voucher_discount"), Number)) Balance.WarMarketBaseVoucherDiscount = FMath::RoundToInt(Number); else bValid = false;
     const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
     if (Root->TryGetArrayField(TEXT("card_level_multipliers"), Values) && Values)
         for (const TSharedPtr<FJsonValue>& Value : *Values) Balance.CardLevelMultipliers.Add(Value->AsNumber());

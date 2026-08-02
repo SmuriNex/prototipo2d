@@ -50,9 +50,17 @@ bool UNSBaseProgressionComponent::CanUpgrade(const ANSBoardPlayerState* PlayerSt
 
 bool UNSBaseProgressionComponent::TryUpgrade(ANSBoardPlayerState* PlayerState)
 {
-    if (!CanUpgrade(PlayerState)) return false;
-    const int32 Cost = GetNextUpgradeCost();
-    if (!PlayerState->TrySpendGold(Cost)) return false;
+    int32 PaidCost = 0;
+    return TryUpgradeWithDiscount(PlayerState, 0, PaidCost);
+}
+
+bool UNSBaseProgressionComponent::TryUpgradeWithDiscount(ANSBoardPlayerState* PlayerState,
+    const int32 Discount, int32& OutPaidCost)
+{
+    const int32 BaseCost = GetNextUpgradeCost();
+    if (!PlayerState || BaseCost < 0) return false;
+    OutPaidCost = FMath::Max(0, BaseCost - FMath::Max(0, Discount));
+    if (!PlayerState->TrySpendGold(OutPaidCost)) return false;
     ++CurrentLevel;
     return true;
 }

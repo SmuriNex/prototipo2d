@@ -21,6 +21,8 @@ public:
     int32 GetNextUpgradeCost() const;
     bool CanUpgrade(const ANSBoardPlayerState* PlayerState) const;
     bool TryUpgrade(ANSBoardPlayerState* PlayerState);
+    bool TryUpgradeWithDiscount(ANSBoardPlayerState* PlayerState, int32 Discount,
+        int32& OutPaidCost);
     void RollbackLastUpgrade(ANSBoardPlayerState* PlayerState, int32 Refund);
 
 private:

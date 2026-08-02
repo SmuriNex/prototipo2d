@@ -10,6 +10,7 @@
 #include "Match/NSMatchFlowComponent.h"
 #include "Strategy/NSBotStrategyDirector.h"
 #include "Strategy/NSWarCouncilComponent.h"
+#include "Strategy/NSWarMarketComponent.h"
 #include "Cards/NSDeckComponent.h"
 #include "Cards/NSCardCatalogSubsystem.h"
 #include "Core/NSMatchGameState.h"
@@ -42,6 +43,7 @@ ANSBoardGameMode::ANSBoardGameMode()
     MatchFlow = CreateDefaultSubobject<UNSMatchFlowComponent>(TEXT("MatchFlow"));
     BotStrategyDirector = CreateDefaultSubobject<UNSBotStrategyDirector>(TEXT("BotStrategyDirector"));
     WarCouncil = CreateDefaultSubobject<UNSWarCouncilComponent>(TEXT("WarCouncil"));
+    WarMarket = CreateDefaultSubobject<UNSWarMarketComponent>(TEXT("WarMarket"));
 }
 
 int32 ANSBoardGameMode::GetBaseLevel() const
@@ -53,8 +55,16 @@ bool ANSBoardGameMode::TryUpgradeBase(ANSBoardPlayerState* PlayerState)
 {
     ANSMatchGameState* MatchState = GetNSMatchGameState();
     if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation || !BaseProgression) return false;
-    const int32 UpgradeCost = BaseProgression->GetNextUpgradeCost();
-    if (!BaseProgression->TryUpgrade(PlayerState)) return false;
+    FNSPlayerStrategicState Strategic = WarCouncil
+        ? WarCouncil->GetPlayerState(0) : FNSPlayerStrategicState();
+    const int32 Discount = Strategic.BaseUpgradeVoucherDiscount;
+    int32 UpgradeCost = 0;
+    if (!BaseProgression->TryUpgradeWithDiscount(PlayerState, Discount, UpgradeCost)) return false;
+    if (Discount > 0)
+    {
+        Strategic.BaseUpgradeVoucherDiscount = 0;
+        if (WarCouncil) WarCouncil->RestorePlayerState(0, Strategic);
+    }
     if (!RefreshPlayerBaseSoldiers())
     {
         BaseProgression->RollbackLastUpgrade(PlayerState, UpgradeCost);
@@ -603,12 +613,166 @@ void ANSBoardGameMode::AdvanceAfterResolution()
     }
     if (Event == ENSStrategicEvent::WarMarket)
     {
-        // O Mercado entra em uma fase posterior. Ate la, o agendamento e
-        // reconhecido sem bloquear o loop existente.
-        UE_LOG(LogTemp, Display,
-            TEXT("WAR_MARKET_SCHEDULED_DEFERRED: Round=%d LoopContinues=true"),
-            MatchState->GetRoundNumber());
+        StartWarMarketPhase();
+        return;
     }
+    ContinueAfterStrategicEvent();
+}
+
+void ANSBoardGameMode::StartWarMarketPhase()
+{
+    ANSMatchGameState* MatchState = GetNSMatchGameState();
+    if (!MatchState || !WarMarket ||
+        !WarMarket->BeginMarket(MatchState->GetMatchPlayers(), MatchState->GetRoundNumber()))
+    { ContinueAfterStrategicEvent(); return; }
+    const float Duration = MatchFlow
+        ? MatchFlow->GetDuration(ENSMatchPhase::WarMarket) : 75.0f;
+    MatchState->SetPhase(ENSMatchPhase::WarMarket, Duration);
+    GetWorldTimerManager().SetTimer(PhaseTimer, this,
+        &ANSBoardGameMode::CompleteWarMarketPhase, Duration, false);
+    UE_LOG(LogTemp, Display, TEXT("MATCH_PHASE: Round=%d Phase=WarMarket Offers=8"),
+        MatchState->GetRoundNumber());
+    AdvanceWarMarketTurn();
+}
+
+void ANSBoardGameMode::AdvanceWarMarketTurn()
+{
+    if (!WarMarket) return;
+    if (WarMarket->IsComplete())
+    {
+        GetWorldTimerManager().ClearTimer(PhaseTimer);
+        CompleteWarMarketPhase();
+        return;
+    }
+    const int32 PlayerIndex = WarMarket->GetCurrentPlayerIndex();
+    if (PlayerIndex == 0 && !bMatchLoopTest)
+    {
+        UE_LOG(LogTemp, Display, TEXT("WAR_MARKET_LOCAL_TURN: WaitingForChoice=true"));
+        return;
+    }
+    const FNSPersistentPlayerBoardState* Board = PersistentBoards.Find(PlayerIndex);
+    const FNSPersistentPlayerBoardState Empty;
+    const int32 Gold = PlayerIndex == 0
+        ? (GetWorld()->GetFirstPlayerController() &&
+            GetWorld()->GetFirstPlayerController()->GetPlayerState<ANSBoardPlayerState>()
+            ? GetWorld()->GetFirstPlayerController()->GetPlayerState<ANSBoardPlayerState>()->GetGold() : 0)
+        : (BotBoards.Contains(PlayerIndex) ? BotBoards[PlayerIndex].Gold : 0);
+    int32 OfferIndex = BotStrategyDirector
+        ? BotStrategyDirector->ChooseMarketOffer(WarMarket->GetOffers(),
+            Board ? *Board : Empty, Gold) : INDEX_NONE;
+    FNSWarMarketOffer Offer;
+    FString Message;
+    if (!WarMarket->TryChooseOffer(PlayerIndex, OfferIndex, Offer, Message))
+        WarMarket->AutoChooseFirstAvailable(Offer, Message);
+    ApplyWarMarketOffer(PlayerIndex, Offer);
+    const UGameInstance* GI = GetGameInstance();
+    const UNSCardCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const float Delay = bMatchLoopTest ? 0.01f
+        : (Catalog ? Catalog->GetBalance().WarMarketBotPickDelay : 0.65f);
+    GetWorldTimerManager().SetTimer(WarMarketTurnTimer, this,
+        &ANSBoardGameMode::AdvanceWarMarketTurn, Delay, false);
+}
+
+bool ANSBoardGameMode::ChooseWarMarketOffer(const int32 OfferIndex, FString& OutMessage)
+{
+    const ANSMatchGameState* MatchState = GetNSMatchGameState();
+    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::WarMarket ||
+        !WarMarket || WarMarket->GetCurrentPlayerIndex() != 0)
+    { OutMessage = TEXT("Agora nao e sua vez no Mercado de Guerra."); return false; }
+    FNSWarMarketOffer Offer;
+    if (!WarMarket->TryChooseOffer(0, OfferIndex, Offer, OutMessage)) return false;
+    ApplyWarMarketOffer(0, Offer);
+    AdvanceWarMarketTurn();
+    return true;
+}
+
+void ANSBoardGameMode::ApplyWarMarketOffer(const int32 PlayerIndex,
+    const FNSWarMarketOffer& Offer)
+{
+    if (PlayerIndex == 0)
+    {
+        ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(
+            GetWorld()->GetFirstPlayerController());
+        ANSBoardPlayerState* PlayerState = Controller
+            ? Controller->GetPlayerState<ANSBoardPlayerState>() : nullptr;
+        if (Offer.Type == ENSWarMarketOfferType::Gold && PlayerState)
+            PlayerState->AddGold(Offer.Amount);
+        else if ((Offer.Type == ENSWarMarketOfferType::Warrior ||
+            Offer.Type == ENSWarMarketOfferType::Field) && Controller)
+        {
+            FNSCardInstance Reward; bool bQueued = false;
+            Controller->GetDeckComponent()->GrantWarMarketCard(
+                Offer.Type == ENSWarMarketOfferType::Warrior
+                    ? ENSCardType::Warrior : ENSCardType::Field,
+                Offer.Rarity, Reward, bQueued);
+        }
+        else
+        {
+            FNSPlayerStrategicState Strategic = WarCouncil
+                ? WarCouncil->GetPlayerState(0) : FNSPlayerStrategicState();
+            if (Offer.Type == ENSWarMarketOfferType::BaseVoucher)
+                Strategic.BaseUpgradeVoucherDiscount += Offer.Amount;
+            if (WarCouncil) WarCouncil->RestorePlayerState(0, Strategic);
+            if (Offer.Type == ENSWarMarketOfferType::CouncilSeal && WarCouncil)
+                WarCouncil->UpgradeOwnedDirectiveWithSeal(0);
+        }
+        RefreshLocalPersistentBoardState();
+        return;
+    }
+    FNSBotBoardState* Bot = BotBoards.Find(PlayerIndex);
+    if (!Bot) return;
+    if (Offer.Type == ENSWarMarketOfferType::Gold) Bot->Gold += Offer.Amount;
+    else if (Offer.Type == ENSWarMarketOfferType::Warrior)
+    {
+        if (Bot->WarriorCount < 4) ++Bot->WarriorCount;
+        else ++Bot->MarketWarriorUpgradeBonus;
+    }
+    else if (Offer.Type == ENSWarMarketOfferType::Field)
+    {
+        if (Bot->FieldCount < 2) ++Bot->FieldCount;
+        else Bot->Gold += 2;
+    }
+    else if (Offer.Type == ENSWarMarketOfferType::BaseVoucher)
+        Bot->Board.StrategicState.BaseUpgradeVoucherDiscount += Offer.Amount;
+    else if (Offer.Type == ENSWarMarketOfferType::CouncilSeal && WarCouncil)
+    {
+        WarCouncil->RestorePlayerState(PlayerIndex, Bot->Board.StrategicState);
+        WarCouncil->UpgradeOwnedDirectiveWithSeal(PlayerIndex);
+        Bot->Board.StrategicState = WarCouncil->GetPlayerState(PlayerIndex);
+    }
+    RebuildBotPersistentBoard(PlayerIndex, *Bot);
+    PersistentBoards.Add(PlayerIndex, Bot->Board);
+}
+
+void ANSBoardGameMode::CompleteWarMarketPhase()
+{
+    if (!WarMarket) { ContinueAfterStrategicEvent(); return; }
+    GetWorldTimerManager().ClearTimer(WarMarketTurnTimer);
+    while (!WarMarket->IsComplete())
+    {
+        const int32 PlayerIndex = WarMarket->GetCurrentPlayerIndex();
+        const FNSPersistentPlayerBoardState* Board = PersistentBoards.Find(PlayerIndex);
+        const FNSPersistentPlayerBoardState Empty;
+        const int32 Gold = PlayerIndex == 0
+            ? (GetWorld()->GetFirstPlayerController() &&
+                GetWorld()->GetFirstPlayerController()->GetPlayerState<ANSBoardPlayerState>()
+                ? GetWorld()->GetFirstPlayerController()->GetPlayerState<ANSBoardPlayerState>()->GetGold() : 0)
+            : (BotBoards.Contains(PlayerIndex) ? BotBoards[PlayerIndex].Gold : 0);
+        const int32 Best = BotStrategyDirector
+            ? BotStrategyDirector->ChooseMarketOffer(WarMarket->GetOffers(),
+                Board ? *Board : Empty, Gold) : INDEX_NONE;
+        FNSWarMarketOffer Offer; FString Message;
+        if (!WarMarket->TryChooseOffer(PlayerIndex, Best, Offer, Message))
+            WarMarket->AutoChooseFirstAvailable(Offer, Message);
+        ApplyWarMarketOffer(PlayerIndex, Offer);
+        UE_LOG(LogTemp, Display,
+            TEXT("WAR_MARKET_TIMEOUT_AUTOPICK: Player=P%d Offer=%s"),
+            PlayerIndex + 1, *Offer.DisplayName);
+    }
+    UE_LOG(LogTemp, Display,
+        TEXT("WAR_MARKET_COMPLETE: Picks=%d ReturnToPreparation=true"),
+        WarMarket->GetCompletedPickCount());
     ContinueAfterStrategicEvent();
 }
 
@@ -1458,6 +1622,8 @@ void ANSBoardGameMode::RebuildBotPersistentBoard(const int32 PlayerIndex,
             : NSBoardGrid::PlayerFrontColumn - 1;
         Warrior.Variant = Definition->UnitVariant;
         Warrior.Level = 1 + FMath::Min(2, Bot.LastPreparedRound / 5);
+        if (Index == 0) Warrior.Level = FMath::Clamp(
+            Warrior.Level + Bot.MarketWarriorUpgradeBonus, 1, 5);
         if (Warrior.Level >= 3 && BotStrategyDirector && Definition->Specializations.Num() == 2)
         {
             Warrior.SpecializationId = BotStrategyDirector->ChooseSpecialization(*Definition, Board);

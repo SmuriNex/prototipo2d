@@ -15,6 +15,7 @@ class ANSBoardArenaActor;
 class UNSMatchFlowComponent;
 class UNSBotStrategyDirector;
 class UNSWarCouncilComponent;
+class UNSWarMarketComponent;
 
 struct FNSRoundPairing
 {
@@ -33,6 +34,7 @@ struct FNSBotBoardState
     int32 WarriorCount = 1;
     int32 FieldCount = 0;
     int32 LastPreparedRound = 0;
+    int32 MarketWarriorUpgradeBonus = 0;
     FNSPersistentPlayerBoardState Board;
 };
 
@@ -54,6 +56,7 @@ public:
     UNSMatchFlowComponent* GetMatchFlow() const { return MatchFlow; }
     UNSBotStrategyDirector* GetBotStrategyDirector() const { return BotStrategyDirector; }
     UNSWarCouncilComponent* GetWarCouncil() const { return WarCouncil; }
+    UNSWarMarketComponent* GetWarMarket() const { return WarMarket; }
 
     bool StartMatchWithSelectedDeck(ENSDeckTheme DeckTheme);
     bool TryUpgradeBase(ANSBoardPlayerState* PlayerState);
@@ -74,6 +77,7 @@ public:
     bool ChooseWarCouncilDirective(FName DirectiveId, const FGuid& TargetInstanceId,
         FString& OutMessage);
     bool SetLocalRecruitmentFocus(FName CardId, FString& OutMessage);
+    bool ChooseWarMarketOffer(int32 OfferIndex, FString& OutMessage);
 
 private:
     void StartPreparationPhase();
@@ -83,6 +87,10 @@ private:
     void AdvanceAfterResolution();
     void StartWarCouncilPhase();
     void CompleteWarCouncilPhase();
+    void StartWarMarketPhase();
+    void AdvanceWarMarketTurn();
+    void CompleteWarMarketPhase();
+    void ApplyWarMarketOffer(int32 PlayerIndex, const FNSWarMarketOffer& Offer);
     void ContinueAfterStrategicEvent();
     void StartMatchEndedPhase();
     void RestartMatch();
@@ -117,6 +125,7 @@ private:
     void FinishBoardTest();
 
     FTimerHandle PhaseTimer;
+    FTimerHandle WarMarketTurnTimer;
     TArray<FNSRoundPairing> CurrentPairings;
     TMap<int32, FNSBotBoardState> BotBoards;
     TMap<int32, FNSPersistentPlayerBoardState> PersistentBoards;
@@ -149,5 +158,6 @@ private:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSMatchFlowComponent> MatchFlow;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBotStrategyDirector> BotStrategyDirector;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarCouncilComponent> WarCouncil;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarMarketComponent> WarMarket;
     UPROPERTY(Transient) TObjectPtr<ANSBoardArenaActor> VisualArena;
 };

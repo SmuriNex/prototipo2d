@@ -340,6 +340,10 @@ struct MEUPROJETO_API FNSGameplayBalance
     UPROPERTY(BlueprintReadOnly) float WarMarketDuration = 75.0f;
     UPROPERTY(BlueprintReadOnly) float WarMarketBotPickDelay = 0.65f;
     UPROPERTY(BlueprintReadOnly) int32 WarMarketGoldOffer = 6;
+    UPROPERTY(BlueprintReadOnly) int32 WarMarketOfferCount = 8;
+    UPROPERTY(BlueprintReadOnly) int32 WarMarketWarriorOffers = 5;
+    UPROPERTY(BlueprintReadOnly) int32 WarMarketFieldOffers = 1;
+    UPROPERTY(BlueprintReadOnly) int32 WarMarketBaseVoucherDiscount = 4;
     UPROPERTY(BlueprintReadOnly) TArray<int32> WarCouncilRounds;
     UPROPERTY(BlueprintReadOnly) TArray<int32> WarMarketRounds;
     UPROPERTY(BlueprintReadOnly) TArray<float> CardLevelMultipliers;

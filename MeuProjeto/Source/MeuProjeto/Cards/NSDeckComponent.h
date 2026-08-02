@@ -42,6 +42,8 @@ public:
     bool RunAutomatedEvolutionRulesTest();
     bool DrawFactionCardForTest(FNSCardInstance& OutCard);
     bool AddCardToHandForTest(FName CardId);
+    bool GrantWarMarketCard(ENSCardType Type, ENSCardRarity PreferredRarity,
+        FNSCardInstance& OutCard, bool& bOutQueued);
     bool SetRecruitmentFocus(FName CardId, ANSBoardPlayerState* PlayerState,
         int32 Round, FString& OutMessage);
     void RestoreRecruitmentFocusState(const FNSRecruitmentFocusState& State,
@@ -85,6 +87,7 @@ private:
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") TArray<FNSCardInstance> Hand;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") TArray<FNSCardInstance> DiscardPile;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") TArray<FNSCardInstance> DeployedCards;
+    UPROPERTY(VisibleInstanceOnly, Category = "Deck") TArray<FNSCardInstance> PendingMarketRewards;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 InitialWarriorCount = 0;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 InitialSupportCount = 0;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 InitialFieldCount = 0;
