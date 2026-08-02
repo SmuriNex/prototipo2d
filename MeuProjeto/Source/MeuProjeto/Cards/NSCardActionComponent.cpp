@@ -62,7 +62,7 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
     if (!Unit) { OutMessage = TEXT("Falha ao criar o Guerreiro"); return false; }
     Unit->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player, Row, Column,
         Definition->UnitVariant, Card.Level, 1, Definition->VisualId, Definition->Ability,
-        Card.InstanceId, Card.CardId);
+        Card.InstanceId, Card.CardId, Card.SpecializationId, Card.bSpecializationChosen);
     if (!BoardState->RegisterUnit(Unit))
     { Unit->Destroy(); OutMessage = TEXT("O slot deixou de estar disponivel"); return false; }
     Coordinator->RegisterUnit(Unit);
@@ -249,8 +249,10 @@ bool UNSCardActionComponent::TryMergeHand(const int32 SourceIndex, const int32 T
     if (!Deck || !Deck->MergeHandCards(SourceIndex, TargetIndex, Upgraded))
     { OutMessage = TEXT("Para evoluir: mesma carta e mesmo nivel; Suporte nao evolui"); return false; }
     const FNSCardDefinition* Definition = Deck->GetCardDefinition(Upgraded);
-    OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d na mao"),
-        Definition ? *Definition->DisplayName : *Upgraded.CardId.ToString(), Upgraded.Level);
+    OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d na mao%s"),
+        Definition ? *Definition->DisplayName : *Upgraded.CardId.ToString(), Upgraded.Level,
+        Upgraded.Level == 3 && !Upgraded.bSpecializationChosen
+            ? TEXT(" - Especializacao pendente") : TEXT(""));
     return true;
 }
 
@@ -272,6 +274,50 @@ bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardU
     const FNSCardDefinition* Definition = Deck->GetCardDefinition(Upgraded);
     OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d no campo"),
         Definition ? *Definition->DisplayName : *Upgraded.CardId.ToString(), Upgraded.Level);
+    return true;
+}
+
+bool UNSCardActionComponent::TryChooseHandSpecialization(const int32 HandIndex,
+    const FName SpecializationId, FString& OutMessage)
+{
+    FNSCardInstance Card;
+    if (!Deck || !Deck->ChooseHandSpecialization(HandIndex, SpecializationId, Card))
+    { OutMessage = TEXT("Especializacao invalida ou ja escolhida"); return false; }
+    const FNSCardDefinition* Definition = Deck->GetCardDefinition(Card);
+    const FNSSpecializationDefinition* Specialization = Definition
+        ? Definition->Specializations.FindByPredicate([SpecializationId](
+            const FNSSpecializationDefinition& Entry)
+            { return Entry.SpecializationId == SpecializationId; }) : nullptr;
+    OutMessage = FString::Printf(TEXT("Especializacao escolhida: %s"),
+        Specialization ? *Specialization->DisplayName : *SpecializationId.ToString());
+    return true;
+}
+
+bool UNSCardActionComponent::TryChooseUnitSpecialization(ANSBoardUnit* Unit,
+    const FName SpecializationId, FString& OutMessage)
+{
+    if (!Deck || !Unit || Unit->GetUnitLevel() < 3 || Unit->HasChosenSpecialization())
+    { OutMessage = TEXT("Este Guerreiro nao possui escolha pendente"); return false; }
+    const FNSCardInstance* Before = Deck->FindDeployedCard(Unit->GetSourceCardInstanceId());
+    const FNSCardDefinition* Definition = Before ? Deck->GetCardDefinition(*Before) : nullptr;
+    const bool bValid = Definition && Definition->Specializations.ContainsByPredicate(
+        [SpecializationId](const FNSSpecializationDefinition& Entry)
+        { return Entry.SpecializationId == SpecializationId; });
+    if (!bValid || !Unit->ChooseSpecialization(SpecializationId))
+    { OutMessage = TEXT("Especializacao invalida; estado preservado"); return false; }
+    FNSCardInstance Updated;
+    if (!Deck->ChooseDeployedSpecialization(Unit->GetSourceCardInstanceId(),
+        SpecializationId, Updated))
+    {
+        // A validacao anterior torna esta falha impossivel sem corrupcao externa.
+        OutMessage = TEXT("Falha ao persistir especializacao");
+        return false;
+    }
+    OutMessage = FString::Printf(TEXT("%s agora segue %s"),
+        Definition ? *Definition->DisplayName : *Updated.CardId.ToString(),
+        *SpecializationId.ToString());
+    if (ANSBoardGameMode* Mode = GetWorld()->GetAuthGameMode<ANSBoardGameMode>())
+        Mode->RefreshLocalPersistentBoardState();
     return true;
 }
 

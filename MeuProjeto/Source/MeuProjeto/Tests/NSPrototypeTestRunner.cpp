@@ -3,6 +3,8 @@
 #include "Board/NSBoardGameMode.h"
 #include "Board/NSBoardPlayerController.h"
 #include "Board/NSPersistentBoardState.h"
+#include "Board/NSBoardStateComponent.h"
+#include "Cards/NSCardActionComponent.h"
 #include "Cards/NSCardCatalogSubsystem.h"
 #include "Cards/NSDeckComponent.h"
 #include "Core/NSBoardPlayerState.h"
@@ -16,6 +18,7 @@
 #include "Strategy/NSWarCouncilComponent.h"
 #include "Engine/GameInstance.h"
 #include "TimerManager.h"
+#include "Units/NSBoardUnit.h"
 
 UNSPrototypeTestRunner::UNSPrototypeTestRunner()
 {
@@ -35,6 +38,10 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
         RequestedTest = TEXT("WarCouncilTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("SupportDirectiveMigrationTest")))
         RequestedTest = TEXT("SupportDirectiveMigrationTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("BranchEvolutionTest")))
+        RequestedTest = TEXT("BranchEvolutionTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("BranchMergeRulesTest")))
+        RequestedTest = TEXT("BranchMergeRulesTest");
     else return false;
     FTimerHandle Handle;
     GetWorld()->GetTimerManager().SetTimer(Handle, this,
@@ -52,6 +59,10 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunWarCouncilTest(Details);
     else if (RequestedTest == TEXT("SupportDirectiveMigrationTest"))
         bSuccess = RunSupportDirectiveMigrationTest(Details);
+    else if (RequestedTest == TEXT("BranchEvolutionTest"))
+        bSuccess = RunBranchEvolutionTest(Details);
+    else if (RequestedTest == TEXT("BranchMergeRulesTest"))
+        bSuccess = RunBranchMergeRulesTest(Details);
     Finish(bSuccess, RequestedTest.ToUpper(), Details);
 }
 
@@ -208,6 +219,116 @@ bool UNSPrototypeTestRunner::RunSupportDirectiveMigrationTest(FString& OutDetail
     OutDetails = FString::Printf(TEXT("LegacyDefinitions=%d/6 MigratedDirectives=%d/6 ActivePoolSupports=0 SanitizeNoGold=%s"),
         Preserved, Migrated, bSanitized ? TEXT("true") : TEXT("false"));
     return Preserved == 6 && Migrated == 6 && bNoActiveSupport && bSanitized;
+}
+
+bool UNSPrototypeTestRunner::RunBranchEvolutionTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    if (!PC || (!PC->SelectDeck(ENSDeckTheme::LandsOfPharaoh) &&
+        PC->GetSelectedDeckTheme() != ENSDeckTheme::LandsOfPharaoh))
+    { OutDetails = TEXT("Could not start Pharaoh test match"); return false; }
+    UNSDeckComponent* Deck = PC->GetDeckComponent();
+    UNSCardActionComponent* Actions = PC->GetCardActionComponent();
+    ANSBoardGameMode* Mode = PC->GetWorld()->GetAuthGameMode<ANSBoardGameMode>();
+    if (!Deck || !Actions || !Mode)
+    { OutDetails = TEXT("Deck, Actions, or GameMode unavailable"); return false; }
+    const FName CardId = TEXT("pharaoh_bastet_assassin");
+    const FNSCardDefinition* Definition = Deck->GetCardDefinition(CardId);
+    if (!Definition || Definition->Specializations.Num() != 2)
+    { OutDetails = TEXT("Two specialization definitions were not loaded"); return false; }
+    Deck->ClearHandForTest();
+    for (int32 Copy = 0; Copy < 4; ++Copy)
+        if (!Deck->AddCardToHandForTest(CardId))
+        { OutDetails = TEXT("Could not stage four copies"); return false; }
+    FNSCardInstance Result;
+    const bool bReachedLevel3 = Deck->MergeHandCards(0, 1, Result) &&
+        Deck->MergeHandCards(1, 2, Result) && Deck->MergeHandCards(0, 1, Result) &&
+        Result.Level == 3 && !Result.bSpecializationChosen;
+    const FName Branch = Definition->Specializations[0].SpecializationId;
+    FString Message;
+    const bool bChosen = bReachedLevel3 &&
+        Actions->TryChooseHandSpecialization(0, Branch, Message) &&
+        Deck->GetHand()[0].SpecializationId == Branch;
+    if (!bChosen || !PC->TryDeployWarriorCard(0, 0, 0))
+    { OutDetails = TEXT("NV3 choice or deployment failed"); return false; }
+    ANSBoardUnit* Unit = Mode->GetBoardState()->FindUnitAt(0, 0, ENSBoardUnitTeam::Player);
+    if (!Unit || Unit->GetSpecializationId() != Branch || !Unit->HasChosenSpecialization())
+    { OutDetails = TEXT("Deployed specialization was not restored"); return false; }
+    FNSBuffInstance Buff;
+    Buff.BuffId = FGuid::NewGuid();
+    Buff.DisplayName = TEXT("Branch Test");
+    Buff.Persistence = ENSBuffPersistence::PermanentMatch;
+    Buff.Modifiers.AttackMultiplier = 1.05f;
+    const bool bBuff = Unit->ApplyPermanentBuff(Buff) &&
+        Deck->SetDeployedPermanentBuffs(Unit->GetSourceCardInstanceId(), Unit->GetPermanentBuffs());
+    const bool bChampion = Actions->TryAssignChampion(Unit, Message) && Unit->IsChampion();
+    const FNSResolvedUnitStats Level3Stats = Unit->GetResolvedStats();
+    const bool bLevel5 = Unit->UpgradeToLevel(4) && Unit->UpgradeToLevel(5) &&
+        Unit->HasActiveCapstone();
+    const FNSResolvedUnitStats Level5Stats = Unit->GetResolvedStats();
+    Mode->RefreshLocalPersistentBoardState();
+    const FNSPersistentPlayerBoardState* Snapshot = Mode->GetPersistentBoards().Find(0);
+    const FNSPersistentUnitState* Stored = Snapshot ? Snapshot->Warriors.FindByPredicate(
+        [Unit](const FNSPersistentUnitState& Entry)
+        { return Entry.InstanceId == Unit->GetSourceCardInstanceId(); }) : nullptr;
+    const bool bPersistent = Stored && Stored->SpecializationId == Branch &&
+        Stored->bSpecializationChosen && Stored->bChampion && Stored->PermanentBuffs.Num() == 1;
+    OutDetails = FString::Printf(TEXT("NV3Pending=true Options=2 Choice=true Deployed=true Snapshot=%s Champion=%s PermanentBuff=%s NV5Capstone=%s StatsChanged=%s"),
+        bPersistent ? TEXT("true") : TEXT("false"), bChampion ? TEXT("true") : TEXT("false"),
+        bBuff ? TEXT("true") : TEXT("false"), bLevel5 ? TEXT("true") : TEXT("false"),
+        Level5Stats.Attack > Level3Stats.Attack ? TEXT("true") : TEXT("false"));
+    return bPersistent && bChampion && bBuff && bLevel5 && Level5Stats.Attack > Level3Stats.Attack;
+}
+
+bool UNSPrototypeTestRunner::RunBranchMergeRulesTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UNSDeckComponent* Deck = PC ? PC->GetDeckComponent() : nullptr;
+    ANSBoardPlayerState* State = PC ? PC->GetPlayerState<ANSBoardPlayerState>() : nullptr;
+    if (!Deck || !State)
+    { OutDetails = TEXT("Deck or PlayerState unavailable"); return false; }
+    Deck->InitializeDeck(ENSDeckTheme::SteamAge);
+    const FName CardId = TEXT("steam_boiler_worker");
+    const FNSCardDefinition* Definition = Deck->GetCardDefinition(CardId);
+    if (!Definition || Definition->Specializations.Num() != 2)
+    { OutDetails = TEXT("Steam branches unavailable"); return false; }
+    auto BuildLevel3 = [Deck, CardId](const FName Branch) -> bool
+    {
+        const int32 Start = Deck->GetHand().Num();
+        for (int32 Copy = 0; Copy < 4; ++Copy)
+            if (!Deck->AddCardToHandForTest(CardId)) return false;
+        FNSCardInstance Result;
+        if (!Deck->MergeHandCards(Start, Start + 1, Result) ||
+            !Deck->MergeHandCards(Start + 1, Start + 2, Result) ||
+            !Deck->MergeHandCards(Start, Start + 1, Result)) return false;
+        return Deck->ChooseHandSpecialization(Start, Branch, Result);
+    };
+    const FName BranchA = Definition->Specializations[0].SpecializationId;
+    const FName BranchB = Definition->Specializations[1].SpecializationId;
+    Deck->ClearHandForTest();
+    const bool bDifferentBuilt = BuildLevel3(BranchA) && BuildLevel3(BranchB);
+    const int32 GoldBefore = State->GetGold();
+    const int32 HandBefore = Deck->GetHand().Num();
+    FNSCardInstance Result;
+    const bool bDifferentRejected = bDifferentBuilt &&
+        !Deck->CanMergeHandCards(0, 1) && !Deck->MergeHandCards(0, 1, Result) &&
+        Deck->GetHand().Num() == HandBefore && State->GetGold() == GoldBefore;
+
+    Deck->ClearHandForTest();
+    bool bSameBranchToLevel5 = true;
+    for (int32 Copy = 0; Copy < 4; ++Copy) bSameBranchToLevel5 &= BuildLevel3(BranchA);
+    bSameBranchToLevel5 &= Deck->MergeHandCards(0, 1, Result) && Result.Level == 4 &&
+        Result.SpecializationId == BranchA;
+    bSameBranchToLevel5 &= Deck->MergeHandCards(1, 2, Result) && Result.Level == 4 &&
+        Deck->MergeHandCards(0, 1, Result) && Result.Level == 5 &&
+        Result.SpecializationId == BranchA && Result.bSpecializationChosen;
+    OutDetails = FString::Printf(TEXT("DifferentRejected=%s TransactionPreserved=%s SameBranchNV5=%s CapstoneData=%s"),
+        bDifferentRejected ? TEXT("true") : TEXT("false"),
+        Deck->GetHand().Num() == 1 ? TEXT("true") : TEXT("false"),
+        bSameBranchToLevel5 ? TEXT("true") : TEXT("false"),
+        !Definition->Specializations[0].CapstoneDescription.IsEmpty() ? TEXT("true") : TEXT("false"));
+    return bDifferentRejected && bSameBranchToLevel5 &&
+        !Definition->Specializations[0].CapstoneDescription.IsEmpty();
 }
 
 void UNSPrototypeTestRunner::Finish(const bool bSuccess, const FString& Marker,

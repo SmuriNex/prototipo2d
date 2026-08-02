@@ -233,12 +233,15 @@ void ANSBoardUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
     DOREPLIFETIME(ANSBoardUnit, Health);
     DOREPLIFETIME(ANSBoardUnit, MaxHealth);
     DOREPLIFETIME(ANSBoardUnit, bAlive);
+    DOREPLIFETIME(ANSBoardUnit, SpecializationId);
+    DOREPLIFETIME(ANSBoardUnit, bSpecializationChosen);
 }
 
 void ANSBoardUnit::InitializeUnit(const ENSBoardUnitKind NewKind, const ENSBoardUnitTeam NewTeam,
     const int32 NewRow, const int32 NewColumn, const int32 NewVariant, const int32 NewLevel,
     const int32 NewStackCount, const FName NewVisualId, const ENSCardAbility NewAbility,
-    const FGuid NewSourceCardInstanceId, const FName NewCardId)
+    const FGuid NewSourceCardInstanceId, const FName NewCardId,
+    const FName NewSpecializationId, const bool bNewSpecializationChosen)
 {
     Kind = NewKind;
     Team = NewTeam;
@@ -249,6 +252,8 @@ void ANSBoardUnit::InitializeUnit(const ENSBoardUnitKind NewKind, const ENSBoard
     StackCount = Kind == ENSBoardUnitKind::Soldier ? FMath::Max(1, NewStackCount) : 1;
     Ability = NewAbility;
     CardId = NewCardId;
+    SpecializationId = NewSpecializationId;
+    bSpecializationChosen = bNewSpecializationChosen && !SpecializationId.IsNone();
     SourceCardInstanceId = NewSourceCardInstanceId;
     CombatRandomSeed = HashCombine(GetTypeHash(CardId),
         HashCombine(GetTypeHash(GridRow), GetTypeHash(GridColumn))) & 0x7fffffff;
@@ -295,7 +300,8 @@ bool ANSBoardUnit::UpgradeToLevel(const int32 NewLevel)
         bForceNextUpgradeFailureForTest = false;
         return false;
     }
-    if (Kind != ENSBoardUnitKind::Warrior || NewLevel != UnitLevel + 1 || NewLevel > 5)
+    if (Kind != ENSBoardUnitKind::Warrior || NewLevel != UnitLevel + 1 || NewLevel > 5 ||
+        (NewLevel >= 4 && (!bSpecializationChosen || SpecializationId.IsNone())))
     {
         return false;
     }
@@ -306,6 +312,28 @@ bool ANSBoardUnit::UpgradeToLevel(const int32 NewLevel)
     if (VisualComponent) VisualComponent->RefreshDefinition();
     EmitVisualGameplayEvent(ENSVisualGameplayEventType::Evolved,
         static_cast<float>(UnitLevel), TEXT("WarriorLevel"));
+    return true;
+}
+
+bool ANSBoardUnit::ChooseSpecialization(const FName NewSpecializationId)
+{
+    if (Kind != ENSBoardUnitKind::Warrior || UnitLevel < 3 ||
+        NewSpecializationId.IsNone() || bSpecializationChosen) return false;
+    const UGameInstance* GameInstance = GetGameInstance();
+    const UNSCardCatalogSubsystem* Catalog = GameInstance
+        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(CardId) : nullptr;
+    if (!Definition || !Definition->Specializations.ContainsByPredicate(
+        [NewSpecializationId](const FNSSpecializationDefinition& Specialization)
+        { return Specialization.SpecializationId == NewSpecializationId; })) return false;
+    const float PreviousHealthRatio = MaxHealth > 0.0f ? Health / MaxHealth : 1.0f;
+    SpecializationId = NewSpecializationId;
+    bSpecializationChosen = true;
+    ConfigureStats();
+    Health = FMath::Clamp(MaxHealth * PreviousHealthRatio, 1.0f, MaxHealth);
+    if (VisualComponent) VisualComponent->RefreshDefinition();
+    EmitVisualGameplayEvent(ENSVisualGameplayEventType::Evolved,
+        static_cast<float>(UnitLevel), TEXT("Specialization"));
     return true;
 }
 
@@ -751,6 +779,29 @@ void ANSBoardUnit::ConfigureStats()
         MaxHealth = MemberMaxHealth;
         AttackDamage = BaseDamage * LevelMultiplier;
         MoveSpeed = BaseSpeed;
+    }
+    if (Kind == ENSBoardUnitKind::Warrior && bSpecializationChosen && Catalog)
+    {
+        if (const FNSCardDefinition* Definition = Catalog->FindCard(CardId))
+        {
+            if (const FNSSpecializationDefinition* Specialization =
+                Definition->Specializations.FindByPredicate([this](
+                    const FNSSpecializationDefinition& Entry)
+                    { return Entry.SpecializationId == SpecializationId; }))
+            {
+                auto ApplyModifiers = [this](const FNSBuffModifiers& Modifiers)
+                {
+                    MemberMaxHealth *= FMath::Max(0.1f, Modifiers.MaxHealthMultiplier);
+                    MaxHealth *= FMath::Max(0.1f, Modifiers.MaxHealthMultiplier);
+                    AttackDamage *= FMath::Max(0.1f, Modifiers.AttackMultiplier);
+                    MoveSpeed *= FMath::Max(0.1f, Modifiers.MoveSpeedMultiplier);
+                    AttackInterval /= FMath::Max(0.1f, Modifiers.AttackSpeedMultiplier);
+                    AttackRange += Modifiers.RangeBonus;
+                };
+                ApplyModifiers(Specialization->Modifiers);
+                if (UnitLevel >= 5) ApplyModifiers(Specialization->CapstoneModifiers);
+            }
+        }
     }
     MemberMaxHealth *= PermanentHealthMultiplier;
     MaxHealth *= PermanentHealthMultiplier;

@@ -926,6 +926,8 @@ FNSPersistentPlayerBoardState ANSBoardGameMode::CaptureLiveLocalBoard() const
         State.BuffAttackIntervalMultiplier = Unit->GetTemporaryAttackIntervalMultiplier();
         State.BuffRemaining = Unit->GetTemporaryBuffRemaining();
         State.bChampion = Unit->IsChampion();
+        State.SpecializationId = Unit->GetSpecializationId();
+        State.bSpecializationChosen = Unit->HasChosenSpecialization();
         State.PermanentBuffs = Unit->GetPermanentBuffs();
         if (State.bChampion) Result.ChampionInstanceId = State.InstanceId;
         if (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier)
@@ -989,7 +991,8 @@ void ANSBoardGameMode::InstantiateBoard(const FNSPersistentPlayerBoardState& Boa
         ANSBoardUnit* Unit = GetWorld()->SpawnActor<ANSBoardUnit>();
         if (!Unit) return;
         Unit->InitializeUnit(State.Kind, Team, State.Row, Column, State.Variant,
-            State.Level, 1, State.VisualId, State.Ability, State.InstanceId, State.CardId);
+            State.Level, 1, State.VisualId, State.Ability, State.InstanceId, State.CardId,
+            State.SpecializationId, State.bSpecializationChosen);
         Unit->ConfigureFormation(State.FormationIndex, State.FormationCount);
         Unit->SetBaseStatMultiplier(State.BaseStatMultiplier);
         Unit->RestorePermanentBuffs(State.PermanentBuffs);
@@ -1423,6 +1426,11 @@ void ANSBoardGameMode::RebuildBotPersistentBoard(const int32 PlayerIndex,
             : NSBoardGrid::PlayerFrontColumn - 1;
         Warrior.Variant = Definition->UnitVariant;
         Warrior.Level = 1 + FMath::Min(2, Bot.LastPreparedRound / 5);
+        if (Warrior.Level >= 3 && BotStrategyDirector && Definition->Specializations.Num() == 2)
+        {
+            Warrior.SpecializationId = BotStrategyDirector->ChooseSpecialization(*Definition, Board);
+            Warrior.bSpecializationChosen = !Warrior.SpecializationId.IsNone();
+        }
         Warrior.bChampion = Index == 0;
         if (Warrior.bChampion) Board.ChampionInstanceId = Warrior.InstanceId;
     }

@@ -22,6 +22,10 @@ public:
     bool TryMergeHand(int32 SourceIndex, int32 TargetIndex, FString& OutMessage);
     bool TryMergeIntoUnit(int32 SourceIndex, ANSBoardUnit* TargetUnit, FString& OutMessage);
     bool TryMergeIntoField(int32 SourceIndex, ANSBoardField* TargetField, FString& OutMessage);
+    bool TryChooseHandSpecialization(int32 HandIndex, FName SpecializationId,
+        FString& OutMessage);
+    bool TryChooseUnitSpecialization(ANSBoardUnit* Unit, FName SpecializationId,
+        FString& OutMessage);
     bool TryReposition(ANSBoardUnit* Unit, int32 NewRow, int32 NewColumn, FString& OutMessage);
     bool TryRepositionField(ANSBoardField* Field, int32 NewRow, int32 NewColumn,
         FString& OutMessage);

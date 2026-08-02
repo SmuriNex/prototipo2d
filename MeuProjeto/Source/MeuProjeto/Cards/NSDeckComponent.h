@@ -26,6 +26,10 @@ public:
     bool CanMergeHandCardWithDeployed(int32 SourceIndex, const FGuid& TargetInstanceId) const;
     bool MergeHandCardIntoDeployed(int32 SourceIndex, const FGuid& TargetInstanceId,
         FNSCardInstance& OutUpgradedCard);
+    bool ChooseHandSpecialization(int32 HandIndex, FName SpecializationId,
+        FNSCardInstance& OutCard);
+    bool ChooseDeployedSpecialization(const FGuid& InstanceId, FName SpecializationId,
+        FNSCardInstance& OutCard);
     bool RemoveDeployedCardForSale(const FGuid& InstanceId, FNSCardInstance& OutRemovedCard);
     void RestoreDeployedCardAfterFailedSale(const FNSCardInstance& Card);
     const FNSCardInstance* FindDeployedCard(const FGuid& InstanceId) const;
@@ -52,6 +56,9 @@ public:
     FName GetSelectedBaseVisualId() const;
 
 private:
+    bool CanMergeInstances(const FNSCardInstance& Source,
+        const FNSCardInstance& Target) const;
+    bool IsValidSpecialization(const FNSCardInstance& Card, FName SpecializationId) const;
     UNSCardCatalogSubsystem* GetCatalog() const;
     bool BuildDeckFromCatalog(ENSDeckTheme DeckTheme);
     const FNSCardDefinition* ChooseWeightedCard(bool bRequireBoardPlayable);

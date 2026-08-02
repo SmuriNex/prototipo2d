@@ -68,6 +68,23 @@ void UNSEntityInspectionPanel::ShowUnit(const ANSBoardUnit* Unit)
     FString Info = Unit->GetActiveSynergySources().IsEmpty() ? TEXT("SINERGIAS: nenhuma")
         : FString::Printf(TEXT("SINERGIAS: %s"), *FString::JoinBy(Unit->GetActiveSynergySources(),
             TEXT(", "), [](const FName N) { return N.ToString(); }));
+    const UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(Unit->GetCardId()) : nullptr;
+    if (Unit->GetUnitLevel() >= 3 && !Unit->HasChosenSpecialization())
+    {
+        Info += TEXT("\nESPECIALIZAÇÃO: pendente");
+    }
+    else if (Definition && Unit->HasChosenSpecialization())
+    {
+        const FNSSpecializationDefinition* Specialization = Definition->Specializations.FindByPredicate(
+            [Unit](const FNSSpecializationDefinition& Entry)
+            { return Entry.SpecializationId == Unit->GetSpecializationId(); });
+        Info += FString::Printf(TEXT("\nESPECIALIZAÇÃO: %s%s"),
+            Specialization ? *Specialization->DisplayName : *Unit->GetSpecializationId().ToString(),
+            Unit->HasActiveCapstone() ? TEXT("  •  CAPSTONE ATIVA") : TEXT(""));
+    }
     Info += TEXT("\nEFEITOS:");
     for (const FNSBuffInstance& Buff : Buffs)
         Info += FString::Printf(TEXT("\n• %s [%s]"), *Buff.DisplayName,

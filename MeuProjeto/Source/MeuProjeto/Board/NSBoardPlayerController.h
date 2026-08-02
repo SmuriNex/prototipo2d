@@ -21,6 +21,7 @@ public:
     ANSBoardPlayerController();
 
     UNSDeckComponent* GetDeckComponent() const { return DeckComponent; }
+    UNSCardActionComponent* GetCardActionComponent() const { return CardActions; }
     bool IsDraggingCard() const { return bDraggingCard; }
     bool IsDraggingUnit() const { return bDraggingUnit; }
     bool IsDraggingField() const { return bDraggingField; }

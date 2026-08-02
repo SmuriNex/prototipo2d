@@ -222,6 +222,7 @@ struct MEUPROJETO_API FNSSpecializationDefinition
     UPROPERTY(BlueprintReadOnly) FString CapstoneDescription;
     UPROPERTY(BlueprintReadOnly) FName VisualId = NAME_None;
     UPROPERTY(BlueprintReadOnly) FNSBuffModifiers Modifiers;
+    UPROPERTY(BlueprintReadOnly) FNSBuffModifiers CapstoneModifiers;
     UPROPERTY(BlueprintReadOnly) TMap<FName, float> AbilityParameters;
 };
 

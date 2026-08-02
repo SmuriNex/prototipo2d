@@ -177,6 +177,56 @@ bool UNSCardCatalogSubsystem::LoadCardsFile(const FString& RelativePath,
                 Definition.AbilityParameters.Add(FName(Parameter.Key), Parameter.Value->AsNumber());
             }
         }
+        const TArray<TSharedPtr<FJsonValue>>* Specializations = nullptr;
+        if (Object->TryGetArrayField(TEXT("specializations"), Specializations) && Specializations)
+        {
+            auto ParseModifiers = [](const TSharedPtr<FJsonObject>& Source,
+                FNSBuffModifiers& Out)
+            {
+                if (!Source.IsValid()) return;
+                double Value = 0.0;
+                if (Source->TryGetNumberField(TEXT("attack_multiplier"), Value)) Out.AttackMultiplier = Value;
+                if (Source->TryGetNumberField(TEXT("defense_bonus"), Value)) Out.DefenseBonus = Value;
+                if (Source->TryGetNumberField(TEXT("health_multiplier"), Value)) Out.MaxHealthMultiplier = Value;
+                if (Source->TryGetNumberField(TEXT("move_multiplier"), Value)) Out.MoveSpeedMultiplier = Value;
+                if (Source->TryGetNumberField(TEXT("attack_speed_multiplier"), Value)) Out.AttackSpeedMultiplier = Value;
+                if (Source->TryGetNumberField(TEXT("range_bonus"), Value)) Out.RangeBonus = Value;
+                if (Source->TryGetNumberField(TEXT("critical_chance_bonus"), Value)) Out.CriticalChanceBonus = Value;
+                if (Source->TryGetNumberField(TEXT("critical_damage_multiplier"), Value)) Out.CriticalDamageMultiplier = Value;
+                if (Source->TryGetNumberField(TEXT("shield_ratio"), Value)) Out.ShieldBonus = Value;
+            };
+            for (const TSharedPtr<FJsonValue>& SpecializationValue : *Specializations)
+            {
+                const TSharedPtr<FJsonObject> SpecializationObject = SpecializationValue->AsObject();
+                if (!SpecializationObject.IsValid()) { bValid = false; continue; }
+                FNSSpecializationDefinition Specialization;
+                FString Id, Visual;
+                bValid &= SpecializationObject->TryGetStringField(TEXT("specialization_id"), Id);
+                bValid &= SpecializationObject->TryGetStringField(TEXT("display_name"), Specialization.DisplayName);
+                bValid &= SpecializationObject->TryGetStringField(TEXT("short_name"), Specialization.ShortName);
+                bValid &= SpecializationObject->TryGetStringField(TEXT("description"), Specialization.Description);
+                bValid &= SpecializationObject->TryGetStringField(TEXT("capstone_description"), Specialization.CapstoneDescription);
+                SpecializationObject->TryGetStringField(TEXT("visual_id"), Visual);
+                Specialization.SpecializationId = FName(Id);
+                Specialization.VisualId = FName(Visual);
+                const TSharedPtr<FJsonObject>* ModifierObject = nullptr;
+                if (SpecializationObject->TryGetObjectField(TEXT("modifiers"), ModifierObject) && ModifierObject)
+                    ParseModifiers(*ModifierObject, Specialization.Modifiers);
+                const TSharedPtr<FJsonObject>* CapstoneObject = nullptr;
+                if (SpecializationObject->TryGetObjectField(TEXT("capstone_modifiers"), CapstoneObject) && CapstoneObject)
+                    ParseModifiers(*CapstoneObject, Specialization.CapstoneModifiers);
+                const TSharedPtr<FJsonObject>* SpecializationParameters = nullptr;
+                if (SpecializationObject->TryGetObjectField(TEXT("ability_parameters"), SpecializationParameters) && SpecializationParameters)
+                    for (const TPair<FString, TSharedPtr<FJsonValue>>& Parameter : (*SpecializationParameters)->Values)
+                        Specialization.AbilityParameters.Add(FName(Parameter.Key), Parameter.Value->AsNumber());
+                if (Specialization.SpecializationId.IsNone()) bValid = false;
+                Definition.Specializations.Add(MoveTemp(Specialization));
+            }
+        }
+        const TArray<TSharedPtr<FJsonValue>>* SynergyTags = nullptr;
+        if (Object->TryGetArrayField(TEXT("synergy_tags"), SynergyTags) && SynergyTags)
+            for (const TSharedPtr<FJsonValue>& Tag : *SynergyTags)
+                Definition.SynergyTags.Add(FName(Tag->AsString()));
         if (Definition.CardId.IsNone() || CardsById.Contains(Definition.CardId))
         {
             ValidationErrors.Add(FString::Printf(TEXT("Duplicate or empty CardId: %s"), *CardId));

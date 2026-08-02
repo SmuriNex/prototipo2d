@@ -750,7 +750,8 @@ bool ANSBoardPlayerController::TryDeployWarriorCard(const int32 HandIndex, const
 
     NewUnit->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
         Row, Column, CardDefinition->UnitVariant, CardPreview.Level, 1,
-        CardDefinition->VisualId, CardDefinition->Ability, CardPreview.InstanceId, CardPreview.CardId);
+        CardDefinition->VisualId, CardDefinition->Ability, CardPreview.InstanceId,
+        CardPreview.CardId, CardPreview.SpecializationId, CardPreview.bSpecializationChosen);
     ANSBoardGameMode* BoardGameMode = GetWorld()->GetAuthGameMode<ANSBoardGameMode>();
     UNSBoardStateComponent* BoardState = BoardGameMode ? BoardGameMode->GetBoardState() : nullptr;
     UNSCombatCoordinatorComponent* CombatCoordinator = BoardGameMode

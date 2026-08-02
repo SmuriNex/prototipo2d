@@ -41,12 +41,14 @@ public:
         int32 NewRow, int32 NewColumn, int32 NewVariant = 1, int32 NewLevel = 1,
         int32 NewStackCount = 1, FName NewVisualId = NAME_None,
         ENSCardAbility NewAbility = ENSCardAbility::None, FGuid NewSourceCardInstanceId = FGuid(),
-        FName NewCardId = NAME_None);
+        FName NewCardId = NAME_None, FName NewSpecializationId = NAME_None,
+        bool bNewSpecializationChosen = false);
     UFUNCTION(BlueprintCallable, Category = "Board Unit")
     void SetStackCount(int32 NewStackCount, bool bRestoreHealth = true);
     void SetBaseStatMultiplier(float NewMultiplier);
     void ConfigureFormation(int32 NewFormationIndex, int32 NewFormationCount);
     bool UpgradeToLevel(int32 NewLevel);
+    bool ChooseSpecialization(FName NewSpecializationId);
     void RestoreLevelForTransaction(int32 PreviousLevel);
     void ForceNextUpgradeFailureForTest() { bForceNextUpgradeFailureForTest = true; }
     void SetGridCell(int32 NewRow, int32 NewColumn);
@@ -114,6 +116,9 @@ public:
     float GetTemporaryMoveMultiplier() const { return TemporaryMoveMultiplier; }
     float GetTemporaryAttackIntervalMultiplier() const { return TemporaryAttackIntervalMultiplier; }
     bool IsChampion() const { return bChampion; }
+    FName GetSpecializationId() const { return SpecializationId; }
+    bool HasChosenSpecialization() const { return bSpecializationChosen; }
+    bool HasActiveCapstone() const { return bSpecializationChosen && UnitLevel >= 5; }
     bool IsInvasionAttacker() const { return bInvasionAttacker; }
     bool WasRecentlyPulled() const { return RecentlyPulledRemaining > 0.0f; }
     int32 GetActiveSynergyCount() const { return ActiveSynergySources.Num(); }
@@ -166,6 +171,12 @@ private:
 
     UPROPERTY(Replicated)
     FName CardId = NAME_None;
+
+    UPROPERTY(Replicated)
+    FName SpecializationId = NAME_None;
+
+    UPROPERTY(Replicated)
+    bool bSpecializationChosen = false;
 
     UPROPERTY(Replicated)
     FGuid SourceCardInstanceId;

@@ -317,3 +317,15 @@ O histórico das iterações antigas foi movido para `_Arquivo/2026-07-prototipo
 
 - `Riquezas do Nilo` concede provisoriamente 2 de Ouro no momento da escolha; os valores definitivos serão lidos por tier do catálogo na etapa de balanceamento.
 - O Mercado de Guerra já possui calendário reconhecido, mas por enquanto apenas deixa o loop continuar. A fase coletiva e suas ofertas serão implementadas na etapa própria.
+
+## 2026-08-01 — evolução ramificada dos dez Guerreiros atuais
+
+- O catálogo passou a carregar duas especializações, tags de sinergia, modificadores próprios, parâmetros comportamentais e Capstone de cada Guerreiro.
+- Os cinco Guerreiros atuais de cada Facção receberam dois ramos originais conforme o GDD, totalizando vinte especializações funcionais nesta fase.
+- NV2 + NV2 gera NV3 pendente. NV3/NV4 somente fundem com especialização escolhida e IDs iguais; ramos diferentes são recusados antes de qualquer mutação.
+- A escolha persiste em carta, Actor, registro implantado e snapshot. Reposição, ataque, scouting, Campeão e buffs permanentes preservam o mesmo `InstanceId` e ramo.
+- NV5 ativa modificadores adicionais de Capstone. O painel de inspeção mostra especialização pendente, nome escolhido e `CAPSTONE ATIVA`.
+- Bots escolhem um ramo no NV3 por meio do `UNSBotStrategyDirector` e salvam a decisão no próprio tabuleiro persistente.
+- Build `MeuProjetoEditor Win64 Development` aprovada.
+- Testes aprovados: `DataLoadTest`, `BranchEvolutionTest`, `BranchMergeRulesTest`, `EvolutionTest=Rules`, `EvolutionTest=Hand`, `EvolutionTest=Field`, `MergeTransactionTest` e `PermanentBuffTest`.
+- Documentação criada: `Docs/Evolucoes_Ramificadas.md`.
