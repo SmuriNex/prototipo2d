@@ -26,6 +26,8 @@ private:
     bool RunWarriorRosterValidationTest(FString& OutDetails) const;
     bool RunRecruitmentFocusTest(FString& OutDetails) const;
     bool RunWarMarketTest(FString& OutDetails) const;
+    bool RunCombatSummaryTest(FString& OutDetails) const;
+    bool RunLocalTelemetryTest(FString& OutDetails) const;
     void Finish(bool bSuccess, const FString& Marker, const FString& Details) const;
     TWeakObjectPtr<ANSBoardPlayerController> Controller;
     FString RequestedTest;

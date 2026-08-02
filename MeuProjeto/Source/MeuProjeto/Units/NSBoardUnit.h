@@ -56,7 +56,7 @@ public:
     void BeginAutoCombat();
     void ResetForPreparation();
     void ReceiveUnitDamage(float Damage, ANSBoardUnit* DamageSource, bool bCritical = false);
-    void ReceiveFieldDamage(float Damage);
+    void ReceiveFieldDamage(float Damage, class ANSBoardField* DamageSource = nullptr);
     void ApplyShield(float Amount);
     void ApplyTemporaryBuff(float MoveMultiplier, float AttackIntervalMultiplier,
         float Duration, float MaxHealthDrainPerSecond = 0.0f);
@@ -128,6 +128,10 @@ public:
     int32 GetActiveSynergyCount() const { return ActiveSynergySources.Num(); }
     bool HasInvasionMomentum() const { return ControlResistanceRemaining > 0.0f && bInvasionAttacker; }
     const TArray<FName>& GetActiveSynergySources() const { return ActiveSynergySources; }
+    float GetCombatDamageDealt() const { return CombatDamageDealt; }
+    float GetCombatDamageReceived() const { return CombatDamageReceived; }
+    float GetCombatHealingDone() const { return CombatHealingDone; }
+    int32 GetCombatEliminations() const { return CombatEliminations; }
     float GetSynergyDamageMultiplier() const { return SynergyDamageMultiplier; }
     float GetSynergyDamageTakenMultiplier() const { return SynergyDamageTakenMultiplier; }
     float GetSynergyAttackIntervalMultiplier() const { return SynergyAttackIntervalMultiplier; }
@@ -137,6 +141,7 @@ public:
     UNSBoardUnitVisualComponent* GetVisualComponent() const { return VisualComponent; }
 
 private:
+    friend class UNSPrototypeTestRunner;
     ANSBoardUnit* FindNearestEnemy() const;
     ANSBoardField* FindNearestEnemyField() const;
     void ConfigureStats();
@@ -258,6 +263,10 @@ private:
     bool bForceNextUpgradeFailureForTest = false;
     bool bReviveConsumed = false;
     int32 CombatAttackCount = 0;
+    float CombatDamageDealt = 0.0f;
+    float CombatDamageReceived = 0.0f;
+    float CombatHealingDone = 0.0f;
+    int32 CombatEliminations = 0;
     TWeakObjectPtr<ANSBoardUnit> CurrentTarget;
     TWeakObjectPtr<ANSBoardField> CurrentFieldTarget;
     TWeakObjectPtr<UNSCombatCoordinatorComponent> CombatCoordinator;
@@ -270,7 +279,7 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Visual")
     TObjectPtr<UNSBoardUnitVisualComponent> VisualComponent;
 
-    void HealUnit(float Amount);
+    void HealUnit(float Amount, ANSBoardUnit* HealingSource = nullptr);
     void ApplyDamageInternal(float Damage);
     FVector2D GetFormationOffset() const;
     void RebuildPermanentModifiers();

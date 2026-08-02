@@ -183,7 +183,7 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
                             GetAbilityParameter(TEXT("heal_radius"), 1.35f))
                     {
                         Ally->HealUnit(GetAbilityParameter(TEXT("heal_amount"), 4.0f) *
-                            static_cast<float>(UnitLevel) * SynergyHealMultiplier);
+                            static_cast<float>(UnitLevel) * SynergyHealMultiplier, this);
                         if (UNSVisualEffectSubsystem* Effects = GetWorld()
                             ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
                             Effects->EmitNamed(TEXT("ra_heal"), ENSVisualEffectType::Heal,
@@ -193,7 +193,7 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
                 }
             }
             if (!bAttackField && Ability == ENSCardAbility::SobekChampion)
-                HealUnit(EffectiveDamage * GetAbilityParameter(TEXT("lifesteal"), 0.06f));
+                HealUnit(EffectiveDamage * GetAbilityParameter(TEXT("lifesteal"), 0.06f), this);
             if (!bAttackField && Ability == ENSCardAbility::ThothScribe && Target->IsUnitAlive())
                 Target->ApplyCombatDebuff(1.0f,
                     1.0f + GetAbilityParameter(TEXT("enemy_interval_debuff"), 0.08f), 1.5f);
@@ -225,7 +225,7 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
                         (!Wounded || Ally->GetHealth() / Ally->GetMaxHealth() <
                             Wounded->GetHealth() / Wounded->GetMaxHealth())) Wounded = Ally;
                 if (Wounded)
-                    Wounded->HealUnit(GetAbilityParameter(TEXT("heal_amount"), 5.0f) * UnitLevel);
+                    Wounded->HealUnit(GetAbilityParameter(TEXT("heal_amount"), 5.0f) * UnitLevel, this);
             }
             ++CombatAttackCount;
             AttackCooldown = AttackInterval * (TemporaryBuffRemaining > 0.0f
@@ -486,6 +486,10 @@ void ANSBoardUnit::BeginAutoCombat()
     PendingCombatAttackMultiplier = 1.0f;
     AttackCooldown = CombatRandom.FRandRange(0.0f, 0.18f);
     CombatAttackCount = 0;
+    CombatDamageDealt = 0.0f;
+    CombatDamageReceived = 0.0f;
+    CombatHealingDone = 0.0f;
+    CombatEliminations = 0;
     bReviveConsumed = false;
     CurrentTarget.Reset();
     CurrentFieldTarget.Reset();
@@ -550,15 +554,25 @@ void ANSBoardUnit::ReceiveUnitDamage(const float Damage, ANSBoardUnit* DamageSou
                 ENSVisualEffectType::Shield, FVector2D(VisualColumn, VisualRow),
                 FVector2D(VisualColumn, VisualRow), 0.36f);
 
+    const float DurabilityBefore = Health + Shield;
+    const bool bWasAlive = bAlive;
     ApplyDamageInternal(EffectiveDamage);
+    const float AppliedDamage = FMath::Max(0.0f, DurabilityBefore - (Health + Shield));
+    CombatDamageReceived += AppliedDamage;
+    DamageSource->CombatDamageDealt += AppliedDamage;
+    if (bWasAlive && !bAlive) ++DamageSource->CombatEliminations;
     if (VisualComponent) VisualComponent->NotifyDamage(EffectiveDamage, bCritical);
 }
 
-void ANSBoardUnit::ReceiveFieldDamage(const float Damage)
+void ANSBoardUnit::ReceiveFieldDamage(const float Damage, ANSBoardField* DamageSource)
 {
     if (bAlive && Damage > 0.0f)
     {
+        const float DurabilityBefore = Health + Shield;
         ApplyDamageInternal(Damage);
+        const float AppliedDamage = FMath::Max(0.0f, DurabilityBefore - (Health + Shield));
+        CombatDamageReceived += AppliedDamage;
+        if (DamageSource) DamageSource->RecordCombatDamage(AppliedDamage);
         if (VisualComponent) VisualComponent->NotifyDamage(Damage);
     }
 }
@@ -781,12 +795,13 @@ void ANSBoardUnit::ApplyForcedMovement(const FVector2D& Direction, const float D
     ForcedMovementRemaining = SafeDuration;
 }
 
-void ANSBoardUnit::HealUnit(const float Amount)
+void ANSBoardUnit::HealUnit(const float Amount, ANSBoardUnit* HealingSource)
 {
     if (bAlive && Amount > 0.0f)
     {
         const float Before = Health;
         Health = FMath::Min(MaxHealth, Health + Amount);
+        if (HealingSource) HealingSource->CombatHealingDone += Health - Before;
         if (VisualComponent && Health > Before)
             VisualComponent->NotifyHeal(Health - Before);
         if (Health > Before)

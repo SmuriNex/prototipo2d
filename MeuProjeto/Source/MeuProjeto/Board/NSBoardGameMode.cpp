@@ -6,11 +6,13 @@
 #include "Board/NSBoardPlayerController.h"
 #include "Board/NSBoardStateComponent.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
+#include "Combat/NSCombatSummaryComponent.h"
 #include "Base/NSBaseProgressionComponent.h"
 #include "Match/NSMatchFlowComponent.h"
 #include "Strategy/NSBotStrategyDirector.h"
 #include "Strategy/NSWarCouncilComponent.h"
 #include "Strategy/NSWarMarketComponent.h"
+#include "Telemetry/NSLocalTelemetrySubsystem.h"
 #include "Cards/NSDeckComponent.h"
 #include "Cards/NSCardCatalogSubsystem.h"
 #include "Core/NSMatchGameState.h"
@@ -44,6 +46,7 @@ ANSBoardGameMode::ANSBoardGameMode()
     BotStrategyDirector = CreateDefaultSubobject<UNSBotStrategyDirector>(TEXT("BotStrategyDirector"));
     WarCouncil = CreateDefaultSubobject<UNSWarCouncilComponent>(TEXT("WarCouncil"));
     WarMarket = CreateDefaultSubobject<UNSWarMarketComponent>(TEXT("WarMarket"));
+    CombatSummary = CreateDefaultSubobject<UNSCombatSummaryComponent>(TEXT("CombatSummary"));
 }
 
 int32 ANSBoardGameMode::GetBaseLevel() const
@@ -266,6 +269,10 @@ bool ANSBoardGameMode::StartMatchWithSelectedDeck(const ENSDeckTheme DeckTheme)
     MatchState->SetSelectedDeck(DeckTheme);
     PresentedFaction = DeckTheme;
     bMatchStarted = true;
+    if (UNSLocalTelemetrySubsystem* Telemetry = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSLocalTelemetrySubsystem>() : nullptr)
+        Telemetry->StartSession(DeckTheme == ENSDeckTheme::SteamAge
+            ? FName(TEXT("steam")) : FName(TEXT("pharaoh")));
     InitializeBotBoards();
     ResetBoardUnitsForMatch();
     StartPreparationPhase();
@@ -493,6 +500,8 @@ void ANSBoardGameMode::ResolveRound()
     }
 
     FString LocalResult = TEXT("Você não teve adversário nesta rodada");
+    bool bLocalWon = false;
+    int32 LocalHealthDamage = 0;
     for (const FNSRoundPairing& Pairing : CurrentPairings)
     {
         const bool bLocalPairing = Pairing.PlayerA == 0 || Pairing.PlayerB == 0;
@@ -559,6 +568,8 @@ void ANSBoardGameMode::ResolveRound()
         if (bLocalPairing)
         {
             const bool bLocalLost = LoserIndex == 0;
+            bLocalWon = !bLocalLost;
+            LocalHealthDamage = AppliedDamage;
             LocalResult = bLocalLost
                 ? FString::Printf(TEXT("DERROTA  -%d Vida  |  diferença: %d unidade(s)"), AppliedDamage, UnitDifference)
                 : FString::Printf(TEXT("VITÓRIA  adversário perdeu %d Vida  |  diferença: %d unidade(s)"), AppliedDamage, UnitDifference);
@@ -571,6 +582,15 @@ void ANSBoardGameMode::ResolveRound()
     }
 
     MatchState->SetLastRoundMessage(LocalResult);
+    if (CombatSummary)
+    {
+        CombatSummary->BuildSummary(CombatCoordinator,
+            WarCouncil ? WarCouncil->GetPlayerState(0) : FNSPlayerStrategicState(),
+            MatchState->GetRoundNumber(), bLocalWon, LocalHealthDamage);
+        if (UNSLocalTelemetrySubsystem* Telemetry = GetGameInstance()
+            ? GetGameInstance()->GetSubsystem<UNSLocalTelemetrySubsystem>() : nullptr)
+            Telemetry->RecordCombatSummary(CombatSummary->GetLastSummary());
+    }
     MatchState->RegisterResolvedRound();
 
     if (bUnitCombatTest)
@@ -639,6 +659,11 @@ void ANSBoardGameMode::StartWarMarketPhase()
         &ANSBoardGameMode::CompleteWarMarketPhase, Duration, false);
     UE_LOG(LogTemp, Display, TEXT("MATCH_PHASE: Round=%d Phase=WarMarket Offers=8"),
         MatchState->GetRoundNumber());
+    if (UNSLocalTelemetrySubsystem* Telemetry = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSLocalTelemetrySubsystem>() : nullptr)
+        Telemetry->RecordEvent(TEXT("war_market_presented"),
+            {{TEXT("round"), FString::FromInt(MatchState->GetRoundNumber())},
+             {TEXT("offer_count"), FString::FromInt(WarMarket->GetOffers().Num())}});
     AdvanceWarMarketTurn();
 }
 
@@ -690,6 +715,10 @@ bool ANSBoardGameMode::ChooseWarMarketOffer(const int32 OfferIndex, FString& Out
     FNSWarMarketOffer Offer;
     if (!WarMarket->TryChooseOffer(0, OfferIndex, Offer, OutMessage)) return false;
     ApplyWarMarketOffer(0, Offer);
+    if (UNSLocalTelemetrySubsystem* Telemetry = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSLocalTelemetrySubsystem>() : nullptr)
+        Telemetry->RecordEvent(TEXT("war_market_choice"),
+            {{TEXT("offer"), Offer.DisplayName}, {TEXT("offer_type"), FString::FromInt(static_cast<int32>(Offer.Type))}});
     AdvanceWarMarketTurn();
     return true;
 }
@@ -803,6 +832,13 @@ void ANSBoardGameMode::StartWarCouncilPhase()
         const FName FactionId = Theme == ENSDeckTheme::SteamAge ? FName(TEXT("steam"))
             : FName(TEXT("pharaoh"));
         if (!WarCouncil->BeginCouncil(Player.PlayerIndex, FactionId, Round)) continue;
+        if (Player.PlayerIndex == 0)
+            if (UNSLocalTelemetrySubsystem* Telemetry = GetGameInstance()
+                ? GetGameInstance()->GetSubsystem<UNSLocalTelemetrySubsystem>() : nullptr)
+                Telemetry->RecordEvent(TEXT("war_council_presented"),
+                    {{TEXT("round"), FString::FromInt(Round)},
+                     {TEXT("options"), FString::JoinBy(WarCouncil->GetPendingOptions(0), TEXT(","),
+                        [](const FNSWarCouncilDirective& D) { return D.DirectiveId.ToString(); })}});
         if (Player.PlayerIndex == 0 && !bMatchLoopTest) continue;
 
         const FNSPersistentPlayerBoardState EmptyBoard;
@@ -879,6 +915,11 @@ bool ANSBoardGameMode::ChooseWarCouncilDirective(const FName DirectiveId,
         if (ANSBoardPlayerState* State = GetWorld()->GetFirstPlayerController()
             ? GetWorld()->GetFirstPlayerController()->GetPlayerState<ANSBoardPlayerState>() : nullptr)
             State->AddGold(WarCouncil->GetImmediateGoldValue(0, DirectiveId));
+    if (UNSLocalTelemetrySubsystem* Telemetry = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSLocalTelemetrySubsystem>() : nullptr)
+        Telemetry->RecordEvent(TEXT("war_council_choice"),
+            {{TEXT("directive"), DirectiveId.ToString()},
+             {TEXT("target"), TargetInstanceId.IsValid() ? TEXT("warrior") : TEXT("none")}});
     GetWorldTimerManager().ClearTimer(PhaseTimer);
     CompleteWarCouncilPhase();
     return true;
@@ -905,6 +946,11 @@ bool ANSBoardGameMode::SetLocalRecruitmentFocus(const FName CardId,
         ? WarCouncil->GetPlayerState(0) : FNSPlayerStrategicState();
     Strategic.RecruitmentFocus = Deck->GetRecruitmentFocusState();
     if (WarCouncil) WarCouncil->RestorePlayerState(0, Strategic);
+    if (UNSLocalTelemetrySubsystem* Telemetry = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSLocalTelemetrySubsystem>() : nullptr)
+        Telemetry->RecordEvent(TEXT("recruitment_focus"),
+            {{TEXT("card"), CardId.ToString()},
+             {TEXT("round"), FString::FromInt(MatchState->GetRoundNumber())}});
     RefreshLocalPersistentBoardState();
     return true;
 }
@@ -1781,7 +1827,47 @@ void ANSBoardGameMode::StartStrategicUITest()
     GetWorldTimerManager().ClearTimer(PhaseTimer);
     ANSMatchGameState* State = GetNSMatchGameState();
     if (!State) { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
-    if (StrategicUITestMode.Equals(TEXT("Specialization"), ESearchCase::IgnoreCase))
+    if (StrategicUITestMode.Equals(TEXT("Summary"), ESearchCase::IgnoreCase))
+    {
+        UNSDeckComponent* Deck = Controller->GetDeckComponent();
+        const FNSCardDefinition* WarriorDef = Deck
+            ? Deck->GetCardDefinition(TEXT("pharaoh_bastet_assassin")) : nullptr;
+        const FNSCardDefinition* FieldDef = Deck
+            ? Deck->GetCardDefinition(TEXT("pharaoh_quicksand")) : nullptr;
+        if (!WarriorDef || !FieldDef || !CombatSummary)
+        { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
+        for (int32 Index = 0; Index < 3; ++Index)
+        {
+            ANSBoardUnit* Unit = GetWorld()->SpawnActor<ANSBoardUnit>();
+            ANSBoardUnit* Enemy = GetWorld()->SpawnActor<ANSBoardUnit>();
+            Unit->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
+                Index, 2, WarriorDef->UnitVariant, Index == 0 ? 3 : 1, 1,
+                WarriorDef->VisualId, WarriorDef->Ability, FGuid::NewGuid(), WarriorDef->CardId);
+            Enemy->InitializeUnit(ENSBoardUnitKind::Enemy, ENSBoardUnitTeam::Enemy,
+                Index, 5, Index + 1);
+            if (Index == 0)
+            {
+                Unit->ChooseSpecialization(WarriorDef->Specializations[0].SpecializationId);
+                Unit->SetChampion(true);
+            }
+            Unit->BeginAutoCombat(); Enemy->BeginAutoCombat();
+            Enemy->ReceiveUnitDamage(24.0f + Index * 12.0f, Unit);
+            Unit->ReceiveUnitDamage(12.0f + Index * 5.0f, Enemy);
+            CombatCoordinator->RegisterUnit(Unit);
+            CombatCoordinator->RegisterUnit(Enemy);
+        }
+        ANSBoardField* Field = GetWorld()->SpawnActor<ANSBoardField>();
+        FNSCardInstance FieldCard;
+        FieldCard.InstanceId = FGuid::NewGuid(); FieldCard.CardId = FieldDef->CardId;
+        Field->InitializeField(3, 1, FieldCard, *FieldDef, ENSBoardUnitTeam::Player);
+        Field->RecordCombatDamage(42.0f);
+        CombatCoordinator->RegisterField(Field);
+        FNSPlayerStrategicState Strategic;
+        Strategic.Directives.AddDefaulted_GetRef().DirectiveId = TEXT("pharaoh_ritual_embalming");
+        CombatSummary->BuildSummary(CombatCoordinator, Strategic, 4, true, 9);
+        State->SetPhase(ENSMatchPhase::Resolution, 20.0f);
+    }
+    else if (StrategicUITestMode.Equals(TEXT("Specialization"), ESearchCase::IgnoreCase))
     {
         UNSDeckComponent* Deck = Controller->GetDeckComponent();
         if (!Deck)
@@ -1819,6 +1905,8 @@ void ANSBoardGameMode::CaptureStrategicUITest()
 {
     const FString Name = StrategicUITestMode.Equals(TEXT("Market"), ESearchCase::IgnoreCase)
         ? TEXT("WarMarketUI.png")
+        : StrategicUITestMode.Equals(TEXT("Summary"), ESearchCase::IgnoreCase)
+            ? TEXT("CombatSummaryUI.png")
         : StrategicUITestMode.Equals(TEXT("Specialization"), ESearchCase::IgnoreCase)
             ? TEXT("SpecializationUI.png") : TEXT("WarCouncilUI.png");
     const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), Name);

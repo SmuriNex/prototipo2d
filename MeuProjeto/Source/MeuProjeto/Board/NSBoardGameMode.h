@@ -16,6 +16,7 @@ class UNSMatchFlowComponent;
 class UNSBotStrategyDirector;
 class UNSWarCouncilComponent;
 class UNSWarMarketComponent;
+class UNSCombatSummaryComponent;
 
 struct FNSRoundPairing
 {
@@ -57,6 +58,7 @@ public:
     UNSBotStrategyDirector* GetBotStrategyDirector() const { return BotStrategyDirector; }
     UNSWarCouncilComponent* GetWarCouncil() const { return WarCouncil; }
     UNSWarMarketComponent* GetWarMarket() const { return WarMarket; }
+    UNSCombatSummaryComponent* GetCombatSummary() const { return CombatSummary; }
 
     bool StartMatchWithSelectedDeck(ENSDeckTheme DeckTheme);
     bool TryUpgradeBase(ANSBoardPlayerState* PlayerState);
@@ -163,5 +165,6 @@ private:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBotStrategyDirector> BotStrategyDirector;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarCouncilComponent> WarCouncil;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarMarketComponent> WarMarket;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSCombatSummaryComponent> CombatSummary;
     UPROPERTY(Transient) TObjectPtr<ANSBoardArenaActor> VisualArena;
 };

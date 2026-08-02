@@ -116,7 +116,10 @@ struct MEUPROJETO_API FNSCombatSummary
     UPROPERTY(BlueprintReadOnly) FName TopDamageCardId = NAME_None;
     UPROPERTY(BlueprintReadOnly) FName TopAbsorptionCardId = NAME_None;
     UPROPERTY(BlueprintReadOnly) FName BestFieldCardId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) FName TopEliminationsCardId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) FName ChampionCardId = NAME_None;
     UPROPERTY(BlueprintReadOnly) FName TopDirectiveId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) TArray<FName> RelevantDirectives;
     UPROPERTY(BlueprintReadOnly) TArray<FName> RelevantSynergies;
 };
 

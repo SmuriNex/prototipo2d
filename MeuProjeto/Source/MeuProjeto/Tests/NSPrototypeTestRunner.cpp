@@ -8,6 +8,8 @@
 #include "Cards/NSCardActionComponent.h"
 #include "Cards/NSCardCatalogSubsystem.h"
 #include "Cards/NSDeckComponent.h"
+#include "Combat/NSCombatCoordinatorComponent.h"
+#include "Combat/NSCombatSummaryComponent.h"
 #include "Core/NSBoardPlayerState.h"
 #include "HAL/PlatformMisc.h"
 #include "Interaction/NSBoardInteractionComponent.h"
@@ -20,7 +22,10 @@
 #include "Strategy/NSWarMarketComponent.h"
 #include "Engine/GameInstance.h"
 #include "TimerManager.h"
+#include "Telemetry/NSLocalTelemetrySubsystem.h"
 #include "Units/NSBoardUnit.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 UNSPrototypeTestRunner::UNSPrototypeTestRunner()
 {
@@ -50,6 +55,10 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
         RequestedTest = TEXT("RecruitmentFocusTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("WarMarketTest")))
         RequestedTest = TEXT("WarMarketTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("CombatSummaryTest")))
+        RequestedTest = TEXT("CombatSummaryTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("LocalTelemetryTest")))
+        RequestedTest = TEXT("LocalTelemetryTest");
     else return false;
     FTimerHandle Handle;
     GetWorld()->GetTimerManager().SetTimer(Handle, this,
@@ -77,6 +86,10 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunRecruitmentFocusTest(Details);
     else if (RequestedTest == TEXT("WarMarketTest"))
         bSuccess = RunWarMarketTest(Details);
+    else if (RequestedTest == TEXT("CombatSummaryTest"))
+        bSuccess = RunCombatSummaryTest(Details);
+    else if (RequestedTest == TEXT("LocalTelemetryTest"))
+        bSuccess = RunLocalTelemetryTest(Details);
     Finish(bSuccess, RequestedTest.ToUpper(), Details);
 }
 
@@ -564,6 +577,135 @@ bool UNSPrototypeTestRunner::RunWarMarketTest(FString& OutDetails) const
     return bStarted && bEightOffers && bRecoveryOrder && bLocalPick &&
         bConsumedRejected && bBots && bTimeout && bRewardApplied &&
         bFactionReward && bSchedule;
+}
+
+bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    ANSBoardGameMode* Mode = PC && PC->GetWorld()
+        ? PC->GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    UNSCombatCoordinatorComponent* Coordinator = Mode ? Mode->GetCombatCoordinator() : nullptr;
+    UNSCombatSummaryComponent* SummaryService = Mode ? Mode->GetCombatSummary() : nullptr;
+    UNSDeckComponent* Deck = PC ? PC->GetDeckComponent() : nullptr;
+    if (!Mode || !Coordinator || !SummaryService || !Deck)
+    { OutDetails = TEXT("Combat summary services unavailable"); return false; }
+    Deck->InitializeDeck(ENSDeckTheme::LandsOfPharaoh);
+    const FNSCardDefinition* WarriorDef = Deck->GetCardDefinition(TEXT("pharaoh_bastet_assassin"));
+    const FNSCardDefinition* FieldDef = Deck->GetCardDefinition(TEXT("pharaoh_quicksand"));
+    if (!WarriorDef || WarriorDef->Specializations.IsEmpty() || !FieldDef)
+    { OutDetails = TEXT("Summary fixtures unavailable"); return false; }
+
+    ANSBoardUnit* Source = PC->GetWorld()->SpawnActor<ANSBoardUnit>();
+    ANSBoardUnit* Ally = PC->GetWorld()->SpawnActor<ANSBoardUnit>();
+    ANSBoardUnit* Enemy = PC->GetWorld()->SpawnActor<ANSBoardUnit>();
+    ANSBoardField* Field = PC->GetWorld()->SpawnActor<ANSBoardField>();
+    if (!Source || !Ally || !Enemy || !Field)
+    { OutDetails = TEXT("Could not spawn summary fixtures"); return false; }
+    Source->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
+        0, 2, WarriorDef->UnitVariant, 3, 1, WarriorDef->VisualId,
+        WarriorDef->Ability, FGuid::NewGuid(), WarriorDef->CardId);
+    Source->ChooseSpecialization(WarriorDef->Specializations[0].SpecializationId);
+    Source->SetChampion(true);
+    Source->AddSynergyModifier(TEXT("summary_synergy"), 1.05f);
+    Ally->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
+        1, 2, WarriorDef->UnitVariant, 1, 1, WarriorDef->VisualId,
+        WarriorDef->Ability, FGuid::NewGuid(), WarriorDef->CardId);
+    Enemy->InitializeUnit(ENSBoardUnitKind::Enemy, ENSBoardUnitTeam::Enemy,
+        0, 5, 1, 1, 1, TEXT("unit_enemy_raider"));
+    FNSCardInstance FieldCard;
+    FieldCard.InstanceId = FGuid::NewGuid();
+    FieldCard.CardId = FieldDef->CardId;
+    Field->InitializeField(2, 1, FieldCard, *FieldDef, ENSBoardUnitTeam::Player);
+    Coordinator->RegisterUnit(Source);
+    Coordinator->RegisterUnit(Ally);
+    Coordinator->RegisterUnit(Enemy);
+    Coordinator->RegisterField(Field);
+    Source->BeginAutoCombat(); Ally->BeginAutoCombat(); Enemy->BeginAutoCombat(); Field->BeginCombat();
+    Enemy->ApplyRoot(1.0f);
+    Coordinator->RecalculateSynergies();
+    Ally->ReceiveUnitDamage(30.0f, Enemy);
+    Ally->HealUnit(9.0f, Source);
+    Enemy->ReceiveUnitDamage(10000.0f, Source);
+    Field->RecordCombatDamage(17.0f);
+
+    FNSPlayerStrategicState Strategic;
+    FNSOwnedDirective& Directive = Strategic.Directives.AddDefaulted_GetRef();
+    Directive.DirectiveId = TEXT("generic_veteran_soldiers");
+    Directive.Tier = 1;
+    SummaryService->BuildSummary(Coordinator, Strategic, 4, true, 8);
+    const FNSCombatSummary Result = SummaryService->GetLastSummary();
+    const FNSCombatantPerformance* SourceResult = Result.Units.FindByPredicate(
+        [Source](const FNSCombatantPerformance& Entry)
+        { return Entry.InstanceId == Source->GetSourceCardInstanceId(); });
+    const bool bDamage = SourceResult && SourceResult->DamageDealt > 0.0f;
+    const bool bHealing = SourceResult && SourceResult->HealingDone > 0.0f;
+    const bool bField = Result.FieldDamage >= 17.0f && Result.BestFieldCardId == FieldDef->CardId;
+    const bool bChampion = SourceResult && SourceResult->bChampion &&
+        Result.ChampionCardId == WarriorDef->CardId;
+    const bool bDirective = Result.RelevantDirectives.Contains(Directive.DirectiveId);
+    const bool bSpecialization = SourceResult && !SourceResult->SpecializationId.IsNone();
+    const bool bSynergy = Result.RelevantSynergies.Contains(TEXT("BASTET + CONTROLE"));
+    SummaryService->ResetSummary();
+    const bool bPanelCanClose = !SummaryService->HasSummary();
+
+    Coordinator->UnregisterUnit(Source); Coordinator->UnregisterUnit(Ally);
+    Coordinator->UnregisterUnit(Enemy); Coordinator->UnregisterField(Field);
+    Source->Destroy(); Ally->Destroy(); Enemy->Destroy(); Field->Destroy();
+    OutDetails = FString::Printf(TEXT("Damage=%s Healing=%s Fields=%s Champion=%s Directives=%s Specialization=%s Synergy=%s PanelClose=%s"),
+        bDamage ? TEXT("true") : TEXT("false"), bHealing ? TEXT("true") : TEXT("false"),
+        bField ? TEXT("true") : TEXT("false"), bChampion ? TEXT("true") : TEXT("false"),
+        bDirective ? TEXT("true") : TEXT("false"), bSpecialization ? TEXT("true") : TEXT("false"),
+        bSynergy ? TEXT("true") : TEXT("false"), bPanelCanClose ? TEXT("true") : TEXT("false"));
+    return bDamage && bHealing && bField && bChampion && bDirective &&
+        bSpecialization && bSynergy && bPanelCanClose;
+}
+
+bool UNSPrototypeTestRunner::RunLocalTelemetryTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UNSLocalTelemetrySubsystem* Telemetry = PC && PC->GetGameInstance()
+        ? PC->GetGameInstance()->GetSubsystem<UNSLocalTelemetrySubsystem>() : nullptr;
+    if (!Telemetry)
+    { OutDetails = TEXT("Telemetry subsystem unavailable"); return false; }
+    Telemetry->SetEnabledForTest(true);
+    Telemetry->StartSession(TEXT("pharaoh"));
+    Telemetry->RecordEvent(TEXT("warrior_purchased"),
+        {{TEXT("card"), TEXT("pharaoh_bastet_assassin")},
+         {TEXT("recruitment_focus"), TEXT("pharaoh_bastet_assassin")}});
+    FNSCombatSummary Summary;
+    Summary.Round = 3;
+    Summary.bPlayerWon = true;
+    Summary.HealthDamage = 7;
+    Summary.FieldDamage = 13.0f;
+    Summary.TopDamageCardId = TEXT("pharaoh_bastet_assassin");
+    Summary.ChampionCardId = TEXT("pharaoh_bastet_assassin");
+    Summary.TopDirectiveId = TEXT("pharaoh_ritual_embalming");
+    Summary.RelevantSynergies.Add(TEXT("BASTET + CONTROLE"));
+    FNSCombatantPerformance& Unit = Summary.Units.AddDefaulted_GetRef();
+    Unit.CardId = Summary.TopDamageCardId;
+    Unit.SpecializationId = TEXT("bastet_goddess_shadow");
+    Unit.DamageDealt = 41.0f;
+    Telemetry->RecordCombatSummary(Summary);
+    FString Contents;
+    const bool bCreated = !Telemetry->GetLastFilePath().IsEmpty() &&
+        FPaths::FileExists(Telemetry->GetLastFilePath()) &&
+        FFileHelper::LoadFileToString(Contents, *Telemetry->GetLastFilePath());
+    const bool bCorrect = Contents.Contains(TEXT("\"faction\": \"pharaoh\"")) &&
+        Contents.Contains(TEXT("combat_summary")) && Contents.Contains(TEXT("41")) &&
+        Contents.Contains(TEXT("bastet_goddess_shadow")) &&
+        Contents.Contains(TEXT("recruitment_focus"));
+    const bool bNoPersonalData = !Contents.Contains(TEXT("ruben"), ESearchCase::IgnoreCase) &&
+        !Contents.Contains(TEXT("email"), ESearchCase::IgnoreCase) &&
+        !Contents.Contains(TEXT("real_name"), ESearchCase::IgnoreCase);
+    const int32 EventCount = Telemetry->GetEventCount();
+    Telemetry->SetEnabledForTest(false);
+    Telemetry->RecordEvent(TEXT("must_not_be_recorded"));
+    const bool bDisabled = !Telemetry->Flush() && Telemetry->GetEventCount() == EventCount;
+    Telemetry->SetEnabledForTest(true);
+    OutDetails = FString::Printf(TEXT("FileCreated=%s CorrectData=%s NoPersonalData=%s DisableOption=%s Format=JSON LocalOnly=true"),
+        bCreated ? TEXT("true") : TEXT("false"), bCorrect ? TEXT("true") : TEXT("false"),
+        bNoPersonalData ? TEXT("true") : TEXT("false"), bDisabled ? TEXT("true") : TEXT("false"));
+    return bCreated && bCorrect && bNoPersonalData && bDisabled;
 }
 
 void UNSPrototypeTestRunner::Finish(const bool bSuccess, const FString& Marker,

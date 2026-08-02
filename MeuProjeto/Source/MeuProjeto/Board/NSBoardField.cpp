@@ -90,6 +90,7 @@ void ANSBoardField::BeginCombat()
     bAlive = Health > 0.0f;
     Cooldown = 0.0f;
     ActivationCount = 0;
+    CombatDamageDealt = 0.0f;
     RootedEnemies.Reset();
 }
 
@@ -252,7 +253,7 @@ void ANSBoardField::ActivatePulse()
         for (int32 Index = 0; Index < Count; ++Index)
         {
             Enemies[Index]->ReceiveFieldDamage(Damage * (Index == 0 ? 1.0f :
-                Parameter(TEXT("chain_damage_multiplier"), 0.7f)));
+                Parameter(TEXT("chain_damage_multiplier"), 0.7f)), this);
             if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
             {
                 const FVector2D ChainEnd(Enemies[Index]->GetVisualColumn(),
@@ -277,7 +278,7 @@ void ANSBoardField::ActivatePulse()
                 if (FVector2D::Distance(TargetPosition,
                     FVector2D(Enemy->GetVisualColumn(), Enemy->GetVisualRow())) <= Radius)
                     Enemy->ReceiveFieldDamage(Damage * (Enemy->WasRecentlyPulled()
-                        ? 1.0f + PulledDamageBonus : 1.0f));
+                        ? 1.0f + PulledDamageBonus : 1.0f), this);
             bActivated = true;
             if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
             {
@@ -310,7 +311,7 @@ void ANSBoardField::ActivatePulse()
         for (ANSBoardUnit* Enemy : Enemies)
             if (FMath::Abs(Enemy->GetVisualRow() - static_cast<float>(GridRow)) <= HalfWidth)
             {
-                Enemy->ReceiveFieldDamage(Damage);
+                Enemy->ReceiveFieldDamage(Damage, this);
                 bActivated = true;
             }
         if (bActivated)

@@ -131,4 +131,6 @@ private:
     bool bSpecializationPanelMinimized = false;
     FName PendingCouncilDirectiveId = NAME_None;
     TArray<FGuid> PendingCouncilTargets;
+    int32 DisplayedCombatSummaryRound = INDEX_NONE;
+    bool bCombatSummaryExpanded = false;
 };

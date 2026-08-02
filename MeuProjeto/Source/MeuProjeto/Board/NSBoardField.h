@@ -46,6 +46,8 @@ public:
     bool IsTargetable() const { return bAlive; }
     ENSBoardUnitTeam GetOwningTeam() const { return OwningTeam; }
     int32 GetActivationCount() const { return ActivationCount; }
+    float GetCombatDamageDealt() const { return CombatDamageDealt; }
+    void RecordCombatDamage(float Amount) { CombatDamageDealt += FMath::Max(0.0f, Amount); }
     float GetEffectRadius() const;
     int32 GetAffectedTargetCount() const;
     const FGuid& GetSourceCardInstanceId() const { return SourceCardInstanceId; }
@@ -74,6 +76,7 @@ private:
     float Cooldown = 0.0f;
     bool bCombatActive = false;
     int32 ActivationCount = 0;
+    float CombatDamageDealt = 0.0f;
     TMap<FName, float> Parameters;
     TArray<TWeakObjectPtr<class ANSBoardUnit>> RootedEnemies;
     TWeakObjectPtr<class UNSCombatCoordinatorComponent> CombatCoordinator;

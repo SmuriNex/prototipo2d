@@ -31,6 +31,7 @@
 #include "Visual/NSFieldVisualWidget.h"
 #include "Visual/NSVisualEffectSubsystem.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
+#include "Combat/NSCombatSummaryComponent.h"
 #include "Units/NSBoardUnit.h"
 #include "Strategy/NSWarCouncilComponent.h"
 #include "Strategy/NSWarMarketComponent.h"
@@ -407,6 +408,77 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
     }
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     if (!Mode) return;
+    if (Phase == ENSMatchPhase::Resolution && Mode->GetCombatSummary() &&
+        Mode->GetCombatSummary()->HasSummary())
+    {
+        const FNSCombatSummary& Summary = Mode->GetCombatSummary()->GetLastSummary();
+        if (DisplayedCombatSummaryRound != Summary.Round)
+        {
+            DisplayedCombatSummaryRound = Summary.Round;
+            bCombatSummaryExpanded = false;
+        }
+        const FVector2D Origin(Layout.ViewWidth * 0.12f, Layout.ViewHeight * 0.12f);
+        const FVector2D Size(Layout.ViewWidth * 0.76f, Layout.ViewHeight * 0.74f);
+        NSBoardUMG::Place(StrategicBackdrop, Origin, Size);
+        NSBoardUMG::Place(StrategicTitle, Origin + FVector2D(18.0f, 18.0f),
+            FVector2D(Size.X - 36.0f, 34.0f));
+        NSBoardUMG::Place(StrategicSubtitle, Origin + FVector2D(24.0f, 54.0f),
+            FVector2D(Size.X - 48.0f, 56.0f));
+        StrategicBackdrop->SetVisibility(ESlateVisibility::HitTestInvisible);
+        StrategicTitle->SetVisibility(ESlateVisibility::HitTestInvisible);
+        StrategicSubtitle->SetVisibility(ESlateVisibility::HitTestInvisible);
+        StrategicTitle->SetText(FText::FromString(FString::Printf(TEXT("RODADA %d — %s"),
+            Summary.Round, Summary.bPlayerWon ? TEXT("VITORIA") : TEXT("DERROTA"))));
+        auto CardDisplayName = [Controller](const FName CardId)
+        {
+            const FNSCardDefinition* Definition = Controller->GetDeckComponent()
+                ? Controller->GetDeckComponent()->GetCardDefinition(CardId) : nullptr;
+            return Definition ? Definition->DisplayName : CardId.ToString();
+        };
+        StrategicSubtitle->SetText(FText::FromString(FString::Printf(
+            TEXT("Vida: %d  |  Maior dano: %s  |  Maior absorcao: %s  |  Campos: %.0f\nConselho: %s  |  Sinergia: %s"),
+            Summary.HealthDamage, *CardDisplayName(Summary.TopDamageCardId),
+            *CardDisplayName(Summary.TopAbsorptionCardId), Summary.FieldDamage,
+            Summary.TopDirectiveId.IsNone() ? TEXT("nenhum") : *Summary.TopDirectiveId.ToString(),
+            Summary.RelevantSynergies.IsEmpty() ? TEXT("nenhuma")
+                : *Summary.RelevantSynergies[0].ToString())));
+        TArray<FNSCombatantPerformance> Ranked = Summary.Units;
+        Ranked.Sort([](const FNSCombatantPerformance& A, const FNSCombatantPerformance& B)
+            { return A.DamageDealt > B.DamageDealt; });
+        const int32 VisibleCount = FMath::Min(bCombatSummaryExpanded ? 6 : 3, Ranked.Num());
+        const float Gap = 12.0f;
+        const float Width = (Size.X - 72.0f - Gap * 2.0f) / 3.0f;
+        const float Height = bCombatSummaryExpanded ? 142.0f : Size.Y - 176.0f;
+        for (int32 Index = 0; Index < VisibleCount; ++Index)
+        {
+            const FNSCombatantPerformance& Unit = Ranked[Index];
+            const FNSCardDefinition* Definition = Controller->GetDeckComponent()
+                ? Controller->GetDeckComponent()->GetCardDefinition(Unit.CardId) : nullptr;
+            StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
+                TEXT("%s%s\nDANO %.0f  |  RECEBIDO %.0f\nCURA %.0f  |  ELIM. %d\n%s"),
+                Definition ? *Definition->DisplayName : *Unit.CardId.ToString(),
+                Unit.bChampion ? TEXT("  [CAMPEAO]") : TEXT(""), Unit.DamageDealt,
+                Unit.DamageReceived, Unit.HealingDone, Unit.Eliminations,
+                Unit.SpecializationId.IsNone() ? TEXT("SEM ESPECIALIZACAO")
+                    : *Unit.SpecializationId.ToString())));
+            StrategicButtons[Index]->SetIsEnabled(false);
+            StrategicButtons[Index]->SetBackgroundColor(Index == 0
+                ? FLinearColor(0.30f, 0.22f, 0.06f, 1.0f)
+                : FLinearColor(0.10f, 0.18f, 0.20f, 1.0f));
+            NSBoardUMG::Place(StrategicButtons[Index], Origin + FVector2D(
+                36.0f + (Index % 3) * (Width + Gap), 118.0f + (Index / 3) * (Height + Gap)),
+                FVector2D(Width, Height));
+            StrategicButtons[Index]->SetVisibility(ESlateVisibility::HitTestInvisible);
+        }
+        StrategicButtonTexts[7]->SetText(FText::FromString(bCombatSummaryExpanded
+            ? TEXT("MENOS DETALHES") : TEXT("ABRIR DETALHES")));
+        StrategicButtons[7]->SetIsEnabled(true);
+        StrategicButtons[7]->SetBackgroundColor(FLinearColor(0.11f, 0.12f, 0.13f, 1.0f));
+        NSBoardUMG::Place(StrategicButtons[7], Origin + FVector2D(Size.X * 0.36f, Size.Y - 48.0f),
+            FVector2D(Size.X * 0.28f, 34.0f));
+        StrategicButtons[7]->SetVisibility(ESlateVisibility::Visible);
+        return;
+    }
     if (Phase == ENSMatchPhase::Preparation)
     {
         PendingSpecializationHandIndex = INDEX_NONE;
@@ -623,6 +695,11 @@ void UNSBoardHUDWidget::HandleStrategicChoice(const int32 Index)
     const ANSMatchGameState* State = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
     if (!Controller || !Mode || !State) return;
     FString Message;
+    if (State->GetMatchPhase() == ENSMatchPhase::Resolution)
+    {
+        if (Index == 7) bCombatSummaryExpanded = !bCombatSummaryExpanded;
+        return;
+    }
     if (State->GetMatchPhase() == ENSMatchPhase::Preparation &&
         PendingSpecializationInstanceId.IsValid())
     {
