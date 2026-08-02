@@ -124,4 +124,11 @@ private:
     float BasePulseRemaining = 0.0f;
     float CurrentViewportScale = 1.0f;
     TWeakObjectPtr<ANSBoardPlayerController> CurrentController;
+    int32 PendingSpecializationHandIndex = INDEX_NONE;
+    TWeakObjectPtr<ANSBoardUnit> PendingSpecializationUnit;
+    TArray<FName> PendingSpecializationIds;
+    FGuid PendingSpecializationInstanceId;
+    bool bSpecializationPanelMinimized = false;
+    FName PendingCouncilDirectiveId = NAME_None;
+    TArray<FGuid> PendingCouncilTargets;
 };

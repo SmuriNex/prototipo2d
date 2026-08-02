@@ -8,6 +8,7 @@
 #include "Board/NSBoardPlayerController.h"
 #include "Board/NSBoardStateComponent.h"
 #include "Cards/NSDeckComponent.h"
+#include "Cards/NSCardActionComponent.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
@@ -399,9 +400,111 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
     if (StrategicSubtitle) StrategicSubtitle->SetVisibility(ESlateVisibility::Collapsed);
     if (!Controller || !MatchState) return;
     const ENSMatchPhase Phase = MatchState->GetMatchPhase();
-    if (Phase != ENSMatchPhase::WarCouncil && Phase != ENSMatchPhase::WarMarket) return;
+    if (Phase != ENSMatchPhase::WarCouncil)
+    {
+        PendingCouncilDirectiveId = NAME_None;
+        PendingCouncilTargets.Reset();
+    }
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     if (!Mode) return;
+    if (Phase == ENSMatchPhase::Preparation)
+    {
+        PendingSpecializationHandIndex = INDEX_NONE;
+        PendingSpecializationUnit.Reset();
+        PendingSpecializationIds.Reset();
+        const FNSCardInstance* PendingCard = nullptr;
+        const TArray<FNSCardInstance>& Hand = Controller->GetDeckComponent()->GetHand();
+        for (int32 Index = 0; Index < Hand.Num(); ++Index)
+            if (Hand[Index].Level >= 3 && !Hand[Index].bSpecializationChosen)
+            { PendingSpecializationHandIndex = Index; PendingCard = &Hand[Index]; break; }
+        if (!PendingCard && Mode->GetCombatCoordinator())
+        {
+            TArray<ANSBoardUnit*> Units;
+            Mode->GetCombatCoordinator()->GetUnits(Units);
+            for (ANSBoardUnit* Unit : Units)
+                if (Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Player &&
+                    Unit->GetUnitKind() == ENSBoardUnitKind::Warrior &&
+                    Unit->GetUnitLevel() >= 3 && !Unit->HasChosenSpecialization())
+                {
+                    PendingSpecializationUnit = Unit;
+                    PendingCard = Controller->GetDeckComponent()->FindDeployedCard(
+                        Unit->GetSourceCardInstanceId());
+                    break;
+                }
+        }
+        const FNSCardDefinition* Definition = PendingCard
+            ? Controller->GetDeckComponent()->GetCardDefinition(*PendingCard) : nullptr;
+        if (!PendingCard || !Definition || Definition->Specializations.Num() != 2)
+        {
+            PendingSpecializationInstanceId.Invalidate();
+            bSpecializationPanelMinimized = false;
+            return;
+        }
+        if (PendingSpecializationInstanceId != PendingCard->InstanceId)
+        {
+            PendingSpecializationInstanceId = PendingCard->InstanceId;
+            bSpecializationPanelMinimized = false;
+        }
+        for (const FNSSpecializationDefinition& Spec : Definition->Specializations)
+            PendingSpecializationIds.Add(Spec.SpecializationId);
+        if (bSpecializationPanelMinimized)
+        {
+            StrategicButtonTexts[0]->SetText(FText::FromString(FString::Printf(
+                TEXT("ESPECIALIZACAO PENDENTE: %s NV3  |  CLIQUE PARA ABRIR"),
+                *Definition->DisplayName)));
+            NSBoardUMG::Place(StrategicButtons[0],
+                FVector2D(Layout.ViewWidth * 0.30f, Layout.ViewHeight * 0.08f),
+                FVector2D(Layout.ViewWidth * 0.40f, 44.0f));
+            StrategicButtons[0]->SetIsEnabled(true);
+            StrategicButtons[0]->SetVisibility(ESlateVisibility::Visible);
+            return;
+        }
+        const FVector2D Origin(Layout.ViewWidth * 0.17f, Layout.ViewHeight * 0.14f);
+        const FVector2D Size(Layout.ViewWidth * 0.66f, Layout.ViewHeight * 0.70f);
+        NSBoardUMG::Place(StrategicBackdrop, Origin, Size);
+        NSBoardUMG::Place(StrategicTitle, Origin + FVector2D(18.0f, 18.0f),
+            FVector2D(Size.X - 36.0f, 34.0f));
+        NSBoardUMG::Place(StrategicSubtitle, Origin + FVector2D(28.0f, 54.0f),
+            FVector2D(Size.X - 56.0f, 40.0f));
+        StrategicBackdrop->SetVisibility(ESlateVisibility::HitTestInvisible);
+        StrategicTitle->SetVisibility(ESlateVisibility::HitTestInvisible);
+        StrategicSubtitle->SetVisibility(ESlateVisibility::HitTestInvisible);
+        StrategicTitle->SetText(FText::FromString(FString::Printf(
+            TEXT("%s NV3 — ESCOLHA UMA ESPECIALIZACAO"), *Definition->DisplayName)));
+        StrategicSubtitle->SetText(FText::FromString(
+            TEXT("A escolha e permanente. NV4 e NV5 exigem duas unidades do mesmo caminho.")));
+        const float Gap = 18.0f;
+        const float Width = (Size.X - 72.0f - Gap) * 0.5f;
+        for (int32 Index = 0; Index < 2; ++Index)
+        {
+            const FNSSpecializationDefinition& Spec = Definition->Specializations[Index];
+            const int32 Attack = FMath::RoundToInt((Spec.Modifiers.AttackMultiplier - 1.0f) * 100.0f);
+            const int32 Health = FMath::RoundToInt((Spec.Modifiers.MaxHealthMultiplier - 1.0f) * 100.0f);
+            const int32 Speed = FMath::RoundToInt((Spec.Modifiers.AttackSpeedMultiplier - 1.0f) * 100.0f);
+            StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
+                TEXT("%s\n\n%s\n\nATAQUE %+d%%   VIDA %+d%%   VEL. ATAQUE %+d%%\n\nCAPSTONE NV5\n%s"),
+                *Spec.DisplayName, *Spec.Description, Attack, Health, Speed,
+                *Spec.CapstoneDescription)));
+            StrategicButtons[Index]->SetBackgroundColor(Index == 0
+                ? FLinearColor(0.30f, 0.19f, 0.07f, 1.0f)
+                : FLinearColor(0.08f, 0.22f, 0.26f, 1.0f));
+            StrategicButtons[Index]->SetIsEnabled(true);
+            NSBoardUMG::Place(StrategicButtons[Index],
+                Origin + FVector2D(36.0f + Index * (Width + Gap), 108.0f),
+                FVector2D(Width, Size.Y - 174.0f));
+            StrategicButtons[Index]->SetVisibility(ESlateVisibility::Visible);
+        }
+        StrategicButtonTexts[2]->SetText(FText::FromString(
+            TEXT("DECIDIR DEPOIS — a unidade permanece NV3")));
+        StrategicButtons[2]->SetIsEnabled(true);
+        StrategicButtons[2]->SetBackgroundColor(FLinearColor(0.09f, 0.10f, 0.11f, 1.0f));
+        NSBoardUMG::Place(StrategicButtons[2],
+            Origin + FVector2D(Size.X * 0.30f, Size.Y - 54.0f),
+            FVector2D(Size.X * 0.40f, 34.0f));
+        StrategicButtons[2]->SetVisibility(ESlateVisibility::Visible);
+        return;
+    }
+    if (Phase != ENSMatchPhase::WarCouncil && Phase != ENSMatchPhase::WarMarket) return;
     const FVector2D Origin(Layout.ViewWidth * 0.13f, Layout.ViewHeight * 0.13f);
     const FVector2D Size(Layout.ViewWidth * 0.74f, Layout.ViewHeight * 0.72f);
     NSBoardUMG::Place(StrategicBackdrop, Origin, Size);
@@ -416,6 +519,45 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
         TEXT("Tempo: %.0fs"), MatchState->GetRemainingPhaseTime())));
     if (Phase == ENSMatchPhase::WarCouncil)
     {
+        if (!PendingCouncilDirectiveId.IsNone())
+        {
+            const FNSPersistentPlayerBoardState* Board = Mode->GetPersistentBoards().Find(0);
+            PendingCouncilTargets.Reset();
+            if (Board)
+                for (const FNSPersistentUnitState& Unit : Board->Warriors)
+                    PendingCouncilTargets.Add(Unit.InstanceId);
+            StrategicTitle->SetText(FText::FromString(TEXT("ESCOLHA O GUERREIRO ALVO")));
+            StrategicSubtitle->SetText(FText::FromString(
+                TEXT("A diretiva so sera confirmada depois desta escolha. CANCELAR volta as opcoes.")));
+            const float Gap = 12.0f;
+            const float Width = (Size.X - 72.0f - Gap * 3.0f) / 4.0f;
+            const float Height = 132.0f;
+            for (int32 Index = 0; Index < FMath::Min(7, PendingCouncilTargets.Num()); ++Index)
+            {
+                const FNSPersistentUnitState& Unit = Board->Warriors[Index];
+                const FNSCardDefinition* Definition = Controller->GetDeckComponent()
+                    ? Controller->GetDeckComponent()->GetCardDefinition(Unit.CardId) : nullptr;
+                StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
+                    TEXT("%s\nNV %d%s\n\nSELECIONAR"),
+                    Definition ? *Definition->DisplayName : *Unit.CardId.ToString(), Unit.Level,
+                    Unit.bChampion ? TEXT("  |  CAMPEAO") : TEXT(""))));
+                StrategicButtons[Index]->SetIsEnabled(true);
+                StrategicButtons[Index]->SetBackgroundColor(FLinearColor(0.12f, 0.25f, 0.20f, 1.0f));
+                NSBoardUMG::Place(StrategicButtons[Index],
+                    Origin + FVector2D(36.0f + (Index % 4) * (Width + Gap),
+                        112.0f + (Index / 4) * (Height + Gap)), FVector2D(Width, Height));
+                StrategicButtons[Index]->SetVisibility(ESlateVisibility::Visible);
+            }
+            StrategicButtonTexts[7]->SetText(FText::FromString(PendingCouncilTargets.IsEmpty()
+                ? TEXT("SEM GUERREIROS VALIDOS — CANCELAR") : TEXT("CANCELAR")));
+            StrategicButtons[7]->SetIsEnabled(true);
+            StrategicButtons[7]->SetBackgroundColor(FLinearColor(0.18f, 0.08f, 0.08f, 1.0f));
+            NSBoardUMG::Place(StrategicButtons[7],
+                Origin + FVector2D(Size.X * 0.35f, Size.Y - 56.0f),
+                FVector2D(Size.X * 0.30f, 36.0f));
+            StrategicButtons[7]->SetVisibility(ESlateVisibility::Visible);
+            return;
+        }
         StrategicTitle->SetText(NSLOCTEXT("NSVisual", "CouncilTitle", "CONSELHO DE GUERRA"));
         const TArray<FNSWarCouncilDirective>& Options =
             Mode->GetWarCouncil()->GetPendingOptions(0);
@@ -481,16 +623,54 @@ void UNSBoardHUDWidget::HandleStrategicChoice(const int32 Index)
     const ANSMatchGameState* State = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
     if (!Controller || !Mode || !State) return;
     FString Message;
+    if (State->GetMatchPhase() == ENSMatchPhase::Preparation &&
+        PendingSpecializationInstanceId.IsValid())
+    {
+        if (bSpecializationPanelMinimized)
+        { bSpecializationPanelMinimized = false; return; }
+        if (Index == 2)
+        { bSpecializationPanelMinimized = true; return; }
+        if (!PendingSpecializationIds.IsValidIndex(Index)) return;
+        const bool bChosen = PendingSpecializationHandIndex != INDEX_NONE
+            ? Controller->GetCardActionComponent()->TryChooseHandSpecialization(
+                PendingSpecializationHandIndex, PendingSpecializationIds[Index], Message)
+            : Controller->GetCardActionComponent()->TryChooseUnitSpecialization(
+                PendingSpecializationUnit.Get(), PendingSpecializationIds[Index], Message);
+        if (bChosen)
+        {
+            PendingSpecializationInstanceId.Invalidate();
+            bSpecializationPanelMinimized = false;
+        }
+        return;
+    }
     if (State->GetMatchPhase() == ENSMatchPhase::WarMarket)
     { Mode->ChooseWarMarketOffer(Index, Message); return; }
     if (State->GetMatchPhase() != ENSMatchPhase::WarCouncil) return;
+    if (!PendingCouncilDirectiveId.IsNone())
+    {
+        if (Index == 7)
+        {
+            PendingCouncilDirectiveId = NAME_None;
+            PendingCouncilTargets.Reset();
+            return;
+        }
+        if (!PendingCouncilTargets.IsValidIndex(Index)) return;
+        if (Mode->ChooseWarCouncilDirective(PendingCouncilDirectiveId,
+            PendingCouncilTargets[Index], Message))
+        {
+            PendingCouncilDirectiveId = NAME_None;
+            PendingCouncilTargets.Reset();
+        }
+        return;
+    }
     const TArray<FNSWarCouncilDirective>& Options = Mode->GetWarCouncil()->GetPendingOptions(0);
     if (!Options.IsValidIndex(Index)) return;
-    FGuid Target;
     if (Options[Index].bRequiresWarriorTarget)
-        if (const FNSPersistentPlayerBoardState* Board = Mode->GetPersistentBoards().Find(0))
-            if (!Board->Warriors.IsEmpty()) Target = Board->Warriors[0].InstanceId;
-    Mode->ChooseWarCouncilDirective(Options[Index].DirectiveId, Target, Message);
+    {
+        PendingCouncilDirectiveId = Options[Index].DirectiveId;
+        return;
+    }
+    Mode->ChooseWarCouncilDirective(Options[Index].DirectiveId, FGuid(), Message);
 }
 
 void UNSBoardHUDWidget::OnStrategicChoice0() { HandleStrategicChoice(0); }

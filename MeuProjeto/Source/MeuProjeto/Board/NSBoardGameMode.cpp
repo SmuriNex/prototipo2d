@@ -1781,7 +1781,25 @@ void ANSBoardGameMode::StartStrategicUITest()
     GetWorldTimerManager().ClearTimer(PhaseTimer);
     ANSMatchGameState* State = GetNSMatchGameState();
     if (!State) { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
-    if (StrategicUITestMode.Equals(TEXT("Market"), ESearchCase::IgnoreCase))
+    if (StrategicUITestMode.Equals(TEXT("Specialization"), ESearchCase::IgnoreCase))
+    {
+        UNSDeckComponent* Deck = Controller->GetDeckComponent();
+        if (!Deck)
+        { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
+        Deck->ClearHandForTest();
+        const FName CardId(TEXT("pharaoh_bastet_assassin"));
+        bool bStaged = true;
+        for (int32 Copy = 0; Copy < 4; ++Copy)
+            bStaged &= Deck->AddCardToHandForTest(CardId);
+        FNSCardInstance Result;
+        bStaged &= Deck->MergeHandCards(0, 1, Result);
+        bStaged &= Deck->MergeHandCards(1, 2, Result);
+        bStaged &= Deck->MergeHandCards(0, 1, Result);
+        if (!bStaged || Result.Level != 3 || Result.bSpecializationChosen)
+        { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
+        State->SetPhase(ENSMatchPhase::Preparation, 30.0f);
+    }
+    else if (StrategicUITestMode.Equals(TEXT("Market"), ESearchCase::IgnoreCase))
     {
         State->SetRoundNumber(5);
         State->ApplyDamage(0, 70);
@@ -1800,7 +1818,9 @@ void ANSBoardGameMode::StartStrategicUITest()
 void ANSBoardGameMode::CaptureStrategicUITest()
 {
     const FString Name = StrategicUITestMode.Equals(TEXT("Market"), ESearchCase::IgnoreCase)
-        ? TEXT("WarMarketUI.png") : TEXT("WarCouncilUI.png");
+        ? TEXT("WarMarketUI.png")
+        : StrategicUITestMode.Equals(TEXT("Specialization"), ESearchCase::IgnoreCase)
+            ? TEXT("SpecializationUI.png") : TEXT("WarCouncilUI.png");
     const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), Name);
     FScreenshotRequest::RequestScreenshot(Path, true, false);
     UE_LOG(LogTemp, Display, TEXT("STRATEGIC_UI_CAPTURED: Mode=%s Path=%s"),
