@@ -63,9 +63,9 @@ bool UNSWarMarketComponent::BeginMarket(const TArray<FNSMatchPlayerData>& Player
             TEXT("Vale de Base"), TEXT("Desconto na proxima evolucao da Base."),
             Balance.WarMarketBaseVoucherDiscount);
     else
-        AddOffer(ENSWarMarketOfferType::CouncilSeal, ENSCardRarity::Rare,
-            TEXT("Selo do Conselho"),
-            TEXT("Melhora uma Diretiva; sem Diretiva, concede reroll futuro."));
+        AddOffer(ENSWarMarketOfferType::Gold, ENSCardRarity::Uncommon,
+            TEXT("Reserva de Ouro"), TEXT("Ouro extra concedido imediatamente."),
+            FMath::Max(1, Balance.WarMarketGoldOffer - 1));
     while (Offers.Num() < Balance.WarMarketOfferCount)
         AddOffer(ENSWarMarketOfferType::Warrior, ENSCardRarity::Common,
             TEXT("Reforco de Guerreiro"), TEXT("Guerreiro NV1 da sua Faccao."));

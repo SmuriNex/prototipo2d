@@ -14,7 +14,6 @@
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "Units/NSBoardUnit.h"
-#include "Strategy/NSWarCouncilComponent.h"
 #include "Visual/NSVisualEffectSubsystem.h"
 
 UNSCardActionComponent::UNSCardActionComponent()
@@ -86,14 +85,6 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
             Unit->GetPermanentBuffs());
         PendingPermanentWarriorBuff = FNSBuffInstance();
         PendingPermanentWarriorBuff.Modifiers.AttackMultiplier = 1.0f;
-    }
-    if (Mode && Mode->GetWarCouncil())
-    {
-        FNSBuffModifiers Whistle;
-        if (Mode->GetWarCouncil()->ConsumeFactoryWhistle(0,
-            MatchState->GetRoundNumber(), Whistle))
-            Unit->QueueNextCombatAttackMultiplier(Whistle.AttackMultiplier);
-        Mode->GetWarCouncil()->ApplyUnitEffects(0, Unit, false);
     }
     OutMessage = FString::Printf(TEXT("%s entrou no campo | -%d Ouro"),
         *Definition->DisplayName, Definition->GoldCost);
@@ -229,7 +220,6 @@ bool UNSCardActionComponent::TryPlaceField(const int32 HandIndex, const int32 Ro
     ANSBoardField* Field = GetWorld()->SpawnActor<ANSBoardField>();
     if (!Field) { OutMessage = TEXT("Falha ao criar Campo"); return false; }
     Field->InitializeField(Row, Column, Card, *Definition, ENSBoardUnitTeam::Player);
-    if (Mode->GetWarCouncil()) Mode->GetWarCouncil()->ApplyFieldEffects(0, Field);
     if (!BoardState->RegisterField(Field)) { Field->Destroy(); return false; }
     if (Mode->GetCombatCoordinator()) Mode->GetCombatCoordinator()->RegisterField(Field);
     if (!State->TrySpendGold(Definition->GoldCost))
@@ -259,10 +249,8 @@ bool UNSCardActionComponent::TryMergeHand(const int32 SourceIndex, const int32 T
     if (!Deck || !Deck->MergeHandCards(SourceIndex, TargetIndex, Upgraded))
     { OutMessage = TEXT("Para evoluir: mesma carta e mesmo nivel; Suporte nao evolui"); return false; }
     const FNSCardDefinition* Definition = Deck->GetCardDefinition(Upgraded);
-    OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d na mao%s"),
-        Definition ? *Definition->DisplayName : *Upgraded.CardId.ToString(), Upgraded.Level,
-        Upgraded.Level == 3 && !Upgraded.bSpecializationChosen
-            ? TEXT(" - Especializacao pendente") : TEXT(""));
+    OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d na mao"),
+        Definition ? *Definition->DisplayName : *Upgraded.CardId.ToString(), Upgraded.Level);
     return true;
 }
 
@@ -282,15 +270,6 @@ bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardU
         OutMessage = TEXT("Falha na fusao; estado anterior restaurado"); return false;
     }
     const FNSCardDefinition* Definition = Deck->GetCardDefinition(Upgraded);
-    if (ANSBoardGameMode* Mode = GetWorld()->GetAuthGameMode<ANSBoardGameMode>())
-        if (Mode->GetWarCouncil())
-        {
-            FNSBuffModifiers Whistle;
-            if (Mode->GetWarCouncil()->ConsumeFactoryWhistle(0,
-                GetWorld()->GetGameState<ANSMatchGameState>()->GetRoundNumber(), Whistle))
-                TargetUnit->QueueNextCombatAttackMultiplier(Whistle.AttackMultiplier);
-            Mode->GetWarCouncil()->ApplyUnitEffects(0, TargetUnit, false);
-        }
     OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d no campo"),
         Definition ? *Definition->DisplayName : *Upgraded.CardId.ToString(), Upgraded.Level);
     return true;
@@ -299,45 +278,15 @@ bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardU
 bool UNSCardActionComponent::TryChooseHandSpecialization(const int32 HandIndex,
     const FName SpecializationId, FString& OutMessage)
 {
-    FNSCardInstance Card;
-    if (!Deck || !Deck->ChooseHandSpecialization(HandIndex, SpecializationId, Card))
-    { OutMessage = TEXT("Especializacao invalida ou ja escolhida"); return false; }
-    const FNSCardDefinition* Definition = Deck->GetCardDefinition(Card);
-    const FNSSpecializationDefinition* Specialization = Definition
-        ? Definition->Specializations.FindByPredicate([SpecializationId](
-            const FNSSpecializationDefinition& Entry)
-            { return Entry.SpecializationId == SpecializationId; }) : nullptr;
-    OutMessage = FString::Printf(TEXT("Especializacao escolhida: %s"),
-        Specialization ? *Specialization->DisplayName : *SpecializationId.ToString());
-    return true;
+    OutMessage = TEXT("Especializacoes foram removidas do prototipo atual");
+    return false;
 }
 
 bool UNSCardActionComponent::TryChooseUnitSpecialization(ANSBoardUnit* Unit,
     const FName SpecializationId, FString& OutMessage)
 {
-    if (!Deck || !Unit || Unit->GetUnitLevel() < 3 || Unit->HasChosenSpecialization())
-    { OutMessage = TEXT("Este Guerreiro nao possui escolha pendente"); return false; }
-    const FNSCardInstance* Before = Deck->FindDeployedCard(Unit->GetSourceCardInstanceId());
-    const FNSCardDefinition* Definition = Before ? Deck->GetCardDefinition(*Before) : nullptr;
-    const bool bValid = Definition && Definition->Specializations.ContainsByPredicate(
-        [SpecializationId](const FNSSpecializationDefinition& Entry)
-        { return Entry.SpecializationId == SpecializationId; });
-    if (!bValid || !Unit->ChooseSpecialization(SpecializationId))
-    { OutMessage = TEXT("Especializacao invalida; estado preservado"); return false; }
-    FNSCardInstance Updated;
-    if (!Deck->ChooseDeployedSpecialization(Unit->GetSourceCardInstanceId(),
-        SpecializationId, Updated))
-    {
-        // A validacao anterior torna esta falha impossivel sem corrupcao externa.
-        OutMessage = TEXT("Falha ao persistir especializacao");
-        return false;
-    }
-    OutMessage = FString::Printf(TEXT("%s agora segue %s"),
-        Definition ? *Definition->DisplayName : *Updated.CardId.ToString(),
-        *SpecializationId.ToString());
-    if (ANSBoardGameMode* Mode = GetWorld()->GetAuthGameMode<ANSBoardGameMode>())
-        Mode->RefreshLocalPersistentBoardState();
-    return true;
+    OutMessage = TEXT("Especializacoes foram removidas do prototipo atual");
+    return false;
 }
 
 bool UNSCardActionComponent::TryMergeIntoField(const int32 SourceIndex, ANSBoardField* TargetField,
@@ -465,9 +414,6 @@ int32 UNSCardActionComponent::CalculateSaleValue(const FGuid& InstanceId) const
         ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
     float Ratio = Catalog && Catalog->IsCatalogValid()
         ? Catalog->GetBalance().SellRefundRatio : 0.5f;
-    if (const ANSBoardGameMode* Mode = GetWorld()
-        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr)
-        if (Mode->GetWarCouncil()) Ratio = Mode->GetWarCouncil()->GetSellRefundRatio(0, Ratio);
     return FMath::Max(1, FMath::FloorToInt(
         static_cast<float>(Definition->GoldCost * Card->CopiesRepresented) * Ratio));
 }
@@ -501,8 +447,6 @@ bool UNSCardActionComponent::TrySellUnit(ANSBoardUnit* Unit, FString& OutMessage
         Unit->SetChampion(false);
     }
     Unit->ClearPermanentBuffs();
-    if (Mode->GetWarCouncil())
-        Mode->GetWarCouncil()->ClearBrokenTarget(0, Unit->GetSourceCardInstanceId());
     Mode->GetBoardState()->UnregisterUnit(Unit);
     Mode->GetCombatCoordinator()->UnregisterUnit(Unit);
     PlayerState->AddGold(Value);

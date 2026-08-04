@@ -6,7 +6,7 @@
 UNSMatchFlowComponent::UNSMatchFlowComponent()
 {
     PrimaryComponentTick.bCanEverTick = false;
-    WarCouncilRounds = { 3, 7, 11 };
+    WarCouncilRounds.Reset();
     WarMarketRounds = { 5, 9, 13 };
 }
 
@@ -16,18 +16,14 @@ void UNSMatchFlowComponent::Configure(const FNSGameplayBalance& Balance)
     CombatDuration = Balance.CombatDuration;
     ResolutionDuration = Balance.ResolutionDuration;
     MatchEndedDuration = Balance.MatchEndedDuration;
-    WarCouncilDuration = Balance.WarCouncilDuration;
+    WarCouncilDuration = 0.0f;
     WarMarketDuration = Balance.WarMarketDuration;
-    if (!Balance.WarCouncilRounds.IsEmpty()) WarCouncilRounds = Balance.WarCouncilRounds;
+    WarCouncilRounds.Reset();
     if (!Balance.WarMarketRounds.IsEmpty()) WarMarketRounds = Balance.WarMarketRounds;
-    for (const int32 Round : WarCouncilRounds)
-        ensureAlwaysMsgf(!WarMarketRounds.Contains(Round),
-            TEXT("Conselho e Mercado nao podem compartilhar a rodada %d"), Round);
 }
 
 ENSStrategicEvent UNSMatchFlowComponent::GetEventAfterRound(const int32 CompletedRound) const
 {
-    if (WarCouncilRounds.Contains(CompletedRound)) return ENSStrategicEvent::WarCouncil;
     if (WarMarketRounds.Contains(CompletedRound)) return ENSStrategicEvent::WarMarket;
     return ENSStrategicEvent::None;
 }

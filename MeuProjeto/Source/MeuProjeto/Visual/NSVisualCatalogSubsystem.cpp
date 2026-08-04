@@ -355,7 +355,16 @@ const FNSVisualRegion& UNSVisualCatalogSubsystem::GetCardVisual(const FName Visu
     const ENSCardType Type, const ENSDeckTheme Theme, const int32 Variant) const
 {
     if (Type == ENSCardType::Field) return GetFieldVisual(VisualId);
-    if (Type == ENSCardType::Warrior) return GetUnitVisual(VisualId, Theme, Variant);
+    // A carta precisa mostrar exatamente o mesmo personagem que sera instanciado no
+    // tabuleiro. Para guerreiros, a primeira pose idle e a fonte canonica: ela e
+    // tambem a primeira imagem vista pela unidade antes de entrar em combate.
+    if (Type == ENSCardType::Warrior)
+    {
+        const FNSUnitAnimationSet& Animation = GetUnitAnimation(VisualId, Theme, Variant);
+        if (Animation.IdleFrames.IsValidIndex(0) && Animation.IdleFrames[0].IsValid())
+            return Animation.IdleFrames[0];
+        return GetUnitVisual(VisualId, Theme, Variant);
+    }
     return FallbackVisual;
 }
 

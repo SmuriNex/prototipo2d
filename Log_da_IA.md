@@ -1,5 +1,15 @@
 # Log da IA — estado vigente
 
+## 2026-08-02 — simplificação do protótipo e consistência carta/campo
+
+- Removidos do loop ativo: Conselho de Guerra, Diretivas, Selos e especializações de Guerreiro. A partida não cria mais essas fases ou painéis.
+- Evolução agora é linear: Guerreiro NV1–NV5, Campo NV1–NV3 e Suporte sem evolução. Fusão na mão e sobre Actor implantado usa as mesmas regras.
+- O Mercado substituiu a oferta de Selo por Reserva de Ouro; o Vale de Base continua ativo.
+- A miniatura de uma carta de Guerreiro passou a usar o primeiro frame idle da mesma animação usada pelo Actor no tabuleiro. Assim mão, prévia e campo mostram a mesma identidade visual.
+- Validação concluída em 2026-08-04 sem fechar o Editor do usuário: build `MeuProjetoEditor Win64 Development` aprovado; `EvolutionTest=Rules` confirmou Guerreiro NV5, Campo NV3 e Suporte sem evolução; `MatchLoopTest` concluiu 8 jogadores/5 rodadas sem fase de Conselho; `NewWarriorVisualIntegrityTest` confirmou 10/10 retratos de carta idênticos ao primeiro frame da unidade em campo.
+- Captura renderizada e enviada no chat: `MeuProjeto/Saved/Screenshots/NewWarriorsUI.png`. A correção do caminho de captura também aceita uma Facção já pré-selecionada, evitando encerrar o teste ao tentar selecioná-la pela segunda vez.
+- Revisar depois: remover os tipos/arquivos legados do Conselho somente após esta versão simplificada estar aprovada em jogo.
+
 O histórico das iterações antigas foi movido para `_Arquivo/2026-07-prototipos-antigos/Log_da_IA.md` para evitar que regras substituídas sejam confundidas com o GDD atual.
 
 ## 2026-07-28 — Limpeza e consolidação

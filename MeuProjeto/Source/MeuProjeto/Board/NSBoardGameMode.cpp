@@ -10,7 +10,6 @@
 #include "Base/NSBaseProgressionComponent.h"
 #include "Match/NSMatchFlowComponent.h"
 #include "Strategy/NSBotStrategyDirector.h"
-#include "Strategy/NSWarCouncilComponent.h"
 #include "Strategy/NSWarMarketComponent.h"
 #include "Telemetry/NSLocalTelemetrySubsystem.h"
 #include "Cards/NSDeckComponent.h"
@@ -44,7 +43,6 @@ ANSBoardGameMode::ANSBoardGameMode()
     BaseProgression = CreateDefaultSubobject<UNSBaseProgressionComponent>(TEXT("BaseProgression"));
     MatchFlow = CreateDefaultSubobject<UNSMatchFlowComponent>(TEXT("MatchFlow"));
     BotStrategyDirector = CreateDefaultSubobject<UNSBotStrategyDirector>(TEXT("BotStrategyDirector"));
-    WarCouncil = CreateDefaultSubobject<UNSWarCouncilComponent>(TEXT("WarCouncil"));
     WarMarket = CreateDefaultSubobject<UNSWarMarketComponent>(TEXT("WarMarket"));
     CombatSummary = CreateDefaultSubobject<UNSCombatSummaryComponent>(TEXT("CombatSummary"));
 }
@@ -58,15 +56,14 @@ bool ANSBoardGameMode::TryUpgradeBase(ANSBoardPlayerState* PlayerState)
 {
     ANSMatchGameState* MatchState = GetNSMatchGameState();
     if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation || !BaseProgression) return false;
-    FNSPlayerStrategicState Strategic = WarCouncil
-        ? WarCouncil->GetPlayerState(0) : FNSPlayerStrategicState();
+    FNSPersistentPlayerBoardState& LocalBoard = PersistentBoards.FindOrAdd(0);
+    FNSPlayerStrategicState& Strategic = LocalBoard.StrategicState;
     const int32 Discount = Strategic.BaseUpgradeVoucherDiscount;
     int32 UpgradeCost = 0;
     if (!BaseProgression->TryUpgradeWithDiscount(PlayerState, Discount, UpgradeCost)) return false;
     if (Discount > 0)
     {
         Strategic.BaseUpgradeVoucherDiscount = 0;
-        if (WarCouncil) WarCouncil->RestorePlayerState(0, Strategic);
     }
     if (!RefreshPlayerBaseSoldiers())
     {
@@ -317,16 +314,6 @@ void ANSBoardGameMode::StartPreparationPhase()
                     ? RoundGameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
                 BoardPlayerState->AddGold(RoundCatalog && RoundCatalog->IsCatalogValid()
                     ? RoundCatalog->GetBalance().GoldPerRound : 5);
-                if (WarCouncil)
-                {
-                    const int32 StrategicIncome = WarCouncil->CollectPeriodicIncome(
-                        0, MatchState->GetRoundNumber());
-                    BoardPlayerState->AddGold(StrategicIncome);
-                    if (StrategicIncome > 0)
-                        UE_LOG(LogTemp, Display,
-                            TEXT("WAR_COUNCIL_PERIODIC_INCOME: Player=1 Round=%d Gold=%d"),
-                            MatchState->GetRoundNumber(), StrategicIncome);
-                }
             }
         }
     }
@@ -584,8 +571,9 @@ void ANSBoardGameMode::ResolveRound()
     MatchState->SetLastRoundMessage(LocalResult);
     if (CombatSummary)
     {
+        const FNSPersistentPlayerBoardState* LocalBoard = PersistentBoards.Find(0);
         CombatSummary->BuildSummary(CombatCoordinator,
-            WarCouncil ? WarCouncil->GetPlayerState(0) : FNSPlayerStrategicState(),
+            LocalBoard ? LocalBoard->StrategicState : FNSPlayerStrategicState(),
             MatchState->GetRoundNumber(), bLocalWon, LocalHealthDamage);
         if (UNSLocalTelemetrySubsystem* Telemetry = GetGameInstance()
             ? GetGameInstance()->GetSubsystem<UNSLocalTelemetrySubsystem>() : nullptr)
@@ -633,11 +621,6 @@ void ANSBoardGameMode::AdvanceAfterResolution()
     const ENSStrategicEvent Event = MatchFlow
         ? MatchFlow->GetEventAfterRound(MatchState->GetRoundNumber())
         : ENSStrategicEvent::None;
-    if (Event == ENSStrategicEvent::WarCouncil)
-    {
-        StartWarCouncilPhase();
-        return;
-    }
     if (Event == ENSStrategicEvent::WarMarket)
     {
         StartWarMarketPhase();
@@ -745,13 +728,8 @@ void ANSBoardGameMode::ApplyWarMarketOffer(const int32 PlayerIndex,
         }
         else
         {
-            FNSPlayerStrategicState Strategic = WarCouncil
-                ? WarCouncil->GetPlayerState(0) : FNSPlayerStrategicState();
             if (Offer.Type == ENSWarMarketOfferType::BaseVoucher)
-                Strategic.BaseUpgradeVoucherDiscount += Offer.Amount;
-            if (WarCouncil) WarCouncil->RestorePlayerState(0, Strategic);
-            if (Offer.Type == ENSWarMarketOfferType::CouncilSeal && WarCouncil)
-                WarCouncil->UpgradeOwnedDirectiveWithSeal(0);
+                PersistentBoards.FindOrAdd(0).StrategicState.BaseUpgradeVoucherDiscount += Offer.Amount;
         }
         RefreshLocalPersistentBoardState();
         return;
@@ -771,12 +749,6 @@ void ANSBoardGameMode::ApplyWarMarketOffer(const int32 PlayerIndex,
     }
     else if (Offer.Type == ENSWarMarketOfferType::BaseVoucher)
         Bot->Board.StrategicState.BaseUpgradeVoucherDiscount += Offer.Amount;
-    else if (Offer.Type == ENSWarMarketOfferType::CouncilSeal && WarCouncil)
-    {
-        WarCouncil->RestorePlayerState(PlayerIndex, Bot->Board.StrategicState);
-        WarCouncil->UpgradeOwnedDirectiveWithSeal(PlayerIndex);
-        Bot->Board.StrategicState = WarCouncil->GetPlayerState(PlayerIndex);
-    }
     RebuildBotPersistentBoard(PlayerIndex, *Bot);
     PersistentBoards.Add(PlayerIndex, Bot->Board);
 }
@@ -812,119 +784,6 @@ void ANSBoardGameMode::CompleteWarMarketPhase()
     ContinueAfterStrategicEvent();
 }
 
-void ANSBoardGameMode::StartWarCouncilPhase()
-{
-    ANSMatchGameState* MatchState = GetNSMatchGameState();
-    if (!MatchState || !WarCouncil || !BotStrategyDirector)
-    {
-        ContinueAfterStrategicEvent();
-        return;
-    }
-    const int32 Round = MatchState->GetRoundNumber();
-    MatchState->SetPhase(ENSMatchPhase::WarCouncil,
-        MatchFlow ? MatchFlow->GetDuration(ENSMatchPhase::WarCouncil) : 40.0f);
-
-    for (const FNSMatchPlayerData& Player : MatchState->GetMatchPlayers())
-    {
-        if (Player.bEliminated) continue;
-        const FNSPersistentPlayerBoardState* Board = PersistentBoards.Find(Player.PlayerIndex);
-        const ENSDeckTheme Theme = Board ? Board->Faction : ENSDeckTheme::LandsOfPharaoh;
-        const FName FactionId = Theme == ENSDeckTheme::SteamAge ? FName(TEXT("steam"))
-            : FName(TEXT("pharaoh"));
-        if (!WarCouncil->BeginCouncil(Player.PlayerIndex, FactionId, Round)) continue;
-        if (Player.PlayerIndex == 0)
-            if (UNSLocalTelemetrySubsystem* Telemetry = GetGameInstance()
-                ? GetGameInstance()->GetSubsystem<UNSLocalTelemetrySubsystem>() : nullptr)
-                Telemetry->RecordEvent(TEXT("war_council_presented"),
-                    {{TEXT("round"), FString::FromInt(Round)},
-                     {TEXT("options"), FString::JoinBy(WarCouncil->GetPendingOptions(0), TEXT(","),
-                        [](const FNSWarCouncilDirective& D) { return D.DirectiveId.ToString(); })}});
-        if (Player.PlayerIndex == 0 && !bMatchLoopTest) continue;
-
-        const FNSPersistentPlayerBoardState EmptyBoard;
-        const FNSPersistentPlayerBoardState& StrategicBoard = Board ? *Board : EmptyBoard;
-        const int32 Gold = Player.PlayerIndex == 0
-            ? (GetWorld()->GetFirstPlayerController() &&
-                GetWorld()->GetFirstPlayerController()->GetPlayerState<ANSBoardPlayerState>()
-                    ? GetWorld()->GetFirstPlayerController()->GetPlayerState<ANSBoardPlayerState>()->GetGold()
-                    : 0)
-            : (BotBoards.Contains(Player.PlayerIndex) ? BotBoards[Player.PlayerIndex].Gold : 0);
-        const FName Choice = BotStrategyDirector->ChooseDirective(
-            WarCouncil->GetPendingOptions(Player.PlayerIndex), StrategicBoard, Gold);
-        TArray<FGuid> Targets;
-        for (const FNSPersistentUnitState& Unit : StrategicBoard.Warriors)
-            if (Unit.InstanceId.IsValid()) Targets.Add(Unit.InstanceId);
-        const FNSWarCouncilDirective* Selected = WarCouncil->GetPendingOptions(Player.PlayerIndex)
-            .FindByPredicate([Choice](const FNSWarCouncilDirective& D)
-                { return D.DirectiveId == Choice; });
-        const FGuid Target = Selected && Selected->bRequiresWarriorTarget && !Targets.IsEmpty()
-            ? Targets[0] : FGuid();
-        FString Message;
-        if (WarCouncil->ChooseDirective(Player.PlayerIndex, Choice, Round, Target, Targets, Message))
-        {
-            const int32 ImmediateGold = WarCouncil->GetImmediateGoldValue(
-                Player.PlayerIndex, Choice);
-            if (ImmediateGold > 0)
-            {
-                if (Player.PlayerIndex == 0)
-                {
-                    if (ANSBoardPlayerState* LocalState = GetWorld()->GetFirstPlayerController()
-                        ? GetWorld()->GetFirstPlayerController()->GetPlayerState<ANSBoardPlayerState>() : nullptr)
-                        LocalState->AddGold(ImmediateGold);
-                }
-                else if (FNSBotBoardState* Bot = BotBoards.Find(Player.PlayerIndex))
-                    Bot->Gold += ImmediateGold;
-            }
-            if (FNSPersistentPlayerBoardState* Mutable = PersistentBoards.Find(Player.PlayerIndex))
-                Mutable->StrategicState = WarCouncil->GetPlayerState(Player.PlayerIndex);
-            if (FNSBotBoardState* Bot = BotBoards.Find(Player.PlayerIndex))
-                Bot->Board.StrategicState = WarCouncil->GetPlayerState(Player.PlayerIndex);
-        }
-    }
-    UE_LOG(LogTemp, Display, TEXT("MATCH_PHASE: Round=%d Phase=WarCouncil LocalChoicePending=%s"),
-        Round, WarCouncil->GetPendingOptions(0).IsEmpty() ? TEXT("false") : TEXT("true"));
-    if (WarCouncil->GetPendingOptions(0).IsEmpty())
-    {
-        CompleteWarCouncilPhase();
-        return;
-    }
-    const float Duration = MatchFlow ? MatchFlow->GetDuration(ENSMatchPhase::WarCouncil) : 40.0f;
-    GetWorldTimerManager().SetTimer(PhaseTimer, this,
-        &ANSBoardGameMode::CompleteWarCouncilPhase, Duration, false);
-}
-
-bool ANSBoardGameMode::ChooseWarCouncilDirective(const FName DirectiveId,
-    const FGuid& TargetInstanceId, FString& OutMessage)
-{
-    const ANSMatchGameState* MatchState = GetNSMatchGameState();
-    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::WarCouncil || !WarCouncil)
-    {
-        OutMessage = TEXT("O Conselho de Guerra nao esta ativo");
-        return false;
-    }
-    TArray<FGuid> ValidTargets;
-    if (const FNSPersistentPlayerBoardState* Board = PersistentBoards.Find(0))
-        for (const FNSPersistentUnitState& Unit : Board->Warriors)
-            if (Unit.InstanceId.IsValid()) ValidTargets.Add(Unit.InstanceId);
-    if (!WarCouncil->ChooseDirective(0, DirectiveId, MatchState->GetRoundNumber(),
-        TargetInstanceId, ValidTargets, OutMessage)) return false;
-
-    if (FNSPersistentPlayerBoardState* Board = PersistentBoards.Find(0))
-        Board->StrategicState = WarCouncil->GetPlayerState(0);
-    if (DirectiveId == TEXT("directive_nile_riches"))
-        if (ANSBoardPlayerState* State = GetWorld()->GetFirstPlayerController()
-            ? GetWorld()->GetFirstPlayerController()->GetPlayerState<ANSBoardPlayerState>() : nullptr)
-            State->AddGold(WarCouncil->GetImmediateGoldValue(0, DirectiveId));
-    if (UNSLocalTelemetrySubsystem* Telemetry = GetGameInstance()
-        ? GetGameInstance()->GetSubsystem<UNSLocalTelemetrySubsystem>() : nullptr)
-        Telemetry->RecordEvent(TEXT("war_council_choice"),
-            {{TEXT("directive"), DirectiveId.ToString()},
-             {TEXT("target"), TargetInstanceId.IsValid() ? TEXT("warrior") : TEXT("none")}});
-    GetWorldTimerManager().ClearTimer(PhaseTimer);
-    CompleteWarCouncilPhase();
-    return true;
-}
-
 bool ANSBoardGameMode::SetLocalRecruitmentFocus(const FName CardId,
     FString& OutMessage)
 {
@@ -942,10 +801,8 @@ bool ANSBoardGameMode::SetLocalRecruitmentFocus(const FName CardId,
     }
     if (!Deck->SetRecruitmentFocus(CardId, PlayerState,
         MatchState->GetRoundNumber(), OutMessage)) return false;
-    FNSPlayerStrategicState Strategic = WarCouncil
-        ? WarCouncil->GetPlayerState(0) : FNSPlayerStrategicState();
+    FNSPlayerStrategicState& Strategic = PersistentBoards.FindOrAdd(0).StrategicState;
     Strategic.RecruitmentFocus = Deck->GetRecruitmentFocusState();
-    if (WarCouncil) WarCouncil->RestorePlayerState(0, Strategic);
     if (UNSLocalTelemetrySubsystem* Telemetry = GetGameInstance()
         ? GetGameInstance()->GetSubsystem<UNSLocalTelemetrySubsystem>() : nullptr)
         Telemetry->RecordEvent(TEXT("recruitment_focus"),
@@ -953,37 +810,6 @@ bool ANSBoardGameMode::SetLocalRecruitmentFocus(const FName CardId,
              {TEXT("round"), FString::FromInt(MatchState->GetRoundNumber())}});
     RefreshLocalPersistentBoardState();
     return true;
-}
-
-void ANSBoardGameMode::CompleteWarCouncilPhase()
-{
-    ANSMatchGameState* MatchState = GetNSMatchGameState();
-    if (!MatchState || !WarCouncil) return;
-    const TArray<FNSWarCouncilDirective>& Pending = WarCouncil->GetPendingOptions(0);
-    if (!Pending.IsEmpty())
-    {
-        const FNSPersistentPlayerBoardState* Board = PersistentBoards.Find(0);
-        TArray<FGuid> Targets;
-        if (Board) for (const FNSPersistentUnitState& Unit : Board->Warriors)
-            if (Unit.InstanceId.IsValid()) Targets.Add(Unit.InstanceId);
-        const FNSWarCouncilDirective* Choice = Pending.FindByPredicate([&Targets](const FNSWarCouncilDirective& D)
-            { return !D.bRequiresWarriorTarget || !Targets.IsEmpty(); });
-        if (!Choice) Choice = &Pending[0];
-        FString Message;
-        const FGuid Target = Choice->bRequiresWarriorTarget && !Targets.IsEmpty() ? Targets[0] : FGuid();
-        WarCouncil->ChooseDirective(0, Choice->DirectiveId, MatchState->GetRoundNumber(),
-            Target, Targets, Message);
-        if (Choice->DirectiveId == TEXT("directive_nile_riches"))
-            if (ANSBoardPlayerState* State = GetWorld()->GetFirstPlayerController()
-                ? GetWorld()->GetFirstPlayerController()->GetPlayerState<ANSBoardPlayerState>() : nullptr)
-                State->AddGold(WarCouncil->GetImmediateGoldValue(0, Choice->DirectiveId));
-        if (FNSPersistentPlayerBoardState* Mutable = PersistentBoards.Find(0))
-            Mutable->StrategicState = WarCouncil->GetPlayerState(0);
-        UE_LOG(LogTemp, Display,
-            TEXT("WAR_COUNCIL_TIMEOUT_AUTOPICK: Directive=%s MatchNeverBlocked=true"),
-            *Choice->DirectiveId.ToString());
-    }
-    ContinueAfterStrategicEvent();
 }
 
 void ANSBoardGameMode::ContinueAfterStrategicEvent()
@@ -1143,17 +969,6 @@ void ANSBoardGameMode::PrepareBoardUnits()
         if (CombatCoordinator) CombatCoordinator->UnregisterField(Field);
         Field->Destroy();
     }
-    for (ANSBoardUnit* Unit : Units)
-        if (Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Player && WarCouncil)
-            WarCouncil->ApplyUnitEffects(0, Unit, false);
-    if (WarCouncil && BoardState)
-    {
-        TArray<ANSBoardField*> PlayerFields;
-        BoardState->GetFields(PlayerFields);
-        for (ANSBoardField* Field : PlayerFields)
-            if (Field && Field->GetOwningTeam() == ENSBoardUnitTeam::Player)
-                WarCouncil->ApplyFieldEffects(0, Field);
-    }
 }
 
 void ANSBoardGameMode::RefreshLocalPersistentBoardState()
@@ -1171,7 +986,8 @@ FNSPersistentPlayerBoardState ANSBoardGameMode::CaptureLiveLocalBoard() const
     Result.Faction = Controller ? Controller->GetSelectedDeckTheme()
         : ENSDeckTheme::LandsOfPharaoh;
     Result.BaseLevel = BaseProgression ? BaseProgression->GetLevel() : 1;
-    if (WarCouncil) Result.StrategicState = WarCouncil->GetPlayerState(0);
+    if (const FNSPersistentPlayerBoardState* Stored = PersistentBoards.Find(0))
+        Result.StrategicState = Stored->StrategicState;
     if (Controller && Controller->GetDeckComponent())
         Result.StrategicState.RecruitmentFocus =
             Controller->GetDeckComponent()->GetRecruitmentFocusState();
@@ -1199,8 +1015,8 @@ FNSPersistentPlayerBoardState ANSBoardGameMode::CaptureLiveLocalBoard() const
         State.BuffAttackIntervalMultiplier = Unit->GetTemporaryAttackIntervalMultiplier();
         State.BuffRemaining = Unit->GetTemporaryBuffRemaining();
         State.bChampion = Unit->IsChampion();
-        State.SpecializationId = Unit->GetSpecializationId();
-        State.bSpecializationChosen = Unit->HasChosenSpecialization();
+        State.SpecializationId = NAME_None;
+        State.bSpecializationChosen = false;
         State.PermanentBuffs = Unit->GetPermanentBuffs();
         if (State.bChampion) Result.ChampionInstanceId = State.InstanceId;
         if (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier)
@@ -1269,7 +1085,6 @@ void ANSBoardGameMode::InstantiateBoard(const FNSPersistentPlayerBoardState& Boa
         Unit->ConfigureFormation(State.FormationIndex, State.FormationCount);
         Unit->SetBaseStatMultiplier(State.BaseStatMultiplier);
         Unit->RestorePermanentBuffs(State.PermanentBuffs);
-        if (WarCouncil) WarCouncil->ApplyUnitEffects(Board.PlayerIndex, Unit, bAsAttacker);
         if (State.Shield > 0.0f) Unit->ApplyShield(State.Shield);
         if (State.BuffRemaining > 0.0f)
             Unit->ApplyTemporaryBuff(State.BuffMoveMultiplier,
@@ -1305,7 +1120,6 @@ void ANSBoardGameMode::InstantiateBoard(const FNSPersistentPlayerBoardState& Boa
         ANSBoardField* Field = GetWorld()->SpawnActor<ANSBoardField>();
         if (!Field) continue;
         Field->InitializeField(State.Row, State.Column, Card, *Definition, Team);
-        if (WarCouncil) WarCouncil->ApplyFieldEffects(Board.PlayerIndex, Field);
         if (!BoardState || !BoardState->RegisterField(Field, true))
         {
             Field->Destroy();
@@ -1619,7 +1433,6 @@ void ANSBoardGameMode::AdvanceBotBoardsForRound()
         FNSBotBoardState& Bot = Entry.Value;
         if (Bot.LastPreparedRound == Round) continue;
         if (Round > 1) Bot.Gold += 5;
-        if (WarCouncil) Bot.Gold += WarCouncil->CollectPeriodicIncome(Entry.Key, Round);
         if ((Round == 3 || Round == 6) && Bot.BaseLevel < 3)
         {
             const int32 UpgradeCost = Bot.BaseLevel == 1 ? 6 : 10;
@@ -1708,11 +1521,6 @@ void ANSBoardGameMode::RebuildBotPersistentBoard(const int32 PlayerIndex,
         Warrior.Level = 1 + FMath::Min(2, Bot.LastPreparedRound / 5);
         if (Index == 0) Warrior.Level = FMath::Clamp(
             Warrior.Level + Bot.MarketWarriorUpgradeBonus, 1, 5);
-        if (Warrior.Level >= 3 && BotStrategyDirector && Definition->Specializations.Num() == 2)
-        {
-            Warrior.SpecializationId = BotStrategyDirector->ChooseSpecialization(*Definition, Board);
-            Warrior.bSpecializationChosen = !Warrior.SpecializationId.IsNone();
-        }
         Warrior.bChampion = Index == 0;
         if (Warrior.bChampion) Board.ChampionInstanceId = Warrior.InstanceId;
     }
@@ -1822,7 +1630,8 @@ void ANSBoardGameMode::StartStrategicUITest()
 {
     ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(
         GetWorld()->GetFirstPlayerController());
-    if (!Controller || !Controller->SelectDeck(ENSDeckTheme::LandsOfPharaoh))
+    if (!Controller || (!Controller->SelectDeck(ENSDeckTheme::LandsOfPharaoh) &&
+        Controller->GetSelectedDeckTheme() != ENSDeckTheme::LandsOfPharaoh))
     { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
     GetWorldTimerManager().ClearTimer(PhaseTimer);
     ANSMatchGameState* State = GetNSMatchGameState();
@@ -1870,7 +1679,6 @@ void ANSBoardGameMode::StartStrategicUITest()
                 Index, 5, Index + 1);
             if (Index == 0)
             {
-                Unit->ChooseSpecialization(WarriorDef->Specializations[0].SpecializationId);
                 Unit->SetChampion(true);
             }
             Unit->BeginAutoCombat(); Enemy->BeginAutoCombat();
@@ -1886,27 +1694,8 @@ void ANSBoardGameMode::StartStrategicUITest()
         Field->RecordCombatDamage(42.0f);
         CombatCoordinator->RegisterField(Field);
         FNSPlayerStrategicState Strategic;
-        Strategic.Directives.AddDefaulted_GetRef().DirectiveId = TEXT("pharaoh_ritual_embalming");
         CombatSummary->BuildSummary(CombatCoordinator, Strategic, 4, true, 9);
         State->SetPhase(ENSMatchPhase::Resolution, 20.0f);
-    }
-    else if (StrategicUITestMode.Equals(TEXT("Specialization"), ESearchCase::IgnoreCase))
-    {
-        UNSDeckComponent* Deck = Controller->GetDeckComponent();
-        if (!Deck)
-        { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
-        Deck->ClearHandForTest();
-        const FName CardId(TEXT("pharaoh_bastet_assassin"));
-        bool bStaged = true;
-        for (int32 Copy = 0; Copy < 4; ++Copy)
-            bStaged &= Deck->AddCardToHandForTest(CardId);
-        FNSCardInstance Result;
-        bStaged &= Deck->MergeHandCards(0, 1, Result);
-        bStaged &= Deck->MergeHandCards(1, 2, Result);
-        bStaged &= Deck->MergeHandCards(0, 1, Result);
-        if (!bStaged || Result.Level != 3 || Result.bSpecializationChosen)
-        { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
-        State->SetPhase(ENSMatchPhase::Preparation, 30.0f);
     }
     else if (StrategicUITestMode.Equals(TEXT("Market"), ESearchCase::IgnoreCase))
     {
@@ -1916,8 +1705,8 @@ void ANSBoardGameMode::StartStrategicUITest()
     }
     else
     {
-        State->SetRoundNumber(3);
-        StartWarCouncilPhase();
+        State->SetRoundNumber(5);
+        StartWarMarketPhase();
     }
     FTimerHandle CaptureTimer;
     GetWorldTimerManager().SetTimer(CaptureTimer, this,
@@ -1931,9 +1720,7 @@ void ANSBoardGameMode::CaptureStrategicUITest()
         : StrategicUITestMode.Equals(TEXT("Market"), ESearchCase::IgnoreCase)
         ? TEXT("WarMarketUI.png")
         : StrategicUITestMode.Equals(TEXT("Summary"), ESearchCase::IgnoreCase)
-            ? TEXT("CombatSummaryUI.png")
-        : StrategicUITestMode.Equals(TEXT("Specialization"), ESearchCase::IgnoreCase)
-            ? TEXT("SpecializationUI.png") : TEXT("WarCouncilUI.png");
+            ? TEXT("CombatSummaryUI.png") : TEXT("WarMarketUI.png");
     const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), Name);
     FScreenshotRequest::RequestScreenshot(Path, true, false);
     UE_LOG(LogTemp, Display, TEXT("STRATEGIC_UI_CAPTURED: Mode=%s Path=%s"),

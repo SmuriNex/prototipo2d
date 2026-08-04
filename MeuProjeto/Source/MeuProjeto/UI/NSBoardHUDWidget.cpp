@@ -33,7 +33,6 @@
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Combat/NSCombatSummaryComponent.h"
 #include "Units/NSBoardUnit.h"
-#include "Strategy/NSWarCouncilComponent.h"
 #include "Strategy/NSWarMarketComponent.h"
 #include "Styling/CoreStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -402,11 +401,6 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
     if (StrategicSubtitle) StrategicSubtitle->SetVisibility(ESlateVisibility::Collapsed);
     if (!Controller || !MatchState) return;
     const ENSMatchPhase Phase = MatchState->GetMatchPhase();
-    if (Phase != ENSMatchPhase::WarCouncil)
-    {
-        PendingCouncilDirectiveId = NAME_None;
-        PendingCouncilTargets.Reset();
-    }
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     if (!Mode) return;
     if (Phase == ENSMatchPhase::Resolution && Mode->GetCombatSummary() &&
@@ -437,10 +431,9 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
             return Definition ? Definition->DisplayName : CardId.ToString();
         };
         StrategicSubtitle->SetText(FText::FromString(FString::Printf(
-            TEXT("Vida: %d  |  Maior dano: %s  |  Maior absorcao: %s  |  Campos: %.0f\nConselho: %s  |  Sinergia: %s"),
+            TEXT("Vida: %d  |  Maior dano: %s  |  Maior absorcao: %s  |  Campos: %.0f\nSinergia: %s"),
             Summary.HealthDamage, *CardDisplayName(Summary.TopDamageCardId),
             *CardDisplayName(Summary.TopAbsorptionCardId), Summary.FieldDamage,
-            Summary.TopDirectiveId.IsNone() ? TEXT("nenhum") : *Summary.TopDirectiveId.ToString(),
             Summary.RelevantSynergies.IsEmpty() ? TEXT("nenhuma")
                 : *Summary.RelevantSynergies[0].ToString())));
         TArray<FNSCombatantPerformance> Ranked = Summary.Units;
@@ -456,12 +449,10 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
             const FNSCardDefinition* Definition = Controller->GetDeckComponent()
                 ? Controller->GetDeckComponent()->GetCardDefinition(Unit.CardId) : nullptr;
             StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
-                TEXT("%s%s\nDANO %.0f  |  RECEBIDO %.0f\nCURA %.0f  |  ELIM. %d\n%s"),
+                TEXT("%s%s\nDANO %.0f  |  RECEBIDO %.0f\nCURA %.0f  |  ELIM. %d"),
                 Definition ? *Definition->DisplayName : *Unit.CardId.ToString(),
                 Unit.bChampion ? TEXT("  [CAMPEAO]") : TEXT(""), Unit.DamageDealt,
-                Unit.DamageReceived, Unit.HealingDone, Unit.Eliminations,
-                Unit.SpecializationId.IsNone() ? TEXT("SEM ESPECIALIZACAO")
-                    : *Unit.SpecializationId.ToString())));
+                Unit.DamageReceived, Unit.HealingDone, Unit.Eliminations)));
             StrategicButtons[Index]->SetIsEnabled(false);
             StrategicButtons[Index]->SetBackgroundColor(Index == 0
                 ? FLinearColor(0.30f, 0.22f, 0.06f, 1.0f)
@@ -480,6 +471,11 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
         StrategicButtons[7]->SetVisibility(ESlateVisibility::Visible);
         return;
     }
+    if (Phase == ENSMatchPhase::Preparation)
+    {
+        return;
+    }
+#if 0 // Especializacoes removidas do prototipo atual.
     if (Phase == ENSMatchPhase::Preparation)
     {
         PendingSpecializationHandIndex = INDEX_NONE;
@@ -577,7 +573,8 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
         StrategicButtons[2]->SetVisibility(ESlateVisibility::Visible);
         return;
     }
-    if (Phase != ENSMatchPhase::WarCouncil && Phase != ENSMatchPhase::WarMarket) return;
+#endif
+    if (Phase != ENSMatchPhase::WarMarket) return;
     const FVector2D Origin(Layout.ViewWidth * 0.13f, Layout.ViewHeight * 0.13f);
     const FVector2D Size(Layout.ViewWidth * 0.74f, Layout.ViewHeight * 0.72f);
     NSBoardUMG::Place(StrategicBackdrop, Origin, Size);
@@ -590,6 +587,7 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
     StrategicSubtitle->SetVisibility(ESlateVisibility::HitTestInvisible);
     StrategicSubtitle->SetText(FText::FromString(FString::Printf(
         TEXT("Tempo: %.0fs"), MatchState->GetRemainingPhaseTime())));
+#if 0 // Conselho de Guerra removido do loop e da interface.
     if (Phase == ENSMatchPhase::WarCouncil)
     {
         if (!PendingCouncilDirectiveId.IsNone())
@@ -658,6 +656,7 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
         }
         return;
     }
+#endif
     UNSWarMarketComponent* Market = Mode->GetWarMarket();
     StrategicTitle->SetText(FText::FromString(FString::Printf(
         TEXT("MERCADO DE GUERRA  |  VEZ: JOGADOR %d"),
@@ -701,54 +700,8 @@ void UNSBoardHUDWidget::HandleStrategicChoice(const int32 Index)
         if (Index == 7) bCombatSummaryExpanded = !bCombatSummaryExpanded;
         return;
     }
-    if (State->GetMatchPhase() == ENSMatchPhase::Preparation &&
-        PendingSpecializationInstanceId.IsValid())
-    {
-        if (bSpecializationPanelMinimized)
-        { bSpecializationPanelMinimized = false; return; }
-        if (Index == 2)
-        { bSpecializationPanelMinimized = true; return; }
-        if (!PendingSpecializationIds.IsValidIndex(Index)) return;
-        const bool bChosen = PendingSpecializationHandIndex != INDEX_NONE
-            ? Controller->GetCardActionComponent()->TryChooseHandSpecialization(
-                PendingSpecializationHandIndex, PendingSpecializationIds[Index], Message)
-            : Controller->GetCardActionComponent()->TryChooseUnitSpecialization(
-                PendingSpecializationUnit.Get(), PendingSpecializationIds[Index], Message);
-        if (bChosen)
-        {
-            PendingSpecializationInstanceId.Invalidate();
-            bSpecializationPanelMinimized = false;
-        }
-        return;
-    }
     if (State->GetMatchPhase() == ENSMatchPhase::WarMarket)
     { Mode->ChooseWarMarketOffer(Index, Message); return; }
-    if (State->GetMatchPhase() != ENSMatchPhase::WarCouncil) return;
-    if (!PendingCouncilDirectiveId.IsNone())
-    {
-        if (Index == 7)
-        {
-            PendingCouncilDirectiveId = NAME_None;
-            PendingCouncilTargets.Reset();
-            return;
-        }
-        if (!PendingCouncilTargets.IsValidIndex(Index)) return;
-        if (Mode->ChooseWarCouncilDirective(PendingCouncilDirectiveId,
-            PendingCouncilTargets[Index], Message))
-        {
-            PendingCouncilDirectiveId = NAME_None;
-            PendingCouncilTargets.Reset();
-        }
-        return;
-    }
-    const TArray<FNSWarCouncilDirective>& Options = Mode->GetWarCouncil()->GetPendingOptions(0);
-    if (!Options.IsValidIndex(Index)) return;
-    if (Options[Index].bRequiresWarriorTarget)
-    {
-        PendingCouncilDirectiveId = Options[Index].DirectiveId;
-        return;
-    }
-    Mode->ChooseWarCouncilDirective(Options[Index].DirectiveId, FGuid(), Message);
 }
 
 void UNSBoardHUDWidget::OnStrategicChoice0() { HandleStrategicChoice(0); }
@@ -1515,7 +1468,7 @@ FText UNSBoardHUDWidget::PhaseText(const ANSMatchGameState* MatchState)
     case ENSMatchPhase::Preparation: return NSLOCTEXT("NSVisual", "Preparation", "PREPARAÇÃO");
     case ENSMatchPhase::Combat: return NSLOCTEXT("NSVisual", "Combat", "COMBATE");
     case ENSMatchPhase::Resolution: return NSLOCTEXT("NSVisual", "Resolution", "RESULTADO");
-    case ENSMatchPhase::WarCouncil: return NSLOCTEXT("NSVisual", "WarCouncil", "CONSELHO DE GUERRA");
+    case ENSMatchPhase::WarCouncil: return NSLOCTEXT("NSVisual", "LegacyCouncil", "EVENTO REMOVIDO");
     case ENSMatchPhase::WarMarket: return NSLOCTEXT("NSVisual", "WarMarket", "MERCADO DE GUERRA");
     case ENSMatchPhase::MatchEnded: return NSLOCTEXT("NSVisual", "MatchEnd", "FIM DA PARTIDA");
     default: return NSLOCTEXT("NSVisual", "FactionSelection", "SELEÇÃO DE FACÇÃO");

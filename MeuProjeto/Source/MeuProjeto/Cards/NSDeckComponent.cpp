@@ -131,9 +131,6 @@ bool UNSDeckComponent::CanMergeInstances(const FNSCardInstance& Source,
     if (!Definition || Definition->Type == ENSCardType::Support ||
         Source.CardId != Target.CardId || Source.Level != Target.Level ||
         Target.Level >= Definition->MaxLevel) return false;
-    if (Definition->Type == ENSCardType::Warrior && Source.Level >= 3)
-        return Source.bSpecializationChosen && Target.bSpecializationChosen &&
-            !Source.SpecializationId.IsNone() && Source.SpecializationId == Target.SpecializationId;
     return true;
 }
 
@@ -207,41 +204,21 @@ bool UNSDeckComponent::MergeHandCardIntoDeployed(const int32 SourceIndex,
 bool UNSDeckComponent::IsValidSpecialization(const FNSCardInstance& Card,
     const FName SpecializationId) const
 {
-    const FNSCardDefinition* Definition = GetCardDefinition(Card);
-    return Definition && Definition->Type == ENSCardType::Warrior && Card.Level >= 3 &&
-        !Card.bSpecializationChosen && !SpecializationId.IsNone() &&
-        Definition->Specializations.ContainsByPredicate([SpecializationId](
-            const FNSSpecializationDefinition& Specialization)
-            { return Specialization.SpecializationId == SpecializationId; });
+    return false;
 }
 
 bool UNSDeckComponent::ChooseHandSpecialization(const int32 HandIndex,
     const FName SpecializationId, FNSCardInstance& OutCard)
 {
-    if (!Hand.IsValidIndex(HandIndex) ||
-        !IsValidSpecialization(Hand[HandIndex], SpecializationId)) return false;
-    Hand[HandIndex].SpecializationId = SpecializationId;
-    Hand[HandIndex].bSpecializationChosen = true;
-    OutCard = Hand[HandIndex];
-    UE_LOG(LogTemp, Display,
-        TEXT("BRANCH_SPECIALIZATION_CHOSEN: Location=Hand Card=%s Level=%d Specialization=%s"),
-        *OutCard.CardId.ToString(), OutCard.Level, *SpecializationId.ToString());
-    return true;
+    OutCard = FNSCardInstance();
+    return false;
 }
 
 bool UNSDeckComponent::ChooseDeployedSpecialization(const FGuid& InstanceId,
     const FName SpecializationId, FNSCardInstance& OutCard)
 {
-    FNSCardInstance* Card = DeployedCards.FindByPredicate([InstanceId](const FNSCardInstance& Entry)
-        { return Entry.InstanceId == InstanceId; });
-    if (!Card || !IsValidSpecialization(*Card, SpecializationId)) return false;
-    Card->SpecializationId = SpecializationId;
-    Card->bSpecializationChosen = true;
-    OutCard = *Card;
-    UE_LOG(LogTemp, Display,
-        TEXT("BRANCH_SPECIALIZATION_CHOSEN: Location=Board Card=%s Level=%d Specialization=%s"),
-        *OutCard.CardId.ToString(), OutCard.Level, *SpecializationId.ToString());
-    return true;
+    OutCard = FNSCardInstance();
+    return false;
 }
 
 bool UNSDeckComponent::RemoveDeployedCardForSale(const FGuid& InstanceId,
@@ -669,18 +646,6 @@ bool UNSDeckComponent::RunAutomatedEvolutionRulesTest()
     };
     auto MergeLevel = [this](int32 Level)
     {
-        if (Level >= 3)
-        {
-            for (int32 Index = 0; Index < Hand.Num(); ++Index)
-            {
-                if (Hand[Index].Level != Level || Hand[Index].bSpecializationChosen) continue;
-                const FNSCardDefinition* Definition = GetCardDefinition(Hand[Index]);
-                FNSCardInstance Specialized;
-                if (!Definition || Definition->Specializations.IsEmpty() ||
-                    !ChooseHandSpecialization(Index,
-                        Definition->Specializations[0].SpecializationId, Specialized)) return false;
-            }
-        }
         while (true)
         {
             int32 A = INDEX_NONE, B = INDEX_NONE;
@@ -704,7 +669,7 @@ bool UNSDeckComponent::RunAutomatedEvolutionRulesTest()
     if (bSuccess)
     {
         UE_LOG(LogTemp, Display,
-            TEXT("CARD_EVOLUTION_LIMITS_SUCCESS: BranchRequiredFromNV3=true SameBranchNV5=true"));
+            TEXT("CARD_EVOLUTION_LIMITS_SUCCESS: LinearWarriorNV5=true FieldNV3=true SupportNoEvolution=true"));
     }
     else
     {

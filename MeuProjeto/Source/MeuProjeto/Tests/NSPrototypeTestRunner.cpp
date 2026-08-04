@@ -135,6 +135,7 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
 
     int32 ValidPortraits = 0;
     int32 ValidAnimations = 0;
+    int32 MatchingCardPortraits = 0;
     int32 ValidFlipbooks = 0;
     int32 ValidEffects = 0;
     for (const FExpectedVisual& Item : Expected)
@@ -149,6 +150,13 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
             Animation.WalkFrames.ContainsByPredicate([](const FNSVisualRegion& Frame)
                 { return Frame.IsValid() && !Frame.bFallback; });
         ValidAnimations += bFramesValid ? 1 : 0;
+        const FNSVisualRegion& CardPortrait = Catalog->GetCardVisual(Item.Id,
+            ENSCardType::Warrior, Item.Theme);
+        const FNSVisualRegion& BoardIdle = Animation.IdleFrames.IsValidIndex(0)
+            ? Animation.IdleFrames[0] : Catalog->GetUnitVisual(Item.Id, Item.Theme);
+        const bool bCardMatchesBoard = CardPortrait.Texture == BoardIdle.Texture &&
+            CardPortrait.UVMin.Equals(BoardIdle.UVMin) && CardPortrait.UVMax.Equals(BoardIdle.UVMax);
+        MatchingCardPortraits += bCardMatchesBoard ? 1 : 0;
 
         const FNSVisualAssetSlots& Slots = Catalog->GetAssetSlots(Item.Id);
         UPaperFlipbook* Idle = Slots.Idle.LoadSynchronous();
@@ -181,12 +189,12 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
     Effects->ClearAllEffects();
 
     const bool bSuccess = ValidPortraits == UE_ARRAY_COUNT(Expected) &&
-        ValidAnimations == UE_ARRAY_COUNT(Expected) &&
+        ValidAnimations == UE_ARRAY_COUNT(Expected) && MatchingCardPortraits == UE_ARRAY_COUNT(Expected) &&
         ValidFlipbooks == UE_ARRAY_COUNT(Expected) && ValidEffects == UE_ARRAY_COUNT(Expected) &&
         bFallbackSafe && bFacing && bFixedPool;
     OutDetails = FString::Printf(
-        TEXT("Models=%d Portraits=%d Animations=%d Flipbooks=%d Effects=%d Facing=%s Fallback=%s FixedPool=%s Style=Outline+CelShading+FactionPalette"),
-        UE_ARRAY_COUNT(Expected), ValidPortraits, ValidAnimations, ValidFlipbooks, ValidEffects,
+        TEXT("Models=%d Portraits=%d Animations=%d CardBoardMatch=%d Flipbooks=%d Effects=%d Facing=%s Fallback=%s FixedPool=%s Style=Outline+CelShading+FactionPalette"),
+        UE_ARRAY_COUNT(Expected), ValidPortraits, ValidAnimations, MatchingCardPortraits, ValidFlipbooks, ValidEffects,
         bFacing ? TEXT("true") : TEXT("false"), bFallbackSafe ? TEXT("true") : TEXT("false"),
         bFixedPool ? TEXT("true") : TEXT("false"));
     return bSuccess;
@@ -201,17 +209,18 @@ bool UNSPrototypeTestRunner::RunArchitectureSeparationTest(FString& OutDetails) 
     const UNSStrategicCatalogSubsystem* Catalog = GI
         ? GI->GetSubsystem<UNSStrategicCatalogSubsystem>() : nullptr;
     const bool bValid = PC && PC->GetInteractionComponent() && Mode && Mode->GetMatchFlow() &&
-        Mode->GetBotStrategyDirector() && Mode->GetWarCouncil() && Catalog && Catalog->IsValid();
+        Mode->GetBotStrategyDirector() && Mode->GetWarMarket() && Catalog && Catalog->IsValid();
     OutDetails = FString::Printf(
-        TEXT("Interaction=%s MatchFlow=%s BotDirector=%s WarCouncil=%s StrategicCatalog=%s NewTestsOutsidePlayerController=true"),
+        TEXT("Interaction=%s MatchFlow=%s BotDirector=%s WarMarket=%s CouncilRemoved=true StrategicCatalog=%s NewTestsOutsidePlayerController=true"),
         PC && PC->GetInteractionComponent() ? TEXT("true") : TEXT("false"),
         Mode && Mode->GetMatchFlow() ? TEXT("true") : TEXT("false"),
         Mode && Mode->GetBotStrategyDirector() ? TEXT("true") : TEXT("false"),
-        Mode && Mode->GetWarCouncil() ? TEXT("true") : TEXT("false"),
+        Mode && Mode->GetWarMarket() ? TEXT("true") : TEXT("false"),
         Catalog && Catalog->IsValid() ? TEXT("true") : TEXT("false"));
     return bValid;
 }
 
+#if 0 // Regressao do sistema removido; mantida temporariamente apenas como referencia historica.
 bool UNSPrototypeTestRunner::RunWarCouncilTest(FString& OutDetails) const
 {
     ANSBoardPlayerController* PC = Controller.Get();
@@ -348,6 +357,23 @@ bool UNSPrototypeTestRunner::RunWarCouncilTest(FString& OutDetails) const
         bSchedule ? TEXT("true") : TEXT("false"), bEffects ? TEXT("true") : TEXT("false"));
     return bTiering && bInvalidTargetSafe && bBot && bPersistence && bSchedule && bEffects;
 }
+#endif
+
+bool UNSPrototypeTestRunner::RunWarCouncilTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    ANSBoardGameMode* Mode = PC && PC->GetWorld()
+        ? PC->GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const UNSMatchFlowComponent* Flow = Mode ? Mode->GetMatchFlow() : nullptr;
+    const bool bRemoved = Flow && Flow->GetEventAfterRound(3) != ENSStrategicEvent::WarCouncil &&
+        Flow->GetEventAfterRound(7) != ENSStrategicEvent::WarCouncil &&
+        Flow->GetEventAfterRound(11) != ENSStrategicEvent::WarCouncil;
+    OutDetails = FString::Printf(TEXT("CouncilRemoved=%s MarketKeepsStrategicSlot=%s"),
+        bRemoved ? TEXT("true") : TEXT("false"),
+        Flow && Flow->GetEventAfterRound(5) == ENSStrategicEvent::WarMarket
+            ? TEXT("true") : TEXT("false"));
+    return bRemoved;
+}
 
 bool UNSPrototypeTestRunner::RunSupportDirectiveMigrationTest(FString& OutDetails) const
 {
@@ -395,6 +421,7 @@ bool UNSPrototypeTestRunner::RunSupportDirectiveMigrationTest(FString& OutDetail
     return Preserved == 6 && Migrated == 6 && bNoActiveSupport && bSanitized;
 }
 
+#if 0 // Regressões dos ramos removidos; mantidas temporariamente apenas como referência histórica.
 bool UNSPrototypeTestRunner::RunBranchEvolutionTest(FString& OutDetails) const
 {
     ANSBoardPlayerController* PC = Controller.Get();
@@ -505,6 +532,34 @@ bool UNSPrototypeTestRunner::RunBranchMergeRulesTest(FString& OutDetails) const
         !Definition->Specializations[0].CapstoneDescription.IsEmpty();
 }
 
+#endif
+
+bool UNSPrototypeTestRunner::RunBranchEvolutionTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UNSDeckComponent* Deck = PC ? PC->GetDeckComponent() : nullptr;
+    if (!Deck)
+    { OutDetails = TEXT("Deck unavailable"); return false; }
+    Deck->InitializeDeck(ENSDeckTheme::LandsOfPharaoh);
+    const bool bLinearRules = Deck->RunAutomatedEvolutionRulesTest();
+    OutDetails = FString::Printf(TEXT("LinearEvolutionNV5=%s BranchChoiceRemoved=true"),
+        bLinearRules ? TEXT("true") : TEXT("false"));
+    return bLinearRules;
+}
+
+bool UNSPrototypeTestRunner::RunBranchMergeRulesTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UNSDeckComponent* Deck = PC ? PC->GetDeckComponent() : nullptr;
+    if (!Deck)
+    { OutDetails = TEXT("Deck unavailable"); return false; }
+    Deck->InitializeDeck(ENSDeckTheme::SteamAge);
+    const bool bLinearRules = Deck->RunAutomatedEvolutionRulesTest();
+    OutDetails = FString::Printf(TEXT("SameCardSameLevelOnly=%s NoBranchRequirement=true"),
+        bLinearRules ? TEXT("true") : TEXT("false"));
+    return bLinearRules;
+}
+
 bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails) const
 {
     ANSBoardPlayerController* PC = Controller.Get();
@@ -532,16 +587,7 @@ bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails)
         {
             if (!Card || Card->Type != ENSCardType::Warrior) continue;
             ++Warriors; ++TotalWarriors; ++Rarity[static_cast<int32>(Card->Rarity)];
-            TSet<FName> Branches;
-            for (const FNSSpecializationDefinition& Specialization : Card->Specializations)
-            {
-                Branches.Add(Specialization.SpecializationId);
-                bValid &= !Specialization.DisplayName.IsEmpty() &&
-                    !Specialization.Description.IsEmpty() &&
-                    !Specialization.CapstoneDescription.IsEmpty();
-            }
-            bValid &= Card->Specializations.Num() == 2 && Branches.Num() == 2 &&
-                Card->BaseHealth > 0.0f && Card->BaseDamage > 0.0f &&
+            bValid &= Card->BaseHealth > 0.0f && Card->BaseDamage > 0.0f &&
                 !Card->VisualId.IsNone() && Card->Ability != ENSCardAbility::None;
             if (NewIds.Contains(Card->CardId))
             {
@@ -565,7 +611,7 @@ bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails)
         Distribution += FString::Printf(TEXT("%s=10[2C/3U/3R/2E] "),
             Theme == ENSDeckTheme::SteamAge ? TEXT("Steam") : TEXT("Pharaoh"));
     }
-    OutDetails = FString::Printf(TEXT("Warriors=%d NewPlayable=%d UniqueNewIds=%d %sTwoBranchesEach=true Capstones=true Stats=true VisualIds=true"),
+    OutDetails = FString::Printf(TEXT("Warriors=%d NewPlayable=%d UniqueNewIds=%d %sLinearEvolution=true Stats=true VisualIds=true"),
         TotalWarriors, NewPlayable, NewIds.Num(), *Distribution);
     return bValid && TotalWarriors == 20 && NewPlayable == 10 && NewIds.Num() == 10;
 }

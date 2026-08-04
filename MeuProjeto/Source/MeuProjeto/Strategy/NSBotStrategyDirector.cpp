@@ -30,13 +30,7 @@ FName UNSBotStrategyDirector::ChooseDirective(const TArray<FNSWarCouncilDirectiv
 FName UNSBotStrategyDirector::ChooseSpecialization(const FNSCardDefinition& Warrior,
     const FNSPersistentPlayerBoardState& Board) const
 {
-    if (Warrior.Specializations.IsEmpty()) return NAME_None;
-    int32 Tanks = 0;
-    for (const FNSPersistentUnitState& Unit : Board.Warriors)
-        Tanks += Unit.CardId.ToString().Contains(TEXT("guard")) ||
-            Unit.CardId.ToString().Contains(TEXT("automaton"));
-    const int32 Index = Tanks == 0 ? 0 : FMath::Min(1, Warrior.Specializations.Num() - 1);
-    return Warrior.Specializations[Index].SpecializationId;
+    return NAME_None;
 }
 
 int32 UNSBotStrategyDirector::ChooseMarketOffer(const TArray<FNSWarMarketOffer>& Offers,
@@ -58,7 +52,7 @@ int32 UNSBotStrategyDirector::ChooseMarketOffer(const TArray<FNSWarMarketOffer>&
         case ENSWarMarketOfferType::Field: Score = Board.Fields.Num() < 2 ? 4.5f : 0.5f; break;
         case ENSWarMarketOfferType::Gold: Score = Gold < 6 ? 7.0f : 2.0f; break;
         case ENSWarMarketOfferType::BaseVoucher: Score = Board.BaseLevel < 3 ? 5.0f : 0.0f; break;
-        case ENSWarMarketOfferType::CouncilSeal: Score = Board.StrategicState.Directives.IsEmpty() ? 2.0f : 5.5f; break;
+        case ENSWarMarketOfferType::CouncilSeal: Score = 0.0f; break;
         }
         if (Score > BestScore) { BestScore = Score; BestIndex = Index; }
     }

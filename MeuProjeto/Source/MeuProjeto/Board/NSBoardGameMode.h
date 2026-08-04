@@ -14,7 +14,6 @@ class ANSBoardPlayerState;
 class ANSBoardArenaActor;
 class UNSMatchFlowComponent;
 class UNSBotStrategyDirector;
-class UNSWarCouncilComponent;
 class UNSWarMarketComponent;
 class UNSCombatSummaryComponent;
 
@@ -56,7 +55,6 @@ public:
     UNSBaseProgressionComponent* GetBaseProgression() const { return BaseProgression; }
     UNSMatchFlowComponent* GetMatchFlow() const { return MatchFlow; }
     UNSBotStrategyDirector* GetBotStrategyDirector() const { return BotStrategyDirector; }
-    UNSWarCouncilComponent* GetWarCouncil() const { return WarCouncil; }
     UNSWarMarketComponent* GetWarMarket() const { return WarMarket; }
     UNSCombatSummaryComponent* GetCombatSummary() const { return CombatSummary; }
 
@@ -76,8 +74,6 @@ public:
     void RefreshLocalPersistentBoardState();
     bool IsCombatStillContested() const;
     static bool IsCombatContested(const UNSCombatCoordinatorComponent* Coordinator);
-    bool ChooseWarCouncilDirective(FName DirectiveId, const FGuid& TargetInstanceId,
-        FString& OutMessage);
     bool SetLocalRecruitmentFocus(FName CardId, FString& OutMessage);
     bool ChooseWarMarketOffer(int32 OfferIndex, FString& OutMessage);
 
@@ -87,8 +83,6 @@ private:
     void ResolveRound();
     void EvaluateCombatEnd();
     void AdvanceAfterResolution();
-    void StartWarCouncilPhase();
-    void CompleteWarCouncilPhase();
     void StartWarMarketPhase();
     void AdvanceWarMarketTurn();
     void CompleteWarMarketPhase();
@@ -163,7 +157,6 @@ private:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBaseProgressionComponent> BaseProgression;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSMatchFlowComponent> MatchFlow;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBotStrategyDirector> BotStrategyDirector;
-    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarCouncilComponent> WarCouncil;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarMarketComponent> WarMarket;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSCombatSummaryComponent> CombatSummary;
     UPROPERTY(Transient) TObjectPtr<ANSBoardArenaActor> VisualArena;

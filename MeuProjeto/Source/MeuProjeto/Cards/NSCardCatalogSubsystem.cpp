@@ -413,15 +413,12 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
         {
             bValid &= Card.BaseHealth > 0.0f && Card.BaseDamage > 0.0f && Card.MoveSpeed > 0.0f &&
                 Card.AttackInterval > 0.0f && Card.AttackRange > 0.0f &&
-                Card.CombatRole != ENSCombatRole::None && Card.MaxLevel == 5 &&
-                Card.Specializations.Num() == 2;
-            if (Card.Specializations.Num() == 2)
+                Card.CombatRole != ENSCombatRole::None && Card.MaxLevel == 5;
+            if (Card.Specializations.Num() >= 2)
                 bValid &= Card.Specializations[0].SpecializationId !=
                     Card.Specializations[1].SpecializationId &&
                     !Card.Specializations[0].SpecializationId.IsNone() &&
-                    !Card.Specializations[1].SpecializationId.IsNone() &&
-                    !Card.Specializations[0].CapstoneDescription.IsEmpty() &&
-                    !Card.Specializations[1].CapstoneDescription.IsEmpty();
+                    !Card.Specializations[1].SpecializationId.IsNone();
         }
         else if (Card.Type == ENSCardType::Support)
             bValid &= Card.MaxLevel == 1 &&

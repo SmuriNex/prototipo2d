@@ -57,8 +57,8 @@ void UNSEntityInspectionPanel::ShowUnit(const ANSBoardUnit* Unit)
     if (!Unit) { ClearEntity(); return; }
     InspectedInstanceId = Unit->GetSourceCardInstanceId();
     const FNSResolvedUnitStats S = Unit->GetResolvedStats();
-    Title->SetText(FText::FromString(FString::Printf(TEXT("%s  •  NV %d%s"),
-        *NameFor(GetWorld(), Unit->GetCardId()), S.Level, S.bChampion ? TEXT("  ★ CAMPEÃO") : TEXT(""))));
+    Title->SetText(FText::FromString(FString::Printf(TEXT("%s  |  NV %d%s"),
+        *NameFor(GetWorld(), Unit->GetCardId()), S.Level, S.bChampion ? TEXT("  |  CAMPEAO") : TEXT(""))));
     Stats->SetText(FText::FromString(FString::Printf(
         TEXT("VIDA %.0f/%.0f   ESCUDO %.0f\nATAQUE %.1f   DEFESA %.1f   VEL %.2f\nATQ/s %.2f   ALCANCE %.2f   CRIT %.0f%% x%.1f"),
         S.CurrentHealth, S.MaxHealth, S.Shield, S.Attack, S.Defense, S.MoveSpeed,
@@ -68,27 +68,10 @@ void UNSEntityInspectionPanel::ShowUnit(const ANSBoardUnit* Unit)
     FString Info = Unit->GetActiveSynergySources().IsEmpty() ? TEXT("SINERGIAS: nenhuma")
         : FString::Printf(TEXT("SINERGIAS: %s"), *FString::JoinBy(Unit->GetActiveSynergySources(),
             TEXT(", "), [](const FName N) { return N.ToString(); }));
-    const UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
-    const UNSCardCatalogSubsystem* Catalog = GI
-        ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
-    const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(Unit->GetCardId()) : nullptr;
-    if (Unit->GetUnitLevel() >= 3 && !Unit->HasChosenSpecialization())
-    {
-        Info += TEXT("\nESPECIALIZAÇÃO: pendente");
-    }
-    else if (Definition && Unit->HasChosenSpecialization())
-    {
-        const FNSSpecializationDefinition* Specialization = Definition->Specializations.FindByPredicate(
-            [Unit](const FNSSpecializationDefinition& Entry)
-            { return Entry.SpecializationId == Unit->GetSpecializationId(); });
-        Info += FString::Printf(TEXT("\nESPECIALIZAÇÃO: %s%s"),
-            Specialization ? *Specialization->DisplayName : *Unit->GetSpecializationId().ToString(),
-            Unit->HasActiveCapstone() ? TEXT("  •  CAPSTONE ATIVA") : TEXT(""));
-    }
     Info += TEXT("\nEFEITOS:");
     for (const FNSBuffInstance& Buff : Buffs)
-        Info += FString::Printf(TEXT("\n• %s [%s]"), *Buff.DisplayName,
-            Buff.Persistence == ENSBuffPersistence::PermanentMatch ? TEXT("PERMANENTE") : TEXT("TEMPORÁRIO"));
+        Info += FString::Printf(TEXT("\n- %s [%s]"), *Buff.DisplayName,
+            Buff.Persistence == ENSBuffPersistence::PermanentMatch ? TEXT("PERMANENTE") : TEXT("TEMPORARIO"));
     if (Buffs.IsEmpty()) Info += TEXT(" nenhum");
     Details->SetText(FText::FromString(Info));
     SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -99,16 +82,16 @@ void UNSEntityInspectionPanel::ShowField(const ANSBoardField* Field)
     if (!Field) { ClearEntity(); return; }
     InspectedInstanceId = Field->GetSourceCardInstanceId();
     const FNSResolvedFieldStats S = Field->GetResolvedStats();
-    Title->SetText(FText::FromString(FString::Printf(TEXT("%s  •  NV %d"),
+    Title->SetText(FText::FromString(FString::Printf(TEXT("%s  |  NV %d"),
         *NameFor(GetWorld(), Field->GetCardId()), S.Level)));
     Stats->SetText(FText::FromString(FString::Printf(
-        TEXT("VIDA %.0f/%.0f   DEFESA %.1f\nDANO %.1f   ÁREA %.2f   INTERVALO %.2fs\nINTENSIDADE x%.2f   ALVOS %d"),
+        TEXT("VIDA %.0f/%.0f   DEFESA %.1f\nDANO %.1f   AREA %.2f   INTERVALO %.2fs\nINTENSIDADE x%.2f   ALVOS %d"),
         S.CurrentHealth, S.MaxHealth, S.Defense, S.Damage, S.Area,
         S.ActivationInterval, S.EffectIntensity, S.AffectedTargets)));
     FString Info = Field->IsOffensiveMagic() ? TEXT("TIPO: magia de campo") : TEXT("TIPO: estrutura");
     Info += TEXT("\nEFEITOS PERMANENTES:");
     for (const FNSBuffInstance& Buff : Field->GetPermanentBuffs())
-        Info += FString::Printf(TEXT("\n• %s"), *Buff.DisplayName);
+        Info += FString::Printf(TEXT("\n- %s"), *Buff.DisplayName);
     if (Field->GetPermanentBuffs().IsEmpty()) Info += TEXT(" nenhum");
     Details->SetText(FText::FromString(Info));
     SetVisibility(ESlateVisibility::HitTestInvisible);
