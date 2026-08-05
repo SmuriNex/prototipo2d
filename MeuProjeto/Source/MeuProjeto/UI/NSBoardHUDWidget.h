@@ -80,7 +80,11 @@ private:
     UPROPERTY(Transient) TObjectPtr<UBorder> StandingsPanel;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> StandingsTitle;
     UPROPERTY(Transient) TArray<TObjectPtr<UBorder>> StandingRows;
+    UPROPERTY(Transient) TArray<TObjectPtr<UBorder>> StandingSigils;
+    UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> StandingSigilLabels;
     UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> StandingNames;
+    UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> StandingHealthValues;
+    UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> StandingStates;
     UPROPERTY(Transient) TArray<TObjectPtr<UProgressBar>> StandingHealth;
     UPROPERTY(Transient) TObjectPtr<UBorder> HandPanel;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> HandHeader;

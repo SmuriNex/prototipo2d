@@ -1,5 +1,13 @@
 # Log da IA — estado vigente
 
+## 2026-08-04 — Trilha dos Comandantes (HUD compacto)
+
+- A antiga lista alta de jogadores foi substituída por uma faixa lateral compacta chamada **REDE**. Cada participante agora ocupa um sinal curto: sigilo geométrico colorido, identificador (`VOCE`/`P2`–`P8`), Vida numérica e barra de Vida.
+- O campo atual continua destacado como `CASA`; o oponente da rodada recebe `DUELO`; observação de outro tabuleiro mostra `FOCO`; e participantes eliminados mostram `FORA`. Isso reduz texto repetido e deixa a leitura do duelo imediata sem copiar a apresentação do TFT.
+- A arena ganhou a largura antes ocupada pela lista. Não foram usados retratos realistas ou assets novos: os sigilos usam apenas a paleta de jogador já replicada, mantendo a linguagem 2D simples e compatível com animações futuras.
+- O clique de scouting foi preservado: clicar em `P2`–`P8` ainda observa o respectivo campo, e clicar em `VOCE` volta ao próprio campo. A ordem permanece fixa nesta etapa para que o alvo do clique nunca mude de lugar durante o combate.
+- Validação concluída: build `MeuProjetoEditor Win64 Development` aprovado em 2026-08-04; `StrategicUITest=NewWarriors` concluiu com `STRATEGIC_UI_TEST_SUCCESS: Interactive=true` e gerou a captura vigente em `MeuProjeto/Saved/Screenshots/NewWarriorsUI.png`.
+
 ## 2026-08-02 — simplificação do protótipo e consistência carta/campo
 
 - Removidos do loop ativo: Conselho de Guerra, Diretivas, Selos e especializações de Guerreiro. A partida não cria mais essas fases ou painéis.

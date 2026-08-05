@@ -92,7 +92,9 @@ void ANSBoardHUD::DrawHUD()
 
     // O campo do TFT foi rotacionado em 90 graus: quatro colunas de profundidade
     // por lado, com cinco slots verticais em cada coluna.
-    const float Margin = ViewWidth * 0.075f;
+    const float CommanderRailWidth = FMath::Clamp(ViewWidth * 0.058f,
+        76.0f * PixelScale, 112.0f * PixelScale);
+    const float Margin = FMath::Max(ViewWidth * 0.052f, CommanderRailWidth + 12.0f * PixelScale);
     const float Top = ViewHeight * 0.065f;
     const float BottomMargin = ViewHeight * 0.035f;
     const float BottomBarHeight = ViewHeight * 0.27f;
@@ -104,8 +106,9 @@ void ANSBoardHUD::DrawHUD()
 
     const float StatusHeight = FMath::Max(26.0f * PixelScale, Top - 12.0f * PixelScale);
     DrawMatchStatus(MatchState, Margin, 6.0f * PixelScale, ArenaWidth, StatusHeight, PixelScale);
-    DrawPlayerStandings(MatchState, 6.0f * PixelScale, Top,
-        FMath::Max(58.0f * PixelScale, Margin - 14.0f * PixelScale), ArenaHeight, PixelScale);
+    const FNSBoardScreenLayout CompactLayout = FNSBoardScreenLayout::Calculate(ViewWidth, ViewHeight);
+    DrawPlayerStandings(MatchState, CompactLayout.StandingsBox.Min.X, CompactLayout.StandingsBox.Min.Y,
+        CompactLayout.StandingsBox.GetSize().X, CompactLayout.StandingsBox.GetSize().Y, PixelScale);
 
     DrawRect(BoardPalette::Shadow, Margin + 9.0f * PixelScale, Top + 10.0f * PixelScale, ArenaWidth, ArenaHeight);
     DrawPanel(BoardPalette::Grass, BoardPalette::WoodDark, Margin, Top, ArenaWidth, ArenaHeight, OuterBorder);
@@ -441,7 +444,7 @@ void ANSBoardHUD::UpdateInteractionLayout(const float ViewWidth, const float Vie
     StandingHitBoxes.Reset(8);
     const float TitleHeight = 20.0f * Layout.PixelScale;
     const float RowHeight = (Layout.StandingsBox.GetSize().Y - TitleHeight -
-        5.0f * Layout.PixelScale) / 8.0f;
+        3.0f * Layout.PixelScale) / 8.0f;
     for (int32 Index = 0; Index < 8; ++Index)
     {
         const FVector2D Min(Layout.StandingsBox.Min.X,
@@ -964,7 +967,7 @@ void ANSBoardHUD::DrawPlayerStandings(const ANSMatchGameState* MatchState, const
     DrawPanel(BoardPalette::UiPanel, BoardPalette::UiBorder, X, Y, Width, Height, 2.0f * PixelScale);
 
     const float TitleHeight = 20.0f * PixelScale;
-    DrawCenteredLabel(TEXT("JOGADORES"), X, Y, Width, TitleHeight,
+    DrawCenteredLabel(TEXT("REDE"), X, Y, Width, TitleHeight,
         BoardPalette::MutedText, 0.42f * PixelScale, GEngine->GetSmallFont());
 
     if (!MatchState)
@@ -1030,7 +1033,7 @@ void ANSBoardHUD::DrawPlayerStandings(const ANSMatchGameState* MatchState, const
         const float TextWidth = RowX + RowWidth - TextX - 3.0f * PixelScale;
         const FString ShortName = Width < 90.0f * PixelScale
             ? (Player.bLocalPlayer ? TEXT("VOCÊ") : FString::Printf(TEXT("J%d"), Player.PlayerIndex + 1))
-            : Player.DisplayName.ToString();
+            : FString::Printf(TEXT("P%d"), Player.PlayerIndex + 1);
         DrawCenteredLabel(ShortName, TextX, RowY + 2.0f * PixelScale, TextWidth, InnerRowHeight * 0.42f,
             Player.bEliminated ? BoardPalette::MutedText : BoardPalette::Text,
             0.38f * PixelScale, GEngine->GetSmallFont());

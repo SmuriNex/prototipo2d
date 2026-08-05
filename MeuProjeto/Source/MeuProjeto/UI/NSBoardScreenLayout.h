@@ -32,7 +32,12 @@ struct FNSBoardScreenLayout
         Result.PixelScale = FMath::Max(1.0f,
             FMath::FloorToFloat(Result.ViewHeight / 720.0f));
 
-        const float Margin = Result.ViewWidth * 0.075f;
+        // A Trilha dos Comandantes ocupa apenas uma faixa tática curta na lateral.
+        // O espaço recuperado volta para a arena, mantendo o tabuleiro como foco.
+        const float CommanderRailWidth = FMath::Clamp(Result.ViewWidth * 0.058f,
+            76.0f * Result.PixelScale, 112.0f * Result.PixelScale);
+        const float Margin = FMath::Max(Result.ViewWidth * 0.052f,
+            CommanderRailWidth + 12.0f * Result.PixelScale);
         const float Top = Result.ViewHeight * 0.065f;
         const float BottomMargin = Result.ViewHeight * 0.035f;
         const float BottomBarHeight = Result.ViewHeight * 0.27f;
@@ -47,8 +52,13 @@ struct FNSBoardScreenLayout
             Top - 12.0f * Result.PixelScale);
         Result.StatusBox = FBox2D(FVector2D(Margin, 6.0f * Result.PixelScale),
             FVector2D(Margin + ArenaWidth, 6.0f * Result.PixelScale + StatusHeight));
-        Result.StandingsBox = FBox2D(FVector2D(6.0f * Result.PixelScale, Top),
-            FVector2D(Margin - 8.0f * Result.PixelScale, Top + ArenaHeight));
+        const float CommanderRailHeight = FMath::Clamp(ArenaHeight * 0.62f,
+            258.0f * Result.PixelScale, 400.0f * Result.PixelScale);
+        const float CommanderRailTop = Top + FMath::Max(0.0f,
+            (ArenaHeight - CommanderRailHeight) * 0.22f);
+        Result.StandingsBox = FBox2D(FVector2D(6.0f * Result.PixelScale, CommanderRailTop),
+            FVector2D(6.0f * Result.PixelScale + CommanderRailWidth,
+                CommanderRailTop + CommanderRailHeight));
 
         const float InnerX = Margin + OuterBorder * 2.0f;
         const float InnerY = Top + OuterBorder * 2.0f + HeaderHeight;

@@ -130,26 +130,48 @@ void UNSBoardHUDWidget::BuildGameLayer()
     StandingsPanel = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer, TEXT("StandingsPanel"), 10);
     StandingsPanel->SetBrushColor(FLinearColor(0.025f, 0.035f, 0.043f, 0.96f));
     StandingsTitle = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer, TEXT("StandingsTitle"), 11);
-    StandingsTitle->SetText(NSLOCTEXT("NSVisual", "Players", "JOGADORES"));
+    StandingsTitle->SetText(NSLOCTEXT("NSVisual", "CommanderTrail", "REDE"));
     StandingsTitle->SetJustification(ETextJustify::Center);
     StandingsTitle->SetColorAndOpacity(FSlateColor(FLinearColor(0.66f, 0.73f, 0.74f)));
-    StandingsTitle->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 8));
+    StandingsTitle->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 7));
     for (int32 Index = 0; Index < 8; ++Index)
     {
         UBorder* Row = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer,
             *FString::Printf(TEXT("StandingRow%d"), Index), 11);
         Row->SetBrushColor(FLinearColor(0.05f, 0.065f, 0.075f, 0.92f));
+        UBorder* Sigil = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer,
+            *FString::Printf(TEXT("StandingSigil%d"), Index), 12);
+        Sigil->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.28f, 0.36f, 0.38f), 8.0f));
+        UTextBlock* SigilLabel = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer,
+            *FString::Printf(TEXT("StandingSigilLabel%d"), Index), 13);
+        SigilLabel->SetJustification(ETextJustify::Center);
+        SigilLabel->SetColorAndOpacity(FSlateColor(FLinearColor(0.05f, 0.07f, 0.07f)));
+        SigilLabel->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 7));
         UTextBlock* Name = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer,
-            *FString::Printf(TEXT("StandingName%d"), Index), 12);
-        Name->SetJustification(ETextJustify::Center);
+            *FString::Printf(TEXT("StandingName%d"), Index), 13);
+        Name->SetJustification(ETextJustify::Left);
         Name->SetColorAndOpacity(FSlateColor(FLinearColor(0.88f, 0.88f, 0.80f)));
-        Name->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 8));
+        Name->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 7));
+        UTextBlock* HealthValue = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer,
+            *FString::Printf(TEXT("StandingHealthValue%d"), Index), 13);
+        HealthValue->SetJustification(ETextJustify::Right);
+        HealthValue->SetColorAndOpacity(FSlateColor(FLinearColor(0.90f, 0.91f, 0.83f)));
+        HealthValue->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 7));
+        UTextBlock* State = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer,
+            *FString::Printf(TEXT("StandingState%d"), Index), 13);
+        State->SetJustification(ETextJustify::Right);
+        State->SetColorAndOpacity(FSlateColor(FLinearColor(0.94f, 0.57f, 0.30f)));
+        State->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 6));
         UProgressBar* Health = NSBoardUMG::Add<UProgressBar>(WidgetTree, GameLayer,
-            *FString::Printf(TEXT("StandingHealth%d"), Index), 12);
+            *FString::Printf(TEXT("StandingHealth%d"), Index), 13);
         Health->SetPercent(1.0f);
         Health->SetFillColorAndOpacity(FLinearColor(0.20f, 0.76f, 0.30f));
         StandingRows.Add(Row);
+        StandingSigils.Add(Sigil);
+        StandingSigilLabels.Add(SigilLabel);
         StandingNames.Add(Name);
+        StandingHealthValues.Add(HealthValue);
+        StandingStates.Add(State);
         StandingHealth.Add(Health);
     }
 
@@ -1113,30 +1135,61 @@ void UNSBoardHUDWidget::RefreshStandings(const FNSBoardScreenLayout& Layout,
         ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     NSBoardUMG::Place(StandingsPanel, Layout.StandingsBox);
     NSBoardUMG::Place(StandingsTitle, Layout.StandingsBox.Min,
-        FVector2D(Layout.StandingsBox.GetSize().X, 22.0f * Layout.PixelScale));
-    const float Header = 24.0f * Layout.PixelScale;
-    const float RowHeight = (Layout.StandingsBox.GetSize().Y - Header) / 8.0f;
+        FVector2D(Layout.StandingsBox.GetSize().X, 18.0f * Layout.PixelScale));
+    const int32 Alive = MatchState ? MatchState->CountAlivePlayers() : 8;
+    StandingsTitle->SetText(FText::FromString(FString::Printf(TEXT("REDE %d"), Alive)));
+    const float Header = 20.0f * Layout.PixelScale;
+    const float RowHeight = (Layout.StandingsBox.GetSize().Y - Header -
+        3.0f * Layout.PixelScale) / 8.0f;
     for (int32 Index = 0; Index < 8; ++Index)
     {
         const FVector2D RowMin(Layout.StandingsBox.Min.X + 2.0f * Layout.PixelScale,
             Layout.StandingsBox.Min.Y + Header + Index * RowHeight);
         const FVector2D RowSize(Layout.StandingsBox.GetSize().X - 4.0f * Layout.PixelScale,
-            RowHeight - 2.0f * Layout.PixelScale);
+            RowHeight - 1.0f * Layout.PixelScale);
         NSBoardUMG::Place(StandingRows[Index], RowMin, RowSize);
-        NSBoardUMG::Place(StandingNames[Index], RowMin + FVector2D(2.0f, 1.0f),
-            FVector2D(RowSize.X - 4.0f, RowSize.Y * 0.58f));
-        NSBoardUMG::Place(StandingHealth[Index], RowMin + FVector2D(5.0f, RowSize.Y * 0.66f),
-            FVector2D(RowSize.X - 10.0f, FMath::Max(4.0f, RowSize.Y * 0.16f)));
+        const float SigilSize = FMath::Clamp(RowSize.Y * 0.50f,
+            15.0f * Layout.PixelScale, 23.0f * Layout.PixelScale);
+        const FVector2D SigilMin = RowMin + FVector2D(3.0f * Layout.PixelScale,
+            FMath::Max(1.0f, (RowSize.Y - SigilSize) * 0.26f));
+        const float TextX = SigilMin.X + SigilSize + 3.0f * Layout.PixelScale;
+        const float ContentWidth = FMath::Max(1.0f, RowMin.X + RowSize.X - TextX -
+            3.0f * Layout.PixelScale);
+        const float ValueWidth = FMath::Min(24.0f * Layout.PixelScale, ContentWidth * 0.34f);
+        NSBoardUMG::Place(StandingSigils[Index], SigilMin, FVector2D(SigilSize, SigilSize));
+        NSBoardUMG::Place(StandingSigilLabels[Index], SigilMin, FVector2D(SigilSize, SigilSize));
+        NSBoardUMG::Place(StandingNames[Index], FVector2D(TextX, RowMin.Y + 2.0f * Layout.PixelScale),
+            FVector2D(FMath::Max(1.0f, ContentWidth - ValueWidth), RowSize.Y * 0.42f));
+        NSBoardUMG::Place(StandingHealthValues[Index],
+            FVector2D(TextX + ContentWidth - ValueWidth, RowMin.Y + 2.0f * Layout.PixelScale),
+            FVector2D(ValueWidth, RowSize.Y * 0.42f));
+        NSBoardUMG::Place(StandingStates[Index],
+            FVector2D(TextX, RowMin.Y + RowSize.Y * 0.42f),
+            FVector2D(ContentWidth, RowSize.Y * 0.22f));
+        NSBoardUMG::Place(StandingHealth[Index],
+            FVector2D(TextX, RowMin.Y + RowSize.Y * 0.72f),
+            FVector2D(ContentWidth, FMath::Max(3.0f, RowSize.Y * 0.12f)));
         if (!MatchState || !MatchState->GetMatchPlayers().IsValidIndex(Index)) continue;
         const FNSMatchPlayerData& Player = MatchState->GetMatchPlayers()[Index];
-        FString StandingLabel = Player.bLocalPlayer ? TEXT("VOCE") : Player.DisplayName.ToString();
+        FString StandingLabel = Player.bLocalPlayer ? TEXT("VOCE")
+            : FString::Printf(TEXT("P%d"), Player.PlayerIndex + 1);
+        FString StateLabel;
         if (Mode && Mode->IsScoutingBoard())
         {
-            if (Player.bLocalPlayer) StandingLabel = TEXT("VOLTAR - VOCE");
+            if (Player.bLocalPlayer) StateLabel = TEXT("VOLTAR");
             else if (Player.PlayerIndex == Mode->GetScoutedPlayerIndex())
-                StandingLabel = TEXT("> ") + StandingLabel;
+                StateLabel = TEXT("FOCO");
         }
+        if (Player.PlayerIndex == MatchState->GetCurrentOpponentIndex())
+            StateLabel = TEXT("DUELO");
+        else if (Player.bLocalPlayer && StateLabel.IsEmpty())
+            StateLabel = TEXT("CASA");
+        if (Player.bEliminated) StateLabel = TEXT("FORA");
         StandingNames[Index]->SetText(FText::FromString(StandingLabel));
+        StandingSigilLabels[Index]->SetText(FText::FromString(
+            Player.bLocalPlayer ? TEXT("EU") : FString::FromInt(Player.PlayerIndex + 1)));
+        StandingHealthValues[Index]->SetText(FText::FromString(FString::FromInt(Player.Health)));
+        StandingStates[Index]->SetText(FText::FromString(StateLabel));
         StandingHealth[Index]->SetPercent(FMath::Clamp(Player.Health / 100.0f, 0.0f, 1.0f));
         StandingHealth[Index]->SetFillColorAndOpacity(Player.Health > 60
             ? FLinearColor(0.20f, 0.76f, 0.30f)
@@ -1148,7 +1201,18 @@ void UNSBoardHUDWidget::RefreshStandings(const FNSBoardScreenLayout& Layout,
             RowColor = FLinearColor(0.22f, 0.065f, 0.045f, 0.96f);
         if (Player.bEliminated) RowColor = FLinearColor(0.025f, 0.028f, 0.032f, 0.88f);
         StandingRows[Index]->SetBrushColor(RowColor);
+        const FLinearColor SigilColor = Player.bEliminated
+            ? FLinearColor(0.13f, 0.14f, 0.15f) : FLinearColor(Player.PortraitColor);
+        StandingSigils[Index]->SetBrush(FSlateRoundedBoxBrush(SigilColor, SigilSize * 0.5f));
+        StandingSigilLabels[Index]->SetColorAndOpacity(FSlateColor(Player.bEliminated
+            ? FLinearColor(0.42f, 0.43f, 0.43f) : FLinearColor(0.04f, 0.05f, 0.06f)));
+        StandingStates[Index]->SetColorAndOpacity(FSlateColor(Player.PlayerIndex ==
+            MatchState->GetCurrentOpponentIndex() ? FLinearColor(0.98f, 0.52f, 0.30f)
+            : (Player.bLocalPlayer ? FLinearColor(0.94f, 0.77f, 0.25f)
+                : FLinearColor(0.55f, 0.65f, 0.65f))));
         StandingNames[Index]->SetRenderOpacity(Player.bEliminated ? 0.35f : 1.0f);
+        StandingHealthValues[Index]->SetRenderOpacity(Player.bEliminated ? 0.35f : 1.0f);
+        StandingStates[Index]->SetRenderOpacity(Player.bEliminated ? 0.35f : 1.0f);
     }
 }
 
