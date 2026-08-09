@@ -31,6 +31,31 @@
 #include "Visual/NSVisualEffectSubsystem.h"
 #include "Visual/NSBoardUnitVisualComponent.h"
 
+namespace
+{
+const FNSBaseLevelDefinition* FindConfiguredBaseLevel(
+    const UNSCardCatalogSubsystem* Catalog, const int32 Level)
+{
+    if (!Catalog || !Catalog->IsCatalogValid()) return nullptr;
+    return Catalog->GetBalance().BaseLevels.FindByPredicate(
+        [Level](const FNSBaseLevelDefinition& Entry) { return Entry.Level == Level; });
+}
+
+int32 GetConfiguredSoldierCount(const UNSCardCatalogSubsystem* Catalog, const int32 Level)
+{
+    if (const FNSBaseLevelDefinition* Definition = FindConfiguredBaseLevel(Catalog, Level))
+        return Definition->SoldierCount;
+    return NSBoardGrid::InitialSoldierCount + FMath::Max(0, Level - 1);
+}
+
+float GetConfiguredSoldierMultiplier(const UNSCardCatalogSubsystem* Catalog, const int32 Level)
+{
+    if (const FNSBaseLevelDefinition* Definition = FindConfiguredBaseLevel(Catalog, Level))
+        return Definition->SoldierStatMultiplier;
+    return 1.0f + 0.12f * static_cast<float>(FMath::Max(0, Level - 1));
+}
+}
+
 ANSBoardGameMode::ANSBoardGameMode()
 {
     HUDClass = ANSBoardHUD::StaticClass();
@@ -72,8 +97,14 @@ bool ANSBoardGameMode::TryUpgradeBase(ANSBoardPlayerState* PlayerState)
         UE_LOG(LogTemp, Error, TEXT("BASE_UPGRADE_REFRESH_FAILED: Level=%d"), BaseProgression->GetLevel());
         return false;
     }
+    if (ANSBoardPlayerController* BoardController =
+        Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController()))
+    {
+        if (UNSDeckComponent* Deck = BoardController->GetDeckComponent())
+            Deck->SetBaseLevelForDraws(BaseProgression->GetLevel());
+    }
     UE_LOG(LogTemp, Display,
-        TEXT("BASE_UPGRADE_SUCCESS: Level=%d Soldiers=%d StatMultiplier=%.2f Gold=%d"),
+        TEXT("BASE_UPGRADE_SUCCESS: Level=%d Soldiers=%d StatMultiplier=%.2f RecruitProfileUpdated=true Gold=%d"),
         BaseProgression->GetLevel(), BaseProgression->GetSoldierCount(),
         BaseProgression->GetSoldierStatMultiplier(), PlayerState ? PlayerState->GetGold() : -1);
     TArray<ANSBoardUnit*> UpgradedUnits;
@@ -137,6 +168,7 @@ void ANSBoardGameMode::BeginPlay()
     bBoardVisualTest |= bDragPreviewTest || bFieldVisualTest;
     bCardDragTest = FParse::Param(FCommandLine::Get(), TEXT("CardDragTest"));
     bUnitCombatTest = FParse::Param(FCommandLine::Get(), TEXT("UnitCombatTest"));
+    bBotParityTest = FParse::Param(FCommandLine::Get(), TEXT("BotParityTest"));
     bDeckSelectionScreenTest = FParse::Param(FCommandLine::Get(), TEXT("DeckSelectionScreenTest"));
     bDataLoadTest = FParse::Param(FCommandLine::Get(), TEXT("DataLoadTest"));
     FParse::Value(FCommandLine::Get(), TEXT("StrategicUITest="), StrategicUITestMode);
@@ -162,7 +194,7 @@ void ANSBoardGameMode::BeginPlay()
             return;
         }
         UE_LOG(LogTemp, Display,
-            TEXT("DATA_LOAD_TEST_SUCCESS: Cards=34 Factions=2 Warriors=20 Pool=Infinite Rarities=4 Balance=true DuplicateIds=false"));
+            TEXT("DATA_LOAD_TEST_SUCCESS: Cards=34 Factions=2 ActiveWarriors=10 FutureWarriors=10 ActiveFields=8 Pool=Infinite Manifest=true Rarities=4 Balance=true DuplicateIds=false"));
         FPlatformMisc::RequestExitWithStatus(false, 0);
         return;
     }
@@ -221,6 +253,41 @@ void ANSBoardGameMode::BeginPlay()
             &ANSBoardGameMode::CaptureCombatTest, 3.0f, false);
     }
 
+    if (bBotParityTest)
+    {
+        FTimerHandle BotParityStartTimer;
+        GetWorldTimerManager().SetTimer(BotParityStartTimer, this,
+            &ANSBoardGameMode::StartBotParityTest, 0.55f, false);
+    }
+
+}
+
+void ANSBoardGameMode::StartBotParityTest()
+{
+    if (!bMatchStarted && !StartMatchWithSelectedDeck(ENSDeckTheme::LandsOfPharaoh))
+    {
+        UE_LOG(LogTemp, Error, TEXT("BOT_PARITY_TEST_FAILED: CouldNotStartMatch"));
+        FPlatformMisc::RequestExitWithStatus(false, 31);
+        return;
+    }
+    FTimerHandle FinishTimer;
+    GetWorldTimerManager().SetTimer(FinishTimer, this,
+        &ANSBoardGameMode::FinishBotParityTest, 0.18f, false);
+}
+
+void ANSBoardGameMode::FinishBotParityTest()
+{
+    FString Details;
+    const bool bPassed = RunBotParityRulesTest(Details);
+    if (bPassed)
+    {
+        UE_LOG(LogTemp, Display, TEXT("BOT_PARITY_TEST_SUCCESS: %s"), *Details);
+    }
+    else
+    {
+        UE_LOG(LogTemp, Error, TEXT("BOT_PARITY_TEST_FAILED: %s"), *Details);
+    }
+    FPlatformMisc::RequestExitWithStatus(false, bPassed ? 0 : 32);
 }
 
 void ANSBoardGameMode::SetupVisualArena()
@@ -738,15 +805,9 @@ void ANSBoardGameMode::ApplyWarMarketOffer(const int32 PlayerIndex,
     if (!Bot) return;
     if (Offer.Type == ENSWarMarketOfferType::Gold) Bot->Gold += Offer.Amount;
     else if (Offer.Type == ENSWarMarketOfferType::Warrior)
-    {
-        if (Bot->WarriorCount < 4) ++Bot->WarriorCount;
-        else ++Bot->MarketWarriorUpgradeBonus;
-    }
+        GrantBotWarMarketCard(*Bot, ENSCardType::Warrior, Offer.Rarity);
     else if (Offer.Type == ENSWarMarketOfferType::Field)
-    {
-        if (Bot->FieldCount < 2) ++Bot->FieldCount;
-        else Bot->Gold += 2;
-    }
+        GrantBotWarMarketCard(*Bot, ENSCardType::Field, Offer.Rarity);
     else if (Offer.Type == ENSWarMarketOfferType::BaseVoucher)
         Bot->Board.StrategicState.BaseUpgradeVoucherDiscount += Offer.Amount;
     RebuildBotPersistentBoard(PlayerIndex, *Bot);
@@ -904,6 +965,9 @@ void ANSBoardGameMode::ResetBoardUnitsForMatch()
 
     const ANSBoardPlayerController* BoardController =
         Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController());
+    if (BoardController && BoardController->GetDeckComponent())
+        BoardController->GetDeckComponent()->SetBaseLevelForDraws(
+            BaseProgression ? BaseProgression->GetLevel() : 1);
     const ENSDeckTheme DeckTheme = BoardController
         ? BoardController->GetDeckComponent()->GetSelectedDeckTheme()
         : ENSDeckTheme::LandsOfPharaoh;
@@ -986,6 +1050,9 @@ FNSPersistentPlayerBoardState ANSBoardGameMode::CaptureLiveLocalBoard() const
     Result.Faction = Controller ? Controller->GetSelectedDeckTheme()
         : ENSDeckTheme::LandsOfPharaoh;
     Result.BaseLevel = BaseProgression ? BaseProgression->GetLevel() : 1;
+    if (const ANSBoardPlayerState* PlayerState = Controller
+        ? Controller->GetPlayerState<ANSBoardPlayerState>() : nullptr)
+        Result.Gold = PlayerState->GetGold();
     if (const FNSPersistentPlayerBoardState* Stored = PersistentBoards.Find(0))
         Result.StrategicState = Stored->StrategicState;
     if (Controller && Controller->GetDeckComponent())
@@ -1188,10 +1255,31 @@ void ANSBoardGameMode::SpawnEnemySquad()
             ActiveCombatSnapshot.Defender.Fields.Num());
         return;
     }
-    const ENSDeckTheme BotTheme = Bot ? Bot->Theme : ENSDeckTheme::LandsOfPharaoh;
-    const int32 BaseLevel = Bot ? Bot->BaseLevel : 1;
-    const int32 SoldierCount = NSBoardGrid::InitialSoldierCount + BaseLevel - 1;
-    const float BaseMultiplier = 1.0f + 0.12f * static_cast<float>(BaseLevel - 1);
+
+    // Toda partida normal deve chegar ao bloco acima, que monta a mesma
+    // persistencia que o bot usa na Preparacao. Este caminho protege cenarios
+    // de teste/recuperacao nos quais ainda nao existe um tabuleiro local: em
+    // vez de inventar uma tropa por contadores, instancia o estado real do bot.
+    if (Bot)
+    {
+        const bool bBotAttacking = !MatchState || MatchState->IsLocalPlayerDefending();
+        InstantiateBoard(Bot->Board, ENSBoardUnitTeam::Enemy, bBotAttacking,
+            !bBotAttacking);
+        UE_LOG(LogTemp, Display,
+            TEXT("BOT_ARMY_FROM_PERSISTENCE: Player=%d Warriors=%d Soldiers=%d Fields=%d Role=%s"),
+            OpponentIndex + 1, Bot->Board.Warriors.Num(), Bot->Board.BaseSoldiers.Num(),
+            Bot->Board.Fields.Num(), bBotAttacking ? TEXT("Attacker") : TEXT("Defender"));
+        return;
+    }
+
+    // Fallback diagnostico sem oponente persistente. Ele nao e usado pelo loop
+    // de partida e permanece minimo para que cenarios isolados nao fiquem vazios.
+    const ENSDeckTheme BotTheme = ENSDeckTheme::LandsOfPharaoh;
+    const int32 BaseLevel = 1;
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const int32 SoldierCount = GetConfiguredSoldierCount(Catalog, BaseLevel);
+    const float BaseMultiplier = GetConfiguredSoldierMultiplier(Catalog, BaseLevel);
     const FName SoldierVisualId = BotTheme == ENSDeckTheme::SteamAge
         ? FName(TEXT("unit_steam_base_soldier")) : FName(TEXT("unit_pharaoh_base_soldier"));
     int32 SpawnedCommonSoldiers = 0;
@@ -1214,8 +1302,7 @@ void ANSBoardGameMode::SpawnEnemySquad()
     TArray<const FNSCardDefinition*> AllDefinitions;
     TArray<const FNSCardDefinition*> WarriorDefinitions;
     TArray<const FNSCardDefinition*> FieldDefinitions;
-    if (const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
-        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr)
+    if (Catalog)
     {
         Catalog->GetCardsForDeck(BotTheme, AllDefinitions);
         for (const FNSCardDefinition* Definition : AllDefinitions)
@@ -1226,7 +1313,7 @@ void ANSBoardGameMode::SpawnEnemySquad()
         }
     }
 
-    const int32 EnemyWarriorCount = Bot ? Bot->WarriorCount : 1;
+    const int32 EnemyWarriorCount = 1;
     int32 SpawnedWarriors = 0;
     for (int32 EnemyIndex = 0; EnemyIndex < EnemyWarriorCount; ++EnemyIndex)
     {
@@ -1249,7 +1336,7 @@ void ANSBoardGameMode::SpawnEnemySquad()
     }
 
     int32 SpawnedFields = 0;
-    const int32 DesiredFields = Bot ? Bot->FieldCount : 0;
+    const int32 DesiredFields = 0;
     for (int32 FieldIndex = 0; FieldIndex < DesiredFields && !FieldDefinitions.IsEmpty(); ++FieldIndex)
     {
         const FNSCardDefinition* Definition = FieldDefinitions[FieldIndex % FieldDefinitions.Num()];
@@ -1289,8 +1376,8 @@ void ANSBoardGameMode::SpawnEnemySquad()
         if (CombatCoordinator) CombatCoordinator->RegisterField(Field);
         ++SpawnedFields;
     }
-    UE_LOG(LogTemp, Display,
-        TEXT("BOT_ARMY_READY: Player=%d Theme=%d BaseLevel=%d Soldiers=%d Warriors=%d Fields=%d Role=%s"),
+    UE_LOG(LogTemp, Warning,
+        TEXT("BOT_ARMY_FALLBACK: Player=%d Theme=%d BaseLevel=%d Soldiers=%d Warriors=%d Fields=%d Role=%s"),
         OpponentIndex + 1, static_cast<int32>(BotTheme), BaseLevel, SpawnedCommonSoldiers,
         SpawnedWarriors, SpawnedFields,
         MatchState && MatchState->IsLocalPlayerDefending() ? TEXT("Attacker") : TEXT("Defender"));
@@ -1412,16 +1499,11 @@ void ANSBoardGameMode::InitializeBotBoards()
     for (int32 PlayerIndex = 1; PlayerIndex < 8; ++PlayerIndex)
     {
         FNSBotBoardState& Bot = BotBoards.Add(PlayerIndex);
-        Bot.Theme = PlayerIndex % 2 == 0
-            ? ENSDeckTheme::SteamAge : ENSDeckTheme::LandsOfPharaoh;
-        Bot.Gold = 10;
-        Bot.BaseLevel = 1;
-        Bot.WarriorCount = 1 + PlayerIndex % 2;
-        Bot.FieldCount = 0;
-        RebuildBotPersistentBoard(PlayerIndex, Bot);
+        InitializeBotState(PlayerIndex, Bot);
         PersistentBoards.Add(PlayerIndex, Bot.Board);
     }
-    UE_LOG(LogTemp, Display, TEXT("BOT_BOARDS_INITIALIZED: Players=7 PersistentEconomy=true"));
+    UE_LOG(LogTemp, Display,
+        TEXT("BOT_BOARDS_INITIALIZED: Players=7 PersistentEconomy=true HandRules=true CardRules=true"));
 }
 
 void ANSBoardGameMode::AdvanceBotBoardsForRound()
@@ -1432,37 +1514,15 @@ void ANSBoardGameMode::AdvanceBotBoardsForRound()
     {
         FNSBotBoardState& Bot = Entry.Value;
         if (Bot.LastPreparedRound == Round) continue;
-        if (Round > 1) Bot.Gold += 5;
-        if ((Round == 3 || Round == 6) && Bot.BaseLevel < 3)
-        {
-            const int32 UpgradeCost = Bot.BaseLevel == 1 ? 6 : 10;
-            if (Bot.Gold >= UpgradeCost)
-            {
-                Bot.Gold -= UpgradeCost;
-                ++Bot.BaseLevel;
-            }
-        }
-        if (Bot.Gold >= 3 && Bot.WarriorCount < 4)
-        {
-            Bot.Gold -= 3;
-            ++Bot.WarriorCount;
-        }
-        if (Round >= 2 && Bot.Gold >= 4 && Bot.FieldCount < 2 &&
-            (Round + Entry.Key) % 2 == 0)
-        {
-            Bot.Gold -= 4;
-            ++Bot.FieldCount;
-        }
-        Bot.LastPreparedRound = Round;
-        RebuildBotPersistentBoard(Entry.Key, Bot);
-        if (BotStrategyDirector)
-            Bot.Board.StrategicState.RecruitmentFocus.FocusCardId =
-                BotStrategyDirector->ChooseRecruitmentFocus(Bot.Board);
-        Bot.Board.StrategicState.RecruitmentFocus.ChangesThisRound = 1;
+        ExecuteBotPreparation(Entry.Key, Bot, Round, true);
         PersistentBoards.Add(Entry.Key, Bot.Board);
         UE_LOG(LogTemp, Display,
-            TEXT("BOT_DECISION: Player=%d Round=%d Gold=%d Base=%d Warriors=%d Fields=%d"),
-            Entry.Key + 1, Round, Bot.Gold, Bot.BaseLevel, Bot.WarriorCount, Bot.FieldCount);
+            TEXT("BOT_DECISION: Player=%d Round=%d Gold=%d StartGold=%d Spent=%d Refund=%d Base=%d Hand=%d Warriors=%d Fields=%d Draws=%d HandMerges=%d DeployedMerges=%d BaseClicks=%d"),
+            Entry.Key + 1, Round, Bot.Gold, Bot.GoldBeforeActionsThisRound,
+            Bot.GoldSpentThisRound, Bot.GoldRefundedThisRound, Bot.BaseLevel, Bot.Board.Hand.Num(),
+            Bot.Board.Warriors.Num(), Bot.Board.Fields.Num(), Bot.CardsDrawnThisRound,
+            Bot.HandMergesThisRound, Bot.DeployedMergesThisRound,
+            Bot.BaseUpgradeClicksThisRound);
     }
 }
 
@@ -1470,16 +1530,17 @@ void ANSBoardGameMode::RebuildBotPersistentBoard(const int32 PlayerIndex,
     FNSBotBoardState& Bot)
 {
     FNSPersistentPlayerBoardState& Board = Bot.Board;
-    const FNSPlayerStrategicState StrategicState = Board.StrategicState;
-    Board = FNSPersistentPlayerBoardState();
-    Board.StrategicState = StrategicState;
     Board.PlayerIndex = PlayerIndex;
     Board.Faction = Bot.Theme;
+    Board.Gold = Bot.Gold;
     Board.BaseLevel = Bot.BaseLevel;
-    const int32 SoldierCount = NSBoardGrid::InitialSoldierCount + Bot.BaseLevel - 1;
-    const float BaseMultiplier = 1.0f + 0.12f * static_cast<float>(Bot.BaseLevel - 1);
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const int32 SoldierCount = GetConfiguredSoldierCount(Catalog, Bot.BaseLevel);
+    const float BaseMultiplier = GetConfiguredSoldierMultiplier(Catalog, Bot.BaseLevel);
     const FName SoldierVisual = Bot.Theme == ENSDeckTheme::SteamAge
         ? FName(TEXT("unit_steam_base_soldier")) : FName(TEXT("unit_pharaoh_base_soldier"));
+    Board.BaseSoldiers.Reset();
     for (int32 Index = 0; Index < SoldierCount; ++Index)
     {
         FNSPersistentUnitState& Soldier = Board.BaseSoldiers.Emplace_GetRef();
@@ -1493,59 +1554,889 @@ void ANSBoardGameMode::RebuildBotPersistentBoard(const int32 PlayerIndex,
         Soldier.FormationCount = SoldierCount;
         Soldier.BaseStatMultiplier = BaseMultiplier;
     }
-    TArray<const FNSCardDefinition*> Cards;
-    if (const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
-        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr)
-        Catalog->GetCardsForDeck(Bot.Theme, Cards);
-    TArray<const FNSCardDefinition*> Warriors;
-    TArray<const FNSCardDefinition*> Fields;
-    for (const FNSCardDefinition* Card : Cards)
+}
+
+void ANSBoardGameMode::InitializeBotState(const int32 PlayerIndex, FNSBotBoardState& Bot)
+{
+    Bot = FNSBotBoardState();
+    Bot.Theme = PlayerIndex % 2 == 0
+        ? ENSDeckTheme::SteamAge : ENSDeckTheme::LandsOfPharaoh;
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const FNSGameplayBalance Balance = Catalog && Catalog->IsCatalogValid()
+        ? Catalog->GetBalance() : FNSGameplayBalance();
+    Bot.Gold = Balance.InitialGold;
+    Bot.BaseLevel = 1;
+    Bot.DeckRandom.Initialize(0xB07A000 + PlayerIndex * 7919);
+    Bot.Board.PlayerIndex = PlayerIndex;
+    Bot.Board.Faction = Bot.Theme;
+    Bot.Board.Gold = Bot.Gold;
+    Bot.Board.BaseLevel = Bot.BaseLevel;
+    RebuildBotPersistentBoard(PlayerIndex, Bot);
+    DrawBotToHand(Bot, 5);
+    RebuildBotPersistentBoard(PlayerIndex, Bot);
+}
+
+float ANSBoardGameMode::GetBotEffectiveDrawWeight(const FNSBotBoardState& Bot,
+    const FNSCardDefinition& Card) const
+{
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const float FocusMultiplier = Catalog && Catalog->IsCatalogValid()
+        ? Catalog->GetBalance().RecruitmentFocusWeightMultiplier : 1.0f;
+    return Card.DrawWeight * (Card.Type == ENSCardType::Warrior &&
+        Card.CardId == Bot.Board.StrategicState.RecruitmentFocus.FocusCardId
+            ? FocusMultiplier : 1.0f);
+}
+
+bool ANSBoardGameMode::IsBotOwnedWarrior(const FNSBotBoardState& Bot,
+    const FName CardId) const
+{
+    const auto Matches = [CardId](const FNSCardInstance& Card)
     {
-        if (!Card) continue;
-        if (Card->Type == ENSCardType::Warrior) Warriors.Add(Card);
-        else if (Card->Type == ENSCardType::Field) Fields.Add(Card);
+        return Card.CardId == CardId;
+    };
+    return Bot.Board.Hand.ContainsByPredicate(Matches) ||
+        Bot.Board.DeployedCards.ContainsByPredicate(Matches);
+}
+
+void ANSBoardGameMode::RecordBotRecruitmentResult(FNSBotBoardState& Bot,
+    const FNSCardDefinition& Card, const bool bWasOwnedBeforeDraw)
+{
+    if (Card.Type != ENSCardType::Warrior) return;
+    Bot.Board.DiscoveredWarriors.Add(Card.CardId);
+    FNSRecruitmentFocusState& Focus = Bot.Board.StrategicState.RecruitmentFocus;
+    if (bWasOwnedBeforeDraw)
+    {
+        Focus.PurchasesWithoutOwnedDuplicate = 0;
+        Focus.bDuplicateProtectionReady = false;
+        return;
     }
-    for (int32 Index = 0; Index < Bot.WarriorCount && !Warriors.IsEmpty(); ++Index)
+    ++Focus.PurchasesWithoutOwnedDuplicate;
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const int32 Threshold = Catalog && Catalog->IsCatalogValid()
+        ? Catalog->GetBalance().DuplicateProtectionThreshold : 6;
+    Focus.bDuplicateProtectionReady = Focus.PurchasesWithoutOwnedDuplicate >= Threshold;
+}
+
+const FNSCardDefinition* ANSBoardGameMode::ChooseBotDrawDefinition(
+    FNSBotBoardState& Bot, const ENSCardType RequiredType,
+    const ENSCardRarity PreferredRarity)
+{
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!Catalog || !Catalog->IsCatalogValid()) return nullptr;
+
+    const FNSBaseLevelDefinition* RecruitmentBase = FindConfiguredBaseLevel(Catalog,
+        Bot.BaseLevel);
+    Bot.LastRecruitmentBaseLevel = Bot.BaseLevel;
+    Bot.LastCommonRarityWeight = RecruitmentBase
+        ? RecruitmentBase->CommonRarityWeight : Catalog->GetBalance().CommonRarityWeight;
+    Bot.LastUncommonRarityWeight = RecruitmentBase
+        ? RecruitmentBase->UncommonRarityWeight : Catalog->GetBalance().UncommonRarityWeight;
+    Bot.LastRareRarityWeight = RecruitmentBase
+        ? RecruitmentBase->RareRarityWeight : Catalog->GetBalance().RareRarityWeight;
+    Bot.LastEpicRarityWeight = RecruitmentBase
+        ? RecruitmentBase->EpicRarityWeight : Catalog->GetBalance().EpicRarityWeight;
+
+    TArray<const FNSCardDefinition*> Cards;
+    Catalog->GetCardsForDeck(Bot.Theme, Cards, true);
+    const bool bTypeIsRequired = RequiredType == ENSCardType::Warrior ||
+        RequiredType == ENSCardType::Field || RequiredType == ENSCardType::Support;
+    Cards.RemoveAll([bTypeIsRequired, RequiredType, Catalog](const FNSCardDefinition* Card)
     {
-        const FNSCardDefinition* Definition = Warriors[(PlayerIndex + Index) % Warriors.Num()];
-        FNSPersistentUnitState& Warrior = Board.Warriors.Emplace_GetRef();
-        Warrior.InstanceId = FGuid(PlayerIndex + 1, 2, Index + 1, 2000 + Index);
-        Warrior.CardId = Definition->CardId;
+        return !Card || !Catalog->IsCardActive(Card->CardId) ||
+            Card->DrawWeight <= 0.0f || Card->Type == ENSCardType::Support ||
+            (bTypeIsRequired && Card->Type != RequiredType);
+    });
+    if (Cards.IsEmpty()) return nullptr;
+
+    auto WeightedPick = [this, &Bot](const TArray<const FNSCardDefinition*>& Pool)
+        -> const FNSCardDefinition*
+    {
+        if (Pool.IsEmpty()) return nullptr;
+        float TotalWeight = 0.0f;
+        for (const FNSCardDefinition* Card : Pool)
+            if (Card) TotalWeight += GetBotEffectiveDrawWeight(Bot, *Card);
+        if (TotalWeight <= KINDA_SMALL_NUMBER) return Pool.Last();
+        float Roll = Bot.DeckRandom.FRandRange(0.0f, TotalWeight);
+        for (const FNSCardDefinition* Card : Pool)
+        {
+            if (!Card) continue;
+            Roll -= GetBotEffectiveDrawWeight(Bot, *Card);
+            if (Roll <= 0.0f) return Card;
+        }
+        return Pool.Last();
+    };
+
+    FNSRecruitmentFocusState& Focus = Bot.Board.StrategicState.RecruitmentFocus;
+    if (!bTypeIsRequired && Focus.bDuplicateProtectionReady)
+    {
+        TArray<const FNSCardDefinition*> Duplicates;
+        for (const FNSCardDefinition* Card : Cards)
+            if (Card && Card->Type == ENSCardType::Warrior &&
+                IsBotOwnedWarrior(Bot, Card->CardId)) Duplicates.Add(Card);
+        if (!Duplicates.IsEmpty())
+        {
+            Focus.bDuplicateProtectionReady = false;
+            Focus.PurchasesWithoutOwnedDuplicate = 0;
+            return WeightedPick(Duplicates);
+        }
+    }
+
+    if (!bTypeIsRequired)
+    {
+        bool bHasWarrior = false;
+        bool bHasField = false;
+        for (const FNSCardDefinition* Card : Cards)
+        {
+            bHasWarrior |= Card && Card->Type == ENSCardType::Warrior;
+            bHasField |= Card && Card->Type == ENSCardType::Field;
+        }
+        if (bHasWarrior && bHasField)
+        {
+            const FNSGameplayBalance& Balance = Catalog->GetBalance();
+            const float FieldWeight = Balance.FieldDrawWeight *
+                (Bot.Board.Fields.Num() >= Balance.MaxActiveFields
+                    ? Balance.FieldWeightAtLimitMultiplier : 1.0f);
+            const ENSCardType ChosenType = Bot.DeckRandom.FRandRange(0.0f,
+                Balance.WarriorDrawWeight + FieldWeight) < Balance.WarriorDrawWeight
+                ? ENSCardType::Warrior : ENSCardType::Field;
+            Cards.RemoveAll([ChosenType](const FNSCardDefinition* Card)
+            { return !Card || Card->Type != ChosenType; });
+        }
+    }
+    if (Cards.IsEmpty()) return nullptr;
+
+    const bool bRarityIsPreferred = PreferredRarity == ENSCardRarity::Common ||
+        PreferredRarity == ENSCardRarity::Uncommon || PreferredRarity == ENSCardRarity::Rare ||
+        PreferredRarity == ENSCardRarity::Epic;
+    if (bRarityIsPreferred)
+    {
+        TArray<const FNSCardDefinition*> PreferredCards;
+        for (const FNSCardDefinition* Card : Cards)
+            if (Card && Card->Rarity == PreferredRarity) PreferredCards.Add(Card);
+        if (!PreferredCards.IsEmpty()) return WeightedPick(PreferredCards);
+    }
+
+    const FNSBaseLevelDefinition* BaseLevel = RecruitmentBase;
+    TArray<ENSCardRarity> AvailableRarities;
+    for (const FNSCardDefinition* Card : Cards)
+        if (Card) AvailableRarities.AddUnique(Card->Rarity);
+    float TotalRarityWeight = 0.0f;
+    for (const ENSCardRarity Rarity : AvailableRarities)
+        TotalRarityWeight += BaseLevel ? BaseLevel->GetRarityWeight(Rarity) : 1.0f;
+    ENSCardRarity SelectedRarity = AvailableRarities.Last();
+    if (TotalRarityWeight > KINDA_SMALL_NUMBER)
+    {
+        float Roll = Bot.DeckRandom.FRandRange(0.0f, TotalRarityWeight);
+        for (const ENSCardRarity Rarity : AvailableRarities)
+        {
+            Roll -= BaseLevel ? BaseLevel->GetRarityWeight(Rarity) : 1.0f;
+            if (Roll <= 0.0f) { SelectedRarity = Rarity; break; }
+        }
+    }
+    TArray<const FNSCardDefinition*> RarityCards;
+    for (const FNSCardDefinition* Card : Cards)
+        if (Card && Card->Rarity == SelectedRarity) RarityCards.Add(Card);
+    return WeightedPick(RarityCards.IsEmpty() ? Cards : RarityCards);
+}
+
+void ANSBoardGameMode::DrawBotToHand(FNSBotBoardState& Bot, const int32 TargetHandSize)
+{
+    const int32 Target = FMath::Clamp(TargetHandSize, 0, 5);
+    while (Bot.Board.Hand.Num() < Target && !Bot.Board.PendingMarketRewards.IsEmpty())
+    {
+        Bot.Board.Hand.Add(Bot.Board.PendingMarketRewards[0]);
+        Bot.Board.PendingMarketRewards.RemoveAt(0);
+    }
+    while (Bot.Board.Hand.Num() < Target)
+    {
+        const FNSCardDefinition* Definition = ChooseBotDrawDefinition(Bot);
+        if (!Definition) break;
+        const bool bWasOwnedBeforeDraw = IsBotOwnedWarrior(Bot, Definition->CardId);
+        FNSCardInstance Card;
+        Card.InstanceId = FGuid::NewGuid();
+        Card.CardId = Definition->CardId;
+        Card.Level = 1;
+        Card.CopiesRepresented = 1;
+        Bot.Board.Hand.Add(Card);
+        RecordBotRecruitmentResult(Bot, *Definition, bWasOwnedBeforeDraw);
+        ++Bot.CardsDrawnThisRound;
+    }
+}
+
+bool ANSBoardGameMode::GrantBotWarMarketCard(FNSBotBoardState& Bot,
+    const ENSCardType Type, const ENSCardRarity PreferredRarity)
+{
+    if (Type != ENSCardType::Warrior && Type != ENSCardType::Field) return false;
+    const FNSCardDefinition* Definition = ChooseBotDrawDefinition(Bot, Type, PreferredRarity);
+    if (!Definition) return false;
+    const bool bWasOwnedBeforeDraw = IsBotOwnedWarrior(Bot, Definition->CardId);
+    FNSCardInstance Card;
+    Card.InstanceId = FGuid::NewGuid();
+    Card.CardId = Definition->CardId;
+    Card.Level = 1;
+    Card.CopiesRepresented = 1;
+    if (Bot.Board.Hand.Num() < 5) Bot.Board.Hand.Add(Card);
+    else Bot.Board.PendingMarketRewards.Add(Card);
+    RecordBotRecruitmentResult(Bot, *Definition, bWasOwnedBeforeDraw);
+    return true;
+}
+
+bool ANSBoardGameMode::IsBotCellFree(const FNSBotBoardState& Bot, const int32 Row,
+    const int32 Column, const bool bField) const
+{
+    (void)bField;
+    if (Row < 0 || Row >= NSBoardGrid::Rows || Column < 0 ||
+        Column >= NSBoardGrid::TotalColumns) return false;
+    // Os soldados da Base compartilham este slot e, como para o jogador, uma
+    // carta nao pode ser implantada por cima deles.
+    if (Row == NSBoardGrid::CenterRow && Column == NSBoardGrid::PlayerFrontColumn)
+        return false;
+    for (const FNSPersistentUnitState& Unit : Bot.Board.Warriors)
+        if (Unit.Row == Row && Unit.Column == Column) return false;
+    for (const FNSPersistentFieldState& Field : Bot.Board.Fields)
+        if (Field.Row == Row && Field.Column == Column) return false;
+    return true;
+}
+
+bool ANSBoardGameMode::FindBotPlacementCell(const FNSBotBoardState& Bot,
+    const FNSCardDefinition& Card, int32& OutRow, int32& OutColumn) const
+{
+    OutRow = INDEX_NONE;
+    OutColumn = INDEX_NONE;
+    TArray<FIntPoint> PreferredCells;
+    if (BotStrategyDirector)
+        BotStrategyDirector->GetPlacementPreference(Card, PreferredCells);
+    if (PreferredCells.IsEmpty())
+    {
+        const bool bOffensiveField = Card.Type == ENSCardType::Field &&
+            NSIsOffensiveFieldMagic(Card.Ability);
+        const int32 FirstColumn = bOffensiveField ? NSBoardGrid::EnemyFrontColumn
+            : NSBoardGrid::PlayerBackColumn;
+        const int32 LastColumn = bOffensiveField ? NSBoardGrid::EnemyEntryColumn
+            : NSBoardGrid::PlayerFrontColumn;
+        for (int32 Column = FirstColumn; Column <= LastColumn; ++Column)
+            for (int32 Row = 0; Row < NSBoardGrid::Rows; ++Row)
+                PreferredCells.Emplace(Row, Column);
+    }
+    for (const FIntPoint& Cell : PreferredCells)
+    {
+        const bool bCorrectSide = Card.Type == ENSCardType::Field &&
+            NSIsOffensiveFieldMagic(Card.Ability)
+            ? Cell.Y >= NSBoardGrid::EnemyFrontColumn
+            : Cell.Y < NSBoardGrid::PlayerColumns;
+        if (!bCorrectSide || !IsBotCellFree(Bot, Cell.X, Cell.Y,
+            Card.Type == ENSCardType::Field)) continue;
+        OutRow = Cell.X;
+        OutColumn = Cell.Y;
+        return true;
+    }
+    return false;
+}
+
+bool ANSBoardGameMode::TryBotMergeHand(FNSBotBoardState& Bot)
+{
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!Catalog) return false;
+    for (int32 SourceIndex = 0; SourceIndex < Bot.Board.Hand.Num(); ++SourceIndex)
+    {
+        const FNSCardInstance Source = Bot.Board.Hand[SourceIndex];
+        const FNSCardDefinition* Definition = Catalog->FindCard(Source.CardId);
+        if (!Definition || !Catalog->IsCardActive(Source.CardId) ||
+            Definition->Type == ENSCardType::Support ||
+            Source.Level >= Definition->MaxLevel) continue;
+        for (int32 TargetIndex = 0; TargetIndex < Bot.Board.Hand.Num(); ++TargetIndex)
+        {
+            if (TargetIndex == SourceIndex) continue;
+            FNSCardInstance& Target = Bot.Board.Hand[TargetIndex];
+            if (Target.CardId != Source.CardId || Target.Level != Source.Level) continue;
+            Target.Level++;
+            Target.CopiesRepresented += Source.CopiesRepresented;
+            const FName MergedCardId = Target.CardId;
+            const int32 MergedLevel = Target.Level;
+            Bot.Board.Hand.RemoveAt(SourceIndex);
+            ++Bot.HandMergesThisRound;
+            UE_LOG(LogTemp, Display,
+                TEXT("BOT_HAND_MERGE: Card=%s Level=%d Gold=%d"),
+                *MergedCardId.ToString(), MergedLevel, Bot.Gold);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ANSBoardGameMode::TryBotMergeIntoDeployed(FNSBotBoardState& Bot)
+{
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!Catalog) return false;
+    for (int32 SourceIndex = 0; SourceIndex < Bot.Board.Hand.Num(); ++SourceIndex)
+    {
+        const FNSCardInstance Source = Bot.Board.Hand[SourceIndex];
+        const FNSCardDefinition* Definition = Catalog->FindCard(Source.CardId);
+        if (!Definition || !Catalog->IsCardActive(Source.CardId) ||
+            Definition->Type == ENSCardType::Support ||
+            Source.Level >= Definition->MaxLevel || Bot.Gold < Definition->GoldCost) continue;
+        for (FNSCardInstance& TargetCard : Bot.Board.DeployedCards)
+        {
+            if (TargetCard.CardId != Source.CardId || TargetCard.Level != Source.Level) continue;
+            FNSPersistentUnitState* Warrior = nullptr;
+            FNSPersistentFieldState* Field = nullptr;
+            if (Definition->Type == ENSCardType::Warrior)
+                Warrior = Bot.Board.Warriors.FindByPredicate([&TargetCard](FNSPersistentUnitState& Entry)
+                { return Entry.InstanceId == TargetCard.InstanceId; });
+            else if (Definition->Type == ENSCardType::Field)
+                Field = Bot.Board.Fields.FindByPredicate([&TargetCard](FNSPersistentFieldState& Entry)
+                { return Entry.InstanceId == TargetCard.InstanceId; });
+            if (!Warrior && !Field) continue;
+            TargetCard.Level++;
+            TargetCard.CopiesRepresented += Source.CopiesRepresented;
+            if (Warrior) Warrior->Level = TargetCard.Level;
+            if (Field) Field->Level = TargetCard.Level;
+            Bot.Gold -= Definition->GoldCost;
+            Bot.GoldSpentThisRound += Definition->GoldCost;
+            Bot.Board.Gold = Bot.Gold;
+            Bot.Board.Hand.RemoveAt(SourceIndex);
+            ++Bot.DeployedMergesThisRound;
+            UE_LOG(LogTemp, Display,
+                TEXT("BOT_DEPLOYED_MERGE: Card=%s Level=%d Cost=%d Gold=%d"),
+                *TargetCard.CardId.ToString(), TargetCard.Level, Definition->GoldCost, Bot.Gold);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ANSBoardGameMode::TryBotDeployCard(FNSBotBoardState& Bot, const int32 HandIndex)
+{
+    if (!Bot.Board.Hand.IsValidIndex(HandIndex)) return false;
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const FNSGameplayBalance Balance = Catalog && Catalog->IsCatalogValid()
+        ? Catalog->GetBalance() : FNSGameplayBalance();
+    const FNSCardInstance Card = Bot.Board.Hand[HandIndex];
+    const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(Card.CardId) : nullptr;
+    if (!Definition || !Catalog->IsCardActive(Card.CardId) ||
+        Definition->Type == ENSCardType::Support || Bot.Gold < Definition->GoldCost) return false;
+    if (Definition->Type == ENSCardType::Warrior &&
+        Bot.Board.Warriors.Num() >= Balance.MaxActiveWarriors) return false;
+    if (Definition->Type == ENSCardType::Field &&
+        Bot.Board.Fields.Num() >= Balance.MaxActiveFields) return false;
+    int32 Row = INDEX_NONE;
+    int32 Column = INDEX_NONE;
+    if (!FindBotPlacementCell(Bot, *Definition, Row, Column)) return false;
+
+    Bot.Gold -= Definition->GoldCost;
+    Bot.GoldSpentThisRound += Definition->GoldCost;
+    Bot.Board.Gold = Bot.Gold;
+    Bot.Board.DeployedCards.Add(Card);
+    Bot.Board.Hand.RemoveAt(HandIndex);
+    if (Definition->Type == ENSCardType::Warrior)
+    {
+        FNSPersistentUnitState& Warrior = Bot.Board.Warriors.Emplace_GetRef();
+        Warrior.InstanceId = Card.InstanceId;
+        Warrior.CardId = Card.CardId;
         Warrior.VisualId = Definition->VisualId;
         Warrior.Kind = ENSBoardUnitKind::Warrior;
         Warrior.Ability = Definition->Ability;
-        Warrior.Row = (PlayerIndex + Index * 2) % NSBoardGrid::Rows;
-        Warrior.Column = Index % 2 == 0 ? NSBoardGrid::PlayerFrontColumn
-            : NSBoardGrid::PlayerFrontColumn - 1;
+        Warrior.Row = Row;
+        Warrior.Column = Column;
         Warrior.Variant = Definition->UnitVariant;
-        Warrior.Level = 1 + FMath::Min(2, Bot.LastPreparedRound / 5);
-        if (Index == 0) Warrior.Level = FMath::Clamp(
-            Warrior.Level + Bot.MarketWarriorUpgradeBonus, 1, 5);
-        Warrior.bChampion = Index == 0;
-        if (Warrior.bChampion) Board.ChampionInstanceId = Warrior.InstanceId;
+        Warrior.Level = Card.Level;
+        if (Bot.bChampionTokenAvailable)
+        {
+            Warrior.bChampion = true;
+            Bot.Board.ChampionInstanceId = Warrior.InstanceId;
+            Bot.bChampionTokenAvailable = false;
+        }
+        ++Bot.WarriorsPlacedThisRound;
     }
-    for (int32 Index = 0; Index < Bot.FieldCount && !Fields.IsEmpty(); ++Index)
+    else
     {
-        const FNSCardDefinition* Definition = Fields[(PlayerIndex + Index) % Fields.Num()];
-        FNSPersistentFieldState& Field = Board.Fields.Emplace_GetRef();
-        Field.InstanceId = FGuid(PlayerIndex + 1, 3, Index + 1, 3000 + Index);
-        Field.CardId = Definition->CardId;
+        FNSPersistentFieldState& Field = Bot.Board.Fields.Emplace_GetRef();
+        Field.InstanceId = Card.InstanceId;
+        Field.CardId = Card.CardId;
         Field.VisualId = Definition->VisualId;
         Field.Ability = Definition->Ability;
-        Field.Row = (PlayerIndex + Index * 2 + 1) % NSBoardGrid::Rows;
-        Field.Column = NSIsOffensiveFieldMagic(Definition->Ability)
-            ? NSBoardGrid::EnemyFrontColumn + Index : 1 + Index;
-        Field.Level = 1;
+        Field.Row = Row;
+        Field.Column = Column;
+        Field.Level = Card.Level;
+        ++Bot.FieldsPlacedThisRound;
     }
+    UE_LOG(LogTemp, Display,
+        TEXT("BOT_CARD_DEPLOYED: Card=%s Type=%d Level=%d Cost=%d Gold=%d Cell=[%d,%d]"),
+        *Card.CardId.ToString(), static_cast<int32>(Definition->Type), Card.Level,
+        Definition->GoldCost, Bot.Gold, Row, Column);
+    return true;
+}
+
+bool ANSBoardGameMode::TryBotDiscardHandCard(FNSBotBoardState& Bot,
+    const int32 HandIndex)
+{
+    if (!Bot.Board.Hand.IsValidIndex(HandIndex)) return false;
+    // Mesma regra de venda da mao: descarte voluntario, sem gerar Ouro.
+    Bot.Board.DiscardPile.Add(Bot.Board.Hand[HandIndex]);
+    Bot.Board.Hand.RemoveAt(HandIndex);
+    return true;
+}
+
+bool ANSBoardGameMode::TryBotSellDeployedCard(FNSBotBoardState& Bot,
+    const FGuid& InstanceId, int32& OutRefund)
+{
+    OutRefund = 0;
+    const int32 CardIndex = Bot.Board.DeployedCards.IndexOfByPredicate(
+        [&InstanceId](const FNSCardInstance& Card) { return Card.InstanceId == InstanceId; });
+    if (!Bot.Board.DeployedCards.IsValidIndex(CardIndex)) return false;
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const FNSCardInstance Card = Bot.Board.DeployedCards[CardIndex];
+    const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(Card.CardId) : nullptr;
+    if (!Definition || Definition->GoldCost <= 0) return false;
+    const float RefundRatio = Catalog && Catalog->IsCatalogValid()
+        ? Catalog->GetBalance().SellRefundRatio : 0.5f;
+    OutRefund = FMath::Max(1, FMath::FloorToInt(
+        static_cast<float>(Definition->GoldCost * Card.CopiesRepresented) * RefundRatio));
+    int32 EntityIndex = INDEX_NONE;
+    if (Definition->Type == ENSCardType::Warrior)
+    {
+        EntityIndex = Bot.Board.Warriors.IndexOfByPredicate(
+            [&InstanceId](const FNSPersistentUnitState& Unit)
+            { return Unit.InstanceId == InstanceId; });
+        if (!Bot.Board.Warriors.IsValidIndex(EntityIndex)) return false;
+    }
+    else if (Definition->Type == ENSCardType::Field)
+    {
+        EntityIndex = Bot.Board.Fields.IndexOfByPredicate(
+            [&InstanceId](const FNSPersistentFieldState& Field)
+            { return Field.InstanceId == InstanceId; });
+        if (!Bot.Board.Fields.IsValidIndex(EntityIndex)) return false;
+    }
+    else
+    {
+        return false;
+    }
+    Bot.Board.DeployedCards.RemoveAt(CardIndex);
+    if (Definition->Type == ENSCardType::Warrior)
+    {
+        if (Bot.Board.ChampionInstanceId == InstanceId)
+        {
+            Bot.Board.ChampionInstanceId.Invalidate();
+            Bot.bChampionTokenAvailable = true;
+        }
+        Bot.Board.Warriors.RemoveAt(EntityIndex);
+    }
+    else
+    {
+        Bot.Board.Fields.RemoveAt(EntityIndex);
+    }
+    Bot.Gold += OutRefund;
+    Bot.GoldRefundedThisRound += OutRefund;
+    Bot.Board.Gold = Bot.Gold;
+    return true;
+}
+
+bool ANSBoardGameMode::TryBotUpgradeBase(FNSBotBoardState& Bot, const int32 Round)
+{
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const FNSBaseLevelDefinition* NextBaseLevel = FindConfiguredBaseLevel(Catalog,
+        Bot.BaseLevel + 1);
+    if (!NextBaseLevel) return false;
+    const int32 Discount = Bot.Board.StrategicState.BaseUpgradeVoucherDiscount;
+    const int32 Cost = FMath::Max(0, NextBaseLevel->UpgradeCost - Discount);
+    if (BotStrategyDirector && !BotStrategyDirector->ShouldUpgradeBase(Bot.Board,
+        Bot.Gold, Cost, Round)) return false;
+    if (!Bot.bBaseUpgradeArmed)
+    {
+        Bot.bBaseUpgradeArmed = true;
+        ++Bot.BaseUpgradeClicksThisRound;
+        return false;
+    }
+    if (Bot.Gold < Cost)
+    {
+        Bot.bBaseUpgradeArmed = false;
+        return false;
+    }
+    Bot.Gold -= Cost;
+    Bot.GoldSpentThisRound += Cost;
+    ++Bot.BaseLevel;
+    Bot.Board.StrategicState.BaseUpgradeVoucherDiscount = 0;
+    Bot.bBaseUpgradeArmed = false;
+    ++Bot.BaseUpgradeClicksThisRound;
+    RebuildBotPersistentBoard(Bot.Board.PlayerIndex, Bot);
+    UE_LOG(LogTemp, Display,
+        TEXT("BOT_BASE_UPGRADE_SUCCESS: Player=%d Base=%d Cost=%d Gold=%d Clicks=2"),
+        Bot.Board.PlayerIndex + 1, Bot.BaseLevel, Cost, Bot.Gold);
+    return true;
+}
+
+void ANSBoardGameMode::ExecuteBotPreparation(const int32 PlayerIndex,
+    FNSBotBoardState& Bot, const int32 Round, const bool bGrantRoundIncome)
+{
+    if (Bot.LastPreparedRound == Round) return;
+    Bot.CardsDrawnThisRound = 0;
+    Bot.IncomeGrantedThisRound = 0;
+    Bot.GoldSpentThisRound = 0;
+    Bot.GoldRefundedThisRound = 0;
+    Bot.WarriorsPlacedThisRound = 0;
+    Bot.FieldsPlacedThisRound = 0;
+    Bot.HandMergesThisRound = 0;
+    Bot.DeployedMergesThisRound = 0;
+    Bot.BaseUpgradeClicksThisRound = 0;
+    Bot.bBaseUpgradeArmed = false;
+    if (bGrantRoundIncome && Round > 1)
+    {
+        const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+            ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+        Bot.IncomeGrantedThisRound = Catalog && Catalog->IsCatalogValid()
+            ? Catalog->GetBalance().GoldPerRound : 5;
+        Bot.Gold += Bot.IncomeGrantedThisRound;
+    }
+    Bot.GoldBeforeActionsThisRound = Bot.Gold;
+
+    // Primeiro a mao e completada, exatamente como no inicio da Preparacao
+    // local. O foco escolhido a seguir vale para compras futuras, nao altera
+    // retroativamente as cartas recebidas nesta rodada.
+    DrawBotToHand(Bot, 5);
+    FNSRecruitmentFocusState& Focus = Bot.Board.StrategicState.RecruitmentFocus;
+    Focus.ChangesThisRound = 0;
+    if (BotStrategyDirector)
+    {
+        const FName DesiredFocus = BotStrategyDirector->ChooseRecruitmentFocus(Bot.Board);
+        if (!DesiredFocus.IsNone() && DesiredFocus != Focus.FocusCardId &&
+            Bot.Board.DiscoveredWarriors.Contains(DesiredFocus))
+        {
+            Focus.FocusCardId = DesiredFocus;
+            ++Focus.ChangesThisRound; // primeira troca da rodada: gratuita
+        }
+    }
+
+    // A Base usa dois cliques logicos; nenhum nivel e concedido sem o custo.
+    TryBotUpgradeBase(Bot, Round);
+    TryBotUpgradeBase(Bot, Round);
+
+    while (TryBotMergeHand(Bot)) {}
+    while (TryBotMergeIntoDeployed(Bot)) {}
+
+    TSet<FGuid> RejectedThisRound;
+    for (int32 Attempt = 0; Attempt < 5 && !Bot.Board.Hand.IsEmpty(); ++Attempt)
+    {
+        const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+            ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+        int32 BestIndex = INDEX_NONE;
+        float BestScore = -FLT_MAX;
+        for (int32 Index = 0; Index < Bot.Board.Hand.Num(); ++Index)
+        {
+            const FNSCardInstance& Card = Bot.Board.Hand[Index];
+            if (RejectedThisRound.Contains(Card.InstanceId)) continue;
+            const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(Card.CardId) : nullptr;
+            if (!Definition || Bot.Gold < Definition->GoldCost) continue;
+            float Score = Definition->Type == ENSCardType::Warrior ? 20.0f : 12.0f;
+            Score += static_cast<float>(Card.Level) * 2.0f;
+            Score += Definition->CombatRole == ENSCombatRole::Tank ? 1.5f : 0.0f;
+            Score += static_cast<float>(Definition->GoldCost) * 0.1f;
+            if (Score > BestScore) { BestScore = Score; BestIndex = Index; }
+        }
+        if (BestIndex == INDEX_NONE) break;
+        const FGuid CandidateId = Bot.Board.Hand[BestIndex].InstanceId;
+        if (!TryBotDeployCard(Bot, BestIndex)) RejectedThisRound.Add(CandidateId);
+        else while (TryBotMergeIntoDeployed(Bot)) {}
+    }
+
+    Bot.LastPreparedRound = Round;
+    RebuildBotPersistentBoard(PlayerIndex, Bot);
+}
+
+bool ANSBoardGameMode::ValidateBotState(const FNSBotBoardState& Bot,
+    FString* OutFailure) const
+{
+    const auto Fail = [OutFailure](const FString& Message)
+    {
+        if (OutFailure) *OutFailure = Message;
+        return false;
+    };
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!Catalog || !Catalog->IsCatalogValid()) return Fail(TEXT("CatalogUnavailable"));
+    const FNSGameplayBalance& Balance = Catalog->GetBalance();
+    if (Bot.Gold < 0 || Bot.BaseLevel < 1 || Bot.BaseLevel > 5 ||
+        Bot.Board.Gold != Bot.Gold || Bot.Board.BaseLevel != Bot.BaseLevel ||
+        Bot.Board.Hand.Num() > 5 || Bot.Board.Warriors.Num() > Balance.MaxActiveWarriors ||
+        Bot.Board.Fields.Num() > Balance.MaxActiveFields)
+        return Fail(TEXT("EconomyOrLimitInvariant"));
+    if (Bot.Board.BaseSoldiers.Num() != GetConfiguredSoldierCount(Catalog, Bot.BaseLevel))
+        return Fail(TEXT("BaseSoldierInvariant"));
+    if (Bot.Board.DeployedCards.Num() != Bot.Board.Warriors.Num() + Bot.Board.Fields.Num())
+        return Fail(TEXT("DeployedCardInvariant"));
+
+    TSet<FGuid> InstanceIds;
+    TSet<FIntPoint> OccupiedCells;
+    const auto ValidateCard = [&Catalog, &Bot, &InstanceIds](const FNSCardInstance& Card,
+        const bool bDeployed)
+    {
+        const FNSCardDefinition* Definition = Catalog->FindCard(Card.CardId);
+        if (!Card.InstanceId.IsValid() || Card.CopiesRepresented <= 0 || Card.Level < 1 ||
+            !Definition || Definition->Deck != Bot.Theme || !Catalog->IsCardActive(Card.CardId) ||
+            Definition->Type == ENSCardType::Support || Card.Level > Definition->MaxLevel)
+        {
+            return false;
+        }
+        if (bDeployed)
+        {
+            if (InstanceIds.Contains(Card.InstanceId)) return false;
+            InstanceIds.Add(Card.InstanceId);
+        }
+        return true;
+    };
+    for (const FNSCardInstance& Card : Bot.Board.Hand)
+        if (!ValidateCard(Card, false)) return Fail(TEXT("HandCardInvariant"));
+    for (const FNSCardInstance& Card : Bot.Board.DeployedCards)
+        if (!ValidateCard(Card, true)) return Fail(TEXT("DeployedCardMetadataInvariant"));
+    for (const FNSCardInstance& Card : Bot.Board.DiscardPile)
+        if (!ValidateCard(Card, false)) return Fail(TEXT("DiscardCardInvariant"));
+    for (const FNSCardInstance& Card : Bot.Board.PendingMarketRewards)
+        if (!ValidateCard(Card, false)) return Fail(TEXT("RewardCardInvariant"));
+    if (Bot.LastPreparedRound > 0 &&
+        Bot.GoldBeforeActionsThisRound - Bot.Gold !=
+            Bot.GoldSpentThisRound - Bot.GoldRefundedThisRound)
+        return Fail(TEXT("PreparationGoldLedgerInvariant"));
+    for (const FNSPersistentUnitState& Warrior : Bot.Board.Warriors)
+    {
+        const FIntPoint Cell(Warrior.Row, Warrior.Column);
+        if (Warrior.Kind != ENSBoardUnitKind::Warrior || Warrior.Column < 0 ||
+            Warrior.Column >= NSBoardGrid::PlayerColumns || Warrior.Row < 0 ||
+            Warrior.Row >= NSBoardGrid::Rows || OccupiedCells.Contains(Cell) ||
+            !InstanceIds.Contains(Warrior.InstanceId)) return Fail(TEXT("WarriorPlacementInvariant"));
+        OccupiedCells.Add(Cell);
+    }
+    for (const FNSPersistentFieldState& Field : Bot.Board.Fields)
+    {
+        const FNSCardDefinition* Definition = Catalog->FindCard(Field.CardId);
+        const bool bOffensive = Definition && NSIsOffensiveFieldMagic(Definition->Ability);
+        const FIntPoint Cell(Field.Row, Field.Column);
+        if (!Definition || Field.Row < 0 || Field.Row >= NSBoardGrid::Rows ||
+            (bOffensive ? Field.Column < NSBoardGrid::EnemyFrontColumn
+                : Field.Column < NSBoardGrid::PlayerBackColumn) ||
+            (bOffensive ? Field.Column > NSBoardGrid::EnemyEntryColumn
+                : Field.Column > NSBoardGrid::PlayerFrontColumn) ||
+            OccupiedCells.Contains(Cell) ||
+            !InstanceIds.Contains(Field.InstanceId)) return Fail(TEXT("FieldPlacementInvariant"));
+        OccupiedCells.Add(Cell);
+    }
+    return true;
+}
+
+bool ANSBoardGameMode::RunBotParityRulesTest(FString& OutDetails)
+{
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!Catalog || !Catalog->IsCatalogValid())
+    {
+        OutDetails = TEXT("CatalogUnavailable");
+        return false;
+    }
+    const FNSGameplayBalance& Balance = Catalog->GetBalance();
+    bool bLiveBots = BotBoards.Num() == 7;
+    bool bLiveValid = bLiveBots;
+    for (int32 PlayerIndex = 1; PlayerIndex < 8; ++PlayerIndex)
+    {
+        const FNSBotBoardState* Bot = BotBoards.Find(PlayerIndex);
+        FString Failure;
+        bLiveValid &= Bot && Bot->LastPreparedRound >= 1 &&
+            ValidateBotState(*Bot, &Failure);
+    }
+
+    FNSBotBoardState RoundOneProbe;
+    InitializeBotState(1, RoundOneProbe);
+    ExecuteBotPreparation(1, RoundOneProbe, 1, true);
+    const bool bRoundOneEconomy = RoundOneProbe.LastPreparedRound == 1 &&
+        RoundOneProbe.IncomeGrantedThisRound == 0 &&
+        RoundOneProbe.GoldBeforeActionsThisRound == Balance.InitialGold &&
+        RoundOneProbe.Gold == RoundOneProbe.GoldBeforeActionsThisRound -
+            RoundOneProbe.GoldSpentThisRound + RoundOneProbe.GoldRefundedThisRound &&
+        ValidateBotState(RoundOneProbe);
+
+    FNSBotBoardState LoopProbe;
+    InitializeBotState(1, LoopProbe);
+    const bool bInitialHandAndGold = LoopProbe.Gold == Balance.InitialGold &&
+        LoopProbe.BaseLevel == 1 && LoopProbe.Board.Hand.Num() == 5;
+    bool bLoopValid = bInitialHandAndGold;
+    bool bSawDraw = false;
+    bool bSawWarrior = false;
+    bool bSawField = false;
+    for (int32 Round = 1; Round <= 40 && bLoopValid; ++Round)
+    {
+        ExecuteBotPreparation(1, LoopProbe, Round, true);
+        bSawDraw |= LoopProbe.CardsDrawnThisRound > 0;
+        bSawWarrior |= LoopProbe.WarriorsPlacedThisRound > 0;
+        bSawField |= LoopProbe.FieldsPlacedThisRound > 0;
+        bLoopValid &= ValidateBotState(LoopProbe);
+    }
+    const bool bBaseProgression = LoopProbe.BaseLevel == 5;
+
+    TArray<const FNSCardDefinition*> PharaohCards;
+    Catalog->GetCardsForDeck(ENSDeckTheme::LandsOfPharaoh, PharaohCards, true);
+    const FNSCardDefinition* WarriorDefinition = nullptr;
+    const FNSCardDefinition* FieldDefinition = nullptr;
+    for (const FNSCardDefinition* Card : PharaohCards)
+    {
+        if (!Card) continue;
+        if (!WarriorDefinition && Card->Type == ENSCardType::Warrior)
+            WarriorDefinition = Card;
+        if (!FieldDefinition && Card->Type == ENSCardType::Field &&
+            !NSIsOffensiveFieldMagic(Card->Ability)) FieldDefinition = Card;
+    }
+    const auto MakeCard = [](const FNSCardDefinition* Definition)
+    {
+        FNSCardInstance Card;
+        Card.InstanceId = FGuid::NewGuid();
+        Card.CardId = Definition ? Definition->CardId : NAME_None;
+        Card.Level = 1;
+        Card.CopiesRepresented = 1;
+        return Card;
+    };
+
+    FNSBotBoardState HandMergeProbe;
+    InitializeBotState(1, HandMergeProbe);
+    HandMergeProbe.Board.Hand.Reset();
+    HandMergeProbe.Board.Hand.Add(MakeCard(WarriorDefinition));
+    HandMergeProbe.Board.Hand.Add(MakeCard(WarriorDefinition));
+    const int32 HandGoldBefore = HandMergeProbe.Gold;
+    const bool bFreeHandFusion = WarriorDefinition && TryBotMergeHand(HandMergeProbe) &&
+        HandMergeProbe.Board.Hand.Num() == 1 && HandMergeProbe.Board.Hand[0].Level == 2 &&
+        HandMergeProbe.Gold == HandGoldBefore;
+
+    FNSBotBoardState UnitMergeProbe;
+    InitializeBotState(1, UnitMergeProbe);
+    UnitMergeProbe.Board.Hand.Reset();
+    UnitMergeProbe.Board.Warriors.Reset();
+    UnitMergeProbe.Board.Fields.Reset();
+    UnitMergeProbe.Board.DeployedCards.Reset();
+    UnitMergeProbe.Gold = 100;
+    UnitMergeProbe.Board.Gold = UnitMergeProbe.Gold;
+    UnitMergeProbe.Board.Hand.Add(MakeCard(WarriorDefinition));
+    const int32 UnitGoldBeforeDeploy = UnitMergeProbe.Gold;
+    const bool bUnitPlaced = WarriorDefinition && TryBotDeployCard(UnitMergeProbe, 0) &&
+        UnitMergeProbe.Gold == UnitGoldBeforeDeploy - WarriorDefinition->GoldCost;
+    UnitMergeProbe.Board.Hand.Add(MakeCard(WarriorDefinition));
+    const int32 UnitGoldBeforeMerge = UnitMergeProbe.Gold;
+    const bool bPaidUnitFusion = bUnitPlaced && TryBotMergeIntoDeployed(UnitMergeProbe) &&
+        UnitMergeProbe.Board.Warriors.Num() == 1 && UnitMergeProbe.Board.Warriors[0].Level == 2 &&
+        UnitMergeProbe.Gold == UnitGoldBeforeMerge - WarriorDefinition->GoldCost;
+
+    FNSBotBoardState FieldMergeProbe;
+    InitializeBotState(1, FieldMergeProbe);
+    FieldMergeProbe.Board.Hand.Reset();
+    FieldMergeProbe.Board.Warriors.Reset();
+    FieldMergeProbe.Board.Fields.Reset();
+    FieldMergeProbe.Board.DeployedCards.Reset();
+    FieldMergeProbe.Gold = 100;
+    FieldMergeProbe.Board.Gold = FieldMergeProbe.Gold;
+    FieldMergeProbe.Board.Hand.Add(MakeCard(FieldDefinition));
+    const int32 FieldGoldBeforeDeploy = FieldMergeProbe.Gold;
+    const bool bFieldPlaced = FieldDefinition && TryBotDeployCard(FieldMergeProbe, 0) &&
+        FieldMergeProbe.Gold == FieldGoldBeforeDeploy - FieldDefinition->GoldCost;
+    FieldMergeProbe.Board.Hand.Add(MakeCard(FieldDefinition));
+    const int32 FieldGoldBeforeMerge = FieldMergeProbe.Gold;
+    const bool bPaidFieldFusion = bFieldPlaced && TryBotMergeIntoDeployed(FieldMergeProbe) &&
+        FieldMergeProbe.Board.Fields.Num() == 1 && FieldMergeProbe.Board.Fields[0].Level == 2 &&
+        FieldMergeProbe.Gold == FieldGoldBeforeMerge - FieldDefinition->GoldCost;
+
+    FNSBotBoardState BaseProbe;
+    InitializeBotState(1, BaseProbe);
+    BaseProbe.Board.Hand.Reset();
+    BaseProbe.Gold = 100;
+    const FNSBaseLevelDefinition* NV2 = FindConfiguredBaseLevel(Catalog, 2);
+    const int32 BaseGoldBefore = BaseProbe.Gold;
+    const bool bFirstClickArmsOnly = NV2 && !TryBotUpgradeBase(BaseProbe, 2) &&
+        BaseProbe.bBaseUpgradeArmed && BaseProbe.Gold == BaseGoldBefore;
+    const bool bSecondClickPays = bFirstClickArmsOnly && TryBotUpgradeBase(BaseProbe, 2) &&
+        BaseProbe.BaseLevel == 2 && BaseProbe.Gold == BaseGoldBefore - NV2->UpgradeCost &&
+        BaseProbe.BaseUpgradeClicksThisRound == 2;
+
+    FNSBotBoardState SaleProbe;
+    InitializeBotState(1, SaleProbe);
+    SaleProbe.Board.Hand.Reset();
+    SaleProbe.Board.Warriors.Reset();
+    SaleProbe.Board.Fields.Reset();
+    SaleProbe.Board.DeployedCards.Reset();
+    SaleProbe.Gold = 100;
+    SaleProbe.Board.Gold = SaleProbe.Gold;
+    SaleProbe.Board.Hand.Add(MakeCard(WarriorDefinition));
+    const int32 SaleGoldBeforeHandDiscard = SaleProbe.Gold;
+    const bool bHandSaleZero = WarriorDefinition && TryBotDiscardHandCard(SaleProbe, 0) &&
+        SaleProbe.Board.Hand.IsEmpty() && SaleProbe.Board.DiscardPile.Num() == 1 &&
+        SaleProbe.Gold == SaleGoldBeforeHandDiscard;
+    SaleProbe.Board.Hand.Add(MakeCard(WarriorDefinition));
+    const bool bSaleUnitPlaced = WarriorDefinition && TryBotDeployCard(SaleProbe, 0);
+    const FGuid SoldInstance = bSaleUnitPlaced && SaleProbe.Board.Warriors.IsValidIndex(0)
+        ? SaleProbe.Board.Warriors[0].InstanceId : FGuid();
+    const int32 SaleGoldAfterDeploy = SaleProbe.Gold;
+    int32 SaleRefund = 0;
+    const int32 ExpectedSaleRefund = WarriorDefinition
+        ? FMath::Max(1, FMath::FloorToInt(static_cast<float>(WarriorDefinition->GoldCost) *
+            Balance.SellRefundRatio)) : 0;
+    const bool bDeployedSaleRefund = bSaleUnitPlaced &&
+        TryBotSellDeployedCard(SaleProbe, SoldInstance, SaleRefund) &&
+        SaleRefund == ExpectedSaleRefund && SaleProbe.Gold == SaleGoldAfterDeploy + SaleRefund &&
+        SaleProbe.Board.Warriors.IsEmpty() && SaleProbe.Board.DeployedCards.IsEmpty();
+
+    const bool bSuccess = bLiveBots && bLiveValid && bInitialHandAndGold && bRoundOneEconomy && bLoopValid &&
+        bBaseProgression && bSawDraw && bSawWarrior && bSawField && bFreeHandFusion &&
+        bPaidUnitFusion && bPaidFieldFusion && bSecondClickPays &&
+        bHandSaleZero && bDeployedSaleRefund &&
+        ValidateBotState(HandMergeProbe) && ValidateBotState(UnitMergeProbe) &&
+        ValidateBotState(FieldMergeProbe) && ValidateBotState(BaseProbe) &&
+        ValidateBotState(SaleProbe);
+    OutDetails = FString::Printf(
+        TEXT("Players=7 LiveState=%s InitialHand=5 InitialGold=%d Round1Ledger=%s ActiveManifestOnly=true Draw=%s Warriors=%s Fields=%s BaseNV5=%s HandFusionFree=%s UnitFusionPays=%s FieldFusionPays=%s HandSaleZero=%s DeployedRefund=%s BaseTwoClicks=%s Limits=4W/2F"),
+        bLiveValid ? TEXT("true") : TEXT("false"), Balance.InitialGold,
+        bRoundOneEconomy ? TEXT("true") : TEXT("false"),
+        bSawDraw ? TEXT("true") : TEXT("false"), bSawWarrior ? TEXT("true") : TEXT("false"),
+        bSawField ? TEXT("true") : TEXT("false"), bBaseProgression ? TEXT("true") : TEXT("false"),
+        bFreeHandFusion ? TEXT("true") : TEXT("false"),
+        bPaidUnitFusion ? TEXT("true") : TEXT("false"),
+        bPaidFieldFusion ? TEXT("true") : TEXT("false"),
+        bHandSaleZero ? TEXT("true") : TEXT("false"),
+        bDeployedSaleRefund ? TEXT("true") : TEXT("false"),
+        bSecondClickPays ? TEXT("true") : TEXT("false"));
+    return bSuccess;
 }
 
 float ANSBoardGameMode::CalculateBotBoardPower(const int32 PlayerIndex) const
 {
     const FNSBotBoardState* Bot = BotBoards.Find(PlayerIndex);
     if (!Bot) return 5.0f;
-    return static_cast<float>(NSBoardGrid::InitialSoldierCount + Bot->BaseLevel - 1) +
-        static_cast<float>(Bot->WarriorCount) * 1.6f +
-        static_cast<float>(Bot->FieldCount) * 0.9f;
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const FNSGameplayBalance Balance = Catalog && Catalog->IsCatalogValid()
+        ? Catalog->GetBalance() : FNSGameplayBalance();
+    float Power = static_cast<float>(Bot->Board.BaseSoldiers.Num()) *
+        GetConfiguredSoldierMultiplier(Catalog, Bot->BaseLevel);
+    for (const FNSPersistentUnitState& Warrior : Bot->Board.Warriors)
+    {
+        const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(Warrior.CardId) : nullptr;
+        const float LevelMultiplier = Balance.CardLevelMultipliers.IsValidIndex(Warrior.Level - 1)
+            ? Balance.CardLevelMultipliers[Warrior.Level - 1] : 1.0f;
+        const float CardPower = Definition
+            ? (Definition->BaseHealth / 100.0f + Definition->BaseDamage / 14.0f)
+            : 1.5f;
+        Power += CardPower * LevelMultiplier * (Warrior.bChampion
+            ? Balance.ChampionAttackMultiplier : 1.0f);
+    }
+    for (const FNSPersistentFieldState& Field : Bot->Board.Fields)
+    {
+        const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(Field.CardId) : nullptr;
+        const float LevelMultiplier = Balance.FieldLevelMultipliers.IsValidIndex(Field.Level - 1)
+            ? Balance.FieldLevelMultipliers[Field.Level - 1] : 1.0f;
+        Power += Definition ? (Definition->BaseHealth / 150.0f +
+            Definition->BaseDamage / 12.0f) * LevelMultiplier : 0.75f;
+    }
+    return FMath::Max(1.0f, Power);
 }
 
 void ANSBoardGameMode::BuildRoundPairings()

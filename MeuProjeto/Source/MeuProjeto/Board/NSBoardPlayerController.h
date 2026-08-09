@@ -66,7 +66,6 @@ private:
     void HandleLeftMouseReleased();
     void HandleRightMousePressed();
     void HandleEscapeKey();
-    void HandleSellKey();
     void ToggleDebugBody();
     void ToggleDebugShadow();
     void ToggleDebugWeapon();

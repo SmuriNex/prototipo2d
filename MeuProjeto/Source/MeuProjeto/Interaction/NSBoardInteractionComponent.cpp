@@ -6,6 +6,7 @@
 #include "Board/NSBoardPlayerController.h"
 #include "Board/NSBoardStateComponent.h"
 #include "Cards/NSCardActionComponent.h"
+#include "Engine/World.h"
 #include "Units/NSBoardUnit.h"
 #include "Visual/NSVisualEffectSubsystem.h"
 
@@ -66,7 +67,7 @@ bool UNSBoardInteractionComponent::SelectEntityAtScreenPosition(
 }
 
 void UNSBoardInteractionComponent::HandleSellInput(ANSBoardPlayerController* Controller,
-    UNSCardActionComponent* CardActions, FString& OutMessage)
+    UNSCardActionComponent* CardActions, FString& OutMessage, const bool bRequireConfirmation)
 {
     float MouseX = 0.0f, MouseY = 0.0f;
     ANSBoardHUD* BoardHUD = Controller ? Cast<ANSBoardHUD>(Controller->GetHUD()) : nullptr;
@@ -90,11 +91,11 @@ void UNSBoardInteractionComponent::HandleSellInput(ANSBoardPlayerController* Con
         OutMessage = TEXT("Aponte para um Guerreiro ou Campo proprio para vender");
         return;
     }
-    if (PendingSaleInstanceId != InstanceId)
+    if (bRequireConfirmation && PendingSaleInstanceId != InstanceId)
     {
         PendingSaleInstanceId = InstanceId;
         OutMessage = FString::Printf(
-            TEXT("Venda por %d Ouro: pressione DEL novamente para confirmar"), Value);
+            TEXT("Venda por %d Ouro: clique com o botao direito novamente para confirmar"), Value);
         return;
     }
     PendingSaleInstanceId.Invalidate();

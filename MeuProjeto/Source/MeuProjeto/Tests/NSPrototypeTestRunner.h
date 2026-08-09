@@ -29,6 +29,8 @@ private:
     bool RunCombatSummaryTest(FString& OutDetails) const;
     bool RunLocalTelemetryTest(FString& OutDetails) const;
     bool RunNewWarriorVisualIntegrityTest(FString& OutDetails) const;
+    bool RunBaseEconomyRulesTest(FString& OutDetails) const;
+    bool RunAudioLayerTest(FString& OutDetails) const;
     void Finish(bool bSuccess, const FString& Marker, const FString& Details) const;
     TWeakObjectPtr<ANSBoardPlayerController> Controller;
     FString RequestedTest;

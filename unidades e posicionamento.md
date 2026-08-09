@@ -10,13 +10,13 @@ Cada lado possui 4 colunas por 5 linhas: 20 slots. A Base fica fora da grade à 
 - Os cinco compartilham o slot lógico, mas são Actors independentes.
 - Cada Soldado escolhe alvo, move, ataca, recebe dano e morre individualmente.
 - O inimigo também recebe 5 Soldados comuns independentes no slot frontal no começo do Combate.
-- A Base evolui até NV3, alterando imediatamente quantidade, formação e atributos dos Soldados.
+- A Base evolui até NV5, alterando imediatamente quantidade, formação, atributos e perfil de raridade de recrutamento dos Soldados.
 - Guerreiros implantados podem ser arrastados para outro slot aliado livre durante a Preparação sem custo.
 
 ## Guerreiros
 
 - Durante a Preparação, arrastar uma carta para um slot aliado livre paga o custo e cria a unidade.
-- Arrastar uma cópia igual e do mesmo nível sobre uma unidade evolui o Guerreiro sem custo adicional.
+- Arrastar uma cópia igual e do mesmo nível sobre uma unidade evolui o Guerreiro e cobra o custo da cópia arrastada; sem Ouro suficiente, tudo é preservado.
 - Soltar fora do campo, no lado inimigo ou sobre alvo incompatível cancela a ação.
 - Níveis 1–5 multiplicam Vida e dano por 1,0 / 1,7 / 2,8 / 4,6 / 7,4.
 

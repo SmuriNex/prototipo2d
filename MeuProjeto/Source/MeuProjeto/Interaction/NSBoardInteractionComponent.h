@@ -21,7 +21,8 @@ public:
     void SetSelectedUnit(ANSBoardUnit* Unit);
     void SetSelectedField(ANSBoardField* Field);
     void HandleSellInput(ANSBoardPlayerController* Controller,
-        UNSCardActionComponent* CardActions, FString& OutMessage);
+        UNSCardActionComponent* CardActions, FString& OutMessage,
+        bool bRequireConfirmation = true);
     ANSBoardUnit* GetSelectedUnit() const { return SelectedUnit.Get(); }
     ANSBoardField* GetSelectedField() const { return SelectedField.Get(); }
 

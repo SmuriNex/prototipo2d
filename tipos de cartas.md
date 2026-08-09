@@ -6,7 +6,7 @@ Cria uma unidade persistente no tabuleiro. Duas cartas idênticas e do mesmo ní
 
 ## Suporte
 
-Aplica bônus em aliados, economia ou efeito pendente. **Não evolui.** Todos os seis Suportes estão ativos no protótipo.
+Aplica bônus em aliados, economia ou efeito pendente. **Não evolui.** As seis definições de Suporte estão preservadas como conteúdo futuro e não aparecem no pool jogável atual.
 
 ## Campo
 
@@ -15,9 +15,9 @@ Representa armadilhas, magias territoriais e estruturas que funcionam durante a 
 ## Regras comuns
 
 - Mão máxima de 5 cartas.
-- Compras vêm do pool infinito da Facção usando raridades 55/28/13/4.
+- Compras vêm do pool infinito da Facção usando o perfil de raridade da Base: NV1 55/28/13/4 até NV5 30/30/28/12.
 - A mão inicial não tem composição fixa; apenas não pode ser formada somente por Suportes.
-- Fusões não custam Ouro.
+- Fusão na mão não custa Ouro. Fusão sobre uma unidade ou Campo já implantado consome a cópia da mão e cobra o custo normal dessa cópia; sem Ouro suficiente, carta, alvo e Ouro permanecem inalterados.
 - Dados e visuais usam IDs estáveis para futura troca por sprites e VFX.
 
 Composição e listas: [[decks]], [[Terras do Faraó]] e [[Era do Vapor]].

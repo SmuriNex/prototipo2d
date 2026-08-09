@@ -287,6 +287,24 @@ struct MEUPROJETO_API FNSBaseLevelDefinition
     UPROPERTY(BlueprintReadOnly) int32 UpgradeCost = 0;
     UPROPERTY(BlueprintReadOnly) int32 SoldierCount = 5;
     UPROPERTY(BlueprintReadOnly) float SoldierStatMultiplier = 1.0f;
+    // A Base tambem controla a qualidade do recrutamento. Os quatro valores
+    // formam o peso relativo usado no pool infinito daquela Base.
+    UPROPERTY(BlueprintReadOnly) float CommonRarityWeight = 55.0f;
+    UPROPERTY(BlueprintReadOnly) float UncommonRarityWeight = 28.0f;
+    UPROPERTY(BlueprintReadOnly) float RareRarityWeight = 13.0f;
+    UPROPERTY(BlueprintReadOnly) float EpicRarityWeight = 4.0f;
+
+    float GetRarityWeight(const ENSCardRarity Rarity) const
+    {
+        switch (Rarity)
+        {
+        case ENSCardRarity::Common: return CommonRarityWeight;
+        case ENSCardRarity::Uncommon: return UncommonRarityWeight;
+        case ENSCardRarity::Rare: return RareRarityWeight;
+        case ENSCardRarity::Epic: return EpicRarityWeight;
+        default: return 0.0f;
+        }
+    }
 };
 
 USTRUCT(BlueprintType)

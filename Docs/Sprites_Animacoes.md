@@ -29,7 +29,7 @@ Estados: `Idle`, `Walk`, `Attack`, `Hit` e `Death`.
 
 ## Assets Paper2D persistentes
 
-Os dois atlases também foram importados como `Texture2D` e recortados em 48 `PaperSprite` persistentes. Há 24 `PaperFlipbook` — Idle e Walk para cada uma das 12 unidades — em `Content/Art/Units/Flipbooks`. `FNSVisualAssetSlots` liga cada `VisualId` aos flipbooks por referências suaves; o teste carrega os assets e exige pelo menos dois keyframes em cada estado.
+Os atlas são recortados em 88 `PaperSprite` persistentes. Há 44 `PaperFlipbook` — Idle e Walk para cada uma das 22 unidades — em `Content/Art/Units/Flipbooks`. `FNSVisualAssetSlots` liga cada `VisualId` aos flipbooks por referências suaves; o teste carrega os assets e exige pelo menos dois keyframes em cada estado. Quando uma textura importada não possui resolução de atlas válida, o catálogo usa o PNG-fonte equivalente para manter os frames íntegros.
 
 O renderer UMG atual reproduz as mesmas regiões e timings para preservar a composição horizontal do HUD. Se a apresentação migrar depois para componentes Paper2D no mundo, os assets e IDs já estão prontos sem alteração no gameplay. Slots Attack/Hit/Death continuam reservados para animações corporais futuras; hoje esses estados usam pose curta e VFX desacoplado.
 

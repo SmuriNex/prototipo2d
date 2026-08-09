@@ -1,5 +1,6 @@
 #include "Strategy/NSBotStrategyDirector.h"
 
+#include "Board/NSBoardGrid.h"
 #include "Board/NSPersistentBoardState.h"
 
 UNSBotStrategyDirector::UNSBotStrategyDirector()
@@ -51,7 +52,7 @@ int32 UNSBotStrategyDirector::ChooseMarketOffer(const TArray<FNSWarMarketOffer>&
             break;
         case ENSWarMarketOfferType::Field: Score = Board.Fields.Num() < 2 ? 4.5f : 0.5f; break;
         case ENSWarMarketOfferType::Gold: Score = Gold < 6 ? 7.0f : 2.0f; break;
-        case ENSWarMarketOfferType::BaseVoucher: Score = Board.BaseLevel < 3 ? 5.0f : 0.0f; break;
+        case ENSWarMarketOfferType::BaseVoucher: Score = Board.BaseLevel < 5 ? 5.0f : 0.0f; break;
         case ENSWarMarketOfferType::CouncilSeal: Score = 0.0f; break;
         }
         if (Score > BestScore) { BestScore = Score; BestIndex = Index; }
@@ -67,4 +68,54 @@ FName UNSBotStrategyDirector::ChooseRecruitmentFocus(
         if (!Best || Unit.Level > Best->Level ||
             (Unit.bChampion && !Best->bChampion)) Best = &Unit;
     return Best ? Best->CardId : NAME_None;
+}
+
+bool UNSBotStrategyDirector::ShouldUpgradeBase(
+    const FNSPersistentPlayerBoardState& Board, const int32 Gold,
+    const int32 UpgradeCost, const int32 Round) const
+{
+    if (Board.BaseLevel >= 5 || UpgradeCost <= 0 || Gold < UpgradeCost)
+        return false;
+
+    // A IA prioriza a Base quando ja teve ao menos uma Preparacao completa em
+    // seu nivel atual. Isso preserva uma decisao economica real (em vez de
+    // receber nivel/atributos gratuitamente) e ainda deixa Ouro disponivel
+    // para cartas nos demais turnos.
+    return Round >= Board.BaseLevel + 1;
+}
+
+void UNSBotStrategyDirector::GetPlacementPreference(const FNSCardDefinition& Card,
+    TArray<FIntPoint>& OutCells) const
+{
+    OutCells.Reset();
+    const int32 Center = NSBoardGrid::CenterRow;
+    const int32 Rows[] = { Center, Center - 1, Center + 1, 0, NSBoardGrid::Rows - 1 };
+    const bool bOffensiveField = Card.Type == ENSCardType::Field &&
+        NSIsOffensiveFieldMagic(Card.Ability);
+
+    if (bOffensiveField)
+    {
+        for (const int32 Column : { NSBoardGrid::EnemyFrontColumn,
+            NSBoardGrid::EnemyFrontColumn + 1, NSBoardGrid::EnemyFrontColumn + 2,
+            NSBoardGrid::EnemyEntryColumn })
+            for (const int32 Row : Rows) OutCells.Emplace(Row, Column);
+        return;
+    }
+
+    TArray<int32> Columns;
+    switch (Card.CombatRole)
+    {
+    case ENSCombatRole::Tank:
+    case ENSCombatRole::Bruiser:
+    case ENSCombatRole::Disruptor:
+        Columns = { NSBoardGrid::PlayerFrontColumn, NSBoardGrid::PlayerFrontColumn - 1,
+            NSBoardGrid::PlayerBackColumn + 1, NSBoardGrid::PlayerBackColumn };
+        break;
+    default:
+        Columns = { NSBoardGrid::PlayerBackColumn, NSBoardGrid::PlayerBackColumn + 1,
+            NSBoardGrid::PlayerFrontColumn - 1, NSBoardGrid::PlayerFrontColumn };
+        break;
+    }
+    for (const int32 Column : Columns)
+        for (const int32 Row : Rows) OutCells.Emplace(Row, Column);
 }

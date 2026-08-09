@@ -2,6 +2,7 @@
 
 #include "Board/NSBoardGrid.h"
 #include "Cards/NSCardCatalogSubsystem.h"
+#include "Combat/NSCombatImpactTiming.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Engine/GameInstance.h"
 #include "Units/NSBoardUnit.h"
@@ -92,6 +93,7 @@ void ANSBoardField::BeginCombat()
     ActivationCount = 0;
     CombatDamageDealt = 0.0f;
     RootedEnemies.Reset();
+    PendingImpacts.Reset();
 }
 
 void ANSBoardField::EndCombat()
@@ -99,6 +101,7 @@ void ANSBoardField::EndCombat()
     bCombatActive = false;
     Cooldown = 0.0f;
     RootedEnemies.Reset();
+    PendingImpacts.Reset();
     Health = MaxHealth;
     bAlive = true;
 }
@@ -132,7 +135,17 @@ void ANSBoardField::ReceiveUnitDamage(const float Damage, const ANSBoardUnit* Da
 void ANSBoardField::Tick(const float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (!HasAuthority() || !bCombatActive || !bAlive || !CombatCoordinator.IsValid()) return;
+    if (!HasAuthority()) return;
+    if (!bCombatActive || !CombatCoordinator.IsValid())
+    {
+        PendingImpacts.Reset();
+        return;
+    }
+
+    // Um projétil disparado continua sendo uma decisão de gameplay do Campo;
+    // ele não consulta nem espera callback da camada visual para resolver.
+    ResolvePendingImpacts(DeltaSeconds);
+    if (!bAlive) return;
 
     if (Ability == ENSCardAbility::LocustPlague)
     {
@@ -214,6 +227,78 @@ void ANSBoardField::GetEnemiesInRadius(const float Radius, TArray<ANSBoardUnit*>
             FVector2D(Enemy->GetVisualColumn(), Enemy->GetVisualRow())) <= Radius) OutEnemies.Add(Enemy);
 }
 
+void ANSBoardField::QueueDirectImpact(ANSBoardUnit* Target, const float Damage,
+    const float DelaySeconds)
+{
+    if (!Target || Damage <= 0.0f) return;
+    FPendingFieldImpact& Impact = PendingImpacts.Emplace_GetRef();
+    Impact.Target = Target;
+    Impact.ImpactPosition = FVector2D(Target->GetVisualColumn(), Target->GetVisualRow());
+    Impact.Damage = Damage;
+    Impact.RemainingSeconds = FMath::Max(0.0f, DelaySeconds);
+}
+
+void ANSBoardField::QueueAreaImpact(const FVector2D& ImpactPosition, const float Damage,
+    const float Radius, const float DelaySeconds, const float PulledDamageBonus)
+{
+    if (Damage <= 0.0f || Radius <= 0.0f) return;
+    FPendingFieldImpact& Impact = PendingImpacts.Emplace_GetRef();
+    Impact.ImpactPosition = ImpactPosition;
+    Impact.Damage = Damage;
+    Impact.Radius = Radius;
+    Impact.RemainingSeconds = FMath::Max(0.0f, DelaySeconds);
+    Impact.PulledDamageBonus = FMath::Max(0.0f, PulledDamageBonus);
+    Impact.bAreaImpact = true;
+}
+
+void ANSBoardField::EmitImpactVisual(const FVector2D& Position, const bool bAreaImpact) const
+{
+    if (UNSVisualEffectSubsystem* Effects = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+    {
+        // O efeito nasce no mesmo instante lógico do impacto. Ele só reforça a
+        // leitura do acerto: não é usado para escolher alvos ou aplicar dano.
+        Effects->EmitNamed(TEXT("critical_impact"), ENSVisualEffectType::Impact,
+            Position, Position, NSCombatImpactTiming::ImpactFeedbackSeconds, 0.0f,
+            bAreaImpact ? 1.85f : 1.45f);
+    }
+}
+
+void ANSBoardField::ResolvePendingImpacts(const float DeltaSeconds)
+{
+    if (!CombatCoordinator.IsValid() || PendingImpacts.IsEmpty()) return;
+    for (int32 Index = PendingImpacts.Num() - 1; Index >= 0; --Index)
+    {
+        FPendingFieldImpact& Impact = PendingImpacts[Index];
+        Impact.RemainingSeconds -= FMath::Max(0.0f, DeltaSeconds);
+        if (Impact.RemainingSeconds > KINDA_SMALL_NUMBER) continue;
+
+        if (Impact.bAreaImpact)
+        {
+            // O morteiro atinge a área que foi alvejada. Inimigos que entraram
+            // ou saíram dela durante o voo são avaliados no momento da chegada.
+            EmitImpactVisual(Impact.ImpactPosition, true);
+            TArray<ANSBoardUnit*> Enemies;
+            CombatCoordinator->GetEnemies(OwningTeam, Enemies);
+            for (ANSBoardUnit* Enemy : Enemies)
+                if (Enemy && FVector2D::Distance(Impact.ImpactPosition,
+                    FVector2D(Enemy->GetVisualColumn(), Enemy->GetVisualRow())) <= Impact.Radius)
+                    Enemy->ReceiveFieldDamage(Impact.Damage * (Enemy->WasRecentlyPulled()
+                        ? 1.0f + Impact.PulledDamageBonus : 1.0f), this);
+        }
+        else if (ANSBoardUnit* Target = Impact.Target.Get(); Target && Target->IsUnitAlive() &&
+            Target->GetUnitTeam() != OwningTeam)
+        {
+            // Trilhos mantém o alvo travado quando o disparo é feito; se ele
+            // ainda estiver vivo na chegada, recebe o impacto neste instante.
+            const FVector2D TargetPosition(Target->GetVisualColumn(), Target->GetVisualRow());
+            EmitImpactVisual(TargetPosition, false);
+            Target->ReceiveFieldDamage(Impact.Damage, this);
+        }
+        PendingImpacts.RemoveAtSwap(Index, 1, EAllowShrinking::No);
+    }
+}
+
 void ANSBoardField::ActivatePulse()
 {
     const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
@@ -274,16 +359,15 @@ void ANSBoardField::ActivatePulse()
         {
             const FVector2D TargetPosition(Target->GetVisualColumn(), Target->GetVisualRow());
             const float Radius = ScaledParameter(TEXT("splash_radius"), 0.8f);
-            for (ANSBoardUnit* Enemy : Enemies)
-                if (FVector2D::Distance(TargetPosition,
-                    FVector2D(Enemy->GetVisualColumn(), Enemy->GetVisualRow())) <= Radius)
-                    Enemy->ReceiveFieldDamage(Damage * (Enemy->WasRecentlyPulled()
-                        ? 1.0f + PulledDamageBonus : 1.0f), this);
+            // O alvo é marcado agora, mas o dano de área só é resolvido quando
+            // o projétil termina a parábola. A fila é parte da simulação.
+            QueueAreaImpact(TargetPosition, Damage, Radius,
+                NSCombatImpactTiming::SteamMortarFlightSeconds, PulledDamageBonus);
             bActivated = true;
             if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
             {
                 Effects->EmitNamed(TEXT("steam_mortar"), ENSVisualEffectType::Mortar,
-                    Position, TargetPosition, 1.05f, 1.65f,
+                    Position, TargetPosition, NSCombatImpactTiming::SteamMortarFlightSeconds, 1.65f,
                     ScaledParameter(TEXT("splash_radius"), 0.8f));
             }
         }
@@ -308,20 +392,27 @@ void ANSBoardField::ActivatePulse()
     else if (Ability == ENSCardAbility::RailCannon)
     {
         const float HalfWidth = ScaledParameter(TEXT("line_width"), 0.35f);
+        const float EndColumn = OwningTeam == ENSBoardUnitTeam::Player
+            ? static_cast<float>(NSBoardGrid::TotalColumns - 1) : 0.0f;
+        const FVector2D End(EndColumn, static_cast<float>(GridRow));
+        const float FullBeamDistance = FMath::Abs(End.X - Position.X);
         for (ANSBoardUnit* Enemy : Enemies)
             if (FMath::Abs(Enemy->GetVisualRow() - static_cast<float>(GridRow)) <= HalfWidth)
             {
-                Enemy->ReceiveFieldDamage(Damage, this);
+                const float DistanceFromMuzzle = FMath::Abs(
+                    static_cast<float>(Enemy->GetVisualColumn()) - Position.X);
+                QueueDirectImpact(Enemy, Damage, NSCombatImpactTiming::RailCannonImpactDelay(
+                    DistanceFromMuzzle, FullBeamDistance));
                 bActivated = true;
             }
         if (bActivated)
             if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
             {
-                const FVector2D End(NSBoardGrid::TotalColumns - 1, GridRow);
                 Effects->EmitNamed(TEXT("rail_charge"), ENSVisualEffectType::RailCharge,
-                    Position, Position, 0.34f, 0.0f, 1.0f);
+                    Position, Position, NSCombatImpactTiming::RailCannonChargeSeconds, 0.0f, 1.25f);
                 Effects->EmitNamed(TEXT("rail_beam"), ENSVisualEffectType::RailBeam,
-                    Position, End, 0.72f, 0.0f, 1.35f);
+                    Position, End, NSCombatImpactTiming::RailCannonBeamTravelSeconds, 0.0f, 1.35f,
+                    false, NSCombatImpactTiming::RailCannonChargeSeconds);
             }
     }
     else if (Ability == ENSCardAbility::GuardianStatue)

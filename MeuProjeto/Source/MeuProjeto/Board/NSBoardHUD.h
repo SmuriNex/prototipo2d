@@ -31,6 +31,7 @@ public:
     bool GetChampionTokenCenter(FVector2D& OutCenter) const;
     bool AreDeckOptionsReady() const { return bDeckOptionsReady; }
     bool IsMatchHudFactionPanelRemoved() const;
+    bool IsRichInspectionVisible() const;
 
 private:
     bool EnsureVerticalSliceWidget();

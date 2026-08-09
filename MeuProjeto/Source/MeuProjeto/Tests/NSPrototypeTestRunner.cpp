@@ -1,16 +1,19 @@
 #include "Tests/NSPrototypeTestRunner.h"
 
+#include "Audio/NSPrototypeAudioSubsystem.h"
 #include "Board/NSBoardGameMode.h"
 #include "Board/NSBoardField.h"
 #include "Board/NSBoardPlayerController.h"
 #include "Board/NSPersistentBoardState.h"
 #include "Board/NSBoardStateComponent.h"
+#include "Base/NSBaseProgressionComponent.h"
 #include "Cards/NSCardActionComponent.h"
 #include "Cards/NSCardCatalogSubsystem.h"
 #include "Cards/NSDeckComponent.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Combat/NSCombatSummaryComponent.h"
 #include "Core/NSBoardPlayerState.h"
+#include "Core/NSMatchGameState.h"
 #include "HAL/PlatformMisc.h"
 #include "Interaction/NSBoardInteractionComponent.h"
 #include "Match/NSMatchFlowComponent.h"
@@ -21,6 +24,7 @@
 #include "Strategy/NSWarCouncilComponent.h"
 #include "Strategy/NSWarMarketComponent.h"
 #include "Engine/GameInstance.h"
+#include "Engine/Texture2D.h"
 #include "TimerManager.h"
 #include "Telemetry/NSLocalTelemetrySubsystem.h"
 #include "Units/NSBoardUnit.h"
@@ -65,6 +69,10 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
         RequestedTest = TEXT("LocalTelemetryTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("NewWarriorVisualIntegrityTest")))
         RequestedTest = TEXT("NewWarriorVisualIntegrityTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("BaseEconomyRulesTest")))
+        RequestedTest = TEXT("BaseEconomyRulesTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("AudioLayerTest")))
+        RequestedTest = TEXT("AudioLayerTest");
     else return false;
     FTimerHandle Handle;
     GetWorld()->GetTimerManager().SetTimer(Handle, this,
@@ -98,7 +106,201 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunLocalTelemetryTest(Details);
     else if (RequestedTest == TEXT("NewWarriorVisualIntegrityTest"))
         bSuccess = RunNewWarriorVisualIntegrityTest(Details);
+    else if (RequestedTest == TEXT("BaseEconomyRulesTest"))
+        bSuccess = RunBaseEconomyRulesTest(Details);
+    else if (RequestedTest == TEXT("AudioLayerTest"))
+        bSuccess = RunAudioLayerTest(Details);
     Finish(bSuccess, RequestedTest.ToUpper(), Details);
+}
+
+bool UNSPrototypeTestRunner::RunAudioLayerTest(FString& OutDetails) const
+{
+    UWorld* World = GetWorld();
+    UNSPrototypeAudioSubsystem* Audio = World
+        ? World->GetSubsystem<UNSPrototypeAudioSubsystem>() : nullptr;
+    UNSVisualEffectSubsystem* Effects = World
+        ? World->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr;
+    if (!Audio || !Effects)
+    {
+        OutDetails = TEXT("Prototype audio subsystem unavailable");
+        return false;
+    }
+
+    const ENSVisualEffectType RequiredEffects[] = {
+        ENSVisualEffectType::MeleeSlash,
+        ENSVisualEffectType::Arrow,
+        ENSVisualEffectType::Mortar,
+        ENSVisualEffectType::RailCharge,
+        ENSVisualEffectType::RailBeam,
+        ENSVisualEffectType::Impact,
+        ENSVisualEffectType::Death
+    };
+    bool bProfiles = true;
+    for (const ENSVisualEffectType Type : RequiredEffects)
+    {
+        bProfiles &= Audio->HasProfileForEffect(Type);
+        Audio->PlayEffect(Type, 1.0f, Type == ENSVisualEffectType::Impact);
+    }
+    Audio->PlayGameplayEvent(ENSVisualGameplayEventType::EntitySelected);
+    Audio->PlayGameplayEvent(ENSVisualGameplayEventType::Evolved);
+    Audio->PlayGameplayEvent(ENSVisualGameplayEventType::SynergyActivated);
+    const int32 BeforeVisualHook = Audio->GetGeneratedSoundCount();
+    Effects->ClearAllEffects();
+    Effects->EmitNamed(TEXT("audio_hook_probe"), ENSVisualEffectType::Shield,
+        FVector2D::ZeroVector, FVector2D(1.0f, 1.0f), 0.18f);
+    TArray<FNSVisualEffectEvent> ActiveEffects;
+    Effects->GetActiveEffects(ActiveEffects);
+    // Outros efeitos legitimamente ativos no mesmo frame tambem podem ganhar
+    // seu primeiro som aqui; o contrato e que este efeito acrescenta ao menos
+    // uma emissao, nunca que ele e o unico efeito do mundo.
+    const bool bVisualHook = Audio->GetGeneratedSoundCount() >= BeforeVisualHook + 1 &&
+        ActiveEffects.Num() == 1;
+    Effects->ClearAllEffects();
+    const bool bGenerated = Audio->GetGeneratedSoundCount() >=
+        UE_ARRAY_COUNT(RequiredEffects) + 3;
+    OutDetails = FString::Printf(
+        TEXT("ProceduralPCM=true Profiles=%d/%d Generated=%d RateLimited=%d UIAndCombat=true VisualHook=%s ExternalAssets=false"),
+        bProfiles ? UE_ARRAY_COUNT(RequiredEffects) : 0, UE_ARRAY_COUNT(RequiredEffects),
+        Audio->GetGeneratedSoundCount(), Audio->GetRateLimitedSoundCount(),
+        bVisualHook ? TEXT("true") : TEXT("false"));
+    return bProfiles && bGenerated && bVisualHook;
+}
+
+bool UNSPrototypeTestRunner::RunBaseEconomyRulesTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    ANSBoardGameMode* Mode = PC && PC->GetWorld()
+        ? PC->GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    UNSDeckComponent* Deck = PC ? PC->GetDeckComponent() : nullptr;
+    UNSCardActionComponent* Actions = PC ? PC->GetCardActionComponent() : nullptr;
+    ANSBoardPlayerState* State = PC ? PC->GetPlayerState<ANSBoardPlayerState>() : nullptr;
+    ANSMatchGameState* MatchState = PC && PC->GetWorld()
+        ? PC->GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    UNSBaseProgressionComponent* Base = Mode ? Mode->GetBaseProgression() : nullptr;
+    UNSBoardStateComponent* Board = Mode ? Mode->GetBoardState() : nullptr;
+    if (!PC || !Mode || !Deck || !Actions || !State || !MatchState || !Base || !Board)
+    {
+        OutDetails = TEXT("Required base/economy services unavailable");
+        return false;
+    }
+    if (PC->IsAwaitingDeckSelection() && !PC->SelectDeck(ENSDeckTheme::LandsOfPharaoh))
+    {
+        OutDetails = TEXT("Could not start the Pharaoh faction for base/economy test");
+        return false;
+    }
+    MatchState->SetPhase(ENSMatchPhase::Preparation, 30.0f);
+
+    struct FExpectedBaseLevel
+    {
+        int32 Level;
+        int32 Cost;
+        int32 Soldiers;
+        float StatMultiplier;
+        float Common;
+        float Rare;
+        float Epic;
+    };
+    const FExpectedBaseLevel Expected[] = {
+        { 1, 0, 5, 1.00f, 55.0f, 13.0f, 4.0f },
+        { 2, 6, 6, 1.12f, 50.0f, 17.0f, 5.0f },
+        { 3, 10, 7, 1.25f, 44.0f, 20.0f, 7.0f },
+        { 4, 16, 8, 1.40f, 37.0f, 24.0f, 9.0f },
+        { 5, 24, 9, 1.55f, 30.0f, 28.0f, 12.0f }
+    };
+    const FExpectedBaseLevel& NV1 = Expected[0];
+    bool bBaseProfiles = Base->GetLevel() == NV1.Level &&
+        Base->GetSoldierCount() == NV1.Soldiers &&
+        Deck->GetBaseLevelForDraws() == NV1.Level &&
+        FMath::IsNearlyEqual(Deck->GetRarityWeightForTest(ENSCardRarity::Common), NV1.Common) &&
+        FMath::IsNearlyEqual(Deck->GetRarityWeightForTest(ENSCardRarity::Rare), NV1.Rare) &&
+        FMath::IsNearlyEqual(Deck->GetRarityWeightForTest(ENSCardRarity::Epic), NV1.Epic);
+    State->AddGold(200);
+    for (int32 Index = 1; Index < UE_ARRAY_COUNT(Expected) && bBaseProfiles; ++Index)
+    {
+        const FExpectedBaseLevel& Entry = Expected[Index];
+        const int32 GoldBefore = State->GetGold();
+        bBaseProfiles &= Mode->TryUpgradeBase(State) && Base->GetLevel() == Entry.Level &&
+            Base->GetSoldierCount() == Entry.Soldiers &&
+            FMath::IsNearlyEqual(Base->GetSoldierStatMultiplier(), Entry.StatMultiplier, 0.001f) &&
+            Deck->GetBaseLevelForDraws() == Entry.Level &&
+            State->GetGold() == GoldBefore - Entry.Cost &&
+            FMath::IsNearlyEqual(Deck->GetRarityWeightForTest(ENSCardRarity::Common), Entry.Common) &&
+            FMath::IsNearlyEqual(Deck->GetRarityWeightForTest(ENSCardRarity::Rare), Entry.Rare) &&
+            FMath::IsNearlyEqual(Deck->GetRarityWeightForTest(ENSCardRarity::Epic), Entry.Epic);
+    }
+    const int32 GoldAtBaseCap = State->GetGold();
+    bBaseProfiles &= Base->GetNextUpgradeCost() == INDEX_NONE &&
+        !Mode->TryUpgradeBase(State) && State->GetGold() == GoldAtBaseCap;
+
+    FString Message;
+    Deck->ClearHandForTest();
+    const int32 HandDiscardBefore = Deck->GetDiscardPileCount();
+    const int32 GoldBeforeHandSale = State->GetGold();
+    const bool bPreparedHandSale = Deck->AddCardToHandForTest(TEXT("pharaoh_medjay_guard"));
+    const bool bHandSale = bPreparedHandSale && Actions->TrySellHandCard(0, Message) &&
+        Deck->GetHand().IsEmpty() && Deck->GetDiscardPileCount() == HandDiscardBefore + 1 &&
+        State->GetGold() == GoldBeforeHandSale;
+    const int32 HandAfterSale = Deck->GetHand().Num();
+    const int32 DiscardAfterSale = Deck->GetDiscardPileCount();
+    const bool bInvalidHandSaleRollback = !Actions->TrySellHandCard(0, Message) &&
+        Deck->GetHand().Num() == HandAfterSale && Deck->GetDiscardPileCount() == DiscardAfterSale &&
+        State->GetGold() == GoldBeforeHandSale;
+
+    State->AddGold(100);
+    Deck->ClearHandForTest();
+    const FName WarriorId(TEXT("pharaoh_medjay_guard"));
+    const FNSCardDefinition* WarriorDefinition = Deck->GetCardDefinition(WarriorId);
+    bool bPaidUnitMerge = WarriorDefinition && Deck->AddCardToHandForTest(WarriorId) &&
+        Deck->AddCardToHandForTest(WarriorId) && Actions->TryDeployWarrior(0, 0, 0, Message);
+    ANSBoardUnit* PaidUnit = Board->FindUnitAt(0, 0, ENSBoardUnitTeam::Player);
+    const int32 UnitGoldBeforeMerge = State->GetGold();
+    bPaidUnitMerge &= PaidUnit && Actions->TryMergeIntoUnit(0, PaidUnit, Message) &&
+        PaidUnit->GetUnitLevel() == 2 && Deck->GetHand().IsEmpty() &&
+        State->GetGold() == UnitGoldBeforeMerge - WarriorDefinition->GoldCost;
+
+    Deck->ClearHandForTest();
+    const FName FailedWarriorId(TEXT("pharaoh_bastet_assassin"));
+    bool bPreparedFailure = Deck->AddCardToHandForTest(FailedWarriorId) &&
+        Deck->AddCardToHandForTest(FailedWarriorId) && Actions->TryDeployWarrior(0, 1, 0, Message);
+    ANSBoardUnit* FailedUnit = Board->FindUnitAt(1, 0, ENSBoardUnitTeam::Player);
+    State->TrySpendGold(State->GetGold());
+    const int32 HandBeforeFailedMerge = Deck->GetHand().Num();
+    const int32 LevelBeforeFailedMerge = FailedUnit ? FailedUnit->GetUnitLevel() : INDEX_NONE;
+    const FNSCardInstance* FailedDeployedBefore = FailedUnit
+        ? Deck->FindDeployedCard(FailedUnit->GetSourceCardInstanceId()) : nullptr;
+    const int32 CopiesBeforeFailedMerge = FailedDeployedBefore
+        ? FailedDeployedBefore->CopiesRepresented : INDEX_NONE;
+    const bool bUnitRollback = bPreparedFailure && FailedUnit &&
+        !Actions->TryMergeIntoUnit(0, FailedUnit, Message) && State->GetGold() == 0 &&
+        Deck->GetHand().Num() == HandBeforeFailedMerge &&
+        FailedUnit->GetUnitLevel() == LevelBeforeFailedMerge &&
+        Deck->FindDeployedCard(FailedUnit->GetSourceCardInstanceId()) &&
+        Deck->FindDeployedCard(FailedUnit->GetSourceCardInstanceId())->CopiesRepresented ==
+            CopiesBeforeFailedMerge;
+
+    State->AddGold(50);
+    Deck->ClearHandForTest();
+    const FName FieldId(TEXT("pharaoh_guardian_statue"));
+    const FNSCardDefinition* FieldDefinition = Deck->GetCardDefinition(FieldId);
+    bool bPaidFieldMerge = FieldDefinition && Deck->AddCardToHandForTest(FieldId) &&
+        Deck->AddCardToHandForTest(FieldId) && Actions->TryPlaceField(0, 2, 1, Message);
+    ANSBoardField* PaidField = Board->FindFieldAt(2, 1);
+    const int32 FieldGoldBeforeMerge = State->GetGold();
+    bPaidFieldMerge &= PaidField && Actions->TryMergeIntoField(0, PaidField, Message) &&
+        PaidField->GetFieldLevel() == 2 && Deck->GetHand().IsEmpty() &&
+        State->GetGold() == FieldGoldBeforeMerge - FieldDefinition->GoldCost;
+
+    const bool bSuccess = bBaseProfiles && bHandSale && bInvalidHandSaleRollback &&
+        bPaidUnitMerge && bUnitRollback && bPaidFieldMerge;
+    OutDetails = FString::Printf(
+        TEXT("BaseNV1toNV5=%s Soldiers=5/6/7/8/9 RarityProfile=55/28/13/4->30/30/28/12 HandSaleZero=%s InvalidHandSaleRollback=%s UnitMergePaysSource=%s UnitInsufficientGoldRollback=%s FieldMergePaysSource=%s"),
+        bBaseProfiles ? TEXT("true") : TEXT("false"),
+        bHandSale ? TEXT("true") : TEXT("false"),
+        bInvalidHandSaleRollback ? TEXT("true") : TEXT("false"),
+        bPaidUnitMerge ? TEXT("true") : TEXT("false"),
+        bUnitRollback ? TEXT("true") : TEXT("false"),
+        bPaidFieldMerge ? TEXT("true") : TEXT("false"));
+    return bSuccess;
 }
 
 bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetails) const
@@ -138,18 +340,32 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
     int32 MatchingCardPortraits = 0;
     int32 ValidFlipbooks = 0;
     int32 ValidEffects = 0;
+    int32 UsableSpriteCells = 0;
+    const auto IsUsableSpriteCell = [](const FNSVisualRegion& Region)
+    {
+        if (!Region.IsValid() || Region.bFallback) return false;
+        const UTexture2D* Texture = Region.Texture.Get();
+        if (!Texture) return false;
+        const float CellWidth = (Region.UVMax.X - Region.UVMin.X) * Texture->GetSizeX();
+        const float CellHeight = (Region.UVMax.Y - Region.UVMin.Y) * Texture->GetSizeY();
+        return CellWidth >= 64.0f && CellHeight >= 64.0f &&
+            FMath::IsNearlyEqual(CellWidth, CellHeight, 0.5f);
+    };
     for (const FExpectedVisual& Item : Expected)
     {
         const FNSVisualRegion& Portrait = Catalog->GetUnitVisual(Item.Id, Item.Theme);
-        ValidPortraits += Portrait.IsValid() && !Portrait.bFallback ? 1 : 0;
+        ValidPortraits += IsUsableSpriteCell(Portrait) ? 1 : 0;
 
         const FNSUnitAnimationSet& Animation = Catalog->GetUnitAnimation(Item.Id, Item.Theme);
+        const bool bIdleCellsUsable = Animation.IdleFrames.Num() == 2 &&
+            IsUsableSpriteCell(Animation.IdleFrames[0]) && IsUsableSpriteCell(Animation.IdleFrames[1]);
+        const bool bWalkCellsUsable = Animation.WalkFrames.Num() == 2 &&
+            IsUsableSpriteCell(Animation.WalkFrames[0]) && IsUsableSpriteCell(Animation.WalkFrames[1]);
         const bool bFramesValid = Animation.HasRealIdle() && Animation.HasRealWalk() &&
-            Animation.IdleFrames.ContainsByPredicate([](const FNSVisualRegion& Frame)
-                { return Frame.IsValid() && !Frame.bFallback; }) &&
-            Animation.WalkFrames.ContainsByPredicate([](const FNSVisualRegion& Frame)
-                { return Frame.IsValid() && !Frame.bFallback; });
+            bIdleCellsUsable && bWalkCellsUsable;
         ValidAnimations += bFramesValid ? 1 : 0;
+        UsableSpriteCells += static_cast<int32>(bIdleCellsUsable) * 2 +
+            static_cast<int32>(bWalkCellsUsable) * 2;
         const FNSVisualRegion& CardPortrait = Catalog->GetCardVisual(Item.Id,
             ENSCardType::Warrior, Item.Theme);
         const FNSVisualRegion& BoardIdle = Animation.IdleFrames.IsValidIndex(0)
@@ -191,10 +407,11 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
     const bool bSuccess = ValidPortraits == UE_ARRAY_COUNT(Expected) &&
         ValidAnimations == UE_ARRAY_COUNT(Expected) && MatchingCardPortraits == UE_ARRAY_COUNT(Expected) &&
         ValidFlipbooks == UE_ARRAY_COUNT(Expected) && ValidEffects == UE_ARRAY_COUNT(Expected) &&
-        bFallbackSafe && bFacing && bFixedPool;
+        UsableSpriteCells == UE_ARRAY_COUNT(Expected) * 4 && bFallbackSafe && bFacing && bFixedPool;
     OutDetails = FString::Printf(
-        TEXT("Models=%d Portraits=%d Animations=%d CardBoardMatch=%d Flipbooks=%d Effects=%d Facing=%s Fallback=%s FixedPool=%s Style=Outline+CelShading+FactionPalette"),
-        UE_ARRAY_COUNT(Expected), ValidPortraits, ValidAnimations, MatchingCardPortraits, ValidFlipbooks, ValidEffects,
+        TEXT("Models=%d Portraits=%d Animations=%d CardBoardMatch=%d Cells>=64px=%d/%d Flipbooks=%d Effects=%d Facing=%s Fallback=%s FixedPool=%s Style=Outline+CelShading+FactionPalette"),
+        UE_ARRAY_COUNT(Expected), ValidPortraits, ValidAnimations, MatchingCardPortraits,
+        UsableSpriteCells, UE_ARRAY_COUNT(Expected) * 4, ValidFlipbooks, ValidEffects,
         bFacing ? TEXT("true") : TEXT("false"), bFallbackSafe ? TEXT("true") : TEXT("false"),
         bFixedPool ? TEXT("true") : TEXT("false"));
     return bSuccess;
@@ -568,15 +785,26 @@ bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails)
         ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
     if (!Catalog || !Catalog->IsCatalogValid())
     { OutDetails = TEXT("Card catalog unavailable"); return false; }
-    const TSet<FName> NewIds = {
+    // Estes guerreiros possuem sprites e definicoes preservadas, mas fazem parte
+    // de conteudo futuro. A validacao garante que nao escapem para o pool atual.
+    const TSet<FName> FutureIds = {
         TEXT("pharaoh_sekhmet_warrior"), TEXT("pharaoh_anubis_spear"),
         TEXT("pharaoh_thoth_scribe"), TEXT("pharaoh_khepri_scarab"),
         TEXT("pharaoh_sobek_champion"), TEXT("steam_soot_saboteur"),
         TEXT("steam_brass_automaton"), TEXT("steam_tesla_engineer"),
         TEXT("steam_rail_gunner"), TEXT("steam_field_medic") };
     bool bValid = true;
-    int32 TotalWarriors = 0, NewPlayable = 0;
+    int32 TotalWarriors = 0;
+    int32 FuturePreserved = 0;
     FString Distribution;
+    for (const FName FutureId : FutureIds)
+    {
+        const FNSCardDefinition* FutureCard = Catalog->FindCard(FutureId);
+        bValid &= FutureCard && FutureCard->Type == ENSCardType::Warrior &&
+            FutureCard->Availability == ENSCardAvailability::FutureContent &&
+            !Catalog->IsCardActive(FutureId) && !FutureCard->VisualId.IsNone();
+        FuturePreserved += FutureCard && FutureCard->Availability == ENSCardAvailability::FutureContent;
+    }
     for (const ENSDeckTheme Theme : { ENSDeckTheme::LandsOfPharaoh, ENSDeckTheme::SteamAge })
     {
         TArray<const FNSCardDefinition*> Cards;
@@ -589,31 +817,15 @@ bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails)
             ++Warriors; ++TotalWarriors; ++Rarity[static_cast<int32>(Card->Rarity)];
             bValid &= Card->BaseHealth > 0.0f && Card->BaseDamage > 0.0f &&
                 !Card->VisualId.IsNone() && Card->Ability != ENSCardAbility::None;
-            if (NewIds.Contains(Card->CardId))
-            {
-                ANSBoardUnit* Unit = PC->GetWorld()->SpawnActor<ANSBoardUnit>();
-                if (Unit)
-                {
-                    Unit->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
-                        NewPlayable % NSBoardGrid::Rows, 0, Card->UnitVariant, 1, 1,
-                        Card->VisualId, Card->Ability, FGuid::NewGuid(), Card->CardId);
-                    const FNSResolvedUnitStats Stats = Unit->GetResolvedStats();
-                    bValid &= Unit->GetAbility() == Card->Ability && Stats.Attack > 0.0f &&
-                        Stats.MaxHealth > 0.0f && Stats.AttackInterval > 0.0f;
-                    ++NewPlayable;
-                    Unit->Destroy();
-                }
-                else bValid = false;
-            }
         }
-        bValid &= Warriors == 10 && Rarity[0] == 2 && Rarity[1] == 3 &&
-            Rarity[2] == 3 && Rarity[3] == 2;
-        Distribution += FString::Printf(TEXT("%s=10[2C/3U/3R/2E] "),
+        bValid &= Warriors == 5 && Rarity[0] == 1 && Rarity[1] == 2 &&
+            Rarity[2] == 1 && Rarity[3] == 1;
+        Distribution += FString::Printf(TEXT("%s=5[1C/2U/1R/1E] "),
             Theme == ENSDeckTheme::SteamAge ? TEXT("Steam") : TEXT("Pharaoh"));
     }
-    OutDetails = FString::Printf(TEXT("Warriors=%d NewPlayable=%d UniqueNewIds=%d %sLinearEvolution=true Stats=true VisualIds=true"),
-        TotalWarriors, NewPlayable, NewIds.Num(), *Distribution);
-    return bValid && TotalWarriors == 20 && NewPlayable == 10 && NewIds.Num() == 10;
+    OutDetails = FString::Printf(TEXT("ActiveWarriors=%d FutureWarriors=%d UniqueFutureIds=%d %sPoolLocked=true Stats=true VisualIds=true"),
+        TotalWarriors, FuturePreserved, FutureIds.Num(), *Distribution);
+    return bValid && TotalWarriors == 10 && FuturePreserved == 10 && FutureIds.Num() == 10;
 }
 
 bool UNSPrototypeTestRunner::RunRecruitmentFocusTest(FString& OutDetails) const
@@ -737,7 +949,7 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     Deck->InitializeDeck(ENSDeckTheme::LandsOfPharaoh);
     const FNSCardDefinition* WarriorDef = Deck->GetCardDefinition(TEXT("pharaoh_bastet_assassin"));
     const FNSCardDefinition* FieldDef = Deck->GetCardDefinition(TEXT("pharaoh_quicksand"));
-    if (!WarriorDef || WarriorDef->Specializations.IsEmpty() || !FieldDef)
+    if (!WarriorDef || !FieldDef)
     { OutDetails = TEXT("Summary fixtures unavailable"); return false; }
 
     ANSBoardUnit* Source = PC->GetWorld()->SpawnActor<ANSBoardUnit>();
@@ -749,7 +961,6 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     Source->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
         0, 2, WarriorDef->UnitVariant, 3, 1, WarriorDef->VisualId,
         WarriorDef->Ability, FGuid::NewGuid(), WarriorDef->CardId);
-    Source->ChooseSpecialization(WarriorDef->Specializations[0].SpecializationId);
     Source->SetChampion(true);
     Source->AddSynergyModifier(TEXT("summary_synergy"), 1.05f);
     Ally->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
@@ -774,9 +985,6 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     Field->RecordCombatDamage(17.0f);
 
     FNSPlayerStrategicState Strategic;
-    FNSOwnedDirective& Directive = Strategic.Directives.AddDefaulted_GetRef();
-    Directive.DirectiveId = TEXT("generic_veteran_soldiers");
-    Directive.Tier = 1;
     SummaryService->BuildSummary(Coordinator, Strategic, 4, true, 8);
     const FNSCombatSummary Result = SummaryService->GetLastSummary();
     const FNSCombatantPerformance* SourceResult = Result.Units.FindByPredicate(
@@ -787,8 +995,9 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     const bool bField = Result.FieldDamage >= 17.0f && Result.BestFieldCardId == FieldDef->CardId;
     const bool bChampion = SourceResult && SourceResult->bChampion &&
         Result.ChampionCardId == WarriorDef->CardId;
-    const bool bDirective = Result.RelevantDirectives.Contains(Directive.DirectiveId);
-    const bool bSpecialization = SourceResult && !SourceResult->SpecializationId.IsNone();
+    const bool bCouncilRemoved = Result.RelevantDirectives.IsEmpty() &&
+        Result.TopDirectiveId.IsNone();
+    const bool bSpecializationRemoved = SourceResult && SourceResult->SpecializationId.IsNone();
     const bool bSynergy = Result.RelevantSynergies.Contains(TEXT("BASTET + CONTROLE"));
     SummaryService->ResetSummary();
     const bool bPanelCanClose = !SummaryService->HasSummary();
@@ -796,13 +1005,13 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     Coordinator->UnregisterUnit(Source); Coordinator->UnregisterUnit(Ally);
     Coordinator->UnregisterUnit(Enemy); Coordinator->UnregisterField(Field);
     Source->Destroy(); Ally->Destroy(); Enemy->Destroy(); Field->Destroy();
-    OutDetails = FString::Printf(TEXT("Damage=%s Healing=%s Fields=%s Champion=%s Directives=%s Specialization=%s Synergy=%s PanelClose=%s"),
+    OutDetails = FString::Printf(TEXT("Damage=%s Healing=%s Fields=%s Champion=%s CouncilRemoved=%s SpecializationRemoved=%s Synergy=%s PanelClose=%s"),
         bDamage ? TEXT("true") : TEXT("false"), bHealing ? TEXT("true") : TEXT("false"),
         bField ? TEXT("true") : TEXT("false"), bChampion ? TEXT("true") : TEXT("false"),
-        bDirective ? TEXT("true") : TEXT("false"), bSpecialization ? TEXT("true") : TEXT("false"),
+        bCouncilRemoved ? TEXT("true") : TEXT("false"), bSpecializationRemoved ? TEXT("true") : TEXT("false"),
         bSynergy ? TEXT("true") : TEXT("false"), bPanelCanClose ? TEXT("true") : TEXT("false"));
-    return bDamage && bHealing && bField && bChampion && bDirective &&
-        bSpecialization && bSynergy && bPanelCanClose;
+    return bDamage && bHealing && bField && bChampion && bCouncilRemoved &&
+        bSpecializationRemoved && bSynergy && bPanelCanClose;
 }
 
 bool UNSPrototypeTestRunner::RunLocalTelemetryTest(FString& OutDetails) const

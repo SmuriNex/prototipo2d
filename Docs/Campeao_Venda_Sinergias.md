@@ -6,7 +6,7 @@ Cada jogador recebe uma única Moeda de Campeão por partida. `C` sobre um Guerr
 
 ## Venda
 
-`Delete` sobre Guerreiro ou Campo mostra o valor e exige uma segunda confirmação. Só funciona na Preparação. Valor: `máximo(1, piso(custo base × cópias representadas × 0,5))`. A operação remove registro, Actor e instância implantada antes de creditar Ouro; falhas preservam tudo.
+O botão direito é o atalho de venda. Em uma carta da mão, ele apenas descarta a carta por **+0 Ouro**. Em um Guerreiro ou Campo implantado, vende imediatamente durante a Preparação por `máximo(1, piso(custo base × cópias representadas × 0,5))`. A operação remove registro, Actor e instância implantada antes de creditar Ouro; falhas preservam tudo. No Combate, toda venda é bloqueada.
 
 ## Sinergias Terras do Faraó
 

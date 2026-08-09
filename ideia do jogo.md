@@ -13,6 +13,6 @@ Auto-battler 2D horizontal inspirado na leitura estratégica de TFT, 9 Kings e W
 
 ## Estado do protótipo
 
-O loop local, dois decks, economia, mão, posicionamento/reposicionamento, evolução, Suportes, Campos, Base NV3 e auto-combate estão jogáveis. Os outros sete participantes ainda são simulados e multiplayer real permanece futuro.
+O loop local, dois decks, economia, mão, posicionamento/reposicionamento, evolução, Campos, Base NV5 e auto-combate estão jogáveis. Suportes permanecem preservados como conteúdo futuro fora do pool ativo. Os outros sete participantes ainda são simulados e multiplayer real permanece futuro.
 
 Ver [[loop da partida]], [[mecânicas do jogo]], [[decks]] e [[estilo do tabuleiro do jogo]].

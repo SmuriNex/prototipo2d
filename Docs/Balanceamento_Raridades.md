@@ -1,6 +1,6 @@
 # Relatório de balanceamento de raridades
 
-Os custos foram mantidos nesta passagem porque já formavam curvas econômicas jogáveis. A mudança principal foi de frequência: cada carta agora participa do pool infinito pela raridade. “Antes” registra o custo da versão finita; “Agora” o custo atual.
+Os custos foram mantidos nesta passagem porque já formavam curvas econômicas jogáveis. A mudança principal foi de frequência: cada carta ativa participa do pool infinito pela raridade. “Antes” registra o custo da versão finita; “Agora” o custo atual. As linhas de Suporte continuam documentadas por serem definições preservadas, mas estão marcadas como `FutureContent` e não entram no pool atual.
 
 | Facção | Carta | Raridade | Antes → Agora | Função estratégica |
 |---|---|---:|---:|---|
@@ -29,4 +29,4 @@ Os custos foram mantidos nesta passagem porque já formavam curvas econômicas j
 | Vapor | Colosso a Carvão | Épica | 6 → 6 | ápice resistente e ofensivo |
 | Vapor | Canhão Ferroviário | Épica | 6 → 6 | disparo caro em linha |
 
-Pesos globais: 55/28/13/4. O Soldador foi a única alteração direta de poder: `high_health_bonus` 1,35 → 1,00; seu +10% contra pesados agora existe apenas quando a condição de sinergia está ativa, tornando posicionamento e composição relevantes.
+Pesos de recrutamento por Base (Comum/Incomum/Rara/Épica): NV1 55/28/13/4, NV2 50/28/17/5, NV3 44/29/20/7, NV4 37/30/24/9 e NV5 30/30/28/12. O Soldador foi a única alteração direta de poder: `high_health_bonus` 1,35 → 1,00; seu +10% contra pesados agora existe apenas quando a condição de sinergia está ativa, tornando posicionamento e composição relevantes.

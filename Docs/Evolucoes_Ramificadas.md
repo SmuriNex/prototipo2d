@@ -7,7 +7,7 @@
 - Guerreiro evolui de NV1 até NV5.
 - Campo evolui de NV1 até NV3.
 - Suporte não evolui.
-- A fusão não custa Ouro e preserva `InstanceId`, Campeão e buffs permanentes da carta que permaneceu no campo.
+- A fusão na mão não custa Ouro. Sobre um Actor implantado, ela cobra o custo da cópia arrastada e preserva `InstanceId`, Campeão e buffs permanentes da carta que permaneceu no campo.
 
 ## Sem especializações
 

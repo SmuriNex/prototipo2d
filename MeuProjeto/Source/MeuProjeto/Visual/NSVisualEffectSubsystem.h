@@ -83,6 +83,7 @@ struct FNSVisualEffectEvent
     float LineWidth = 4.0f;
     bool bRotateToDirection = true;
     bool bCritical = false;
+    bool bAudioPlayed = false;
     bool bActive = false;
     uint32 Serial = 0;
 };

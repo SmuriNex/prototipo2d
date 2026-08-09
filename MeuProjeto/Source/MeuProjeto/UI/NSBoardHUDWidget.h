@@ -32,6 +32,7 @@ public:
         const ANSMatchGameState* MatchState);
     bool IsVisualTreeReady() const { return RootCanvas != nullptr && ArenaImage != nullptr; }
     bool IsMatchHudFactionPanelRemoved() const;
+    bool IsRichInspectionVisible() const;
 
 protected:
     virtual void NativeOnInitialized() override;
@@ -73,6 +74,10 @@ private:
     UPROPERTY(Transient) TObjectPtr<UImage> ArenaImage;
     UPROPERTY(Transient) TObjectPtr<UBorder> ArenaFrame;
     UPROPERTY(Transient) TObjectPtr<UBorder> TopBar;
+    UPROPERTY(Transient) TObjectPtr<UBorder> RoundStatusBlock;
+    UPROPERTY(Transient) TObjectPtr<UBorder> PhaseStatusBlock;
+    UPROPERTY(Transient) TObjectPtr<UBorder> EconomyStatusBlock;
+    UPROPERTY(Transient) TObjectPtr<UBorder> OpponentStatusBlock;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> RoundText;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> PhaseTimerText;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> EconomyText;

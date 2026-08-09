@@ -1,5 +1,40 @@
 # Log da IA — estado vigente
 
+## 2026-08-08 — auditoria de integração: pool, bot e interface visível
+
+- A auditoria confirmou uma diferença entre o executável Game validado e o PIE que estava aberto: o Game/stage possuía as mudanças recentes, mas o Editor carregava `UnrealEditor-MeuProjeto.dll` de **04/08**. Portanto, os painéis cinza e a lógica antiga vistos no PIE não eram prova de que a versão nova estivesse integrada naquela sessão.
+- Corrigido também um erro real de dados: cada Facção tinha 10 Guerreiros definidos como ativos, embora o GDD vigente previsse somente 5. Agora o manifesto é a fonte única do pool: 5 Guerreiros + 4 Campos ativos por Facção. Sekhmet, Anúbis, Thoth, Khepri, Sobek e os cinco equivalentes da Era do Vapor foram preservados como `FutureContent` e não podem entrar na mão, compras, bots ou Mercado.
+- A validação de pool passou a sortear 20.000 cartas e rejeita qualquer ID fora das 9 cartas permitidas da Facção. A validação de bot também verifica o manifesto em mão, campo, descarte e recompensas, além de registrar o livro-caixa da Preparação (`StartGold`, `Spent`, `Refund`) para impedir Ouro artificial na Rodada 1.
+- A ficha de unidade ganhou fallback legível para Soldados da Base e invasores, eliminando `None | NV 1`. O resumo de resultado foi reduzido a uma ficha curta no topo da arena, preservando o botão de detalhes sem cobrir o tabuleiro.
+- A correção foi recompilada e validada em pacote novo `ValidationStage/20260808_IntegrationAuditR2/Windows`: `FACTIONPOOLTEST_SUCCESS` (20.000 sorteios, somente 18 cartas ativas permitidas), `BOT_PARITY_TEST_SUCCESS` (incluindo livro-caixa da Rodada 1), `RARITYBALANCETEST_SUCCESS`, `SUPPORTPOOLREMOVALTEST_SUCCESS` e `ENTITYINSPECTIONTEST_SUCCESS`.
+- A captura renderizada `CombatSummaryUI.png` confirma o resumo compacto no topo, com a arena visível. A DLL do Editor foi recompilada integralmente em **08/08 12:16** (`MeuProjetoEditor Win64 Development: Succeeded`) e contém os textos da ficha nova (`COMBATE ATUAL`) e do resumo compacto. Como o Editor estava fechado durante a compilação, a próxima abertura do projeto carregará esta DLL atualizada.
+- Execução separada pelo alvo do Editor confirmou `ENTITYINSPECTIONTEST_SUCCESS`, `STRATEGIC_UI_TEST_SUCCESS: Mode=Summary` e `BOT_PARITY_TEST_SUCCESS` com `ActiveManifestOnly=true`; portanto a DLL que o PIE abrirá também recebeu, de fato, as mudanças de interface e paridade.
+- A auditoria foi reforçada com `-EntityInspectionVisualTest`: o teste seleciona uma carta ativa da Facção em combate, exige que a ficha UMG real esteja visível e salva `Saved/Screenshots/EntityInspectionUI.png`. Em 08/08 ele passou com `RealUMG=true RichCard=true`; a captura foi inspecionada e enviada no chat.
+- Após essa última compilação, a própria DLL do Editor foi testada novamente: `FACTIONPOOLTEST_SUCCESS` com 20.000 sorteios (`Manifest=12Each`, 18 cartas ativas, 10 Guerreiros ativos no total e 10 futuros) e `BOT_PARITY_TEST_SUCCESS` (`Round1Ledger=true`, `ActiveManifestOnly=true`).
+
+## 2026-08-08 — bots persistentes, impactos, UI e áudio inicial
+
+- Os sete bots agora mantêm tabuleiro, mão, ouro, descarte, Base, recrutamento e decisões persistentes. A preparação deles usa a mesma economia e as mesmas regras do jogador: 10 de Ouro inicial, mão até 5, perfil de raridade da Base, custo de implantação, limite de 4 Guerreiros/2 Campos, fusão grátis na mão, fusão implantada paga, venda de mão por 0 e reembolso normal de entidade implantada.
+- A resolução bot-versus-bot continua abreviada nesta etapa, mas passou a partir de cartas, níveis, Campos e Soldados persistentes reais — não de contadores artificiais. Um combate headless quadro a quadro entre bots permanece uma evolução posterior, se for necessária para o balanceamento fino.
+- Campos ofensivos não causam mais dano no momento do disparo: Morteiro aguarda o projétil chegar e Canhão Ferroviário aguarda a cabeça do raio alcançar o alvo. Os efeitos visuais acompanham esse tempo com trilha, núcleo, retícula, impacto, crítico, morte e pulsos de campo, sem duplicar dano.
+- O HUD foi reorganizado: barra superior por blocos, REDE compacta à esquerda, arena central limpa, mão/Base/Campeão/Sinergias em painéis com hierarquia visual. A inspeção agora mostra retrato, nível, função, vida/escudo, atributos, combate atual, buffs, sinergias, pulsos e efeitos permanentes; clique fora ou Esc fecha a ficha.
+- Foi iniciada a camada sonora sem assets externos: áudio PCM procedural a 22.050 Hz para golpes, projéteis, impactos/críticos, morte, cura, escudo, buff, seleção, evolução e sinergia. O mesmo evento visual aciona o som correspondente, com limite de repetição.
+- Validação completa em executável **Game empacotado** (sem fechar o Editor do usuário): `FIELDIMPACTTIMINGTEST_SUCCESS`, `BOT_PARITY_TEST_SUCCESS`, `ENTITYINSPECTIONTEST_SUCCESS`, `AUDIOLAYERTEST_SUCCESS`, `BOARD_2D_VISUAL_TEST_SUCCESS` e `SPRITEFRAMEVALIDATIONTEST_SUCCESS` (22 visuais de unidades, 88 frames e 8 campos válidos). Esta linha não valida automaticamente um PIE que já esteja usando DLL antiga.
+- O build `MeuProjeto Win64 Development` e o cook/stage de validação passaram. O pacote temporário de verificação está em `MeuProjeto/Saved/ValidationStage/20260808_CoreGameplay/Windows`; ele foi preservado para testes locais futuros.
+
+## 2026-08-04 — HUD legível, Base NV5 e correção visual
+
+- A lista lateral foi redesenhada como **REDE**: uma faixa única e legível com selo, jogador, Vida, barra e estado curto (`CASA`, `DUELO`, `AGUARDA` ou `FORA`). Ela mantém o scouting por clique, mas não rouba espaço da arena.
+- A barra superior agora divide informações em quatro blocos: rodada/participantes, fase/tempo, Ouro/Vida e papel do próximo duelo. O antigo resumo de combate grande foi reduzido e afirma explicitamente: **“RESUMO AUTOMÁTICO — SEM ESCOLHA”**; `VER DETALHES` apenas expande estatísticas.
+- Venda foi padronizada no **botão direito**: carta na mão é descartada por `+0 Ouro`; Guerreiro/Campo implantado vende imediatamente na Preparação pelo reembolso normal. O atalho `Delete` não é mais usado.
+- Validacao adicional em 2026-08-04: `SellCardTest` agora simula o gesto real de botao direito na carta da mao, no Guerreiro e no Campo; os tres fluxos aprovaram (`RightMouseInput=true`).
+- A Base vai de NV1 a NV5: custos `6/10/16/24`, Soldados `5/6/7/8/9`, multiplicadores `1,00/1,12/1,25/1,40/1,55` e raridades `55/28/13/4 → 30/30/28/12` (Comum/Incomum/Rara/Épica). Bots usam a mesma tabela.
+- Fusão na mão continua gratuita. Fusão de uma carta da mão sobre Guerreiro/Campo implantado cobra o custo da cópia; uma falha restaura Ouro, carta e nível/cópias do alvo.
+- Corrigidos sprites quebrados: atlas importados inválidos de `32×32` são rejeitados e substituídos pelos PNGs-fonte de células `320×320`; mão e tabuleiro usam o mesmo frame de animação.
+- Validação integrada aprovada: build `MeuProjetoEditor Win64 Development`; `BASEECONOMYRULESTEST_SUCCESS`, `BASE_UPGRADE_TEST_SUCCESS`, `MERGE_TRANSACTION_TEST_SUCCESS`, `SELLCARDTEST_SUCCESS`, `SPRITEFRAMEVALIDATIONTEST_SUCCESS` e `StrategicUITest=NewWarriors/Summary` (capturas renderizadas enviadas no chat).
+- Auditoria posterior corrigiu três testes que ainda carregavam premissas antigas. A regra atual, consolidada em 08/08, valida 9 cartas ativas por Facção (5 Guerreiros + 4 Campos), 10 Guerreiros futuros e 6 Suportes futuros; `CardDragTest`/`DragPreviewTest`/`FieldVisualTest` encerram corretamente; `FieldVisualTest` usa fixture de Campo determinística; e `UnitCombatTest` voltou a executar a validação real de combate. Todos precisam ser executados novamente após a correção atual do manifesto.
+- Revisar com o jogador: linguagem final da **REDE** após uso em uma partida real; a implementação atual privilegia leitura rápida e deixa a arena como foco.
+
 ## 2026-08-04 — Trilha dos Comandantes (HUD compacto)
 
 - A antiga lista alta de jogadores foi substituída por uma faixa lateral compacta chamada **REDE**. Cada participante agora ocupa um sinal curto: sigilo geométrico colorido, identificador (`VOCE`/`P2`–`P8`), Vida numérica e barra de Vida.
@@ -31,10 +66,10 @@ O histórico das iterações antigas foi movido para `_Arquivo/2026-07-prototipo
 ## Estado funcional preservado
 
 - 8 participantes, 100 de Vida e fases Preparação/Combate/Resultado.
-- Dois decks de 102 cartas, mão inicial com os três tipos.
+- Duas Facções com pool infinito de Guerreiros e Campos; Suportes ficam preservados como conteúdo futuro fora do pool ativo.
 - Cinco Soldados independentes por lado compartilhando um slot lógico por equipe.
 - Evolução de Guerreiro na mão/campo até NV5; Campo até NV3; Suporte sem evolução.
-- Evolução da Base adiada.
+- Base funcional até NV5, sincronizada ao perfil de raridade de recrutamento.
 
 ## Próximas prioridades
 
@@ -390,3 +425,11 @@ O histórico das iterações antigas foi movido para `_Arquivo/2026-07-prototipo
 - Ajuste feito em `UNSBoardHUDWidget`: `DeckSelectionLayer` e o `DeckBackdrop` agora são `HitTestInvisible`, mantendo a aparência igual e deixando o clique chegar ao fluxo de seleção.
 - Build `MeuProjetoEditor Win64 Development` aprovada.
 - Validação em execução separada da Unreal confirmou `FACTION_SELECTION_CONFIRMED` e entrada em `MATCH_PHASE: Round=1 Phase=Preparation`.
+## 2026-08-08 — paridade dos bots, impactos, UI e áudio inicial
+
+- Os sete bots passaram a preparar tabuleiros persistentes com as mesmas regras econômicas e de cartas do jogador: Ouro/renda, mão de cinco, pool e raridade por Base, limites de implantação, fusões, descarte, venda e evolução NV1–NV5 por dois cliques. A IA escolhe a estratégia, mas não recebe recursos ou contadores artificiais.
+- O combate contra o jogador usa as entidades salvas no tabuleiro adversário. Combates bot-versus-bot continuam uma resolução abreviada derivada dessas mesmas entidades persistentes; uma simulação headless integral fica registrada como melhoria futura, não como comportamento escondido.
+- Morteiro a Vapor e Canhão Ferroviário agora enfileiram impactos. O dano só é aplicado quando o projétil/feixe chega visualmente ao alvo. O teste novo `-FieldImpactTimingTest` cobre disparo sem dano, chegada do feixe e explosão tardia.
+- A inspeção de unidade/Campo foi reestruturada como ficha compacta e legível: retrato, raridade, nível, Vida/Escudo, atributos, histórico de combate, efeitos, sinergias, venda e papel do Campo. Painéis de Base, Campeão, Sinergia e mão também receberam hierarquia visual responsiva.
+- Iniciada a camada sonora em `Audio/NSPrototypeAudioSubsystem`: sinais PCM curtos para golpe, projétil, impacto, crítico, cura, escudo, morte, seleção, evolução e sinergia. Ela tem limitação de repetição, não baixa assets e toca o impacto junto do VFX ativo. O teste novo é `-AudioLayerTest`.
+- Compilação C++ `MeuProjetoEditor Win64 Development` por Live Coding concluída com sucesso em 20,43 s, sem fechar o Unreal Editor em uso. A aplicação e a validação em runtime ainda dependem da recarga Live Coding do Editor aberto; a IA mantém o processo do usuário intacto e continuará a validação nesta sessão.

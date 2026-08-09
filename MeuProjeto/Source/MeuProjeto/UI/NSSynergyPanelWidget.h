@@ -5,6 +5,7 @@
 #include "NSSynergyPanelWidget.generated.h"
 
 class UNSCombatCoordinatorComponent;
+class UBorder;
 class UTextBlock;
 
 UCLASS()
@@ -17,5 +18,8 @@ public:
 protected:
     virtual void NativeOnInitialized() override;
 private:
+    UPROPERTY(Transient) TObjectPtr<UBorder> Background;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> Title;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> Text;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> Footer;
 };

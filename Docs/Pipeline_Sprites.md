@@ -43,7 +43,7 @@ UnrealEditor-Cmd.exe MeuProjeto.uproject -ExecutePythonScript=MeuProjeto/Scripts
 
 Critérios: nenhum frame vazio/duplicado, margem mínima, recortes dentro do atlas, 48 sprites, 24 flipbooks, dois frames por estado, FPS positivo, pivot e texturas normalizadas.
 
-O executável também possui `-SpriteFrameValidationTest`. Ele percorre todos os 12 `VisualId`, 48 regiões de Idle/Walk e os 8 Campos carregados pelo catálogo, registrando textura, tamanho, UV, pivot lógico, filtro, mip, address, streaming, duração, duplicidade e fallback. A auditoria Python verifica adicionalmente os pixels RGBA, padding físico, material e geometria editorial Paper2D.
+O executável também possui `-SpriteFrameValidationTest`. Ele percorre todos os 22 `VisualId`, 88 regiões de Idle/Walk e os 8 Campos carregados pelo catálogo, registrando textura, tamanho, UV, pivot lógico, filtro, mip, address, streaming, duração, duplicidade e fallback. Atlas importado inválido (por exemplo 32×32) é rejeitado em favor do PNG-fonte com células 320×320. A auditoria de assets verifica adicionalmente padding físico, material e geometria editorial Paper2D.
 
 Finalize com `SpriteArtifactReproductionTest`, `SpriteFacingTest`, `WalkAnimationTest`, `AttackVisualTest`, `FieldVfxTest` e `SpriteArtifactStressTest`.
 

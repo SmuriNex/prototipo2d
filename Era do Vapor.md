@@ -12,7 +12,7 @@
 | Guarda-Chaves | 3 | tanque e proteção de retaguarda |
 | Colosso a Carvão | 6 | unidade pesada de alto impacto |
 
-## Suportes — pool infinito, sem evolução
+## Suportes — conteúdo futuro, sem evolução
 
 Sobrecarga de Pressão, Engrenagens Lubrificadas e Apito da Fábrica.
 

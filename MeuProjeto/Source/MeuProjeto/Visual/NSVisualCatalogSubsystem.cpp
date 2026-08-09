@@ -30,38 +30,30 @@ void UNSVisualCatalogSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     SteamUnits = LoadTexture(TEXT("Art/Units/Units_Steam.png"), TEXT("Units_Steam"));
     const bool bUseLegacyAtlases = FParse::Param(FCommandLine::Get(),
         TEXT("SpriteArtifactUseLegacyAtlases"));
-    PharaohUnitAnimations = bUseLegacyAtlases ? nullptr : LoadObject<UTexture2D>(nullptr,
-        TEXT("/Game/Art/Units/Flipbooks/Pharaoh/Textures/T_Pharaoh_UnitAnimation.T_Pharaoh_UnitAnimation"));
-    if (!PharaohUnitAnimations)
-        PharaohUnitAnimations = LoadTexture(bUseLegacyAtlases
-            ? TEXT("Art/Units/Pharaoh/Units_Pharaoh_Animation_V1.png")
+    // Alguns .uasset de atlas podem apontar para uma textura-placeholder 32x32.
+    // Uma grade 4x5/4x6 sobre esse placeholder recorta apenas pedaços de pixel e
+    // parece um sprite corrompido. A fonte PNG e usada automaticamente se o asset
+    // importado nao possuir celulas de animacao reais.
+    PharaohUnitAnimations = LoadAnimationAtlas(bUseLegacyAtlases ? nullptr :
+        TEXT("/Game/Art/Units/Flipbooks/Pharaoh/Textures/T_Pharaoh_UnitAnimation.T_Pharaoh_UnitAnimation"),
+        bUseLegacyAtlases ? TEXT("Art/Units/Pharaoh/Units_Pharaoh_Animation_V1.png")
             : TEXT("Art/Units/Pharaoh/Units_Pharaoh_Animation_Isolated_V2.png"),
-            bUseLegacyAtlases ? TEXT("Units_Pharaoh_Animation_V1")
-                : TEXT("Units_Pharaoh_Animation_Isolated_V2"));
-    SteamUnitAnimations = bUseLegacyAtlases ? nullptr : LoadObject<UTexture2D>(nullptr,
-        TEXT("/Game/Art/Units/Flipbooks/Steam/Textures/T_Steam_UnitAnimation.T_Steam_UnitAnimation"));
-    if (!SteamUnitAnimations)
-        SteamUnitAnimations = LoadTexture(bUseLegacyAtlases
-            ? TEXT("Art/Units/Steam/Units_Steam_Animation_V1.png")
+        bUseLegacyAtlases ? TEXT("Units_Pharaoh_Animation_V1")
+            : TEXT("Units_Pharaoh_Animation_Isolated_V2"), 4, 6);
+    SteamUnitAnimations = LoadAnimationAtlas(bUseLegacyAtlases ? nullptr :
+        TEXT("/Game/Art/Units/Flipbooks/Steam/Textures/T_Steam_UnitAnimation.T_Steam_UnitAnimation"),
+        bUseLegacyAtlases ? TEXT("Art/Units/Steam/Units_Steam_Animation_V1.png")
             : TEXT("Art/Units/Steam/Units_Steam_Animation_Isolated_V2.png"),
-            bUseLegacyAtlases ? TEXT("Units_Steam_Animation_V1")
-                : TEXT("Units_Steam_Animation_Isolated_V2"));
-    ValidateAndNormalizeSpriteAsset(PharaohUnitAnimations, TEXT("PharaohUnitAnimations"));
-    ValidateAndNormalizeSpriteAsset(SteamUnitAnimations, TEXT("SteamUnitAnimations"));
-    PharaohNewWarriorAnimations = LoadObject<UTexture2D>(nullptr,
-        TEXT("/Game/Art/Units/Flipbooks/Pharaoh/Textures/T_Pharaoh_NewWarriorAnimation.T_Pharaoh_NewWarriorAnimation"));
-    if (!PharaohNewWarriorAnimations)
-        PharaohNewWarriorAnimations = LoadTexture(
-            TEXT("Art/Units/Pharaoh/Units_Pharaoh_NewWarriors_Isolated_V2.png"),
-            TEXT("Units_Pharaoh_NewWarriors_Isolated_V2"));
-    SteamNewWarriorAnimations = LoadObject<UTexture2D>(nullptr,
-        TEXT("/Game/Art/Units/Flipbooks/Steam/Textures/T_Steam_NewWarriorAnimation.T_Steam_NewWarriorAnimation"));
-    if (!SteamNewWarriorAnimations)
-        SteamNewWarriorAnimations = LoadTexture(
-            TEXT("Art/Units/Steam/Units_Steam_NewWarriors_Isolated_V2.png"),
-            TEXT("Units_Steam_NewWarriors_Isolated_V2"));
-    ValidateAndNormalizeSpriteAsset(PharaohNewWarriorAnimations, TEXT("PharaohNewWarriorAnimations"));
-    ValidateAndNormalizeSpriteAsset(SteamNewWarriorAnimations, TEXT("SteamNewWarriorAnimations"));
+        bUseLegacyAtlases ? TEXT("Units_Steam_Animation_V1")
+            : TEXT("Units_Steam_Animation_Isolated_V2"), 4, 6);
+    PharaohNewWarriorAnimations = LoadAnimationAtlas(
+        TEXT("/Game/Art/Units/Flipbooks/Pharaoh/Textures/T_Pharaoh_NewWarriorAnimation.T_Pharaoh_NewWarriorAnimation"),
+        TEXT("Art/Units/Pharaoh/Units_Pharaoh_NewWarriors_Isolated_V2.png"),
+        TEXT("Units_Pharaoh_NewWarriors_Isolated_V2"), 4, 5);
+    SteamNewWarriorAnimations = LoadAnimationAtlas(
+        TEXT("/Game/Art/Units/Flipbooks/Steam/Textures/T_Steam_NewWarriorAnimation.T_Steam_NewWarriorAnimation"),
+        TEXT("Art/Units/Steam/Units_Steam_NewWarriors_Isolated_V2.png"),
+        TEXT("Units_Steam_NewWarriors_Isolated_V2"), 4, 5);
     FieldAtlas = LoadTexture(bUseLegacyAtlases ? TEXT("Art/Fields/Fields_All.png")
         : TEXT("Art/Fields/Fields_All_Isolated_V2.png"),
         bUseLegacyAtlases ? TEXT("Fields_All") : TEXT("Fields_All_Isolated_V2"));
@@ -69,7 +61,9 @@ void UNSVisualCatalogSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     ValidateAndNormalizeSpriteAsset(SteamUnits, TEXT("SteamUnits"));
     ValidateAndNormalizeSpriteAsset(FieldAtlas, TEXT("FieldAtlas"));
 
-    bPrimaryArtReady = PharaohArena && SteamArena && PharaohUnits && SteamUnits && FieldAtlas;
+    bPrimaryArtReady = PharaohArena && SteamArena && PharaohUnits && SteamUnits && FieldAtlas &&
+        PharaohUnitAnimations && SteamUnitAnimations && PharaohNewWarriorAnimations &&
+        SteamNewWarriorAnimations;
 
     AddUnit(TEXT("unit_base_soldier_pharaoh"), PharaohUnits, 0, 0, NSVisualCatalog::PharaohBlue);
     AddUnit(TEXT("unit_pharaoh_base_soldier"), PharaohUnits, 0, 0, NSVisualCatalog::PharaohBlue);
@@ -190,6 +184,17 @@ bool UNSVisualCatalogSubsystem::ValidateAndNormalizeSpriteAsset(UTexture2D* Text
     return true;
 }
 
+bool UNSVisualCatalogSubsystem::IsAnimationAtlasUsable(const UTexture2D* Texture,
+    const int32 Columns, const int32 Rows)
+{
+    constexpr int32 MinFramePixels = 64;
+    if (!Texture || Columns <= 0 || Rows <= 0) return false;
+    const int32 Width = Texture->GetSizeX();
+    const int32 Height = Texture->GetSizeY();
+    return Width > 0 && Height > 0 && Width % Columns == 0 && Height % Rows == 0 &&
+        Width / Columns >= MinFramePixels && Height / Rows >= MinFramePixels;
+}
+
 UTexture2D* UNSVisualCatalogSubsystem::LoadTexture(const FString& RelativePath, const TCHAR* DebugName)
 {
     const FString FullPath = FPaths::Combine(FPaths::ProjectContentDir(), RelativePath);
@@ -204,6 +209,39 @@ UTexture2D* UNSVisualCatalogSubsystem::LoadTexture(const FString& RelativePath, 
     Texture->SRGB = true;
     Texture->NeverStream = true;
     Texture->UpdateResource();
+    return Texture;
+}
+
+UTexture2D* UNSVisualCatalogSubsystem::LoadAnimationAtlas(const TCHAR* AssetObjectPath,
+    const FString& SourcePath, const TCHAR* DebugName, const int32 Columns, const int32 Rows)
+{
+    UTexture2D* Texture = AssetObjectPath && *AssetObjectPath
+        ? LoadObject<UTexture2D>(nullptr, AssetObjectPath) : nullptr;
+    if (!IsAnimationAtlasUsable(Texture, Columns, Rows))
+    {
+        const int32 Width = Texture ? Texture->GetSizeX() : 0;
+        const int32 Height = Texture ? Texture->GetSizeY() : 0;
+        UE_LOG(LogTemp, Warning,
+            TEXT("SPRITE_ATLAS_REJECTED: Asset=%s Texture=%s Size=%dx%d Grid=%dx%d Reason=InvalidFrameResolution; loading source PNG"),
+            DebugName, Texture ? *Texture->GetPathName() : TEXT("None"), Width, Height,
+            Columns, Rows);
+        Texture = LoadTexture(SourcePath, DebugName);
+    }
+    if (!IsAnimationAtlasUsable(Texture, Columns, Rows))
+    {
+        const int32 Width = Texture ? Texture->GetSizeX() : 0;
+        const int32 Height = Texture ? Texture->GetSizeY() : 0;
+        UE_LOG(LogTemp, Error,
+            TEXT("SPRITE_ATLAS_INVALID: Asset=%s Texture=%s Size=%dx%d Grid=%dx%d MinFrame=64"),
+            DebugName, Texture ? *Texture->GetPathName() : TEXT("None"), Width, Height,
+            Columns, Rows);
+        return nullptr;
+    }
+    ValidateAndNormalizeSpriteAsset(Texture, DebugName);
+    UE_LOG(LogTemp, Display,
+        TEXT("SPRITE_ATLAS_READY: Asset=%s Texture=%s Size=%dx%d Grid=%dx%d Cell=%dx%d"),
+        DebugName, *Texture->GetPathName(), Texture->GetSizeX(), Texture->GetSizeY(),
+        Columns, Rows, Texture->GetSizeX() / Columns, Texture->GetSizeY() / Rows);
     return Texture;
 }
 

@@ -42,6 +42,10 @@ void UNSDeckComponent::InitializeDeck(const ENSDeckTheme DeckTheme)
     RecruitmentFocus = FNSRecruitmentFocusState();
     RecruitmentFocusRound = INDEX_NONE;
     DiscoveredWarriors.Reset();
+    bForceNextDeployedMergeFailureForTest = false;
+    // Toda nova partida comeca pela Base NV1. O GameMode sincroniza novamente
+    // depois de qualquer melhoria bem-sucedida.
+    BaseLevelForDraws = 1;
     SelectedDeckTheme = DeckTheme;
     if (!BuildDeckFromCatalog(DeckTheme))
     {
@@ -111,6 +115,16 @@ bool UNSDeckComponent::MoveFieldFromHandToBoard(const int32 HandIndex, FNSCardIn
     if (!Definition || Definition->Type != ENSCardType::Field) return false;
     OutCard = Hand[HandIndex];
     DeployedCards.Add(OutCard);
+    Hand.RemoveAt(HandIndex);
+    return true;
+}
+
+bool UNSDeckComponent::DiscardHandCardForSale(const int32 HandIndex,
+    FNSCardInstance& OutCard)
+{
+    if (!Hand.IsValidIndex(HandIndex)) return false;
+    OutCard = Hand[HandIndex];
+    DiscardPile.Add(OutCard);
     Hand.RemoveAt(HandIndex);
     return true;
 }
@@ -185,6 +199,11 @@ bool UNSDeckComponent::MergeHandCardIntoDeployed(const int32 SourceIndex,
     const FGuid& TargetInstanceId, FNSCardInstance& OutUpgradedCard)
 {
     if (!CanMergeHandCardWithDeployed(SourceIndex, TargetInstanceId)) return false;
+    if (bForceNextDeployedMergeFailureForTest)
+    {
+        bForceNextDeployedMergeFailureForTest = false;
+        return false;
+    }
     FNSCardInstance* Target = DeployedCards.FindByPredicate([&TargetInstanceId](FNSCardInstance& Card)
     {
         return Card.InstanceId == TargetInstanceId;
@@ -346,6 +365,12 @@ float UNSDeckComponent::GetRarityWeight(const ENSCardRarity Rarity) const
     const UNSCardCatalogSubsystem* Catalog = GetCatalog();
     if (!Catalog) return 0.0f;
     const FNSGameplayBalance& Balance = Catalog->GetBalance();
+    if (const FNSBaseLevelDefinition* BaseLevel = Balance.BaseLevels.FindByPredicate(
+        [this](const FNSBaseLevelDefinition& Entry)
+        { return Entry.Level == BaseLevelForDraws; }))
+    {
+        return BaseLevel->GetRarityWeight(Rarity);
+    }
     switch (Rarity)
     {
     case ENSCardRarity::Common: return Balance.CommonRarityWeight;
@@ -354,6 +379,20 @@ float UNSDeckComponent::GetRarityWeight(const ENSCardRarity Rarity) const
     case ENSCardRarity::Epic: return Balance.EpicRarityWeight;
     default: return 0.0f;
     }
+}
+
+void UNSDeckComponent::SetBaseLevelForDraws(const int32 NewBaseLevel)
+{
+    const UNSCardCatalogSubsystem* Catalog = GetCatalog();
+    int32 MaxLevel = 1;
+    if (Catalog)
+    {
+        for (const FNSBaseLevelDefinition& Entry : Catalog->GetBalance().BaseLevels)
+            MaxLevel = FMath::Max(MaxLevel, Entry.Level);
+    }
+    BaseLevelForDraws = FMath::Clamp(NewBaseLevel, 1, MaxLevel);
+    UE_LOG(LogTemp, Display,
+        TEXT("BASE_RECRUITMENT_PROFILE_UPDATED: BaseLevel=%d"), BaseLevelForDraws);
 }
 
 const FNSCardDefinition* UNSDeckComponent::ChooseWeightedCard(const bool bRequireBoardPlayable)
@@ -577,13 +616,14 @@ int32 UNSDeckComponent::SanitizeUnavailableCards(const bool bRefillToPreviousSiz
 {
     const int32 PreviousSize = Hand.Num();
     int32 Removed = 0;
+    const UNSCardCatalogSubsystem* Catalog = GetCatalog();
     for (int32 Index = Hand.Num() - 1; Index >= 0; --Index)
     {
         const FNSCardDefinition* Definition = GetCardDefinition(Hand[Index]);
-        if (!Definition || Definition->Availability != ENSCardAvailability::Active)
+        if (!Definition || !Catalog || !Catalog->IsCardActive(Hand[Index].CardId))
         {
             UE_LOG(LogTemp, Warning,
-                TEXT("SUPPORT_SUSPENDED_REMOVED_FROM_HAND: CardId=%s GoldGranted=0"),
+                TEXT("UNAVAILABLE_CARD_REMOVED_FROM_HAND: CardId=%s GoldGranted=0"),
                 *Hand[Index].CardId.ToString());
             Hand.RemoveAt(Index);
             ++Removed;
@@ -600,7 +640,9 @@ void UNSDeckComponent::EnsureUsableHand()
     const bool bHasBoardPlayable = Hand.ContainsByPredicate([this](const FNSCardInstance& Card)
     {
         const FNSCardDefinition* Definition = GetCardDefinition(Card);
-        return Definition && Definition->Type != ENSCardType::Support;
+        const UNSCardCatalogSubsystem* Catalog = GetCatalog();
+        return Definition && Catalog && Catalog->IsCardActive(Card.CardId) &&
+            Definition->Type != ENSCardType::Support;
     });
     if (bHasBoardPlayable) return;
     if (const FNSCardDefinition* Definition = ChooseWeightedCard(true))

@@ -23,11 +23,14 @@ public:
     bool MoveWarriorFromHandToBoard(int32 HandIndex, FNSCardInstance& OutCard);
     bool MoveSupportFromHandToDiscard(int32 HandIndex, FNSCardInstance& OutCard);
     bool MoveFieldFromHandToBoard(int32 HandIndex, FNSCardInstance& OutCard);
+    // Descarte voluntario da mao. A carta vai para o descarte e nunca concede Ouro.
+    bool DiscardHandCardForSale(int32 HandIndex, FNSCardInstance& OutCard);
     bool CanMergeHandCards(int32 SourceIndex, int32 TargetIndex) const;
     bool MergeHandCards(int32 SourceIndex, int32 TargetIndex, FNSCardInstance& OutUpgradedCard);
     bool CanMergeHandCardWithDeployed(int32 SourceIndex, const FGuid& TargetInstanceId) const;
     bool MergeHandCardIntoDeployed(int32 SourceIndex, const FGuid& TargetInstanceId,
         FNSCardInstance& OutUpgradedCard);
+    void ForceNextDeployedMergeFailureForTest() { bForceNextDeployedMergeFailureForTest = true; }
     bool ChooseHandSpecialization(int32 HandIndex, FName SpecializationId,
         FNSCardInstance& OutCard);
     bool ChooseDeployedSpecialization(const FGuid& InstanceId, FName SpecializationId,
@@ -51,6 +54,9 @@ public:
     const FNSRecruitmentFocusState& GetRecruitmentFocusState() const
         { return RecruitmentFocus; }
     float GetEffectiveDrawWeightForTest(FName CardId) const;
+    float GetRarityWeightForTest(ENSCardRarity Rarity) const { return GetRarityWeight(Rarity); }
+    void SetBaseLevelForDraws(int32 NewBaseLevel);
+    int32 GetBaseLevelForDraws() const { return BaseLevelForDraws; }
     int32 SanitizeUnavailableCards(bool bRefillToPreviousSize = true);
     void ClearHandForTest() { Hand.Reset(); }
 
@@ -95,5 +101,7 @@ private:
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") FNSRecruitmentFocusState RecruitmentFocus;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") TSet<FName> DiscoveredWarriors;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 RecruitmentFocusRound = INDEX_NONE;
+    UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 BaseLevelForDraws = 1;
+    bool bForceNextDeployedMergeFailureForTest = false;
     FRandomStream PoolRandom;
 };

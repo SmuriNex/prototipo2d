@@ -442,15 +442,17 @@ void ANSBoardHUD::UpdateInteractionLayout(const float ViewWidth, const float Vie
     HandCardHitBoxes = Layout.HandCards;
     ChampionTokenHitBox = Layout.ChampionTokenBox;
     StandingHitBoxes.Reset(8);
-    const float TitleHeight = 20.0f * Layout.PixelScale;
+    const float RowInset = 4.0f * Layout.PixelScale;
+    const float TitleHeight = 30.0f * Layout.PixelScale;
     const float RowHeight = (Layout.StandingsBox.GetSize().Y - TitleHeight -
-        3.0f * Layout.PixelScale) / 8.0f;
+        RowInset * 2.0f) / 8.0f;
     for (int32 Index = 0; Index < 8; ++Index)
     {
-        const FVector2D Min(Layout.StandingsBox.Min.X,
+        const FVector2D Min(Layout.StandingsBox.Min.X + RowInset,
             Layout.StandingsBox.Min.Y + TitleHeight + Index * RowHeight);
         StandingHitBoxes.Add(FBox2D(Min,
-            FVector2D(Layout.StandingsBox.Max.X, Min.Y + RowHeight)));
+            FVector2D(Layout.StandingsBox.Max.X - RowInset,
+                Min.Y + RowHeight - 2.0f * Layout.PixelScale)));
     }
     bLayoutReady = true;
 }
@@ -479,6 +481,11 @@ bool ANSBoardHUD::HitTestChampionToken(const FVector2D& ScreenPosition) const
 bool ANSBoardHUD::IsMatchHudFactionPanelRemoved() const
 {
     return VerticalSliceWidget && VerticalSliceWidget->IsMatchHudFactionPanelRemoved();
+}
+
+bool ANSBoardHUD::IsRichInspectionVisible() const
+{
+    return VerticalSliceWidget && VerticalSliceWidget->IsRichInspectionVisible();
 }
 
 bool ANSBoardHUD::GetChampionTokenCenter(FVector2D& OutCenter) const

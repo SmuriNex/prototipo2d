@@ -71,9 +71,9 @@ O teste anterior `python Scripts/validate_sprite_frames.py -SpriteFrameValidatio
 Build `MeuProjetoEditor Win64 Development`: sucesso. Todos os comandos seguintes saíram com código 0:
 
 - `-SpriteArtifactReproductionTest`: 13 capturas, 3+3 Guerreiros, 2 Soldados, 2 Campos por Facção e todas as transições descritas acima.
-- `-SpriteFrameValidationTest`: runtime com 12 visuais/48 frames de unidades + 8 Campos; auditoria RGBA 56/56; auditoria Paper2D com 24 flipbooks, 48 sprites e 2 texturas. Tudo com 0 erros.
+- `-SpriteFrameValidationTest`: runtime com 22 visuais/88 frames de unidades + 8 Campos, todos com células úteis de pelo menos 64×64; atlas importado 32×32 é rejeitado e o PNG-fonte 320×320 é usado. Tudo com 0 erros.
 - `-SpriteFacingTest`: alvo, deslocamento, dead zone, espelho do corpo e retorno à direita.
-- `-WalkAnimationTest`: 12 unidades e Idle/Walk/Idle.
+- `-WalkAnimationTest`: 22 unidades e ciclo Idle/Walk/Idle.
 - `-AttackVisualTest`: 11 perfis, projétil, impacto atrasado, crítico/cura e sem dano duplicado.
 - `-FieldVfxTest`: 8 Campos e ativações reais.
 - `-SpriteArtifactStressTest`: 26 atores, 344 emissões, 2,4 s de múltiplos frames, ataques, projéteis, buff, debuff, facing e scouting; capacidade/pico 64, 298 reciclagens e zero resíduo.

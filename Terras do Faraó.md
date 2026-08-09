@@ -12,7 +12,7 @@
 | Carruagem do Deserto | 5 | investida e empurrão |
 | Arqueiro do Nilo | 3 | longo alcance e dano adicional |
 
-## Suportes — pool infinito, sem evolução
+## Suportes — conteúdo futuro, sem evolução
 
 Vento do Deserto, Ritual de Embalsamamento e Riquezas do Nilo.
 

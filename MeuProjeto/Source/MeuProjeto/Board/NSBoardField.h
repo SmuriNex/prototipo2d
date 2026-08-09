@@ -47,6 +47,9 @@ public:
     ENSBoardUnitTeam GetOwningTeam() const { return OwningTeam; }
     int32 GetActivationCount() const { return ActivationCount; }
     float GetCombatDamageDealt() const { return CombatDamageDealt; }
+    // Impactos de artilharia ja disparados, mas ainda em voo. Exposto para
+    // diagnostico/testes; a fila pertence a simulacao, nunca ao VFX.
+    int32 GetPendingImpactCount() const { return PendingImpacts.Num(); }
     void RecordCombatDamage(float Amount) { CombatDamageDealt += FMath::Max(0.0f, Amount); }
     float GetEffectRadius() const;
     int32 GetAffectedTargetCount() const;
@@ -88,10 +91,27 @@ private:
     float PermanentAreaMultiplier = 1.0f;
     float PermanentIntervalMultiplier = 1.0f;
 
+    struct FPendingFieldImpact
+    {
+        TWeakObjectPtr<class ANSBoardUnit> Target;
+        FVector2D ImpactPosition = FVector2D::ZeroVector;
+        float Damage = 0.0f;
+        float Radius = 0.0f;
+        float RemainingSeconds = 0.0f;
+        float PulledDamageBonus = 0.0f;
+        bool bAreaImpact = false;
+    };
+    TArray<FPendingFieldImpact> PendingImpacts;
+
     float Parameter(FName Name, float Fallback) const;
     float ScaledParameter(FName Name, float Fallback) const;
     FVector2D GetBoardPosition() const;
     void GetEnemiesInRadius(float Radius, TArray<class ANSBoardUnit*>& OutEnemies) const;
+    void QueueDirectImpact(class ANSBoardUnit* Target, float Damage, float DelaySeconds);
+    void QueueAreaImpact(const FVector2D& ImpactPosition, float Damage, float Radius,
+        float DelaySeconds, float PulledDamageBonus);
+    void ResolvePendingImpacts(float DeltaSeconds);
+    void EmitImpactVisual(const FVector2D& Position, bool bAreaImpact) const;
     void ActivatePulse();
     void RebuildPermanentModifiers();
     void RecalculateHealth(bool bRestoreHealth);

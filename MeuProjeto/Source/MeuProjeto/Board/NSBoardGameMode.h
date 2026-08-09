@@ -24,17 +24,35 @@ struct FNSRoundPairing
     bool bPlayerADefending = true;
 };
 
-// Estado persistente minimo de cada adversario. Assim os confrontos deixam de ser
-// apenas sorteios e usam a base/exercito que cada bot comprou rodada a rodada.
+// Estado persistente de cada adversario. A IA nao recebe um exercito pronto:
+// ela mantem a propria mao, descarte, recompensas pendentes, Ouro e Base e usa
+// as mesmas regras de compra/posicionamento/evolucao do participante local.
 struct FNSBotBoardState
 {
     ENSDeckTheme Theme = ENSDeckTheme::LandsOfPharaoh;
     int32 Gold = 10;
     int32 BaseLevel = 1;
-    int32 WarriorCount = 1;
-    int32 FieldCount = 0;
     int32 LastPreparedRound = 0;
-    int32 MarketWarriorUpgradeBonus = 0;
+    int32 CardsDrawnThisRound = 0;
+    int32 IncomeGrantedThisRound = 0;
+    // Livro-caixa da Preparacao: evita que o bot ganhe ou perca Ouro fora das
+    // mesmas compras, fusoes, vendas e upgrades que o jogador usa.
+    int32 GoldBeforeActionsThisRound = 10;
+    int32 GoldSpentThisRound = 0;
+    int32 GoldRefundedThisRound = 0;
+    int32 WarriorsPlacedThisRound = 0;
+    int32 FieldsPlacedThisRound = 0;
+    int32 HandMergesThisRound = 0;
+    int32 DeployedMergesThisRound = 0;
+    int32 BaseUpgradeClicksThisRound = 0;
+    int32 LastRecruitmentBaseLevel = 1;
+    float LastCommonRarityWeight = 55.0f;
+    float LastUncommonRarityWeight = 28.0f;
+    float LastRareRarityWeight = 13.0f;
+    float LastEpicRarityWeight = 4.0f;
+    bool bBaseUpgradeArmed = false;
+    bool bChampionTokenAvailable = true;
+    FRandomStream DeckRandom;
     FNSPersistentPlayerBoardState Board;
 };
 
@@ -71,6 +89,11 @@ public:
     void EndAttackBoardTransitionForVisualTest();
     bool RunAttackBoardTransitionInvariantTest(int32 DefenderPlayerIndex);
     const TMap<int32, FNSPersistentPlayerBoardState>& GetPersistentBoards() const { return PersistentBoards; }
+    const FNSBotBoardState* GetBotBoardState(int32 PlayerIndex) const
+        { return BotBoards.Find(PlayerIndex); }
+    // Executa uma bateria isolada do modelo de preparacao dos bots sem Actors
+    // de combate; usada pelo comando -BotParityTest.
+    bool RunBotParityRulesTest(FString& OutDetails);
     void RefreshLocalPersistentBoardState();
     bool IsCombatStillContested() const;
     static bool IsCombatContested(const UNSCombatCoordinatorComponent* Coordinator);
@@ -96,6 +119,34 @@ private:
     void AdvanceBotBoardsForRound();
     float CalculateBotBoardPower(int32 PlayerIndex) const;
     void RebuildBotPersistentBoard(int32 PlayerIndex, FNSBotBoardState& Bot);
+    void InitializeBotState(int32 PlayerIndex, FNSBotBoardState& Bot);
+    void DrawBotToHand(FNSBotBoardState& Bot, int32 TargetHandSize = 5);
+    const FNSCardDefinition* ChooseBotDrawDefinition(FNSBotBoardState& Bot,
+        ENSCardType RequiredType = static_cast<ENSCardType>(255),
+        ENSCardRarity PreferredRarity = static_cast<ENSCardRarity>(255));
+    bool GrantBotWarMarketCard(FNSBotBoardState& Bot, ENSCardType Type,
+        ENSCardRarity PreferredRarity);
+    void ExecuteBotPreparation(int32 PlayerIndex, FNSBotBoardState& Bot, int32 Round,
+        bool bGrantRoundIncome);
+    bool TryBotUpgradeBase(FNSBotBoardState& Bot, int32 Round);
+    bool TryBotMergeHand(FNSBotBoardState& Bot);
+    bool TryBotMergeIntoDeployed(FNSBotBoardState& Bot);
+    bool TryBotDeployCard(FNSBotBoardState& Bot, int32 HandIndex);
+    bool TryBotDiscardHandCard(FNSBotBoardState& Bot, int32 HandIndex);
+    bool TryBotSellDeployedCard(FNSBotBoardState& Bot, const FGuid& InstanceId,
+        int32& OutRefund);
+    bool FindBotPlacementCell(const FNSBotBoardState& Bot, const FNSCardDefinition& Card,
+        int32& OutRow, int32& OutColumn) const;
+    bool IsBotCellFree(const FNSBotBoardState& Bot, int32 Row, int32 Column,
+        bool bField) const;
+    bool IsBotOwnedWarrior(const FNSBotBoardState& Bot, FName CardId) const;
+    float GetBotEffectiveDrawWeight(const FNSBotBoardState& Bot,
+        const FNSCardDefinition& Card) const;
+    void RecordBotRecruitmentResult(FNSBotBoardState& Bot,
+        const FNSCardDefinition& Card, bool bWasOwnedBeforeDraw);
+    bool ValidateBotState(const FNSBotBoardState& Bot, FString* OutFailure = nullptr) const;
+    void StartBotParityTest();
+    void FinishBotParityTest();
     FNSPersistentPlayerBoardState CaptureLiveLocalBoard() const;
     void DestroyAllLiveBoardActors();
     void InstantiateBoard(const FNSPersistentPlayerBoardState& Board,
@@ -143,6 +194,7 @@ private:
     bool bFieldVisualTest = false;
     bool bCardDragTest = false;
     bool bUnitCombatTest = false;
+    bool bBotParityTest = false;
     bool bDeckSelectionScreenTest = false;
     bool bDataLoadTest = false;
     FString StrategicUITestMode;

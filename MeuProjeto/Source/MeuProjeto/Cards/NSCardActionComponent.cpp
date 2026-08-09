@@ -39,11 +39,12 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
     { OutMessage = TEXT("Nao e possivel posicionar nesse slot"); return false; }
     const FNSCardInstance Card = Deck->GetHand()[HandIndex];
     const FNSCardDefinition* Definition = Deck->GetCardDefinition(Card);
-    if (!Definition || Definition->Type != ENSCardType::Warrior)
-    { OutMessage = TEXT("A carta escolhida nao e um Guerreiro"); return false; }
     const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
     const UNSCardCatalogSubsystem* Catalog = GameInstance
         ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!Definition || !Catalog || !Catalog->IsCardActive(Card.CardId) ||
+        Definition->Type != ENSCardType::Warrior)
+    { OutMessage = TEXT("A carta escolhida nao esta no pool atual de Guerreiros"); return false; }
     const int32 WarriorLimit = Catalog && Catalog->IsCatalogValid()
         ? Catalog->GetBalance().MaxActiveWarriors : 4;
     if (BoardState->CountUnits(ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior) >= WarriorLimit)
@@ -195,19 +196,21 @@ bool UNSCardActionComponent::TryPlaceField(const int32 HandIndex, const int32 Ro
     const FNSCardInstance Card = Deck && Deck->GetHand().IsValidIndex(HandIndex)
         ? Deck->GetHand()[HandIndex] : FNSCardInstance();
     const FNSCardDefinition* Definition = Deck ? Deck->GetCardDefinition(Card) : nullptr;
-    const bool bOffensiveMagic = Definition && NSIsOffensiveFieldMagic(Definition->Ability);
+    const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GameInstance
+        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const bool bActiveField = Definition && Catalog && Catalog->IsCardActive(Card.CardId) &&
+        Definition->Type == ENSCardType::Field;
+    const bool bOffensiveMagic = bActiveField && NSIsOffensiveFieldMagic(Definition->Ability);
     const bool bCorrectSide = BoardState && Definition &&
         (bOffensiveMagic ? BoardState->IsEnemyCell(Row, Column)
             : BoardState->IsPlayerCell(Row, Column));
     if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation || !Definition ||
-        Definition->Type != ENSCardType::Field || !State || !BoardState ||
+        !bActiveField || !State || !BoardState ||
         !bCorrectSide || !BoardState->IsCellFree(Row, Column))
     { OutMessage = bOffensiveMagic
         ? TEXT("Esta magia precisa de um slot livre no campo inimigo")
         : TEXT("Esta estrutura precisa de um slot livre do seu lado"); return false; }
-    const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
-    const UNSCardCatalogSubsystem* Catalog = GameInstance
-        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
     const int32 FieldLimit = Catalog && Catalog->IsCatalogValid()
         ? Catalog->GetBalance().MaxActiveFields : 2;
     if (BoardState->CountFieldsOwnedBy(ENSBoardUnitTeam::Player) >= FieldLimit)
@@ -242,6 +245,31 @@ bool UNSCardActionComponent::TryPlaceField(const int32 HandIndex, const int32 Ro
     return true;
 }
 
+bool UNSCardActionComponent::TrySellHandCard(const int32 HandIndex, FString& OutMessage)
+{
+    ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (!Deck || !MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation ||
+        !Deck->GetHand().IsValidIndex(HandIndex))
+    {
+        OutMessage = TEXT("A carta so pode ser descartada durante a PREPARACAO");
+        return false;
+    }
+    FNSCardInstance Removed;
+    if (!Deck->DiscardHandCardForSale(HandIndex, Removed))
+    {
+        OutMessage = TEXT("Falha ao descartar a carta; mao preservada");
+        return false;
+    }
+    const FNSCardDefinition* Definition = Deck->GetCardDefinition(Removed);
+    OutMessage = FString::Printf(TEXT("%s descartada | +0 Ouro"),
+        Definition ? *Definition->DisplayName : *Removed.CardId.ToString());
+    UE_LOG(LogTemp, Display,
+        TEXT("HAND_CARD_SOLD_FOR_ZERO_SUCCESS: Card=%s GoldGranted=0 Hand=%d Discard=%d"),
+        *Removed.CardId.ToString(), Deck->GetHand().Num(), Deck->GetDiscardPileCount());
+    return true;
+}
+
 bool UNSCardActionComponent::TryMergeHand(const int32 SourceIndex, const int32 TargetIndex,
     FString& OutMessage)
 {
@@ -257,21 +285,52 @@ bool UNSCardActionComponent::TryMergeHand(const int32 SourceIndex, const int32 T
 bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardUnit* TargetUnit,
     FString& OutMessage)
 {
-    if (!Deck || !TargetUnit || !Deck->CanMergeHandCardWithDeployed(SourceIndex,
-        TargetUnit->GetSourceCardInstanceId()))
+    ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(GetOwner());
+    ANSBoardPlayerState* State = Controller ? Controller->GetPlayerState<ANSBoardPlayerState>() : nullptr;
+    ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (!Deck || !TargetUnit || !State || !MatchState ||
+        MatchState->GetMatchPhase() != ENSMatchPhase::Preparation ||
+        TargetUnit->GetUnitTeam() != ENSBoardUnitTeam::Player ||
+        TargetUnit->GetUnitKind() != ENSBoardUnitKind::Warrior ||
+        !Deck->CanMergeHandCardWithDeployed(SourceIndex, TargetUnit->GetSourceCardInstanceId()))
     { OutMessage = TEXT("Para evoluir: mesmo Guerreiro e mesmo nivel"); return false; }
+    const FNSCardInstance Source = Deck->GetHand()[SourceIndex];
+    const FNSCardDefinition* SourceDefinition = Deck->GetCardDefinition(Source);
+    const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GameInstance
+        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!Catalog || !Catalog->IsCardActive(Source.CardId))
+    { OutMessage = TEXT("A carta de evolucao nao esta no pool atual"); return false; }
+    const int32 SourceCost = SourceDefinition ? SourceDefinition->GoldCost : INDEX_NONE;
+    if (SourceCost < 0 || !State->CanAfford(SourceCost))
+    {
+        OutMessage = TEXT("Ouro insuficiente para usar esta copia na evolucao");
+        return false;
+    }
     const int32 PreviousLevel = TargetUnit->GetUnitLevel();
     if (!TargetUnit->UpgradeToLevel(PreviousLevel + 1))
     { OutMessage = TEXT("A unidade recusou a evolucao; carta preservada"); return false; }
+    if (!State->TrySpendGold(SourceCost))
+    {
+        TargetUnit->RestoreLevelForTransaction(PreviousLevel);
+        OutMessage = TEXT("Ouro insuficiente; unidade e carta preservadas");
+        return false;
+    }
     FNSCardInstance Upgraded;
     if (!Deck->MergeHandCardIntoDeployed(SourceIndex, TargetUnit->GetSourceCardInstanceId(), Upgraded))
     {
         TargetUnit->RestoreLevelForTransaction(PreviousLevel);
+        State->AddGold(SourceCost);
         OutMessage = TEXT("Falha na fusao; estado anterior restaurado"); return false;
     }
     const FNSCardDefinition* Definition = Deck->GetCardDefinition(Upgraded);
-    OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d no campo"),
-        Definition ? *Definition->DisplayName : *Upgraded.CardId.ToString(), Upgraded.Level);
+    OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d no campo | -%d Ouro"),
+        Definition ? *Definition->DisplayName : *Upgraded.CardId.ToString(), Upgraded.Level,
+        SourceCost);
+    UE_LOG(LogTemp, Display,
+        TEXT("CARD_UNIT_EVOLUTION_PAID_SUCCESS: Card=%s Level=%d Cost=%d Gold=%d"),
+        *Upgraded.CardId.ToString(), Upgraded.Level, SourceCost, State->GetGold());
     return true;
 }
 
@@ -292,23 +351,53 @@ bool UNSCardActionComponent::TryChooseUnitSpecialization(ANSBoardUnit* Unit,
 bool UNSCardActionComponent::TryMergeIntoField(const int32 SourceIndex, ANSBoardField* TargetField,
     FString& OutMessage)
 {
-    if (!Deck || !TargetField || !Deck->CanMergeHandCardWithDeployed(SourceIndex,
-        TargetField->GetSourceCardInstanceId()))
+    ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(GetOwner());
+    ANSBoardPlayerState* State = Controller ? Controller->GetPlayerState<ANSBoardPlayerState>() : nullptr;
+    ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (!Deck || !TargetField || !State || !MatchState ||
+        MatchState->GetMatchPhase() != ENSMatchPhase::Preparation ||
+        TargetField->GetOwningTeam() != ENSBoardUnitTeam::Player ||
+        !Deck->CanMergeHandCardWithDeployed(SourceIndex, TargetField->GetSourceCardInstanceId()))
     { OutMessage = TEXT("Para evoluir: mesmo Campo e mesmo nivel"); return false; }
+    const FNSCardInstance Source = Deck->GetHand()[SourceIndex];
+    const FNSCardDefinition* SourceDefinition = Deck->GetCardDefinition(Source);
+    const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GameInstance
+        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!Catalog || !Catalog->IsCardActive(Source.CardId))
+    { OutMessage = TEXT("A carta de evolucao nao esta no pool atual"); return false; }
+    const int32 SourceCost = SourceDefinition ? SourceDefinition->GoldCost : INDEX_NONE;
+    if (SourceCost < 0 || !State->CanAfford(SourceCost))
+    {
+        OutMessage = TEXT("Ouro insuficiente para usar esta copia na evolucao");
+        return false;
+    }
     const int32 PreviousLevel = TargetField->GetFieldLevel();
     if (!TargetField->UpgradeToLevel(PreviousLevel + 1))
     { OutMessage = TEXT("Campo ja esta no nivel maximo ou recusou a evolucao"); return false; }
+    if (!State->TrySpendGold(SourceCost))
+    {
+        TargetField->RestoreLevelForTransaction(PreviousLevel);
+        OutMessage = TEXT("Ouro insuficiente; Campo e carta preservados");
+        return false;
+    }
     FNSCardInstance Upgraded;
     if (!Deck->MergeHandCardIntoDeployed(SourceIndex,
         TargetField->GetSourceCardInstanceId(), Upgraded))
     {
         TargetField->RestoreLevelForTransaction(PreviousLevel);
+        State->AddGold(SourceCost);
         OutMessage = TEXT("Falha na fusao; Campo e carta foram preservados");
         return false;
     }
     const FNSCardDefinition* Definition = Deck->GetCardDefinition(Upgraded);
-    OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d no campo"),
-        Definition ? *Definition->DisplayName : *Upgraded.CardId.ToString(), Upgraded.Level);
+    OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d no campo | -%d Ouro"),
+        Definition ? *Definition->DisplayName : *Upgraded.CardId.ToString(), Upgraded.Level,
+        SourceCost);
+    UE_LOG(LogTemp, Display,
+        TEXT("CARD_FIELD_EVOLUTION_PAID_SUCCESS: Card=%s Level=%d Cost=%d Gold=%d"),
+        *Upgraded.CardId.ToString(), Upgraded.Level, SourceCost, State->GetGold());
     return true;
 }
 

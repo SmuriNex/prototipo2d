@@ -8,6 +8,7 @@
 #include "Board/NSBoardField.h"
 #include "Board/NSBoardGameMode.h"
 #include "Board/NSBoardStateComponent.h"
+#include "Combat/NSCombatImpactTiming.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Board/NSBoardHUD.h"
 #include "UI/NSBoardScreenLayout.h"
@@ -84,11 +85,12 @@ void ANSBoardPlayerController::BeginPlay()
         TEXT("EvolutionTest="), AutomatedEvolutionMode);
     FString CardPlayTestMode;
     const bool bCardPlayTest = FParse::Value(FCommandLine::Get(), TEXT("CardPlayTest="), CardPlayTestMode);
+    const bool bUnitCombatTest = FParse::Param(FCommandLine::Get(), TEXT("UnitCombatTest"));
     const bool bAnyGameplayTest = FParse::Param(FCommandLine::Get(), TEXT("BoardVisualTest")) ||
         FParse::Param(FCommandLine::Get(), TEXT("DragPreviewTest")) ||
         FParse::Param(FCommandLine::Get(), TEXT("FieldVisualTest")) ||
         FParse::Param(FCommandLine::Get(), TEXT("CardDragTest")) ||
-        FParse::Param(FCommandLine::Get(), TEXT("UnitCombatTest")) ||
+        bUnitCombatTest ||
         FParse::Param(FCommandLine::Get(), TEXT("MatchLoopTest")) ||
         FParse::Param(FCommandLine::Get(), TEXT("CardActionTest")) || bCardPlayTest || bEvolutionTest;
     const bool bRepositionTest = FParse::Param(FCommandLine::Get(), TEXT("UnitRepositionTest"));
@@ -101,9 +103,11 @@ void ANSBoardPlayerController::BeginPlay()
         TEXT("ChampionTest"), TEXT("BoardScoutingTest"), TEXT("SynergyTest"),
         TEXT("AttackDefenseBalanceTest"), TEXT("SpriteFacingTest"),
         TEXT("PermanentBuffTest"), TEXT("EntityInspectionTest"),
+        TEXT("EntityInspectionVisualTest"),
         TEXT("SynergyPanelTest"), TEXT("FieldRepositionTest"),
         TEXT("ChampionTokenDragTest"), TEXT("MatchHudCleanupTest"),
         TEXT("WalkAnimationTest"), TEXT("AttackVisualTest"), TEXT("FieldVfxTest"),
+        TEXT("FieldImpactTimingTest"),
         TEXT("BaseSoldierVisualTest"), TEXT("SupportPoolRemovalTest"),
         TEXT("VisualStressTest"), TEXT("SpriteIntegrityTest"),
         TEXT("CombatFieldPersistenceTest"), TEXT("SpriteArtifactReproductionTest"),
@@ -113,7 +117,7 @@ void ANSBoardPlayerController::BeginPlay()
         { AutomatedNewSystemsTest = TestName; break; }
     const bool bSelectionScreenOnly = FParse::Param(FCommandLine::Get(), TEXT("DeckSelectionScreenTest"));
     if (!bSelectionScreenOnly && (bHasRequestedDeck || bAnyGameplayTest || bRepositionTest ||
-        bCombatRolesTest || bBaseUpgradeTest || bMergeTransactionTest ||
+        bCombatRolesTest || bUnitCombatTest || bBaseUpgradeTest || bMergeTransactionTest ||
         !AutomatedNewSystemsTest.IsEmpty()))
     {
         FTimerHandle SelectionTestTimer;
@@ -169,7 +173,7 @@ void ANSBoardPlayerController::BeginPlay()
         GetWorldTimerManager().SetTimer(RepositionTimer, this,
             &ANSBoardPlayerController::RunAutomatedUnitRepositionTest, 0.86f, false);
     }
-    if (bCombatRolesTest)
+    if (bCombatRolesTest || bUnitCombatTest)
     {
         FTimerHandle RolesTimer;
         GetWorldTimerManager().SetTimer(RolesTimer, this,
@@ -206,8 +210,6 @@ void ANSBoardPlayerController::SetupInputComponent()
         this, &ANSBoardPlayerController::HandleRightMousePressed);
     InputComponent->BindKey(EKeys::Escape, IE_Pressed,
         this, &ANSBoardPlayerController::HandleEscapeKey);
-    InputComponent->BindKey(EKeys::Delete, IE_Pressed,
-        this, &ANSBoardPlayerController::HandleSellKey);
     if (bSpriteArtifactDebug)
     {
         InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &ANSBoardPlayerController::ToggleDebugBody);
@@ -355,14 +357,28 @@ void ANSBoardPlayerController::HandleRightMousePressed()
     ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     int32 HandIndex = INDEX_NONE;
-    if (!GetMousePosition(MouseX, MouseY) || !BoardHUD || !Mode ||
-        !BoardHUD->HitTestHandCard(FVector2D(MouseX, MouseY), HandIndex) ||
-        !DeckComponent->GetHand().IsValidIndex(HandIndex)) return;
-    const FNSCardInstance& Card = DeckComponent->GetHand()[HandIndex];
-    const FNSCardDefinition* Definition = DeckComponent->GetCardDefinition(Card);
-    if (!Definition || Definition->Type != ENSCardType::Warrior)
-    { InteractionMessage = TEXT("Somente Guerreiros podem ser Foco de Recrutamento"); return; }
-    Mode->SetLocalRecruitmentFocus(Card.CardId, InteractionMessage);
+    if (!GetMousePosition(MouseX, MouseY) || !BoardHUD || !Mode) return;
+    const FVector2D Position(MouseX, MouseY);
+    if (BoardHUD->HitTestHandCard(Position, HandIndex) && DeckComponent->GetHand().IsValidIndex(HandIndex))
+    {
+        const FNSCardInstance& Card = DeckComponent->GetHand()[HandIndex];
+        if (IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift))
+        {
+            const FNSCardDefinition* Definition = DeckComponent->GetCardDefinition(Card);
+            if (!Definition || Definition->Type != ENSCardType::Warrior)
+            { InteractionMessage = TEXT("Somente Guerreiros podem ser Foco de Recrutamento"); return; }
+            Mode->SetLocalRecruitmentFocus(Card.CardId, InteractionMessage);
+            return;
+        }
+        if (CardActions && CardActions->TrySellHandCard(HandIndex, InteractionMessage))
+            ClearEntitySelection();
+        return;
+    }
+    if (InteractionComponent)
+    {
+        InteractionComponent->HandleSellInput(this, CardActions, InteractionMessage, false);
+        ClearEntitySelection();
+    }
 }
 
 void ANSBoardPlayerController::HandleEscapeKey()
@@ -386,12 +402,6 @@ bool ANSBoardPlayerController::SelectEntityAtScreenPosition(const FVector2D& Scr
 {
     return InteractionComponent &&
         InteractionComponent->SelectEntityAtScreenPosition(this, ScreenPosition);
-}
-
-void ANSBoardPlayerController::HandleSellKey()
-{
-    if (InteractionComponent)
-        InteractionComponent->HandleSellInput(this, CardActions, InteractionMessage);
 }
 
 bool ANSBoardPlayerController::BeginUnitDragAtScreenPosition(const FVector2D& ScreenPosition)
@@ -980,10 +990,15 @@ bool ANSBoardPlayerController::TryMergeCardIntoField(const int32 SourceIndex,
 
 void ANSBoardPlayerController::RunAutomatedCardDragTest()
 {
+    auto Fail = [](const FString& Reason)
+    {
+        UE_LOG(LogTemp, Error, TEXT("CARD_DRAG_TEST_FAILED: %s"), *Reason);
+        FPlatformMisc::RequestExitWithStatus(false, 9);
+    };
     ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
     if (!BoardHUD)
     {
-        UE_LOG(LogTemp, Error, TEXT("CARD_DRAG_TEST_FAILED: HUD unavailable"));
+        Fail(TEXT("HUD unavailable"));
         return;
     }
 
@@ -1011,20 +1026,26 @@ void ANSBoardPlayerController::RunAutomatedCardDragTest()
         !BoardHUD->GetPlayerCellCenter(1, 1, CellCenter) ||
         !BeginDragAtScreenPosition(CardCenter) || !EndDragAtScreenPosition(CellCenter))
     {
-        UE_LOG(LogTemp, Error, TEXT("CARD_DRAG_TEST_FAILED: Drag path rejected"));
+        Fail(TEXT("Drag path rejected"));
         return;
     }
 
     UE_LOG(LogTemp, Display,
         TEXT("CARD_DRAG_TEST_SUCCESS: MousePath=HandToGrid InvalidDropPreserved=true EntitySpawned=true"));
+    FinishStandaloneAutomationTest();
 }
 
 void ANSBoardPlayerController::RunAutomatedDragPreviewTest()
 {
+    auto Fail = [](const FString& Reason)
+    {
+        UE_LOG(LogTemp, Error, TEXT("DRAG_PREVIEW_TEST_FAILED: %s"), *Reason);
+        FPlatformMisc::RequestExitWithStatus(false, 10);
+    };
     ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
     if (!BoardHUD)
     {
-        UE_LOG(LogTemp, Error, TEXT("DRAG_PREVIEW_TEST_FAILED: HUD unavailable"));
+        Fail(TEXT("HUD unavailable"));
         return;
     }
     int32 WarriorIndex = INDEX_NONE;
@@ -1044,39 +1065,45 @@ void ANSBoardPlayerController::RunAutomatedDragPreviewTest()
         !BoardHUD->GetPlayerCellCenter(1, 1, CellCenter) ||
         !BeginDragAtScreenPosition(CardCenter))
     {
-        UE_LOG(LogTemp, Error, TEXT("DRAG_PREVIEW_TEST_FAILED: Could not start drag"));
+        Fail(TEXT("Could not start drag"));
         return;
     }
     SetMouseLocation(FMath::RoundToInt(CellCenter.X), FMath::RoundToInt(CellCenter.Y));
     UpdateDragFromMouse();
     UE_LOG(LogTemp, Display,
         TEXT("DRAG_PREVIEW_TEST_SUCCESS: GridHighlights=true Ghost=true PlacementPreview=true CostMessage=true"));
+    FinishStandaloneAutomationTest();
 }
 
 void ANSBoardPlayerController::RunAutomatedFieldVisualTest()
 {
+    auto Fail = [](const FString& Reason)
+    {
+        UE_LOG(LogTemp, Error, TEXT("FIELD_VISUAL_TEST_FAILED: %s"), *Reason);
+        FPlatformMisc::RequestExitWithStatus(false, 11);
+    };
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     if (!Mode || !Mode->GetBoardState() || !Mode->GetCombatCoordinator())
     {
-        UE_LOG(LogTemp, Error, TEXT("FIELD_VISUAL_TEST_FAILED: Board services unavailable"));
+        Fail(TEXT("Board services unavailable"));
         return;
     }
-    int32 FieldIndex = INDEX_NONE;
-    for (int32 HandIndex = 0; HandIndex < DeckComponent->GetHand().Num(); ++HandIndex)
+    // A abertura real é aleatória e pode não conter Campo. O teste precisa de
+    // uma fixture estável para validar o visual, não de uma composição de mão.
+    DeckComponent->ClearHandForTest();
+    const FName FixtureFieldId = DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::SteamAge
+        ? FName(TEXT("steam_tesla_tower")) : FName(TEXT("pharaoh_guardian_statue"));
+    if (!DeckComponent->AddCardToHandForTest(FixtureFieldId))
     {
-        const FNSCardDefinition* Definition = DeckComponent->GetCardDefinition(
-            DeckComponent->GetHand()[HandIndex]);
-        if (Definition && Definition->Type == ENSCardType::Field)
-        {
-            FieldIndex = HandIndex;
-            break;
-        }
+        Fail(TEXT("Could not stage deterministic Field fixture"));
+        return;
     }
+    const int32 FieldIndex = DeckComponent->GetHand().Num() - 1;
     constexpr int32 TestRow = 3;
     constexpr int32 TestColumn = 1;
     if (FieldIndex == INDEX_NONE || !TryPlaceFieldCard(FieldIndex, TestRow, TestColumn))
     {
-        UE_LOG(LogTemp, Error, TEXT("FIELD_VISUAL_TEST_FAILED: Field placement rejected"));
+        Fail(TEXT("Field placement rejected"));
         return;
     }
     ANSBoardField* Field = Mode->GetBoardState()->FindFieldAt(TestRow, TestColumn);
@@ -1084,7 +1111,7 @@ void ANSBoardPlayerController::RunAutomatedFieldVisualTest()
     if (!Field || !Enemy)
     {
         if (Enemy) Enemy->Destroy();
-        UE_LOG(LogTemp, Error, TEXT("FIELD_VISUAL_TEST_FAILED: Scenario spawn failed"));
+        Fail(TEXT("Scenario spawn failed"));
         return;
     }
     Enemy->InitializeUnit(ENSBoardUnitKind::Enemy, ENSBoardUnitTeam::Enemy,
@@ -1097,14 +1124,14 @@ void ANSBoardPlayerController::RunAutomatedFieldVisualTest()
     const int32 ActiveVisualEffects = VisualEffects ? VisualEffects->GetActiveEffectCount() : 0;
     if (Field->GetActivationCount() <= 0 || ActiveVisualEffects <= 0)
     {
-        UE_LOG(LogTemp, Error,
-            TEXT("FIELD_VISUAL_TEST_FAILED: Activation=%d VisualEffects=%d"),
-            Field->GetActivationCount(), ActiveVisualEffects);
+        Fail(FString::Printf(TEXT("Activation=%d VisualEffects=%d"),
+            Field->GetActivationCount(), ActiveVisualEffects));
         return;
     }
     UE_LOG(LogTemp, Display,
         TEXT("FIELD_VISUAL_TEST_SUCCESS: Structure=true HealthBar=true ActivePulse=true EffectArea=true ActiveEffects=%d"),
         ActiveVisualEffects);
+    FinishStandaloneAutomationTest();
 }
 
 bool ANSBoardPlayerController::SelectDeck(const ENSDeckTheme DeckTheme)
@@ -1149,7 +1176,7 @@ bool ANSBoardPlayerController::HandleBaseClick(const FVector2D& ScreenPosition)
     UNSBaseProgressionComponent* Base = Mode ? Mode->GetBaseProgression() : nullptr;
     if (!Base || Base->GetNextUpgradeCost() < 0)
     {
-        InteractionMessage = TEXT("Base no nivel maximo (NV 3)");
+        InteractionMessage = TEXT("Base no nivel maximo (NV 5)");
         bBaseUpgradeConfirmationPending = false;
         return true;
     }
@@ -1494,6 +1521,20 @@ void ANSBoardPlayerController::RunAutomatedFieldEffectsTest()
                 bEffectObserved = TestEnemy->IsSlowed();
             else if (Definition->Ability == ENSCardAbility::Quicksand)
                 bEffectObserved = TestEnemy->IsRooted();
+            else if (Definition->Ability == ENSCardAbility::SteamMortar ||
+                Definition->Ability == ENSCardAbility::RailCannon)
+            {
+                // Artilharia precisa existir em voo antes de alterar Vida.
+                const bool bQueuedBeforeArrival = FMath::IsNearlyEqual(
+                    TestEnemy->GetHealth(), HealthBefore) && TestField->GetPendingImpactCount() > 0;
+                const float ArrivalWindow = Definition->Ability == ENSCardAbility::SteamMortar
+                    ? NSCombatImpactTiming::SteamMortarFlightSeconds + 0.05f
+                    : NSCombatImpactTiming::RailCannonChargeSeconds +
+                        NSCombatImpactTiming::RailCannonBeamTravelSeconds + 0.05f;
+                TestField->Tick(ArrivalWindow);
+                bEffectObserved = bQueuedBeforeArrival && TestEnemy->GetHealth() < HealthBefore &&
+                    TestField->GetPendingImpactCount() == 0;
+            }
             else if (Definition->BaseDamage > 0.0f &&
                 Definition->Ability != ENSCardAbility::HieroglyphPillar &&
                 Definition->Ability != ENSCardAbility::GiantElectromagnet)
@@ -1775,8 +1816,16 @@ void ANSBoardPlayerController::RunAutomatedCombatRolesTest()
     {
         Fail(TEXT("Soft separation allowed additional overlap")); return;
     }
-    UE_LOG(LogTemp, Display,
-        TEXT("COMBAT_ROLES_TEST_SUCCESS: AssassinFragileTarget=true AntiTankHighestHealth=true RangedRetreat=true TankFront=true SoftSeparation=true DeterministicRandom=true"));
+    if (FParse::Param(FCommandLine::Get(), TEXT("UnitCombatTest")))
+    {
+        UE_LOG(LogTemp, Display,
+            TEXT("UNIT_COMBAT_TEST_SUCCESS: AssassinFragileTarget=true AntiTankHighestHealth=true RangedRetreat=true TankFront=true SoftSeparation=true DeterministicRandom=true"));
+    }
+    else
+    {
+        UE_LOG(LogTemp, Display,
+            TEXT("COMBAT_ROLES_TEST_SUCCESS: AssassinFragileTarget=true AntiTankHighestHealth=true RangedRetreat=true TankFront=true SoftSeparation=true DeterministicRandom=true"));
+    }
     FinishStandaloneAutomationTest();
 }
 
@@ -1792,7 +1841,8 @@ void ANSBoardPlayerController::RunAutomatedBaseUpgradeTest()
         UE_LOG(LogTemp, Error, TEXT("BASE_UPGRADE_TEST_FAILED: %s"), *Reason);
         FPlatformMisc::RequestExitWithStatus(false, 16);
     };
-    if (!Mode || !MatchState || !State || !BoardHUD || !Base || Base->GetLevel() != 1)
+    if (!Mode || !MatchState || !State || !BoardHUD || !Base || !DeckComponent ||
+        Base->GetLevel() != 1 || DeckComponent->GetBaseLevelForDraws() != 1)
     {
         Fail(TEXT("Initial Base state unavailable"));
         return;
@@ -1838,30 +1888,59 @@ void ANSBoardPlayerController::RunAutomatedBaseUpgradeTest()
         Fail(TEXT("Two-click NV2 purchase failed")); return;
     }
     if (CountSoldiers(FormationCount, SoldierHealth) != 6 || FormationCount != 6 ||
-        !FMath::IsNearlyEqual(Base->GetSoldierStatMultiplier(), 1.12f, 0.01f))
+        !FMath::IsNearlyEqual(Base->GetSoldierStatMultiplier(), 1.12f, 0.01f) ||
+        DeckComponent->GetBaseLevelForDraws() != 2 ||
+        !FMath::IsNearlyEqual(DeckComponent->GetRarityWeightForTest(ENSCardRarity::Rare), 17.0f))
     {
-        Fail(TEXT("NV2 Soldier count, formation, or multiplier incorrect")); return;
+        Fail(TEXT("NV2 Soldier count, formation, multiplier, or rarity profile incorrect")); return;
     }
     const int32 GoldBeforeInsufficient = State->GetGold();
     if (TryUpgradeBase() || Base->GetLevel() != 2 || State->GetGold() != GoldBeforeInsufficient)
     {
         Fail(TEXT("Insufficient-Gold NV3 attempt changed state")); return;
     }
-    State->AddGold(10);
-    const int32 GoldBeforeNV3 = State->GetGold();
-    if (!TryUpgradeBase() || Base->GetLevel() != 3 || State->GetGold() != GoldBeforeNV3 - 10 ||
-        CountSoldiers(FormationCount, SoldierHealth) != 7 || FormationCount != 7 ||
-        !FMath::IsNearlyEqual(Base->GetSoldierStatMultiplier(), 1.25f, 0.01f))
+    State->AddGold(100);
+    struct FExpectedBaseLevel
     {
-        Fail(TEXT("NV3 purchase or seven-Soldier refresh failed")); return;
+        int32 Level;
+        int32 Cost;
+        int32 Soldiers;
+        float Multiplier;
+        float Common;
+        float Rare;
+        float Epic;
+    };
+    const FExpectedBaseLevel Expected[] = {
+        { 3, 10, 7, 1.25f, 44.0f, 20.0f, 7.0f },
+        { 4, 16, 8, 1.40f, 37.0f, 24.0f, 9.0f },
+        { 5, 24, 9, 1.55f, 30.0f, 28.0f, 12.0f }
+    };
+    for (const FExpectedBaseLevel& Entry : Expected)
+    {
+        const int32 GoldBeforeUpgrade = State->GetGold();
+        if (!TryUpgradeBase() || Base->GetLevel() != Entry.Level ||
+            State->GetGold() != GoldBeforeUpgrade - Entry.Cost ||
+            CountSoldiers(FormationCount, SoldierHealth) != Entry.Soldiers ||
+            FormationCount != Entry.Soldiers ||
+            !FMath::IsNearlyEqual(Base->GetSoldierStatMultiplier(), Entry.Multiplier, 0.01f) ||
+            DeckComponent->GetBaseLevelForDraws() != Entry.Level ||
+            !FMath::IsNearlyEqual(DeckComponent->GetRarityWeightForTest(ENSCardRarity::Common), Entry.Common) ||
+            !FMath::IsNearlyEqual(DeckComponent->GetRarityWeightForTest(ENSCardRarity::Rare), Entry.Rare) ||
+            !FMath::IsNearlyEqual(DeckComponent->GetRarityWeightForTest(ENSCardRarity::Epic), Entry.Epic))
+        {
+            Fail(FString::Printf(TEXT("NV%d purchase, soldier refresh, or rarity profile failed"),
+                Entry.Level));
+            return;
+        }
     }
     const int32 GoldAtMax = State->GetGold();
-    if (TryUpgradeBase() || Base->GetLevel() != 3 || State->GetGold() != GoldAtMax)
+    if (TryUpgradeBase() || Base->GetLevel() != 5 || State->GetGold() != GoldAtMax ||
+        Base->GetNextUpgradeCost() != INDEX_NONE)
     {
-        Fail(TEXT("Upgrade beyond NV3 changed state")); return;
+        Fail(TEXT("Upgrade beyond NV5 changed state")); return;
     }
     UE_LOG(LogTemp, Display,
-        TEXT("BASE_UPGRADE_TEST_SUCCESS: TwoClick=true NV1Soldiers=5 NV2Soldiers=6 NV3Soldiers=7 Costs=6,10 Multipliers=1.00,1.12,1.25 InsufficientBlocked=true CombatBlocked=true MaxBlocked=true"));
+        TEXT("BASE_UPGRADE_TEST_SUCCESS: TwoClick=true NV1toNV5=true Soldiers=5,6,7,8,9 Costs=6,10,16,24 Multipliers=1.00,1.12,1.25,1.40,1.55 Rarity=55/28/13/4->30/30/28/12 InsufficientBlocked=true CombatBlocked=true MaxBlocked=true"));
     FinishStandaloneAutomationTest();
 }
 
@@ -1976,9 +2055,15 @@ void ANSBoardPlayerController::RunAutomatedMergeTransactionTest()
         UE_LOG(LogTemp, Error, TEXT("MERGE_TRANSACTION_TEST_FAILED: %s"), *Reason);
         FPlatformMisc::RequestExitWithStatus(false, 18);
     };
+    if (!State)
+    {
+        Fail(TEXT("PlayerState unavailable")); return;
+    }
+    State->AddGold(50);
     DeckComponent->ClearHandForTest();
     const FName MergePair = DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::SteamAge
         ? FName(TEXT("steam_key_guard")) : FName(TEXT("pharaoh_medjay_guard"));
+    const FNSCardDefinition* Definition = DeckComponent->GetCardDefinition(MergePair);
     DeckComponent->AddCardToHandForTest(MergePair);
     DeckComponent->AddCardToHandForTest(MergePair);
     if (!State || DeckComponent->GetHand().Num() < 2 ||
@@ -1999,24 +2084,48 @@ void ANSBoardPlayerController::RunAutomatedMergeTransactionTest()
     {
         Fail(TEXT("Matching deployed instance unavailable")); return;
     }
-    const int32 HandBefore = DeckComponent->GetHand().Num();
-    const int32 LevelBefore = Unit->GetUnitLevel();
-    const int32 CopiesBefore = DeployedBefore->CopiesRepresented;
-    const int32 GoldBefore = State->GetGold();
-    Unit->ForceNextUpgradeFailureForTest();
-    if (TryMergeWarriorIntoUnit(MatchingIndex, Unit))
+    const int32 PaidGoldBefore = State->GetGold();
+    if (!Definition || !TryMergeWarriorIntoUnit(MatchingIndex, Unit) ||
+        Unit->GetUnitLevel() != 2 || DeckComponent->GetHand().Num() != 0 ||
+        State->GetGold() != PaidGoldBefore - Definition->GoldCost)
     {
-        Fail(TEXT("Forced unit failure reported success")); return;
+        Fail(TEXT("Paid deployed merge did not consume exactly the source-card cost")); return;
     }
-    const FNSCardInstance* DeployedAfter = DeckComponent->FindDeployedCard(Unit->GetSourceCardInstanceId());
+
+    DeckComponent->ClearHandForTest();
+    DeckComponent->AddCardToHandForTest(MergePair);
+    DeckComponent->AddCardToHandForTest(MergePair);
+    if (!TryDeployWarriorCard(0, 2, 0))
+    {
+        Fail(TEXT("Rollback pair could not deploy")); return;
+    }
+    ANSBoardUnit* FailingUnit = FindPlayerUnitAtCell(2, 0);
+    const int32 HandBefore = DeckComponent->GetHand().Num();
+    const int32 LevelBefore = FailingUnit ? FailingUnit->GetUnitLevel() : INDEX_NONE;
+    const FNSCardInstance* DeployedBeforeFailure = FailingUnit
+        ? DeckComponent->FindDeployedCard(FailingUnit->GetSourceCardInstanceId()) : nullptr;
+    const int32 CopiesBefore = DeployedBeforeFailure
+        ? DeployedBeforeFailure->CopiesRepresented : INDEX_NONE;
+    const int32 GoldBefore = State->GetGold();
+    if (!FailingUnit) { Fail(TEXT("Rollback target unavailable")); return; }
+    // Falha injetada apos a cobranca: valida rollback completo de Ouro, nivel,
+    // copias e carta da mao, nao apenas um bloqueio antes da transacao.
+    DeckComponent->ForceNextDeployedMergeFailureForTest();
+    if (TryMergeWarriorIntoUnit(0, FailingUnit))
+    {
+        Fail(TEXT("Forced post-payment merge failure reported success")); return;
+    }
+    const FNSCardInstance* DeployedAfter = DeckComponent->FindDeployedCard(
+        FailingUnit->GetSourceCardInstanceId());
     if (!DeployedAfter || DeckComponent->GetHand().Num() != HandBefore ||
-        Unit->GetUnitLevel() != LevelBefore || DeployedAfter->CopiesRepresented != CopiesBefore ||
-        State->GetGold() != GoldBefore)
+        FailingUnit->GetUnitLevel() != LevelBefore ||
+        DeployedAfter->CopiesRepresented != CopiesBefore || State->GetGold() != GoldBefore)
     {
         Fail(TEXT("Rollback did not preserve card, level, copies, or Gold")); return;
     }
     UE_LOG(LogTemp, Display,
-        TEXT("MERGE_TRANSACTION_TEST_SUCCESS: ForcedFailure=true CardPreserved=true LevelPreserved=true CopiesPreserved=true GoldPreserved=true"));
+        TEXT("MERGE_TRANSACTION_TEST_SUCCESS: PaidMerge=true SourceCostPaid=%d PostPaymentFailure=true GoldRefunded=true CardPreserved=true LevelPreserved=true CopiesPreserved=true GoldPreserved=true"),
+        Definition->GoldCost);
     FinishStandaloneAutomationTest();
 }
 
@@ -2047,6 +2156,22 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
     {
         for (const ENSDeckTheme Theme : { ENSDeckTheme::LandsOfPharaoh, ENSDeckTheme::SteamAge })
         {
+            const TSet<FName> ExpectedActiveIds = Theme == ENSDeckTheme::LandsOfPharaoh
+                ? TSet<FName>{
+                    TEXT("pharaoh_bastet_assassin"), TEXT("pharaoh_medjay_guard"),
+                    TEXT("pharaoh_ra_priest"), TEXT("pharaoh_desert_chariot"),
+                    TEXT("pharaoh_nile_archer"), TEXT("pharaoh_locust_plague"),
+                    TEXT("pharaoh_quicksand"), TEXT("pharaoh_hieroglyph_pillar"),
+                    TEXT("pharaoh_guardian_statue") }
+                : TSet<FName>{
+                    TEXT("steam_boiler_worker"), TEXT("steam_pressure_rifleman"),
+                    TEXT("steam_armored_welder"), TEXT("steam_key_guard"),
+                    TEXT("steam_coal_colossus"), TEXT("steam_tesla_tower"),
+                    TEXT("steam_mortar"), TEXT("steam_giant_electromagnet"),
+                    TEXT("steam_rail_cannon") };
+            const FNSDeckDefinition* Manifest = Catalog->FindDeck(Theme);
+            if (!Manifest || Manifest->Cards.Num() != 12)
+            { Fail(TEXT("manifesto da Faccao nao contem 12 definicoes")); return; }
             DeckComponent->InitializeDeck(Theme);
             int32 RarityCounts[4] = { 0, 0, 0, 0 };
             int32 WarriorDraws = 0;
@@ -2060,33 +2185,42 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
                 if (!Definition || Definition->Deck != Theme || Definition->FactionId.IsNone() ||
                     Definition->DrawWeight <= 0.0f)
                 { Fail(TEXT("carta fora da Faccao ou peso invalido")); return; }
-                if (Definition->Availability != ENSCardAvailability::Active ||
-                    Definition->Type == ENSCardType::Support)
-                { Fail(TEXT("Suporte suspenso apareceu no pool ativo")); return; }
+                if (!Catalog->IsCardActive(Card.CardId) ||
+                    Definition->Type == ENSCardType::Support || !ExpectedActiveIds.Contains(Card.CardId))
+                { Fail(TEXT("carta fora do pool inicial apareceu no draw")); return; }
                 ++RarityCounts[static_cast<int32>(Definition->Rarity)];
                 WarriorDraws += Definition->Type == ENSCardType::Warrior;
                 SeenCards.Add(Card.CardId);
             }
             TArray<const FNSCardDefinition*> Pool;
             Catalog->GetCardsForDeck(Theme, Pool, true);
+            if (Pool.Num() != ExpectedActiveIds.Num() ||
+                Pool.ContainsByPredicate([&ExpectedActiveIds](const FNSCardDefinition* Card)
+                { return !Card || !ExpectedActiveIds.Contains(Card->CardId); }))
+            { Fail(TEXT("manifesto ativo contem carta inesperada")); return; }
             const float WarriorRatio = WarriorDraws / 10000.0f;
             if (WarriorRatio < 0.75f || WarriorRatio > 0.81f)
             { Fail(TEXT("distribuicao Guerreiro/Campo fora de 78/22")); return; }
-            if (SeenCards.Num() != Pool.Num())
+            if (SeenCards.Num() != ExpectedActiveIds.Num())
             { Fail(TEXT("nem toda carta apareceu em 10000 compras")); return; }
         }
-        Pass(TEXT("Draws=20000 Factions=2 Pool=Infinite ActiveCards=18 WarriorFieldApprox=78/22 Support=0 AllActiveCardsSeen=true RarityDataDriven=true"));
+        Pass(TEXT("Draws=20000 Factions=2 Manifest=12Each ActiveCards=18 Warriors=10 Fields=8 FutureWarriors=10 Support=0 AllAllowedCardsSeen=true RarityDataDriven=true"));
         return;
     }
 
     if (Test == TEXT("RarityBalanceTest"))
     {
         int32 Checked = 0;
+        int32 FutureSupports = 0;
         for (const ENSDeckTheme Theme : { ENSDeckTheme::LandsOfPharaoh, ENSDeckTheme::SteamAge })
         {
+            TArray<const FNSCardDefinition*> AllCards;
+            Catalog->GetCardsForDeck(Theme, AllCards);
             TArray<const FNSCardDefinition*> Cards;
-            Catalog->GetCardsForDeck(Theme, Cards);
+            Catalog->GetCardsForDeck(Theme, Cards, true);
             TSet<ENSCardRarity> Rarities;
+            int32 Warriors = 0;
+            int32 Fields = 0;
             for (const FNSCardDefinition* Card : Cards)
             {
                 if (!Card || Card->FactionId.IsNone() || Card->DrawWeight <= 0.0f ||
@@ -2095,11 +2229,20 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
                 if (Card->Rarity == ENSCardRarity::Epic && Card->GoldCost < 3)
                 { Fail(TEXT("Epica abaixo do piso economico")); return; }
                 Rarities.Add(Card->Rarity); ++Checked;
+                Warriors += Card->Type == ENSCardType::Warrior;
+                Fields += Card->Type == ENSCardType::Field;
             }
-            if (Cards.Num() != 12 || Rarities.Num() != 4)
-            { Fail(TEXT("Faccao sem 12 cartas ou quatro raridades")); return; }
+            for (const FNSCardDefinition* Card : AllCards)
+                FutureSupports += Card && Card->Type == ENSCardType::Support &&
+                    Card->Availability == ENSCardAvailability::FutureContent;
+            if (AllCards.Num() != 12 || Cards.Num() != 9 || Warriors != 5 || Fields != 4 ||
+                Rarities.Num() != 4)
+            { Fail(TEXT("Faccao sem 5 Guerreiros, 4 Campos ativos ou quatro raridades")); return; }
         }
-        Pass(FString::Printf(TEXT("Cards=%d Rarities=4 NoLegendary=true CostsValidated=true"), Checked));
+        if (FutureSupports != 6)
+        { Fail(TEXT("quantidade de Suportes futuros invalida")); return; }
+        Pass(FString::Printf(TEXT("ManifestCards=24 ActiveCards=%d Warriors=10 Fields=8 FutureWarriors=10 FutureSupports=%d Rarities=4 NoLegendary=true CostsValidated=true"),
+            Checked, FutureSupports));
         return;
     }
 
@@ -2162,6 +2305,23 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
     {
         TestPlayerState->AddGold(50);
         DeckComponent->ClearHandForTest();
+
+        // Exercita o fluxo real de venda: botao direito na carta descarta sem Ouro.
+        DeckComponent->AddCardToHandForTest(TEXT("pharaoh_medjay_guard"));
+        ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
+        FVector2D HandCardCenter;
+        const int32 HandDiscardBefore = DeckComponent->GetDiscardPileCount();
+        const int32 GoldBeforeHandSale = TestPlayerState->GetGold();
+        if (!BoardHUD || !BoardHUD->GetHandCardCenter(0, HandCardCenter))
+        { Fail(TEXT("hitbox da carta da mao indisponivel para venda RMB")); return; }
+        SetMouseLocation(FMath::RoundToInt(HandCardCenter.X), FMath::RoundToInt(HandCardCenter.Y));
+        HandleRightMousePressed();
+        if (!DeckComponent->GetHand().IsEmpty() ||
+            DeckComponent->GetDiscardPileCount() != HandDiscardBefore + 1 ||
+            TestPlayerState->GetGold() != GoldBeforeHandSale)
+        { Fail(TEXT("venda RMB da carta da mao nao descartou por zero Ouro")); return; }
+
+        DeckComponent->ClearHandForTest();
         DeckComponent->AddCardToHandForTest(TEXT("pharaoh_bastet_assassin"));
         const int32 HandIndex = DeckComponent->GetHand().Num() - 1;
         if (!TryDeployWarriorCard(HandIndex, 0, 0))
@@ -2169,17 +2329,34 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         ANSBoardUnit* Unit = FindPlayerUnitAtCell(0, 0);
         const int32 Refund = Unit ? CardActions->CalculateSaleValue(Unit->GetSourceCardInstanceId()) : 0;
         const int32 GoldBefore = TestPlayerState->GetGold();
+        FVector2D UnitCenter;
+        if (!Unit || Refund != 1 || !BoardHUD->GetPlayerCellCenter(0, 0, UnitCenter))
+        { Fail(TEXT("Guerreiro ou hitbox indisponivel para venda RMB")); return; }
+        SetMouseLocation(FMath::RoundToInt(UnitCenter.X), FMath::RoundToInt(UnitCenter.Y));
+        HandleRightMousePressed();
         FString Message;
-        if (!Unit || Refund != 1 || !CardActions->TrySellUnit(Unit, Message) ||
-            TestPlayerState->GetGold() != GoldBefore + Refund || FindPlayerUnitAtCell(0, 0))
-        { Fail(TEXT("reembolso ou remocao incorreta")); return; }
+        if (TestPlayerState->GetGold() != GoldBefore + Refund || FindPlayerUnitAtCell(0, 0))
+        { Fail(TEXT("venda RMB do Guerreiro nao aplicou reembolso/remocao")); return; }
 
+        const int32 DirectHandDiscardBefore = DeckComponent->GetDiscardPileCount();
+        const int32 DirectGoldBeforeHandSale = TestPlayerState->GetGold();
+        if (!DeckComponent->AddCardToHandForTest(TEXT("pharaoh_medjay_guard")) ||
+            !CardActions->TrySellHandCard(0, Message) || !DeckComponent->GetHand().IsEmpty() ||
+            DeckComponent->GetDiscardPileCount() != DirectHandDiscardBefore + 1 ||
+            TestPlayerState->GetGold() != DirectGoldBeforeHandSale)
+        { Fail(TEXT("venda de carta da mao nao descartou por zero Ouro")); return; }
+
+        DeckComponent->ClearHandForTest();
         DeckComponent->AddCardToHandForTest(TEXT("pharaoh_guardian_statue"));
         DeckComponent->AddCardToHandForTest(TEXT("pharaoh_guardian_statue"));
         if (!TryPlaceFieldCard(0, 1, 1))
         { Fail(TEXT("Campo para venda nao posicionou")); return; }
         ANSBoardField* Field = Mode->GetBoardState()->FindFieldAt(1, 1);
-        if (!Field || !TryMergeCardIntoField(0, Field))
+        const FNSCardDefinition* FieldDefinition = DeckComponent->GetCardDefinition(
+            TEXT("pharaoh_guardian_statue"));
+        const int32 GoldBeforeFieldMerge = TestPlayerState->GetGold();
+        if (!Field || !FieldDefinition || !TryMergeCardIntoField(0, Field) ||
+            TestPlayerState->GetGold() != GoldBeforeFieldMerge - FieldDefinition->GoldCost)
         { Fail(TEXT("Campo nao evoluiu antes da venda")); return; }
         const int32 FieldRefund = CardActions->CalculateSaleValue(Field->GetSourceCardInstanceId());
         if (FieldRefund != 4)
@@ -2194,11 +2371,15 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         if (bSoldDuringCombat || TestPlayerState->GetGold() != FieldGoldBefore ||
             Mode->GetBoardState()->FindFieldAt(1, 1) != Field)
         { Fail(TEXT("venda em Combate alterou estado")); return; }
-        if (!CardActions->TrySellField(Field, Message) ||
-            TestPlayerState->GetGold() != FieldGoldBefore + FieldRefund ||
+        FVector2D FieldCenter;
+        if (!BoardHUD->GetPlayerCellCenter(1, 1, FieldCenter))
+        { Fail(TEXT("hitbox do Campo indisponivel para venda RMB")); return; }
+        SetMouseLocation(FMath::RoundToInt(FieldCenter.X), FMath::RoundToInt(FieldCenter.Y));
+        HandleRightMousePressed();
+        if (TestPlayerState->GetGold() != FieldGoldBefore + FieldRefund ||
             Mode->GetBoardState()->FindFieldAt(1, 1))
-        { Fail(TEXT("venda do Campo evoluido falhou")); return; }
-        Pass(TEXT("PreparationOnly=true WarriorAndField=true EvolvedCopies=true Refund=floor(Cost*Copies*0.5) Minimum=1 ActorRemoved=true CombatRollback=true"));
+        { Fail(TEXT("venda RMB do Campo evoluido falhou")); return; }
+        Pass(TEXT("RightMouseInput=true PreparationOnly=true HandSaleZero=true WarriorAndField=true PaidFieldMerge=true EvolvedCopies=true Refund=floor(Cost*Copies*0.5) Minimum=1 ActorRemoved=true CombatRollback=true"));
         return;
     }
 
@@ -2365,13 +2546,21 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         return;
     }
 
-    if (Test == TEXT("EntityInspectionTest"))
+    const bool bEntityInspectionVisualTest = Test == TEXT("EntityInspectionVisualTest");
+    if (Test == TEXT("EntityInspectionTest") || bEntityInspectionVisualTest)
     {
         TestPlayerState->AddGold(50);
         DeckComponent->ClearHandForTest();
-        DeckComponent->AddCardToHandForTest(TEXT("pharaoh_bastet_assassin"));
-        DeckComponent->AddCardToHandForTest(TEXT("pharaoh_guardian_statue"));
-        if (!TryDeployWarriorCard(0, 1, 1) || !TryPlaceFieldCard(0, 2, 2))
+        // The automated harness can run either faction.  Keep the test inside the
+        // selected deck's active manifest instead of silently inserting Pharaoh
+        // cards when -TestDeck=Steam is requested.
+        const bool bSteam = DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::SteamAge;
+        const FName TestWarriorId = bSteam ? TEXT("steam_boiler_worker") : TEXT("pharaoh_bastet_assassin");
+        const FName TestFieldId = bSteam ? TEXT("steam_tesla_tower") : TEXT("pharaoh_guardian_statue");
+        const bool bWarriorAdded = DeckComponent->AddCardToHandForTest(TestWarriorId);
+        const bool bFieldAdded = DeckComponent->AddCardToHandForTest(TestFieldId);
+        if (!bWarriorAdded || !bFieldAdded ||
+            !TryDeployWarriorCard(0, 1, 1) || !TryPlaceFieldCard(0, 2, 2))
         { Fail(TEXT("entidades de inspecao nao posicionaram")); return; }
         ANSBoardUnit* Unit = FindPlayerUnitAtCell(1, 1);
         ANSBoardField* Field = Mode->GetBoardState()->FindFieldAt(2, 2);
@@ -2390,17 +2579,79 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
             GetSelectedUnit() == Unit;
         Panel->ShowUnit(Unit);
         const bool bUnitShown = Panel->GetInspectedInstanceId() == Unit->GetSourceCardInstanceId();
+        const bool bRichUnitReadout = Panel->HasRichLayout() &&
+            Panel->GetRenderedStats().Contains(TEXT("PODER")) &&
+            Panel->GetRenderedDetails().Contains(TEXT("COMBATE ATUAL")) &&
+            Panel->GetRenderedDetails().Contains(TEXT("SINERGIAS"));
+        ANSBoardUnit* BaseSoldier = GetWorld()->SpawnActor<ANSBoardUnit>();
+        ANSBoardUnit* GenericEnemy = GetWorld()->SpawnActor<ANSBoardUnit>();
+        if (!BaseSoldier || !GenericEnemy)
+        {
+            if (BaseSoldier) BaseSoldier->Destroy();
+            if (GenericEnemy) GenericEnemy->Destroy();
+            Fail(TEXT("tropas sem carta para inspecao nao criaram")); return;
+        }
+        BaseSoldier->InitializeUnit(ENSBoardUnitKind::Soldier, ENSBoardUnitTeam::Player,
+            0, 0, 1, 1, 1, TEXT("unit_base_soldier_pharaoh"));
+        GenericEnemy->InitializeUnit(ENSBoardUnitKind::Enemy, ENSBoardUnitTeam::Enemy,
+            0, 6, 1, 1, 1, TEXT("unit_enemy_1"));
+        Panel->ShowUnit(BaseSoldier);
+        const bool bSoldierFallback = Panel->GetRenderedTitle().Contains(TEXT("SOLDADO DA BASE")) &&
+            Panel->GetRenderedIdentity().Contains(TEXT("TROPA DA BASE")) &&
+            !Panel->GetRenderedTitle().Contains(TEXT("None"));
+        Panel->ShowUnit(GenericEnemy);
+        const bool bEnemyFallback = Panel->GetRenderedTitle().Contains(TEXT("INVASOR INIMIGO")) &&
+            Panel->GetRenderedIdentity().Contains(TEXT("FORCA INVASORA")) &&
+            !Panel->GetRenderedTitle().Contains(TEXT("None"));
+        BaseSoldier->Destroy();
+        GenericEnemy->Destroy();
         Panel->ShowField(Field);
         const bool bFieldShown = Panel->GetInspectedInstanceId() == Field->GetSourceCardInstanceId();
+        const bool bRichFieldReadout = Panel->GetRenderedStats().Contains(TEXT("PULSO")) &&
+            Panel->GetRenderedDetails().Contains(TEXT("ATIVACOES")) &&
+            Panel->GetRenderedDetails().Contains(TEXT("EFEITOS PERMANENTES"));
+        if (bEntityInspectionVisualTest)
+        {
+            const bool bReadyForCapture = bCombatSelection && bUnitShown && bFieldShown &&
+                bRichUnitReadout && bSoldierFallback && bEnemyFallback && bRichFieldReadout;
+            if (!bReadyForCapture)
+            { Fail(TEXT("ficha de inspecao nao ficou pronta para captura")); return; }
+
+            const FString CapturePath = FPaths::Combine(FPaths::ProjectSavedDir(),
+                TEXT("Screenshots"), TEXT("EntityInspectionUI.png"));
+            IFileManager::Get().MakeDirectory(*FPaths::GetPath(CapturePath), true);
+            TWeakObjectPtr<ANSBoardHUD> WeakHud = BoardHUD;
+            FTimerHandle CaptureTimer;
+            GetWorldTimerManager().SetTimer(CaptureTimer, [this, WeakHud, CapturePath]()
+            {
+                if (!WeakHud.IsValid() || !WeakHud->IsRichInspectionVisible())
+                {
+                    UE_LOG(LogTemp, Error, TEXT("ENTITYINSPECTIONVISUALTEST_FAILED: ficha UMG real nao ficou visivel"));
+                    FPlatformMisc::RequestExitWithStatus(false, 31);
+                    return;
+                }
+                FScreenshotRequest::RequestScreenshot(CapturePath, true, false);
+                UE_LOG(LogTemp, Display, TEXT("ENTITYINSPECTIONVISUAL_CAPTURED: Path=%s"), *CapturePath);
+                FTimerHandle FinishTimer;
+                GetWorldTimerManager().SetTimer(FinishTimer, []()
+                {
+                    UE_LOG(LogTemp, Display, TEXT("ENTITYINSPECTIONVISUALTEST_SUCCESS: RealUMG=true RichCard=true"));
+                    FPlatformMisc::RequestExitWithStatus(false, 0);
+                }, 1.0f, false);
+            }, 0.45f, false);
+            return;
+        }
         MatchState->SetPhase(ENSMatchPhase::Preparation, 30.0f);
         SetMouseLocation(FMath::RoundToInt(EmptyCenter.X), FMath::RoundToInt(EmptyCenter.Y));
         HandleLeftMousePressed();
         const bool bClickOutsideCleared = !GetSelectedUnit() && !GetSelectedField();
         Panel->ClearEntity();
-        if (!bCombatSelection || !bUnitShown || !bFieldShown || !bClickOutsideCleared ||
+        if (!bCombatSelection || !bUnitShown || !bFieldShown || !bRichUnitReadout ||
+            !bSoldierFallback || !bEnemyFallback ||
+            !bRichFieldReadout || !bClickOutsideCleared ||
             Panel->HasEntity())
         { Fail(TEXT("selecao read-only, conteudo ou fechamento falhou")); return; }
-        Pass(TEXT("UnitAndField=true ResolvedStats=true BuffSources=true CombatReadOnly=true ScoutingCompatible=true EscapeClose=true ClickOutsideClose=true EmptyClickContinuesNormally=true"));
+        Pass(TEXT("UnitAndField=true RichReadout=true SoldierFallback=true EnemyFallback=true PortraitFrame=true CombatStats=true FieldPulse=true BuffSources=true CombatReadOnly=true ScoutingCompatible=true EscapeClose=true ClickOutsideClose=true EmptyClickContinuesNormally=true"));
         return;
     }
 
@@ -2822,6 +3073,147 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         return;
     }
 
+    if (Test == TEXT("FieldImpactTimingTest"))
+    {
+        UNSCombatCoordinatorComponent* Coordinator = Mode->GetCombatCoordinator();
+        UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>();
+        const FNSCardDefinition* RailDefinition = Catalog->FindCard(TEXT("steam_rail_cannon"));
+        const FNSCardDefinition* MortarDefinition = Catalog->FindCard(TEXT("steam_mortar"));
+        if (!Coordinator || !Effects || !RailDefinition || !MortarDefinition)
+        { Fail(TEXT("servicos ou definicoes de artilharia indisponiveis")); return; }
+
+        FNSCardInstance RailCard;
+        RailCard.InstanceId = FGuid::NewGuid();
+        RailCard.CardId = RailDefinition->CardId;
+        FNSCardInstance MortarCard;
+        MortarCard.InstanceId = FGuid::NewGuid();
+        MortarCard.CardId = MortarDefinition->CardId;
+        ANSBoardField* RailField = GetWorld()->SpawnActor<ANSBoardField>();
+        ANSBoardField* MortarField = GetWorld()->SpawnActor<ANSBoardField>();
+        ANSBoardUnit* RailTarget = GetWorld()->SpawnActor<ANSBoardUnit>();
+        ANSBoardUnit* MortarTarget = GetWorld()->SpawnActor<ANSBoardUnit>();
+        if (!RailField || !MortarField || !RailTarget || !MortarTarget)
+        {
+            if (RailField) RailField->Destroy();
+            if (MortarField) MortarField->Destroy();
+            if (RailTarget) RailTarget->Destroy();
+            if (MortarTarget) MortarTarget->Destroy();
+            Fail(TEXT("nao foi possivel criar cenario de chegada"));
+            return;
+        }
+
+        RailField->InitializeField(2, 1, RailCard, *RailDefinition, ENSBoardUnitTeam::Player);
+        MortarField->InitializeField(3, 1, MortarCard, *MortarDefinition, ENSBoardUnitTeam::Player);
+        RailTarget->InitializeUnit(ENSBoardUnitKind::Enemy, ENSBoardUnitTeam::Enemy, 2, 5, 1);
+        MortarTarget->InitializeUnit(ENSBoardUnitKind::Enemy, ENSBoardUnitTeam::Enemy, 3, 7, 1);
+        Coordinator->RegisterField(RailField);
+        Coordinator->RegisterField(MortarField);
+        Coordinator->RegisterUnit(RailTarget);
+        Coordinator->RegisterUnit(MortarTarget);
+        RailField->BeginCombat();
+        MortarField->BeginCombat();
+
+        const float RailHealthBefore = RailTarget->GetHealth();
+        const float MortarHealthBefore = MortarTarget->GetHealth();
+        RailField->Tick(0.001f);
+        MortarField->Tick(0.001f);
+        const bool bQueuedAtFire = RailField->GetPendingImpactCount() > 0 &&
+            MortarField->GetPendingImpactCount() > 0 &&
+            FMath::IsNearlyEqual(RailTarget->GetHealth(), RailHealthBefore) &&
+            FMath::IsNearlyEqual(MortarTarget->GetHealth(), MortarHealthBefore);
+        if (!bQueuedAtFire)
+        {
+            Coordinator->UnregisterField(RailField);
+            Coordinator->UnregisterField(MortarField);
+            Coordinator->UnregisterUnit(RailTarget);
+            Coordinator->UnregisterUnit(MortarTarget);
+            RailField->Destroy(); MortarField->Destroy();
+            RailTarget->Destroy(); MortarTarget->Destroy();
+            Fail(TEXT("dano ocorreu no disparo ou impacto nao foi enfileirado"));
+            return;
+        }
+
+        const FString TestLabel = Test.ToUpper();
+        auto Cleanup = [Coordinator, RailField, MortarField, RailTarget, MortarTarget]()
+        {
+            RailField->EndCombat();
+            MortarField->EndCombat();
+            Coordinator->UnregisterField(RailField);
+            Coordinator->UnregisterField(MortarField);
+            Coordinator->UnregisterUnit(RailTarget);
+            Coordinator->UnregisterUnit(MortarTarget);
+            RailField->Destroy();
+            MortarField->Destroy();
+            RailTarget->Destroy();
+            MortarTarget->Destroy();
+        };
+        auto FailTiming = [Cleanup, TestLabel](const FString& Reason)
+        {
+            Cleanup();
+            UE_LOG(LogTemp, Error, TEXT("%s_FAILED: %s"), *TestLabel, *Reason);
+            FPlatformMisc::RequestExitWithStatus(false, 35);
+        };
+
+        // Após a carga, ambos os eventos de viagem precisam estar visíveis e
+        // nenhuma barra de Vida pode ter mudado antes da chegada calculada.
+        FTimerHandle TravelObservationTimer;
+        GetWorldTimerManager().SetTimer(TravelObservationTimer,
+            [this, Effects, RailField, MortarField, RailTarget, MortarTarget,
+                RailHealthBefore, MortarHealthBefore, Cleanup, FailTiming, TestLabel]()
+            {
+                TArray<FNSVisualEffectEvent> Active;
+                Effects->GetActiveEffects(Active);
+                const bool bRailBeamTraveling = Active.ContainsByPredicate([](const FNSVisualEffectEvent& Event)
+                { return Event.EffectId == TEXT("rail_beam") && Event.Type == ENSVisualEffectType::RailBeam; });
+                const bool bMortarTraveling = Active.ContainsByPredicate([](const FNSVisualEffectEvent& Event)
+                { return Event.EffectId == TEXT("steam_mortar") && Event.Type == ENSVisualEffectType::Mortar; });
+                const bool bNoEarlyDamage = FMath::IsNearlyEqual(RailTarget->GetHealth(), RailHealthBefore) &&
+                    FMath::IsNearlyEqual(MortarTarget->GetHealth(), MortarHealthBefore) &&
+                    RailField->GetPendingImpactCount() > 0 && MortarField->GetPendingImpactCount() > 0;
+                if (!bRailBeamTraveling || !bMortarTraveling || !bNoEarlyDamage)
+                {
+                    FailTiming(TEXT("vida mudou antes da viagem visual ou efeito de voo ausente"));
+                    return;
+                }
+
+                // O alvo do trilho está a 4/6 do percurso: deve ser atingido
+                // antes do morteiro, cuja parábola ainda está em voo.
+                FTimerHandle RailArrivalTimer;
+                GetWorldTimerManager().SetTimer(RailArrivalTimer,
+                    [this, RailField, MortarField, RailTarget, MortarTarget,
+                        RailHealthBefore, MortarHealthBefore, Cleanup, FailTiming, TestLabel]()
+                    {
+                        const bool bRailHitAtArrival = RailTarget->GetHealth() < RailHealthBefore &&
+                            RailField->GetPendingImpactCount() == 0;
+                        const bool bMortarStillFlying = FMath::IsNearlyEqual(
+                            MortarTarget->GetHealth(), MortarHealthBefore) &&
+                            MortarField->GetPendingImpactCount() > 0;
+                        if (!bRailHitAtArrival || !bMortarStillFlying)
+                        {
+                            FailTiming(TEXT("trilho nao resolveu na chegada calculada"));
+                            return;
+                        }
+
+                        FTimerHandle MortarArrivalTimer;
+                        GetWorldTimerManager().SetTimer(MortarArrivalTimer,
+                            [this, MortarField, MortarTarget, MortarHealthBefore, Cleanup, FailTiming, TestLabel]()
+                            {
+                                if (MortarTarget->GetHealth() >= MortarHealthBefore ||
+                                    MortarField->GetPendingImpactCount() != 0)
+                                {
+                                    FailTiming(TEXT("morteiro nao resolveu ao final da parabola"));
+                                    return;
+                                }
+                                Cleanup();
+                                UE_LOG(LogTemp, Display,
+                                    TEXT("FIELDIMPACTTIMINGTEST_SUCCESS: GameplayQueueAuthoritative=true RailPreImpactNoDamage=true RailHitAtBeamArrival=true MortarPreImpactNoDamage=true MortarHitAtProjectileArrival=true TravelEffectsObserved=true"));
+                                FinishStandaloneAutomationTest();
+                            }, 0.37f, false);
+                    }, 0.35f, false);
+            }, 0.48f, false);
+        return;
+    }
+
     if (Test == TEXT("FieldVfxTest"))
     {
         UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>();
@@ -2965,7 +3357,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
                     !DeckComponent->GetHand().ContainsByPredicate([Catalog](const FNSCardInstance& Card)
                     {
                         const FNSCardDefinition* Definition = Catalog->FindCard(Card.CardId);
-                        return !Definition || Definition->Availability != ENSCardAvailability::Active ||
+                        return !Definition || !Catalog->IsCardActive(Card.CardId) ||
                             Definition->Type == ENSCardType::Support;
                     });
             };
@@ -2985,8 +3377,8 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
                 if (!DeckComponent->DrawFactionCardForTest(Card))
                 { Fail(TEXT("sorteio ativo falhou")); return; }
                 const FNSCardDefinition* Definition = Catalog->FindCard(Card.CardId);
-                if (!Definition || Definition->Type == ENSCardType::Support ||
-                    Definition->Availability != ENSCardAvailability::Active)
+                if (!Definition || !Catalog->IsCardActive(Card.CardId) ||
+                    Definition->Type == ENSCardType::Support)
                 { Fail(TEXT("Suporte apareceu na abertura/draw/reroll")); return; }
                 Warriors += Definition->Type == ENSCardType::Warrior;
             }
@@ -3048,7 +3440,17 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
             { TEXT("steam_key_guard"), ENSDeckTheme::SteamAge },
             { TEXT("steam_pressure_rifleman"), ENSDeckTheme::SteamAge },
             { TEXT("steam_coal_colossus"), ENSDeckTheme::SteamAge },
-            { TEXT("steam_armored_welder"), ENSDeckTheme::SteamAge }
+            { TEXT("steam_armored_welder"), ENSDeckTheme::SteamAge },
+            { TEXT("pharaoh_sekhmet_warrior"), ENSDeckTheme::LandsOfPharaoh },
+            { TEXT("pharaoh_anubis_spear"), ENSDeckTheme::LandsOfPharaoh },
+            { TEXT("pharaoh_thoth_scribe"), ENSDeckTheme::LandsOfPharaoh },
+            { TEXT("pharaoh_khepri_scarab"), ENSDeckTheme::LandsOfPharaoh },
+            { TEXT("pharaoh_sobek_champion"), ENSDeckTheme::LandsOfPharaoh },
+            { TEXT("steam_soot_saboteur"), ENSDeckTheme::SteamAge },
+            { TEXT("steam_brass_automaton"), ENSDeckTheme::SteamAge },
+            { TEXT("steam_tesla_engineer"), ENSDeckTheme::SteamAge },
+            { TEXT("steam_rail_gunner"), ENSDeckTheme::SteamAge },
+            { TEXT("steam_field_medic"), ENSDeckTheme::SteamAge }
         };
         int32 Errors = 0;
         int32 Frames = 0;
@@ -3061,22 +3463,42 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
             const bool bBounds = Texture && Region.UVMin.X >= 0.0f && Region.UVMin.Y >= 0.0f &&
                 Region.UVMax.X <= 1.0f && Region.UVMax.Y <= 1.0f &&
                 Region.UVMax.X > Region.UVMin.X && Region.UVMax.Y > Region.UVMin.Y;
+            // MipGenSettings existe apenas em dados de editor. O executável
+            // standalone preserva o filtro/endereçamento/streaming já cozidos,
+            // portanto a validação de runtime não pode ler essa propriedade.
+            bool bNoMipmaps = true;
+            int32 MipGenSetting = -1;
+#if WITH_EDITORONLY_DATA
+            bNoMipmaps = Texture && Texture->MipGenSettings == TMGS_NoMipmaps;
+            MipGenSetting = Texture ? Texture->MipGenSettings.GetValue() : -1;
+#endif
             const bool bNormalized = Texture && Texture->AddressX == TA_Clamp &&
                 Texture->AddressY == TA_Clamp && Texture->Filter == TF_Nearest &&
-                Texture->MipGenSettings == TMGS_NoMipmaps && Texture->NeverStream;
+                bNoMipmaps && Texture->NeverStream;
+            const float CellWidth = Texture
+                ? (Region.UVMax.X - Region.UVMin.X) * Texture->GetSizeX() : 0.0f;
+            const float CellHeight = Texture
+                ? (Region.UVMax.Y - Region.UVMin.Y) * Texture->GetSizeY() : 0.0f;
+            // Um frame menor que 64 px e sinal de que um placeholder (por exemplo
+            // 32x32) foi recortado como atlas. UVs ainda ficam em [0,1], mas o
+            // personagem aparece quebrado no tabuleiro; validar a resolucao evita
+            // que esse erro passe despercebido.
+            const bool bUsableCell = CellWidth >= 64.0f && CellHeight >= 64.0f &&
+                FMath::IsNearlyEqual(CellWidth, CellHeight, 0.5f);
             const FString Key = Texture ? FString::Printf(TEXT("%s:%.6f:%.6f:%.6f:%.6f"),
                 *Texture->GetPathName(), Region.UVMin.X, Region.UVMin.Y,
                 Region.UVMax.X, Region.UVMax.Y) : TEXT("None");
             const bool bDuplicate = RectKeys.Contains(Key);
             RectKeys.Add(Key);
-            if (!bBounds || !bNormalized || Region.bFallback || bDuplicate) ++Errors;
+            if (!bBounds || !bNormalized || Region.bFallback || bDuplicate || !bUsableCell) ++Errors;
             UE_LOG(LogTemp, Display,
-                TEXT("SPRITE_FRAME_RUNTIME: VisualId=%s Animation=%s Frame=%d Texture=%s TextureSize=%dx%d UV=(%.6f,%.6f)-(%.6f,%.6f) Pivot=BottomCenter Bounds=%s Filter=%d Mips=%d Address=(%d,%d) NeverStream=%s Fallback=%s Duplicate=%s"),
+                TEXT("SPRITE_FRAME_RUNTIME: VisualId=%s Animation=%s Frame=%d Texture=%s TextureSize=%dx%d UV=(%.6f,%.6f)-(%.6f,%.6f) Cell=%.1fx%.1f Pivot=BottomCenter Bounds=%s CellUsable=%s Filter=%d Mips=%d Address=(%d,%d) NeverStream=%s Fallback=%s Duplicate=%s"),
                 *Id.ToString(), Animation, Index, Texture ? *Texture->GetPathName() : TEXT("None"),
                 Texture ? Texture->GetSizeX() : 0, Texture ? Texture->GetSizeY() : 0,
                 Region.UVMin.X, Region.UVMin.Y, Region.UVMax.X, Region.UVMax.Y,
-                bBounds ? TEXT("true") : TEXT("false"), Texture ? Texture->Filter.GetValue() : -1,
-                Texture ? Texture->MipGenSettings.GetValue() : -1,
+                CellWidth, CellHeight, bBounds ? TEXT("true") : TEXT("false"),
+                bUsableCell ? TEXT("true") : TEXT("false"), Texture ? Texture->Filter.GetValue() : -1,
+                MipGenSetting,
                 Texture ? Texture->AddressX.GetValue() : -1,
                 Texture ? Texture->AddressY.GetValue() : -1,
                 Texture && Texture->NeverStream ? TEXT("true") : TEXT("false"),
@@ -3125,7 +3547,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
             }
         if (Errors > 0)
         { Fail(FString::Printf(TEXT("validacao de frames encontrou %d erros"), Errors)); return; }
-        Pass(FString::Printf(TEXT("UnitVisuals=12 UnitFrames=%d FieldFrames=%d Bounds=true TextureSettings=true Empty=false Duplicate=false Outlier=false Duration=true Fallback=false"),
+        Pass(FString::Printf(TEXT("UnitVisuals=22 UnitFrames=%d FieldFrames=%d Bounds=true TextureSettings=true FrameResolution>=64x64=true Empty=false Duplicate=false Outlier=false Duration=true Fallback=false"),
             Frames, FieldFrames));
         return;
     }

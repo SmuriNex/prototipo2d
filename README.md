@@ -21,7 +21,7 @@ Vertical slice em Unreal Engine 5.7 inspirado na leitura estratégica de TFT e 9
 - Arraste a **Moeda de Campeão** do trilho à direita da mão sobre um Guerreiro; ele recebe +20% em ataques básicos e mantém a marca ao evoluir. Soltar fora de um alvo válido preserva a moeda.
 - Clique em unidades ou Campos para inspecionar atributos finais, buffs e sinergias. `Esc` fecha o painel.
 - Arraste estruturas já implantadas para reposicioná-las gratuitamente na Preparação. Magias ofensivas não são estruturas móveis.
-- Pressione `Delete` duas vezes apontando para um Guerreiro ou Campo para vender. O valor é `máximo(1, piso(custo × cópias × 50%))` e a venda só funciona na Preparação.
+- Clique com o botão direito numa carta da mão para descartá-la por **+0 Ouro**. Clique com o botão direito num Guerreiro ou Campo implantado para vendê-lo imediatamente durante a Preparação; o reembolso é `máximo(1, piso(custo × cópias × 50%))`.
 - Clique num participante da lista para observar seu tabuleiro gratuitamente e em tempo real. A mão fica oculta e o modo é somente leitura.
 - No Combate, o input estratégico é bloqueado. Ao atacar, suas tropas são espelhadas horizontalmente na arena do defensor; Base e Campos ofensores permanecem em casa.
 - O Combate termina por eliminação do lado inteiro: Soldados, Guerreiros e qualquer carta de Campo viva contam. Estruturas e magias de Campo podem ser atacadas; há apenas um timeout de segurança de 60 segundos contra impasses.
@@ -53,7 +53,7 @@ Testes da nova camada visual/interativa: `SpriteFacingTest`, `PermanentBuffTest`
 
 Testes da evolução visual: `WalkAnimationTest`, `AttackVisualTest`, `FieldVfxTest`, `BaseSoldierVisualTest`, `SupportPoolRemovalTest` e `VisualStressTest`.
 
-As regressões antigas continuam disponíveis: `DataLoadTest`, `EvolutionTest=Rules`, `CardPlayTest=Support` (compatibilidade forçada, fora do pool), `CardPlayTest=Field`, `MergeTransactionTest`, `UnitCombatTest` e `MatchLoopTest`. `BoardVisualTest -TestDeck=Pharaoh|Steam` salva `Saved/Screenshots/Board2D.png`.
+As regressões antigas continuam disponíveis: `DataLoadTest`, `EvolutionTest=Rules`, `CardPlayTest=Support` (compatibilidade forçada, fora do pool), `CardPlayTest=Field`, `MergeTransactionTest`, `BaseUpgradeTest`, `BaseEconomyRulesTest`, `UnitCombatTest` e `MatchLoopTest`. `BaseEconomyRulesTest` valida Base NV1–NV5, perfis de raridade, descarte da mão por 0 Ouro e fusões implantadas pagas com rollback. `BoardVisualTest -TestDeck=Pharaoh|Steam` salva `Saved/Screenshots/Board2D.png`.
 
 ## Limites atuais
 

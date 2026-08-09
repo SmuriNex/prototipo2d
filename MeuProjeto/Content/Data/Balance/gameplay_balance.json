@@ -55,8 +55,10 @@
   "card_level_multipliers": [1.0, 1.7, 2.8, 4.6, 7.4],
   "field_level_multipliers": [1.0, 1.45, 2.0],
   "base_levels": [
-    {"level":1,"upgrade_cost":0,"soldier_count":5,"soldier_stat_multiplier":1.0},
-    {"level":2,"upgrade_cost":6,"soldier_count":6,"soldier_stat_multiplier":1.12},
-    {"level":3,"upgrade_cost":10,"soldier_count":7,"soldier_stat_multiplier":1.25}
+    {"level":1,"upgrade_cost":0,"soldier_count":5,"soldier_stat_multiplier":1.0,"common_rarity_weight":55,"uncommon_rarity_weight":28,"rare_rarity_weight":13,"epic_rarity_weight":4},
+    {"level":2,"upgrade_cost":6,"soldier_count":6,"soldier_stat_multiplier":1.12,"common_rarity_weight":50,"uncommon_rarity_weight":28,"rare_rarity_weight":17,"epic_rarity_weight":5},
+    {"level":3,"upgrade_cost":10,"soldier_count":7,"soldier_stat_multiplier":1.25,"common_rarity_weight":44,"uncommon_rarity_weight":29,"rare_rarity_weight":20,"epic_rarity_weight":7},
+    {"level":4,"upgrade_cost":16,"soldier_count":8,"soldier_stat_multiplier":1.40,"common_rarity_weight":37,"uncommon_rarity_weight":30,"rare_rarity_weight":24,"epic_rarity_weight":9},
+    {"level":5,"upgrade_cost":24,"soldier_count":9,"soldier_stat_multiplier":1.55,"common_rarity_weight":30,"uncommon_rarity_weight":30,"rare_rarity_weight":28,"epic_rarity_weight":12}
   ]
 }

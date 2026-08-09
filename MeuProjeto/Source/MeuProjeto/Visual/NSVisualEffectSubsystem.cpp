@@ -1,5 +1,6 @@
 #include "Visual/NSVisualEffectSubsystem.h"
 
+#include "Audio/NSPrototypeAudioSubsystem.h"
 #include "Engine/World.h"
 
 void UNSVisualEffectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -238,6 +239,7 @@ void UNSVisualEffectSubsystem::EmitNamed(const FName EffectId,
         Effect.LineWidth = 4.0f;
     }
     Effect.bCritical = bCritical;
+    Effect.bAudioPlayed = false;
     Effect.bActive = true;
     Effect.Serial = NextSerial++;
     ++EmittedEffects;
@@ -274,14 +276,23 @@ void UNSVisualEffectSubsystem::EmitAt(const ENSVisualEffectType Type, const FVec
 void UNSVisualEffectSubsystem::GetActiveEffects(TArray<FNSVisualEffectEvent>& OutEffects)
 {
     OutEffects.Reset();
-    const UWorld* World = GetWorld();
+    UWorld* World = GetWorld();
     if (!World) return;
     const float Now = World->GetTimeSeconds();
+    UNSPrototypeAudioSubsystem* Audio = World->GetSubsystem<UNSPrototypeAudioSubsystem>();
     for (FNSVisualEffectEvent& Effect : Effects)
     {
         if (Effect.bActive && Now >= Effect.StartTime + Effect.Duration)
             Effect.bActive = false;
-        if (Effect.bActive && Now >= Effect.StartTime) OutEffects.Add(Effect);
+        if (Effect.bActive && Now >= Effect.StartTime)
+        {
+            if (!Effect.bAudioPlayed && Audio)
+            {
+                Audio->PlayEffect(Effect.Type, Effect.Intensity, Effect.bCritical);
+                Effect.bAudioPlayed = true;
+            }
+            OutEffects.Add(Effect);
+        }
     }
     OutEffects.Sort([](const FNSVisualEffectEvent& A, const FNSVisualEffectEvent& B)
     {
@@ -318,5 +329,10 @@ void UNSVisualEffectSubsystem::EmitGameplayEvent(const FNSVisualGameplayEvent& E
     GameplayEvents.Add(Event);
     if (GameplayEvents.Num() > 128)
         GameplayEvents.RemoveAt(0, GameplayEvents.Num() - 128, EAllowShrinking::No);
+    if (UNSPrototypeAudioSubsystem* Audio = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSPrototypeAudioSubsystem>() : nullptr)
+    {
+        Audio->PlayGameplayEvent(Event.Type, FMath::Clamp(Event.Value, 0.5f, 1.3f));
+    }
     GameplayEventDelegate.Broadcast(Event);
 }

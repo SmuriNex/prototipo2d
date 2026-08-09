@@ -4,6 +4,17 @@
 
 `UNSVisualEffectSubsystem` apenas apresenta eventos. Ele não encontra alvos, calcula acerto ou aplica dano, cura e controle. Unidades, Campos e o coordenador continuam sendo a autoridade da gameplay.
 
+## Chegada de projéteis e leitura do impacto
+
+O Morteiro a Vapor e o Canhão Ferroviário agora separam explicitamente o disparo da resolução. Ao atirar, o Campo cria uma intenção de impacto com alvo, dano, raio e tempo de viagem. A Vida do alvo só é alterada quando essa intenção chega; o efeito visual de impacto e o som são emitidos no mesmo instante.
+
+- Morteiro: a explosão de área ocorre depois da parábola visual terminar.
+- Canhão Ferroviário: há carga curta e o feixe avança pelo trilho; inimigos mais distantes recebem dano mais tarde, junto da cabeça do feixe.
+- Se um Campo for destruído depois de disparar, o projétil que já estava no ar ainda conclui sua viagem. Isso evita a sensação de o dano desaparecer sem explicação.
+- O sistema visual nunca escolhe o alvo nem muda o dano. Ele apenas recebe a confirmação da camada de combate no momento correto.
+
+`-FieldImpactTimingTest` verifica o não-dano no disparo, a chegada parcial do feixe e o impacto tardio do morteiro.
+
 ## Catálogo e emissão
 
 `FNSVisualEffectDefinition` define ID, tipo, duração, cor, largura, orçamento de primitivas e slot opcional de áudio. `FNSAttackVisualDefinition` mapeia cada `VisualId` para ataque, projétil, impacto, velocidade visual, rotação e efeito secundário. Os slots de áudio permanecem vazios; nenhum som aleatório foi baixado. `EmitNamed` recebe origem/destino já resolvidos.

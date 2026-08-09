@@ -48,7 +48,19 @@ struct FNSPersistentPlayerBoardState
 {
     int32 PlayerIndex = INDEX_NONE;
     ENSDeckTheme Faction = ENSDeckTheme::LandsOfPharaoh;
+    // Ouro pertence ao participante, assim como sua Base e formacao. Para o
+    // jogador local ele e capturado do PlayerState; para bots e a fonte de
+    // verdade da simulacao persistente.
+    int32 Gold = 0;
     int32 BaseLevel = 1;
+    // Para participantes controlados pela IA, estas colecoes sao a fonte de
+    // verdade do mesmo ciclo de cartas usado pelo jogador: completar a mao,
+    // jogar, fundir, descartar e receber premios pendentes.
+    TArray<FNSCardInstance> Hand;
+    TArray<FNSCardInstance> DiscardPile;
+    TArray<FNSCardInstance> PendingMarketRewards;
+    TArray<FNSCardInstance> DeployedCards;
+    TSet<FName> DiscoveredWarriors;
     TArray<FNSPersistentUnitState> Warriors;
     TArray<FNSPersistentUnitState> BaseSoldiers;
     TArray<FNSPersistentFieldState> Fields;

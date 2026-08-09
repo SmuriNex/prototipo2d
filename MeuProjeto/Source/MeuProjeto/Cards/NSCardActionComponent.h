@@ -19,6 +19,7 @@ public:
     bool TryDeployWarrior(int32 HandIndex, int32 Row, int32 Column, FString& OutMessage);
     bool TryPlaySupport(int32 HandIndex, ANSBoardUnit* TargetUnit, FString& OutMessage);
     bool TryPlaceField(int32 HandIndex, int32 Row, int32 Column, FString& OutMessage);
+    bool TrySellHandCard(int32 HandIndex, FString& OutMessage);
     bool TryMergeHand(int32 SourceIndex, int32 TargetIndex, FString& OutMessage);
     bool TryMergeIntoUnit(int32 SourceIndex, ANSBoardUnit* TargetUnit, FString& OutMessage);
     bool TryMergeIntoField(int32 SourceIndex, ANSBoardField* TargetField, FString& OutMessage);

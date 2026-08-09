@@ -12,9 +12,9 @@ Testes automatizados correspondentes: `-SpriteIntegrityTest`, `-CombatFieldPersi
 2. Escolha uma Facção com o mouse e confirme que o cursor continua visível.
 3. Observe mãos iniciais diferentes entre execuções; nenhuma carta de Suporte deve aparecer.
 4. Na Preparação, arraste Guerreiros e Campos. O quinto Guerreiro e terceiro Campo devem ser rejeitados sem gasto.
-5. Funda cartas iguais e de mesmo nível na mão e sobre Actors implantados. Guerreiro chega ao NV5 e Campo ao NV3; Suportes estão suspensos do pool jogável.
+5. Funda cartas iguais e de mesmo nível. A fusão na mão é gratuita; ao arrastar a cópia da mão sobre um Guerreiro/Campo implantado, confira que o custo da cópia é descontado. Guerreiro chega ao NV5 e Campo ao NV3; Suportes estão suspensos do pool jogável.
 6. Pressione `C` sobre um Guerreiro: a estrela de Campeão aparece e a moeda some.
-7. Pressione `Delete` duas vezes sobre Guerreiro/Campo: primeiro aparece o valor, depois ocorre a venda. Tente novamente no Combate e confirme o bloqueio.
+7. Clique com o botão direito numa carta da mão e confirme o descarte por `+0 Ouro`. Clique com o botão direito num Guerreiro/Campo implantado e confirme a venda imediata com reembolso. Tente novamente no Combate e confirme o bloqueio.
 8. Clique em outro participante na lista durante a Preparação. A mão deve sumir e nenhuma interação deve alterar o tabuleiro observado; clique em você para voltar.
 9. Aguarde uma rodada de defesa e uma de ataque. Na invasão, confirme mudança para o cenário do defensor, formação espelhada, Soldados/Guerreiros viajando e seus Campos/Base ficando em casa.
 10. Confirme sinergias aproximando os pares descritos em [[Docs/Campeao_Venda_Sinergias]]. O rótulo deve aparecer uma vez e sumir ao separar.
@@ -28,8 +28,15 @@ Testes automatizados correspondentes: `-SpriteIntegrityTest`, `-CombatFieldPersi
 - Depois da invasão, o tabuleiro local reaparece sem unidades duplicadas.
 - Vida e classificação são atualizadas ao final da rodada.
 
+## Impacto, painel e áudio inicial
+
+1. Coloque um Morteiro a Vapor e um Canhão Ferroviário em combate. No disparo, a barra de Vida do alvo deve permanecer igual; ela muda apenas quando o projétil ou a cabeça do feixe chegam.
+2. Clique em uma unidade e em um Campo. A ficha deve trazer identidade, função, Vida/Escudo, atributos, combate recente, sinergias/efeitos e valor de venda sem esconder a maior parte do tabuleiro. Clique em um espaço vazio para fechá-la.
+3. Com o som do sistema ativo, observe ataques, impactos, críticos, cura/escudo, evolução e morte. Os sons devem ser curtos, discretos e sincronizados ao evento apresentado; rajadas repetidas não devem virar ruído contínuo.
+4. Observe ao menos dois bots por algumas rodadas. Seus campos, Guerreiros, Ouro e Base devem evoluir e persistir como os do jogador; a estratégia pode diferir, mas não pode obter recursos ou cartas fora das regras.
+
 ## Automação
 
-Os dez testes obrigatórios e regressões estão listados no [[README]]. `BoardVisualTest -TestDeck=Pharaoh|Steam` grava `MeuProjeto/Saved/Screenshots/Board2D.png`. Testes de hitbox/drag devem usar renderização real (`-RenderOffscreen`), não `-NullRHI`.
+Os dez testes obrigatórios e regressões estão listados no [[README]]. `BoardVisualTest -TestDeck=Pharaoh|Steam` grava `MeuProjeto/Saved/Screenshots/Board2D.png`. Testes de hitbox/drag devem usar renderização real (`-RenderOffscreen`), não `-NullRHI`. As regressões desta camada são `-BotParityTest`, `-FieldImpactTimingTest`, `-EntityInspectionTest` e `-AudioLayerTest`.
 
 Mudanças de classes refletidas C++ exigem recompilação completa; Live Coding não substitui reinício para toda alteração de layout/UCLASS.

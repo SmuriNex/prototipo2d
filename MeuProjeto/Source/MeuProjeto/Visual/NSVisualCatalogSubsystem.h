@@ -29,7 +29,10 @@ public:
 
 private:
     static bool ValidateAndNormalizeSpriteAsset(UTexture2D* Texture, const TCHAR* DebugName);
+    static bool IsAnimationAtlasUsable(const UTexture2D* Texture, int32 Columns, int32 Rows);
     UTexture2D* LoadTexture(const FString& RelativePath, const TCHAR* DebugName);
+    UTexture2D* LoadAnimationAtlas(const TCHAR* AssetObjectPath,
+        const FString& SourcePath, const TCHAR* DebugName, int32 Columns, int32 Rows);
     UTexture2D* CreateFallbackTexture();
     void AddUnit(FName Id, UTexture2D* Texture, int32 Column, int32 Row,
         const FLinearColor& Accent);

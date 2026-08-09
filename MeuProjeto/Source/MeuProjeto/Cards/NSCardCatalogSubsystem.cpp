@@ -79,12 +79,20 @@ void UNSCardCatalogSubsystem::GetCardsForDeck(const ENSDeckTheme Theme,
     TArray<const FNSCardDefinition*>& OutCards, const bool bActiveOnly) const
 {
     OutCards.Reset();
-    for (const TPair<FName, FNSCardDefinition>& Entry : CardsById)
+    const FNSDeckDefinition* Deck = FindDeck(Theme);
+    if (!Deck) return;
+
+    // O manifesto do deck e a fonte de verdade do pool. Definicoes extras
+    // podem existir no catalogo para conteudo futuro, mas nunca entram em mao,
+    // compra de bot, mercado ou qualquer sorteio desta faccao sem antes serem
+    // adicionadas explicitamente ao JSON do deck.
+    for (const FNSDeckCardEntry& Entry : Deck->Cards)
     {
-        if (Entry.Value.Deck == Theme &&
-            (!bActiveOnly || Entry.Value.Availability == ENSCardAvailability::Active))
+        const FNSCardDefinition* Card = CardsById.Find(Entry.CardId);
+        if (Card && Card->Deck == Theme &&
+            (!bActiveOnly || Card->Availability == ENSCardAvailability::Active))
         {
-            OutCards.Add(&Entry.Value);
+            OutCards.Add(Card);
         }
     }
 }
@@ -92,7 +100,12 @@ void UNSCardCatalogSubsystem::GetCardsForDeck(const ENSDeckTheme Theme,
 bool UNSCardCatalogSubsystem::IsCardActive(const FName CardId) const
 {
     const FNSCardDefinition* Definition = FindCard(CardId);
-    return Definition && Definition->Availability == ENSCardAvailability::Active;
+    if (!Definition || Definition->Availability != ENSCardAvailability::Active) return false;
+    const FNSDeckDefinition* Deck = FindDeck(Definition->Deck);
+    return Deck && Deck->Cards.ContainsByPredicate([CardId](const FNSDeckCardEntry& Entry)
+    {
+        return Entry.CardId == CardId;
+    });
 }
 
 bool UNSCardCatalogSubsystem::LoadJsonObject(const FString& RelativePath,
@@ -364,6 +377,10 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
             if (Object->TryGetNumberField(TEXT("upgrade_cost"), Number)) Level.UpgradeCost = FMath::RoundToInt(Number); else bValid = false;
             if (Object->TryGetNumberField(TEXT("soldier_count"), Number)) Level.SoldierCount = FMath::RoundToInt(Number); else bValid = false;
             if (Object->TryGetNumberField(TEXT("soldier_stat_multiplier"), Number)) Level.SoldierStatMultiplier = Number; else bValid = false;
+            if (Object->TryGetNumberField(TEXT("common_rarity_weight"), Number)) Level.CommonRarityWeight = Number; else bValid = false;
+            if (Object->TryGetNumberField(TEXT("uncommon_rarity_weight"), Number)) Level.UncommonRarityWeight = Number; else bValid = false;
+            if (Object->TryGetNumberField(TEXT("rare_rarity_weight"), Number)) Level.RareRarityWeight = Number; else bValid = false;
+            if (Object->TryGetNumberField(TEXT("epic_rarity_weight"), Number)) Level.EpicRarityWeight = Number; else bValid = false;
         }
     }
     else bValid = false;
@@ -375,10 +392,11 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
 {
     bool bValid = CardsById.Num() == 34 && DecksByTheme.Num() == 2 &&
         Balance.CardLevelMultipliers.Num() == 5 && Balance.FieldLevelMultipliers.Num() == 3 &&
-        Balance.BaseLevels.Num() == 3 && Balance.InitialGold >= 0 && Balance.GoldPerRound >= 0;
+        Balance.BaseLevels.Num() == 5 && Balance.InitialGold >= 0 && Balance.GoldPerRound >= 0;
     for (const TPair<ENSDeckTheme, FNSDeckDefinition>& DeckPair : DecksByTheme)
     {
-        int32 Warriors = 0, Supports = 0, Fields = 0, ActiveSupports = 0;
+        int32 Warriors = 0, Supports = 0, Fields = 0;
+        int32 ActiveWarriors = 0, ActiveFields = 0, ActiveSupports = 0;
         TSet<FName> SeenIds;
         for (const FNSDeckCardEntry& Entry : DeckPair.Value.Cards)
         {
@@ -390,17 +408,35 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
             SeenIds.Add(Entry.CardId);
             if (Card)
             {
-                if (Card->Type == ENSCardType::Warrior) ++Warriors;
+                if (Card->Type == ENSCardType::Warrior)
+                {
+                    ++Warriors;
+                    if (Card->Availability == ENSCardAvailability::Active) ++ActiveWarriors;
+                }
                 else if (Card->Type == ENSCardType::Support)
                 {
                     ++Supports;
                     if (Card->Availability == ENSCardAvailability::Active) ++ActiveSupports;
                 }
-                else if (Card->Type == ENSCardType::Field) ++Fields;
+                else if (Card->Type == ENSCardType::Field)
+                {
+                    ++Fields;
+                    if (Card->Availability == ENSCardAvailability::Active) ++ActiveFields;
+                }
             }
         }
-        bValid &= SeenIds.Num() == 17 && Warriors == 10 && Supports == 3 && Fields == 4 &&
-            ActiveSupports == 0;
+        bValid &= SeenIds.Num() == 12 && Warriors == 5 && Supports == 3 && Fields == 4 &&
+            ActiveWarriors == 5 && ActiveFields == 4 && ActiveSupports == 0;
+
+        // Nenhuma carta marcada como ativa pode ficar fora do manifesto. Isso
+        // evita que uma unidade em preparacao/futura escape para o pool por
+        // acidente quando um sistema pedir as cartas da faccao.
+        for (const TPair<FName, FNSCardDefinition>& Pair : CardsById)
+        {
+            const FNSCardDefinition& Card = Pair.Value;
+            if (Card.Deck == DeckPair.Key && Card.Availability == ENSCardAvailability::Active)
+                bValid &= SeenIds.Contains(Card.CardId);
+        }
     }
     for (const TPair<FName, FNSCardDefinition>& Pair : CardsById)
     {
@@ -458,10 +494,27 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
         default: break;
         }
     }
-    if (Balance.BaseLevels.Num() == 3)
-        bValid &= Balance.BaseLevels[0].Level == 1 && Balance.BaseLevels[0].SoldierCount == 5 &&
-            Balance.BaseLevels[1].Level == 2 && Balance.BaseLevels[1].SoldierCount == 6 &&
-            Balance.BaseLevels[2].Level == 3 && Balance.BaseLevels[2].SoldierCount == 7;
+    if (Balance.BaseLevels.Num() == 5)
+    {
+        float PreviousRareOrBetterWeight = -1.0f;
+        float PreviousCommonWeight = TNumericLimits<float>::Max();
+        for (int32 Index = 0; Index < Balance.BaseLevels.Num(); ++Index)
+        {
+            const FNSBaseLevelDefinition& Level = Balance.BaseLevels[Index];
+            const float WeightSum = Level.CommonRarityWeight + Level.UncommonRarityWeight +
+                Level.RareRarityWeight + Level.EpicRarityWeight;
+            const float RareOrBetterWeight = Level.RareRarityWeight + Level.EpicRarityWeight;
+            bValid &= Level.Level == Index + 1 && Level.UpgradeCost >= 0 &&
+                Level.SoldierCount == 5 + Index && Level.SoldierStatMultiplier >= 1.0f &&
+                Level.CommonRarityWeight > 0.0f && Level.UncommonRarityWeight > 0.0f &&
+                Level.RareRarityWeight > 0.0f && Level.EpicRarityWeight > 0.0f &&
+                FMath::IsNearlyEqual(WeightSum, 100.0f, 0.01f) &&
+                RareOrBetterWeight > PreviousRareOrBetterWeight &&
+                Level.CommonRarityWeight < PreviousCommonWeight;
+            PreviousRareOrBetterWeight = RareOrBetterWeight;
+            PreviousCommonWeight = Level.CommonRarityWeight;
+        }
+    }
     bValid &= Balance.WarriorDrawWeight > 0.0f && Balance.FieldDrawWeight > 0.0f &&
         Balance.FieldWeightAtLimitMultiplier > 0.0f && Balance.FieldWeightAtLimitMultiplier <= 1.0f;
     if (!bValid) ValidationErrors.Add(TEXT("Cross-file catalog validation failed"));
