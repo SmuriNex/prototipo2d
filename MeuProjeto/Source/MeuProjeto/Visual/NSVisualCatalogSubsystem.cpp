@@ -14,6 +14,15 @@ namespace NSVisualCatalog
     const FLinearColor PharaohBlue(0.12f, 0.72f, 0.78f, 1.0f);
     const FLinearColor SteamCopper(0.72f, 0.36f, 0.14f, 1.0f);
     const FLinearColor SteamCyan(0.18f, 0.78f, 0.90f, 1.0f);
+    const FLinearColor RoundTableBlue(0.16f, 0.38f, 0.86f, 1.0f);
+    const FLinearColor RoundTableSilver(0.72f, 0.78f, 0.88f, 1.0f);
+    const FLinearColor RoundTableGold(0.92f, 0.70f, 0.24f, 1.0f);
+    // Poderosa Família compartilha o mesmo traço 2D de todas as facções;
+    // vinho, verde e dourado mudam a identidade sem mudar a linguagem visual.
+    const FLinearColor FamilyWine(0.48f, 0.10f, 0.16f, 1.0f);
+    const FLinearColor FamilyBeige(0.78f, 0.65f, 0.46f, 1.0f);
+    const FLinearColor FamilyGreen(0.12f, 0.34f, 0.22f, 1.0f);
+    const FLinearColor FamilyGold(0.86f, 0.62f, 0.22f, 1.0f);
 }
 
 void UNSVisualCatalogSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -26,6 +35,13 @@ void UNSVisualCatalogSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
     PharaohArena = LoadTexture(TEXT("Art/Board/Arena_Pharaoh_V4.png"), TEXT("Arena_Pharaoh_V4"));
     SteamArena = LoadTexture(TEXT("Art/Board/Arena_Steam_V4.png"), TEXT("Arena_Steam_V4"));
+    // Arte StyleLocked: aprovada contra a linguagem 2D comum do projeto antes
+    // de entrar no catálogo. Nunca substituímos a versão anterior em silêncio.
+    RoundTableArena = LoadTexture(TEXT("Art/Board/Arena_RoundTable_StyleLocked_V2.png"),
+        TEXT("Arena_RoundTable_StyleLocked_V2"));
+    PowerfulFamilyArena = LoadTexture(
+        TEXT("Art/Board/PowerfulFamily/Arena_PowerfulFamily_StyleLocked_V2.png"),
+        TEXT("Arena_PowerfulFamily_StyleLocked_V2"));
     PharaohUnits = LoadTexture(TEXT("Art/Units/Units_Pharaoh.png"), TEXT("Units_Pharaoh"));
     SteamUnits = LoadTexture(TEXT("Art/Units/Units_Steam.png"), TEXT("Units_Steam"));
     const bool bUseLegacyAtlases = FParse::Param(FCommandLine::Get(),
@@ -54,16 +70,38 @@ void UNSVisualCatalogSubsystem::Initialize(FSubsystemCollectionBase& Collection)
         TEXT("/Game/Art/Units/Flipbooks/Steam/Textures/T_Steam_NewWarriorAnimation.T_Steam_NewWarriorAnimation"),
         TEXT("Art/Units/Steam/Units_Steam_NewWarriors_Isolated_V2.png"),
         TEXT("Units_Steam_NewWarriors_Isolated_V2"), 4, 5);
+    RoundTableUnitAnimations = LoadAnimationAtlas(nullptr,
+        TEXT("Art/Units/RoundTable/Units_RoundTable_Animation_StyleLocked_V3.png"),
+        TEXT("Units_RoundTable_Animation_StyleLocked_V3"), 4, 6);
+    RoundTableNewWarriorAnimations = LoadAnimationAtlas(nullptr,
+        TEXT("Art/Units/RoundTable/Units_RoundTable_NewWarriors_StyleLocked_V3.png"),
+        TEXT("Units_RoundTable_NewWarriors_StyleLocked_V3"), 4, 5);
+    PowerfulFamilyUnitAnimations = LoadAnimationAtlas(nullptr,
+        TEXT("Art/Units/PowerfulFamily/Units_PowerfulFamily_Animation_StyleLocked_V1.png"),
+        TEXT("Units_PowerfulFamily_Animation_StyleLocked_V1"), 4, 6);
+    PowerfulFamilyNewWarriorAnimations = LoadAnimationAtlas(nullptr,
+        TEXT("Art/Units/PowerfulFamily/Units_PowerfulFamily_NewWarriors_StyleLocked_V1.png"),
+        TEXT("Units_PowerfulFamily_NewWarriors_StyleLocked_V1"), 4, 5);
     FieldAtlas = LoadTexture(bUseLegacyAtlases ? TEXT("Art/Fields/Fields_All.png")
         : TEXT("Art/Fields/Fields_All_Isolated_V2.png"),
         bUseLegacyAtlases ? TEXT("Fields_All") : TEXT("Fields_All_Isolated_V2"));
+    RoundTableFieldAtlas = LoadTexture(TEXT("Art/Fields/RoundTable/Fields_RoundTable_StyleLocked_V3.png"),
+        TEXT("Fields_RoundTable_StyleLocked_V3"));
+    PowerfulFamilyFieldAtlas = LoadTexture(
+        TEXT("Art/Fields/PowerfulFamily/Fields_PowerfulFamily_StyleLocked_V1.png"),
+        TEXT("Fields_PowerfulFamily_StyleLocked_V1"));
     ValidateAndNormalizeSpriteAsset(PharaohUnits, TEXT("PharaohUnits"));
     ValidateAndNormalizeSpriteAsset(SteamUnits, TEXT("SteamUnits"));
     ValidateAndNormalizeSpriteAsset(FieldAtlas, TEXT("FieldAtlas"));
+    ValidateAndNormalizeSpriteAsset(RoundTableFieldAtlas, TEXT("RoundTableFieldAtlas"));
+    ValidateAndNormalizeSpriteAsset(PowerfulFamilyFieldAtlas, TEXT("PowerfulFamilyFieldAtlas"));
 
     bPrimaryArtReady = PharaohArena && SteamArena && PharaohUnits && SteamUnits && FieldAtlas &&
         PharaohUnitAnimations && SteamUnitAnimations && PharaohNewWarriorAnimations &&
-        SteamNewWarriorAnimations;
+        SteamNewWarriorAnimations && RoundTableArena && RoundTableUnitAnimations &&
+        RoundTableNewWarriorAnimations && RoundTableFieldAtlas;
+    bPrimaryArtReady &= PowerfulFamilyArena && PowerfulFamilyUnitAnimations &&
+        PowerfulFamilyNewWarriorAnimations && PowerfulFamilyFieldAtlas;
 
     AddUnit(TEXT("unit_base_soldier_pharaoh"), PharaohUnits, 0, 0, NSVisualCatalog::PharaohBlue);
     AddUnit(TEXT("unit_pharaoh_base_soldier"), PharaohUnits, 0, 0, NSVisualCatalog::PharaohBlue);
@@ -139,6 +177,105 @@ void UNSVisualCatalogSubsystem::Initialize(FSubsystemCollectionBase& Collection)
         AddFlipbookSlots(SteamNewIds[Index], TEXT("Steam"));
     }
 
+    // Távola Redonda: a primeira folha contém o Escudeiro + cinco guerreiros;
+    // a segunda contém os cinco restantes. A carta e a unidade usam o mesmo
+    // primeiro frame idle, por isso nunca há troca de identidade no deploy.
+    AddAnimatedUnit(TEXT("unit_round_table_base_soldier"), RoundTableUnitAnimations, 0,
+        NSVisualCatalog::RoundTableBlue);
+    UnitVisuals.Add(TEXT("unit_round_table_base_soldier"), MakeRegion(RoundTableUnitAnimations,
+        0, 0, 4, 6, NSVisualCatalog::RoundTableBlue));
+    AddFlipbookSlots(TEXT("unit_round_table_base_soldier"), TEXT("RoundTable"));
+    AssetSlots.Add(TEXT("unit_base_soldier_round_table"),
+        AssetSlots.FindChecked(TEXT("unit_round_table_base_soldier")));
+    UnitVisuals.Add(TEXT("unit_base_soldier_round_table"),
+        UnitVisuals.FindChecked(TEXT("unit_round_table_base_soldier")));
+    UnitAnimations.Add(TEXT("unit_base_soldier_round_table"),
+        UnitAnimations.FindChecked(TEXT("unit_round_table_base_soldier")));
+
+    const FName RoundTableFrontIds[] = {
+        TEXT("round_table_king_arthur"), TEXT("round_table_sir_lancelot"),
+        TEXT("round_table_merlin"), TEXT("round_table_sir_gawain"),
+        TEXT("round_table_sir_galahad") };
+    const FLinearColor RoundTableFrontAccents[] = {
+        NSVisualCatalog::RoundTableGold, NSVisualCatalog::RoundTableBlue,
+        FLinearColor(0.45f, 0.78f, 1.0f), FLinearColor(0.86f, 0.32f, 0.22f),
+        NSVisualCatalog::RoundTableSilver };
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(RoundTableFrontIds); ++Index)
+    {
+        UnitVisuals.Add(RoundTableFrontIds[Index], MakeRegion(RoundTableUnitAnimations,
+            0, Index + 1, 4, 6, RoundTableFrontAccents[Index]));
+        AddAnimatedUnit(RoundTableFrontIds[Index], RoundTableUnitAnimations,
+            Index + 1, RoundTableFrontAccents[Index], 6);
+        AddFlipbookSlots(RoundTableFrontIds[Index], TEXT("RoundTable"));
+    }
+
+    const FName RoundTableRearIds[] = {
+        TEXT("round_table_sir_percival"), TEXT("round_table_avalon_witch"),
+        TEXT("round_table_black_knight"), TEXT("round_table_royal_archer"),
+        TEXT("round_table_table_guardian") };
+    const FLinearColor RoundTableRearAccents[] = {
+        FLinearColor(0.24f, 0.52f, 0.94f), FLinearColor(0.48f, 0.84f, 1.0f),
+        FLinearColor(0.32f, 0.12f, 0.18f), NSVisualCatalog::RoundTableBlue,
+        NSVisualCatalog::RoundTableSilver };
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(RoundTableRearIds); ++Index)
+    {
+        UnitVisuals.Add(RoundTableRearIds[Index], MakeRegion(RoundTableNewWarriorAnimations,
+            0, Index, 4, 5, RoundTableRearAccents[Index]));
+        AddAnimatedUnit(RoundTableRearIds[Index], RoundTableNewWarriorAnimations,
+            Index, RoundTableRearAccents[Index], 5);
+        AddFlipbookSlots(RoundTableRearIds[Index], TEXT("RoundTable"));
+    }
+
+    // Poderosa Família: primeiro atlas = Soldado da Mansão + cinco papéis;
+    // segundo atlas = cinco papéis restantes. A mesma primeira pose idle é
+    // usada pela carta e pelo ator, mantendo a identidade visual no deploy.
+    AddAnimatedUnit(TEXT("unit_powerful_family_base_soldier"),
+        PowerfulFamilyUnitAnimations, 0, NSVisualCatalog::FamilyWine);
+    UnitVisuals.Add(TEXT("unit_powerful_family_base_soldier"),
+        MakeRegion(PowerfulFamilyUnitAnimations, 0, 0, 4, 6,
+            NSVisualCatalog::FamilyWine));
+    AddFlipbookSlots(TEXT("unit_powerful_family_base_soldier"), TEXT("PowerfulFamily"));
+    AssetSlots.Add(TEXT("unit_base_soldier_powerful_family"),
+        AssetSlots.FindChecked(TEXT("unit_powerful_family_base_soldier")));
+    UnitVisuals.Add(TEXT("unit_base_soldier_powerful_family"),
+        UnitVisuals.FindChecked(TEXT("unit_powerful_family_base_soldier")));
+    UnitAnimations.Add(TEXT("unit_base_soldier_powerful_family"),
+        UnitAnimations.FindChecked(TEXT("unit_powerful_family_base_soldier")));
+
+    const FName FamilyFrontIds[] = {
+        TEXT("powerful_family_don"), TEXT("powerful_family_caporegime"),
+        TEXT("powerful_family_consigliere"), TEXT("powerful_family_gunslinger"),
+        TEXT("powerful_family_bodyguard") };
+    const FLinearColor FamilyFrontAccents[] = {
+        NSVisualCatalog::FamilyGold, NSVisualCatalog::FamilyWine,
+        NSVisualCatalog::FamilyGreen, FLinearColor(0.84f, 0.70f, 0.46f),
+        FLinearColor(0.34f, 0.31f, 0.28f) };
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(FamilyFrontIds); ++Index)
+    {
+        UnitVisuals.Add(FamilyFrontIds[Index], MakeRegion(PowerfulFamilyUnitAnimations,
+            0, Index + 1, 4, 6, FamilyFrontAccents[Index]));
+        AddAnimatedUnit(FamilyFrontIds[Index], PowerfulFamilyUnitAnimations,
+            Index + 1, FamilyFrontAccents[Index], 6);
+        AddFlipbookSlots(FamilyFrontIds[Index], TEXT("PowerfulFamily"));
+    }
+
+    const FName FamilyRearIds[] = {
+        TEXT("powerful_family_shotgunner"), TEXT("powerful_family_infiltrator"),
+        TEXT("powerful_family_demolitionist"), TEXT("powerful_family_underground_medic"),
+        TEXT("powerful_family_smuggler") };
+    const FLinearColor FamilyRearAccents[] = {
+        FLinearColor(0.72f, 0.32f, 0.18f), NSVisualCatalog::FamilyGreen,
+        FLinearColor(0.92f, 0.46f, 0.16f), FLinearColor(0.52f, 0.76f, 0.52f),
+        NSVisualCatalog::FamilyGold };
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(FamilyRearIds); ++Index)
+    {
+        UnitVisuals.Add(FamilyRearIds[Index], MakeRegion(PowerfulFamilyNewWarriorAnimations,
+            0, Index, 4, 5, FamilyRearAccents[Index]));
+        AddAnimatedUnit(FamilyRearIds[Index], PowerfulFamilyNewWarriorAnimations,
+            Index, FamilyRearAccents[Index], 5);
+        AddFlipbookSlots(FamilyRearIds[Index], TEXT("PowerfulFamily"));
+    }
+
     AddField(TEXT("pharaoh_locust_plague"), 0, 0, NSVisualCatalog::PharaohGold);
     AddField(TEXT("pharaoh_quicksand"), 1, 0, NSVisualCatalog::PharaohBlue);
     AddField(TEXT("pharaoh_hieroglyph_pillar"), 2, 0, NSVisualCatalog::PharaohGold);
@@ -147,6 +284,22 @@ void UNSVisualCatalogSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     AddField(TEXT("steam_mortar"), 1, 1, NSVisualCatalog::SteamCopper);
     AddField(TEXT("steam_giant_electromagnet"), 2, 1, NSVisualCatalog::SteamCyan);
     AddField(TEXT("steam_rail_cannon"), 3, 1, FLinearColor(0.92f, 0.40f, 0.14f));
+    AddField(TEXT("round_table_camelot_banner"), RoundTableFieldAtlas, 0, 0, 4, 1,
+        NSVisualCatalog::RoundTableBlue);
+    AddField(TEXT("round_table_round_table"), RoundTableFieldAtlas, 1, 0, 4, 1,
+        NSVisualCatalog::RoundTableGold);
+    AddField(TEXT("round_table_avalon_mist"), RoundTableFieldAtlas, 2, 0, 4, 1,
+        FLinearColor(0.42f, 0.86f, 1.0f));
+    AddField(TEXT("round_table_excalibur_stone"), RoundTableFieldAtlas, 3, 0, 4, 1,
+        NSVisualCatalog::RoundTableGold);
+    AddField(TEXT("powerful_family_car_barricade"), PowerfulFamilyFieldAtlas, 0, 0, 4, 1,
+        NSVisualCatalog::FamilyWine);
+    AddField(TEXT("powerful_family_speakeasy"), PowerfulFamilyFieldAtlas, 1, 0, 4, 1,
+        NSVisualCatalog::FamilyGold);
+    AddField(TEXT("powerful_family_lookout_post"), PowerfulFamilyFieldAtlas, 2, 0, 4, 1,
+        NSVisualCatalog::FamilyGreen);
+    AddField(TEXT("powerful_family_explosives_depot"), PowerfulFamilyFieldAtlas, 3, 0, 4, 1,
+        FLinearColor(0.88f, 0.40f, 0.12f));
 
     PharaohBaseVisual = PharaohArena
         ? FNSVisualRegion{PharaohArena, FVector2D(0.0f, 0.04f), FVector2D(0.29f, 0.90f),
@@ -155,6 +308,14 @@ void UNSVisualCatalogSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     SteamBaseVisual = SteamArena
         ? FNSVisualRegion{SteamArena, FVector2D(0.0f, 0.03f), FVector2D(0.28f, 0.92f),
             NSVisualCatalog::SteamCyan, false}
+        : FallbackVisual;
+    RoundTableBaseVisual = RoundTableArena
+        ? FNSVisualRegion{RoundTableArena, FVector2D(0.0f, 0.07f), FVector2D(0.30f, 0.87f),
+            NSVisualCatalog::RoundTableBlue, false}
+        : FallbackVisual;
+    PowerfulFamilyBaseVisual = PowerfulFamilyArena
+        ? FNSVisualRegion{PowerfulFamilyArena, FVector2D(0.0f, 0.06f), FVector2D(0.30f, 0.88f),
+            NSVisualCatalog::FamilyWine, false}
         : FallbackVisual;
 
     UE_LOG(LogTemp, Display, TEXT("VISUAL_CATALOG_READY: PrimaryArt=%s Units=%d Fields=%d"),
@@ -215,16 +376,26 @@ UTexture2D* UNSVisualCatalogSubsystem::LoadTexture(const FString& RelativePath, 
 UTexture2D* UNSVisualCatalogSubsystem::LoadAnimationAtlas(const TCHAR* AssetObjectPath,
     const FString& SourcePath, const TCHAR* DebugName, const int32 Columns, const int32 Rows)
 {
-    UTexture2D* Texture = AssetObjectPath && *AssetObjectPath
+    const bool bHasAssetObjectPath = AssetObjectPath && *AssetObjectPath;
+    UTexture2D* Texture = bHasAssetObjectPath
         ? LoadObject<UTexture2D>(nullptr, AssetObjectPath) : nullptr;
     if (!IsAnimationAtlasUsable(Texture, Columns, Rows))
     {
         const int32 Width = Texture ? Texture->GetSizeX() : 0;
         const int32 Height = Texture ? Texture->GetSizeY() : 0;
-        UE_LOG(LogTemp, Warning,
-            TEXT("SPRITE_ATLAS_REJECTED: Asset=%s Texture=%s Size=%dx%d Grid=%dx%d Reason=InvalidFrameResolution; loading source PNG"),
-            DebugName, Texture ? *Texture->GetPathName() : TEXT("None"), Width, Height,
-            Columns, Rows);
+        if (bHasAssetObjectPath)
+        {
+            UE_LOG(LogTemp, Warning,
+                TEXT("SPRITE_ATLAS_REJECTED: Asset=%s Texture=%s Size=%dx%d Grid=%dx%d Reason=InvalidFrameResolution; loading source PNG"),
+                DebugName, Texture ? *Texture->GetPathName() : TEXT("None"), Width, Height,
+                Columns, Rows);
+        }
+        else
+        {
+            UE_LOG(LogTemp, Display,
+                TEXT("SPRITE_ATLAS_SOURCE_LOAD: Asset=%s Grid=%dx%d"),
+                DebugName, Columns, Rows);
+        }
         Texture = LoadTexture(SourcePath, DebugName);
     }
     if (!IsAnimationAtlasUsable(Texture, Columns, Rows))
@@ -284,8 +455,15 @@ void UNSVisualCatalogSubsystem::AddUnit(const FName Id, UTexture2D* Texture,
 void UNSVisualCatalogSubsystem::AddField(const FName Id, const int32 Column,
     const int32 Row, const FLinearColor& Accent)
 {
-    FieldVisuals.Add(Id, FieldAtlas
-        ? MakeRegion(FieldAtlas, Column, Row, 4, 2, Accent)
+    AddField(Id, FieldAtlas, Column, Row, 4, 2, Accent);
+}
+
+void UNSVisualCatalogSubsystem::AddField(const FName Id, UTexture2D* Texture,
+    const int32 Column, const int32 Row, const int32 Columns, const int32 Rows,
+    const FLinearColor& Accent)
+{
+    FieldVisuals.Add(Id, Texture
+        ? MakeRegion(Texture, Column, Row, Columns, Rows, Accent)
         : FallbackVisual);
 }
 
@@ -337,7 +515,11 @@ const FNSVisualRegion& UNSVisualCatalogSubsystem::GetUnitVisual(const FName Visu
     {
         const FName Key = Theme == ENSDeckTheme::SteamAge
             ? FName(TEXT("unit_base_soldier_steam"))
-            : FName(TEXT("unit_base_soldier_pharaoh"));
+            : (Theme == ENSDeckTheme::RoundTable
+                ? FName(TEXT("unit_base_soldier_round_table"))
+                : (Theme == ENSDeckTheme::PowerfulFamily
+                    ? FName(TEXT("unit_base_soldier_powerful_family"))
+                    : FName(TEXT("unit_base_soldier_pharaoh"))));
         if (const FNSVisualRegion* Found = UnitVisuals.Find(Key)) return *Found;
     }
     if (VisualId.ToString().StartsWith(TEXT("unit_enemy_")))
@@ -368,7 +550,11 @@ const FNSUnitAnimationSet& UNSVisualCatalogSubsystem::GetUnitAnimation(
     {
         const FName Key = Theme == ENSDeckTheme::SteamAge
             ? FName(TEXT("unit_base_soldier_steam"))
-            : FName(TEXT("unit_base_soldier_pharaoh"));
+            : (Theme == ENSDeckTheme::RoundTable
+                ? FName(TEXT("unit_base_soldier_round_table"))
+                : (Theme == ENSDeckTheme::PowerfulFamily
+                    ? FName(TEXT("unit_base_soldier_powerful_family"))
+                    : FName(TEXT("unit_base_soldier_pharaoh"))));
         if (const FNSUnitAnimationSet* Found = UnitAnimations.Find(Key)) return *Found;
     }
     if (VisualId.ToString().StartsWith(TEXT("unit_enemy_")))
@@ -408,11 +594,20 @@ const FNSVisualRegion& UNSVisualCatalogSubsystem::GetCardVisual(const FName Visu
 
 const FNSVisualRegion& UNSVisualCatalogSubsystem::GetBaseVisual(const ENSDeckTheme Theme) const
 {
-    return Theme == ENSDeckTheme::SteamAge ? SteamBaseVisual : PharaohBaseVisual;
+    switch (Theme)
+    {
+    case ENSDeckTheme::SteamAge: return SteamBaseVisual;
+    case ENSDeckTheme::RoundTable: return RoundTableBaseVisual;
+    case ENSDeckTheme::PowerfulFamily: return PowerfulFamilyBaseVisual;
+    case ENSDeckTheme::LandsOfPharaoh:
+    default: return PharaohBaseVisual;
+    }
 }
 
 UTexture2D* UNSVisualCatalogSubsystem::GetArenaTexture(const ENSDeckTheme Theme) const
 {
-    UTexture2D* Texture = Theme == ENSDeckTheme::SteamAge ? SteamArena : PharaohArena;
+    UTexture2D* Texture = Theme == ENSDeckTheme::SteamAge ? SteamArena
+        : (Theme == ENSDeckTheme::RoundTable ? RoundTableArena
+            : (Theme == ENSDeckTheme::PowerfulFamily ? PowerfulFamilyArena : PharaohArena));
     return Texture ? Texture : FallbackTexture.Get();
 }

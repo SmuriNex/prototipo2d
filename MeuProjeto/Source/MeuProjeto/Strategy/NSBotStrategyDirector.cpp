@@ -28,6 +28,35 @@ FName UNSBotStrategyDirector::ChooseDirective(const TArray<FNSWarCouncilDirectiv
     return Best;
 }
 
+FGuid UNSBotStrategyDirector::ChooseDirectiveTarget(const FNSWarCouncilDirective& Directive,
+    const FNSPersistentPlayerBoardState& Board) const
+{
+    if (!Directive.bRequiresWarriorTarget)
+    {
+        return FGuid();
+    }
+
+    const FNSPersistentUnitState* Best = nullptr;
+    for (const FNSPersistentUnitState& Warrior : Board.Warriors)
+    {
+        if (Warrior.Kind != ENSBoardUnitKind::Warrior || !Warrior.InstanceId.IsValid())
+        {
+            continue;
+        }
+
+        if (!Best ||
+            (Warrior.bChampion && !Best->bChampion) ||
+            (Warrior.bChampion == Best->bChampion && Warrior.Level > Best->Level) ||
+            (Warrior.bChampion == Best->bChampion && Warrior.Level == Best->Level &&
+                Warrior.InstanceId.ToString(EGuidFormats::Digits)
+                    < Best->InstanceId.ToString(EGuidFormats::Digits)))
+        {
+            Best = &Warrior;
+        }
+    }
+    return Best ? Best->InstanceId : FGuid();
+}
+
 FName UNSBotStrategyDirector::ChooseSpecialization(const FNSCardDefinition& Warrior,
     const FNSPersistentPlayerBoardState& Board) const
 {

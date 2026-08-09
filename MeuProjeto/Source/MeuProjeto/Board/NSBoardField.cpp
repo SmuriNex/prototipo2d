@@ -184,6 +184,31 @@ void ANSBoardField::Tick(const float DeltaSeconds)
         }
         return;
     }
+    if (Ability == ENSCardAbility::RoundTableAvalonMist)
+    {
+        // Magia territorial ofensiva: reduz mobilidade, cadência e alcance
+        // enquanto o inimigo permanece na névoa. Nenhuma decisão de alvo vem
+        // do VFX; o efeito é aplicado diretamente na unidade afetada.
+        TArray<ANSBoardUnit*> Enemies;
+        const float Radius = ScaledParameter(TEXT("radius"), 1.30f);
+        GetEnemiesInRadius(Radius, Enemies);
+        for (ANSBoardUnit* Enemy : Enemies)
+        {
+            Enemy->ApplyCombatDebuff(Parameter(TEXT("slow_multiplier"), 0.88f),
+                Parameter(TEXT("attack_interval_multiplier"), 1.12f),
+                Parameter(TEXT("debuff_duration"), 0.30f));
+            Enemy->ApplyCombatRangeDebuff(Parameter(TEXT("range_multiplier"), 0.82f),
+                Parameter(TEXT("debuff_duration"), 0.30f));
+        }
+        if (!Enemies.IsEmpty())
+        {
+            ++ActivationCount;
+            if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
+                Effects->EmitNamed(TEXT("camelot_avalon_mist"), ENSVisualEffectType::Steam,
+                    GetBoardPosition(), GetBoardPosition(), 0.80f, 0.0f, Radius);
+        }
+        return;
+    }
 
     Cooldown -= DeltaSeconds;
     if (Cooldown <= 0.0f)
@@ -200,6 +225,11 @@ float ANSBoardField::Parameter(const FName Name, const float Fallback) const
 {
     const float* Value = Parameters.Find(Name);
     return Value ? *Value : Fallback;
+}
+
+float ANSBoardField::GetAbilityParameter(const FName Name, const float Fallback) const
+{
+    return Parameter(Name, Fallback);
 }
 
 float ANSBoardField::ScaledParameter(const FName Name, const float Fallback) const
@@ -225,6 +255,20 @@ void ANSBoardField::GetEnemiesInRadius(const float Radius, TArray<ANSBoardUnit*>
     for (ANSBoardUnit* Enemy : Enemies)
         if (Enemy && FVector2D::Distance(Position,
             FVector2D(Enemy->GetVisualColumn(), Enemy->GetVisualRow())) <= Radius) OutEnemies.Add(Enemy);
+}
+
+void ANSBoardField::GetAlliesInRadius(const float Radius, TArray<ANSBoardUnit*>& OutAllies) const
+{
+    OutAllies.Reset();
+    if (!CombatCoordinator.IsValid()) return;
+    TArray<ANSBoardUnit*> Units;
+    CombatCoordinator->GetUnits(Units);
+    const FVector2D Position = GetBoardPosition();
+    for (ANSBoardUnit* Unit : Units)
+        if (Unit && Unit->IsUnitAlive() && Unit->GetUnitTeam() == OwningTeam &&
+            FVector2D::Distance(Position,
+                FVector2D(Unit->GetVisualColumn(), Unit->GetVisualRow())) <= Radius)
+            OutAllies.Add(Unit);
 }
 
 void ANSBoardField::QueueDirectImpact(ANSBoardUnit* Target, const float Damage,
@@ -308,9 +352,9 @@ void ANSBoardField::ActivatePulse()
         ? Catalog->GetBalance().SteamMortarPulledDamageBonus : 0.15f;
     TArray<ANSBoardUnit*> Enemies;
     CombatCoordinator->GetEnemies(OwningTeam, Enemies);
-    if (Enemies.IsEmpty()) return;
     const FVector2D Position = GetBoardPosition();
-    const float Damage = BaseDamage * LevelMultiplier * PermanentDamageMultiplier;
+    const float Damage = (BaseDamage > 0.0f ? BaseDamage : Parameter(TEXT("pulse_damage"), 0.0f)) *
+        LevelMultiplier * PermanentDamageMultiplier;
     bool bActivated = false;
 
     if (Ability == ENSCardAbility::HieroglyphPillar)
@@ -415,6 +459,143 @@ void ANSBoardField::ActivatePulse()
                     false, NSCombatImpactTiming::RailCannonChargeSeconds);
             }
     }
+    else if (Ability == ENSCardAbility::RoundTableCamelotBanner)
+    {
+        TArray<ANSBoardUnit*> Allies;
+        const float Radius = ScaledParameter(TEXT("radius"), 1.45f);
+        GetAlliesInRadius(Radius, Allies);
+        const float Duration = Parameter(TEXT("buff_duration"), 1.15f);
+        const float AttackSpeed = FMath::Max(0.1f,
+            Parameter(TEXT("attack_speed_multiplier"), 1.10f));
+        for (ANSBoardUnit* Ally : Allies)
+            Ally->ApplyTemporaryBuff(Parameter(TEXT("move_multiplier"), 1.05f),
+                1.0f / AttackSpeed, Duration);
+        bActivated = !Allies.IsEmpty();
+        if (bActivated)
+            if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
+                Effects->EmitNamed(TEXT("camelot_banner_aura"), ENSVisualEffectType::Buff,
+                    Position, Position, 0.84f, 0.0f, Radius);
+    }
+    else if (Ability == ENSCardAbility::RoundTableRoundTable)
+    {
+        // A Mesa reforça formações: o modificador de sinergia é recalculado no
+        // coordenador; aqui ela fornece uma proteção periódica observável.
+        TArray<ANSBoardUnit*> Allies;
+        const float Radius = ScaledParameter(TEXT("radius"), 1.35f);
+        GetAlliesInRadius(Radius, Allies);
+        const float Shield = ScaledParameter(TEXT("shield_amount"), 3.0f);
+        for (ANSBoardUnit* Ally : Allies)
+            Ally->ApplyShield(Shield);
+        bActivated = !Allies.IsEmpty();
+        if (bActivated)
+            if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
+                Effects->EmitNamed(TEXT("camelot_round_table_aura"), ENSVisualEffectType::GuardianAura,
+                    Position, Position, 0.86f, 0.0f, Radius);
+    }
+    else if (Ability == ENSCardAbility::RoundTableExcaliburStone)
+    {
+        const float Radius = ScaledParameter(TEXT("radius"), 1.35f);
+        GetEnemiesInRadius(Radius, Enemies);
+        const float PulseDamage = Damage > 0.0f ? Damage :
+            ScaledParameter(TEXT("pulse_damage"), 16.0f);
+        for (ANSBoardUnit* Enemy : Enemies)
+            Enemy->ReceiveFieldDamage(PulseDamage, this);
+
+        TArray<ANSBoardUnit*> Allies;
+        GetAlliesInRadius(Radius, Allies);
+        const float AllyShield = ScaledParameter(TEXT("ally_shield_amount"), 2.5f);
+        for (ANSBoardUnit* Ally : Allies)
+            Ally->ApplyShield(AllyShield);
+        bActivated = !Enemies.IsEmpty() || !Allies.IsEmpty();
+        if (bActivated)
+            if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
+                Effects->EmitNamed(TEXT("camelot_excalibur_stone_pulse"),
+                    ENSVisualEffectType::PillarWave, Position, Position, 0.68f, 0.0f, Radius);
+    }
+    else if (Ability == ENSCardAbility::PowerfulFamilyCarBarricade)
+    {
+        bActivated = true;
+        if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
+            Effects->EmitNamed(TEXT("family_barricade_cover"), ENSVisualEffectType::GuardianAura,
+                Position, Position, 0.72f, 0.0f, ScaledParameter(TEXT("radius"), 1.20f));
+    }
+    else if (Ability == ENSCardAbility::PowerfulFamilySpeakeasy)
+    {
+        TArray<ANSBoardUnit*> Allies;
+        const float Radius = ScaledParameter(TEXT("radius"), 1.30f);
+        GetAlliesInRadius(Radius, Allies);
+        const float Duration = FMath::Max(0.5f, Parameter(TEXT("pulse_interval"), 2.10f));
+        const float AttackSpeed = FMath::Max(1.0f,
+            Parameter(TEXT("attack_speed_multiplier"), 1.10f));
+        for (ANSBoardUnit* Ally : Allies)
+        {
+            Ally->HealUnit(ScaledParameter(TEXT("heal_amount"), 4.0f), nullptr);
+            Ally->ApplyTemporaryBuff(1.0f, 1.0f / AttackSpeed, Duration);
+        }
+        bActivated = !Allies.IsEmpty();
+        if (bActivated)
+            if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
+                Effects->EmitNamed(TEXT("family_speakeasy_morale"), ENSVisualEffectType::Heal,
+                    Position, Position, 0.78f, 0.0f, Radius);
+    }
+    else if (Ability == ENSCardAbility::PowerfulFamilyWatchPost)
+    {
+        TArray<ANSBoardUnit*> Allies;
+        const float Radius = ScaledParameter(TEXT("radius"), 1.55f);
+        GetAlliesInRadius(Radius, Allies);
+        for (ANSBoardUnit* Ally : Allies)
+            Ally->ApplyCombatRangeBuff(Parameter(TEXT("range_bonus"), 0.42f),
+                Parameter(TEXT("reveal_interval"), 1.80f));
+
+        ANSBoardUnit* Nearest = nullptr;
+        float NearestDistance = TNumericLimits<float>::Max();
+        for (ANSBoardUnit* Enemy : Enemies)
+        {
+            const float CandidateDistance = FVector2D::Distance(Position,
+                FVector2D(Enemy->GetVisualColumn(), Enemy->GetVisualRow()));
+            if (Enemy->IsUnitAlive() && CandidateDistance < NearestDistance)
+            {
+                Nearest = Enemy;
+                NearestDistance = CandidateDistance;
+            }
+        }
+        if (Nearest)
+            Nearest->ApplyTargetMark(Parameter(TEXT("priority_damage_multiplier"), 1.13f),
+                Parameter(TEXT("mark_duration"), 2.80f));
+        bActivated = !Allies.IsEmpty() || Nearest != nullptr;
+        if (bActivated)
+            if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
+                Effects->EmitNamed(TEXT("family_lookout_mark"), ENSVisualEffectType::Critical,
+                    Position, Nearest ? FVector2D(Nearest->GetVisualColumn(), Nearest->GetVisualRow()) : Position,
+                    0.66f, 0.0f, Radius);
+    }
+    else if (Ability == ENSCardAbility::PowerfulFamilyExplosiveDepot)
+    {
+        const float Radius = ScaledParameter(TEXT("splash_radius"), 1.22f);
+        ANSBoardUnit* Target = nullptr;
+        for (ANSBoardUnit* Enemy : Enemies)
+            if (Enemy && Enemy->IsUnitAlive() &&
+                (!Target || FVector2D::DistSquared(Position,
+                    FVector2D(Enemy->GetVisualColumn(), Enemy->GetVisualRow())) <
+                    FVector2D::DistSquared(Position,
+                        FVector2D(Target->GetVisualColumn(), Target->GetVisualRow()))))
+                Target = Enemy;
+        if (Target)
+        {
+            const FVector2D TargetPosition(Target->GetVisualColumn(), Target->GetVisualRow());
+            QueueAreaImpact(TargetPosition,
+                Damage > 0.0f ? Damage : ScaledParameter(TEXT("blast_damage"), 32.0f), Radius,
+                Parameter(TEXT("detonation_delay"), 1.0f), 0.0f);
+            Target->ApplyCombatDebuff(1.0f,
+                Parameter(TEXT("debuff_attack_interval_multiplier"), 1.13f),
+                Parameter(TEXT("debuff_duration"), 1.80f));
+            bActivated = true;
+            if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
+                Effects->EmitNamed(TEXT("family_explosives_depot"), ENSVisualEffectType::Mortar,
+                    Position, TargetPosition, Parameter(TEXT("detonation_delay"), 1.0f),
+                    1.20f, Radius);
+        }
+    }
     else if (Ability == ENSCardAbility::GuardianStatue)
     {
         bActivated = true;
@@ -428,13 +609,21 @@ void ANSBoardField::ActivatePulse()
 
 float ANSBoardField::GetGuardianReductionFor(const ANSBoardUnit* Unit) const
 {
-    if (!bCombatActive || Ability != ENSCardAbility::GuardianStatue || !Unit || !Unit->IsUnitAlive() ||
+    const bool bProtectiveStructure = Ability == ENSCardAbility::GuardianStatue ||
+        Ability == ENSCardAbility::RoundTableRoundTable ||
+        Ability == ENSCardAbility::PowerfulFamilyCarBarricade;
+    if (!bCombatActive || !bProtectiveStructure || !Unit || !Unit->IsUnitAlive() ||
         Unit->GetUnitTeam() != OwningTeam)
         return 0.0f;
-    const float Radius = ScaledParameter(TEXT("radius"), 1.4f);
+    const float Radius = ScaledParameter(TEXT("radius"),
+        Ability == ENSCardAbility::RoundTableRoundTable ? 1.35f :
+        Ability == ENSCardAbility::PowerfulFamilyCarBarricade ? 1.20f : 1.4f);
     return FVector2D::Distance(GetBoardPosition(),
         FVector2D(Unit->GetVisualColumn(), Unit->GetVisualRow())) <= Radius
-        ? FMath::Clamp(Parameter(TEXT("damage_reduction"), 0.2f) * FMath::Sqrt(LevelMultiplier), 0.0f, 0.6f)
+        ? FMath::Clamp(Parameter(TEXT("damage_reduction"),
+            Ability == ENSCardAbility::RoundTableRoundTable ? 0.08f :
+            Ability == ENSCardAbility::PowerfulFamilyCarBarricade ? 0.12f : 0.2f) *
+            FMath::Sqrt(LevelMultiplier), 0.0f, 0.6f)
         : 0.0f;
 }
 
@@ -526,7 +715,15 @@ void ANSBoardField::RecalculateHealth(const bool bRestoreHealth)
 int32 ANSBoardField::GetAffectedTargetCount() const
 {
     TArray<ANSBoardUnit*> Affected;
-    GetEnemiesInRadius(GetEffectRadius(), Affected);
+    const float Radius = GetEffectRadius();
+    if (Ability == ENSCardAbility::RoundTableCamelotBanner ||
+        Ability == ENSCardAbility::RoundTableRoundTable ||
+        Ability == ENSCardAbility::PowerfulFamilyCarBarricade ||
+        Ability == ENSCardAbility::PowerfulFamilySpeakeasy ||
+        Ability == ENSCardAbility::PowerfulFamilyWatchPost)
+        GetAlliesInRadius(Radius, Affected);
+    else
+        GetEnemiesInRadius(Radius, Affected);
     return Affected.Num();
 }
 

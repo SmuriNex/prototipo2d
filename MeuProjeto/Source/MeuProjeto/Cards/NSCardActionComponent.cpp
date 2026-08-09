@@ -87,6 +87,10 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
         PendingPermanentWarriorBuff = FNSBuffInstance();
         PendingPermanentWarriorBuff.Modifiers.AttackMultiplier = 1.0f;
     }
+    if (Mode)
+    {
+        Mode->ApplyCouncilEffectsToLocalUnit(Unit, true);
+    }
     OutMessage = FString::Printf(TEXT("%s entrou no campo | -%d Ouro"),
         *Definition->DisplayName, Definition->GoldCost);
     UE_LOG(LogTemp, Display,
@@ -238,6 +242,10 @@ bool UNSCardActionComponent::TryPlaceField(const int32 HandIndex, const int32 Ro
         if (Mode->GetCombatCoordinator()) Mode->GetCombatCoordinator()->UnregisterField(Field);
         Field->Destroy(); return false;
     }
+    if (Mode)
+    {
+        Mode->ApplyCouncilEffectsToLocalField(Field);
+    }
     OutMessage = FString::Printf(TEXT("%s colocado NV %d | -%d Ouro"),
         *Definition->DisplayName, Card.Level, Definition->GoldCost);
     UE_LOG(LogTemp, Display, TEXT("FIELD_CARD_PLACED_SUCCESS: Card=%s Level=%d Row=%d Column=%d"),
@@ -286,6 +294,7 @@ bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardU
     FString& OutMessage)
 {
     ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(GetOwner());
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     ANSBoardPlayerState* State = Controller ? Controller->GetPlayerState<ANSBoardPlayerState>() : nullptr;
     ANSMatchGameState* MatchState = GetWorld()
         ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
@@ -323,6 +332,10 @@ bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardU
         TargetUnit->RestoreLevelForTransaction(PreviousLevel);
         State->AddGold(SourceCost);
         OutMessage = TEXT("Falha na fusao; estado anterior restaurado"); return false;
+    }
+    if (Mode)
+    {
+        Mode->ApplyCouncilEffectsToLocalUnit(TargetUnit, false);
     }
     const FNSCardDefinition* Definition = Deck->GetCardDefinition(Upgraded);
     OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d no campo | -%d Ouro"),
@@ -390,6 +403,11 @@ bool UNSCardActionComponent::TryMergeIntoField(const int32 SourceIndex, ANSBoard
         State->AddGold(SourceCost);
         OutMessage = TEXT("Falha na fusao; Campo e carta foram preservados");
         return false;
+    }
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (Mode)
+    {
+        Mode->ApplyCouncilEffectsToLocalField(TargetField);
     }
     const FNSCardDefinition* Definition = Deck->GetCardDefinition(Upgraded);
     OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d no campo | -%d Ouro"),
@@ -503,6 +521,11 @@ int32 UNSCardActionComponent::CalculateSaleValue(const FGuid& InstanceId) const
         ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
     float Ratio = Catalog && Catalog->IsCatalogValid()
         ? Catalog->GetBalance().SellRefundRatio : 0.5f;
+    if (const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr)
+    {
+        Ratio = Mode->GetLocalCouncilSellRefundRatio(Ratio);
+    }
     return FMath::Max(1, FMath::FloorToInt(
         static_cast<float>(Definition->GoldCost * Card->CopiesRepresented) * Ratio));
 }
@@ -535,6 +558,7 @@ bool UNSCardActionComponent::TrySellUnit(ANSBoardUnit* Unit, FString& OutMessage
         PlayerState->ReturnChampionToken(Unit->GetSourceCardInstanceId());
         Unit->SetChampion(false);
     }
+    Mode->ClearCouncilTargetForLocal(Unit->GetSourceCardInstanceId());
     Unit->ClearPermanentBuffs();
     Mode->GetBoardState()->UnregisterUnit(Unit);
     Mode->GetCombatCoordinator()->UnregisterUnit(Unit);
@@ -569,6 +593,7 @@ bool UNSCardActionComponent::TrySellField(ANSBoardField* Field, FString& OutMess
         OutMessage = TEXT("Venda invalida; Campo e Ouro preservados");
         return false;
     }
+    Mode->ClearCouncilTargetForLocal(Field->GetSourceCardInstanceId());
     Mode->GetBoardState()->UnregisterField(Field);
     Mode->GetCombatCoordinator()->UnregisterField(Field);
     PlayerState->AddGold(Value);

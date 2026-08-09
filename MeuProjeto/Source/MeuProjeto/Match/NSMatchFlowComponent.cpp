@@ -1,13 +1,14 @@
 #include "Match/NSMatchFlowComponent.h"
 
 #include "Core/NSMatchGameState.h"
+#include "Engine/World.h"
 #include "TimerManager.h"
 
 UNSMatchFlowComponent::UNSMatchFlowComponent()
 {
     PrimaryComponentTick.bCanEverTick = false;
     WarCouncilRounds.Reset();
-    WarMarketRounds = { 5, 9, 13 };
+    WarMarketRounds.Reset();
 }
 
 void UNSMatchFlowComponent::Configure(const FNSGameplayBalance& Balance)
@@ -16,15 +17,19 @@ void UNSMatchFlowComponent::Configure(const FNSGameplayBalance& Balance)
     CombatDuration = Balance.CombatDuration;
     ResolutionDuration = Balance.ResolutionDuration;
     MatchEndedDuration = Balance.MatchEndedDuration;
-    WarCouncilDuration = 0.0f;
-    WarMarketDuration = Balance.WarMarketDuration;
-    WarCouncilRounds.Reset();
-    if (!Balance.WarMarketRounds.IsEmpty()) WarMarketRounds = Balance.WarMarketRounds;
+    WarCouncilDuration = FMath::Max(1.0f, Balance.WarCouncilDuration);
+    WarCouncilRounds = Balance.WarCouncilRounds;
+    // O enum de fase permanece apenas para compatibilidade de artefatos
+    // antigos. Nenhuma partida agenda Mercado.
+    WarMarketRounds.Reset();
 }
 
 ENSStrategicEvent UNSMatchFlowComponent::GetEventAfterRound(const int32 CompletedRound) const
 {
-    if (WarMarketRounds.Contains(CompletedRound)) return ENSStrategicEvent::WarMarket;
+    if (WarCouncilRounds.Contains(CompletedRound))
+        return ENSStrategicEvent::WarCouncil;
+    // Mercado de Guerra removido do fluxo ativo. A verificacao explicita evita
+    // que um arquivo de dados legado consiga reintroduzir essa fase.
     return ENSStrategicEvent::None;
 }
 
@@ -36,7 +41,7 @@ float UNSMatchFlowComponent::GetDuration(const ENSMatchPhase Phase) const
     case ENSMatchPhase::Combat: return CombatDuration;
     case ENSMatchPhase::Resolution: return ResolutionDuration;
     case ENSMatchPhase::WarCouncil: return WarCouncilDuration;
-    case ENSMatchPhase::WarMarket: return WarMarketDuration;
+    case ENSMatchPhase::WarMarket: return 0.0f;
     case ENSMatchPhase::MatchEnded: return MatchEndedDuration;
     default: return 0.0f;
     }

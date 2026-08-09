@@ -122,6 +122,25 @@ void UNSCombatCoordinatorComponent::RecalculateSynergies()
         const float DeltaColumn = Ranged->GetVisualColumn() - Guard->GetVisualColumn();
         return Guard->IsInvasionAttacker() ? DeltaColumn > -0.15f : DeltaColumn < 0.15f;
     };
+    auto NearField = [&Balance](const ANSBoardUnit* Unit, const ANSBoardField* Field)
+    {
+        return Unit && Field && Unit->GetUnitTeam() == Field->GetOwningTeam() &&
+            FVector2D::Distance(FVector2D(Unit->GetVisualColumn(), Unit->GetVisualRow()),
+                FVector2D(Field->GetGridColumn(), Field->GetGridRow())) <= Balance.SynergyProximityRange;
+    };
+    auto IsIsolated = [&LiveUnits](const ANSBoardUnit* Candidate, const float Radius)
+    {
+        if (!Candidate || !Candidate->IsUnitAlive()) return false;
+        const FVector2D CandidatePosition(Candidate->GetVisualColumn(), Candidate->GetVisualRow());
+        return !LiveUnits.ContainsByPredicate([Candidate, CandidatePosition, Radius]
+            (const ANSBoardUnit* Other)
+        {
+            return Other && Other != Candidate && Other->IsUnitAlive() &&
+                Other->GetUnitTeam() == Candidate->GetUnitTeam() &&
+                FVector2D::Distance(CandidatePosition,
+                    FVector2D(Other->GetVisualColumn(), Other->GetVisualRow())) <= Radius;
+        });
+    };
 
     for (ANSBoardUnit* Unit : LiveUnits)
     {
@@ -191,7 +210,137 @@ void UNSCombatCoordinatorComponent::RecalculateSynergies()
                             1.0f / (1.0f + Balance.SteamWorkerColossusBonus));
                     Activate(TEXT("OPERARIO + COLOSSO")); break;
                 }
+
+        // Távola Redonda: sinergias pequenas de 5-15%, orientadas por formação
+        // e não por combos obrigatórios. Todas usam a mesma regra de proximidade
+        // do sistema atual e são recalculadas quando alguém se move/morre.
+        if (Unit->GetAbility() == ENSCardAbility::RoundTableArthurCleave)
+            for (ANSBoardUnit* Other : LiveUnits)
+                if (Other != Unit && Other->GetAbility() == ENSCardAbility::RoundTableTableGuardian &&
+                    Near(Unit, Other))
+                {
+                    Unit->AddSynergyModifier(TEXT("ArthurGuardian"), 1.08f);
+                    Other->AddSynergyModifier(TEXT("ArthurGuardian"), 1.0f, 0.90f);
+                    Activate(TEXT("ARTHUR + GUARDIÃO")); break;
+                }
+        if (Unit->GetAbility() == ENSCardAbility::RoundTableMerlinWard)
+            for (const TWeakObjectPtr<ANSBoardField>& Entry : Fields)
+                if (const ANSBoardField* Field = Entry.Get(); Field && Field->IsAlive() &&
+                    Field->GetAbility() == ENSCardAbility::RoundTableAvalonMist && NearField(Unit, Field))
+                {
+                    Unit->AddSynergyModifier(TEXT("MerlinAvalon"), 1.0f, 1.0f, 1.0f, 1.12f);
+                    Activate(TEXT("MERLIN + AVALON")); break;
+                }
+        if (Unit->GetAbility() == ENSCardAbility::RoundTableGalahadGrail)
+            for (const TWeakObjectPtr<ANSBoardField>& Entry : Fields)
+                if (const ANSBoardField* Field = Entry.Get(); Field && Field->IsAlive() &&
+                    (Field->GetAbility() == ENSCardAbility::RoundTableCamelotBanner ||
+                        Field->GetAbility() == ENSCardAbility::RoundTableRoundTable) && NearField(Unit, Field))
+                {
+                    Unit->AddSynergyModifier(TEXT("GalahadStructure"), 1.0f, 0.92f, 1.0f, 1.10f);
+                    Activate(TEXT("GALAHAD + ESTRUTURA")); break;
+                }
+        if (Unit->GetAbility() == ENSCardAbility::RoundTableLancelotDuel)
+        {
+            const bool bIsolatedEnemy = LiveUnits.ContainsByPredicate([&IsIsolated, Unit](const ANSBoardUnit* Enemy)
+            {
+                return Enemy && Enemy->GetUnitTeam() != Unit->GetUnitTeam() &&
+                    IsIsolated(Enemy, 1.05f);
+            });
+            if (bIsolatedEnemy)
+            {
+                Unit->AddSynergyModifier(TEXT("LancelotIsolated"), 1.10f, 1.0f, 1.0f,
+                    1.0f, 0.04f);
+                Activate(TEXT("LANCELOT + ALVO ISOLADO"));
+            }
+        }
+        if (Unit->GetAbility() == ENSCardAbility::RoundTableRoyalArcher)
+            for (ANSBoardUnit* Other : LiveUnits)
+                if (Other != Unit && Other->GetCombatRole() == ENSCombatRole::Tank && Near(Unit, Other))
+                {
+                    Unit->AddSynergyModifier(TEXT("RoyalArcherTank"), 1.08f, 1.0f, 1.0f,
+                        1.0f, 0.05f);
+                    Activate(TEXT("ARQUEIRO + TANQUE")); break;
+                }
+        if (Unit->GetAbility() == ENSCardAbility::RoundTableGawainSolar)
+            for (ANSBoardUnit* Other : LiveUnits)
+                if (Other != Unit && Other->GetAbility() == ENSCardAbility::RoundTableArthurCleave &&
+                    Near(Unit, Other))
+                {
+                    Unit->AddSynergyModifier(TEXT("GawainArthur"), 1.0f, 0.90f);
+                    Other->AddSynergyModifier(TEXT("GawainArthur"), 1.0f, 1.0f, 0.92f);
+                    Activate(TEXT("GAWAIN + ARTHUR")); break;
+                }
+
+        // Poderosa Familia: bonus pequenos e legiveis, sempre opcionais.
+        if (Unit->GetAbility() == ENSCardAbility::PowerfulFamilyDonCommand)
+            for (ANSBoardUnit* Other : LiveUnits)
+                if (Other != Unit && Near(Unit, Other) &&
+                    Other->GetAbility() == ENSCardAbility::PowerfulFamilyCaporegimeCommand)
+                {
+                    Unit->AddSynergyModifier(TEXT("DonCaporegime"), 1.08f);
+                    Other->AddSynergyModifier(TEXT("DonCaporegime"), 1.06f, 0.94f);
+                    Activate(TEXT("DON + CAPOREGIME")); break;
+                }
+        if (Unit->GetAbility() == ENSCardAbility::PowerfulFamilyConsigliereMark)
+            for (ANSBoardUnit* Other : LiveUnits)
+                if (Other != Unit && Near(Unit, Other) &&
+                    Other->GetAbility() == ENSCardAbility::PowerfulFamilyDonCommand)
+                {
+                    Unit->AddSynergyModifier(TEXT("ConsigliereDon"), 1.08f, 1.0f, 0.94f);
+                    Activate(TEXT("CONSIGLIERE + DON")); break;
+                }
+        if (Unit->GetAbility() == ENSCardAbility::PowerfulFamilyBodyguardIntercept)
+            for (ANSBoardUnit* Other : LiveUnits)
+                if (Other != Unit && Near(Unit, Other) &&
+                    Other->GetAbility() == ENSCardAbility::PowerfulFamilyDonCommand)
+                {
+                    Unit->AddSynergyModifier(TEXT("BodyguardDon"), 1.0f, 0.88f);
+                    Other->AddSynergyModifier(TEXT("BodyguardDon"), 1.0f, 0.94f);
+                    Activate(TEXT("GUARDA-COSTAS + DON")); break;
+                }
+        if (Unit->GetAbility() == ENSCardAbility::PowerfulFamilyInfiltratorAmbush)
+        {
+            const bool bMarkedEnemy = LiveUnits.ContainsByPredicate([Unit](const ANSBoardUnit* Enemy)
+            { return Enemy && Enemy->GetUnitTeam() != Unit->GetUnitTeam() && Enemy->IsTargetMarked(); });
+            if (bMarkedEnemy)
+            {
+                Unit->AddSynergyModifier(TEXT("InfiltratorMarked"), 1.12f, 1.0f, 0.94f);
+                Activate(TEXT("INFILTRADOR + ALVO MARCADO"));
+            }
+        }
+        if (Unit->GetAbility() == ENSCardAbility::PowerfulFamilyDemolitionistBlast)
+            for (const TWeakObjectPtr<ANSBoardField>& Entry : Fields)
+                if (const ANSBoardField* Field = Entry.Get(); Field && Field->IsAlive() &&
+                    Field->GetAbility() == ENSCardAbility::PowerfulFamilyCarBarricade && NearField(Unit, Field))
+                {
+                    Unit->AddSynergyModifier(TEXT("DemolitionBarricade"), 1.10f, 0.95f);
+                    Activate(TEXT("DEMOLIDOR + BARRICADA")); break;
+                }
+        if (Unit->GetAbility() == ENSCardAbility::PowerfulFamilyUndergroundMedic)
+            for (ANSBoardUnit* Other : LiveUnits)
+                if (Other != Unit && Near(Unit, Other) && Other->GetCombatRole() == ENSCombatRole::Bruiser)
+                {
+                    Unit->AddSynergyModifier(TEXT("MedicBruiser"), 1.0f, 1.0f, 0.94f, 1.12f);
+                    Activate(TEXT("MEDICO + BRUTAMONTES")); break;
+                }
     }
+
+    // A Mesa da Távola é uma estrutura de apoio: ela reforça qualquer aliado
+    // dentro da formação, inclusive quando os seis pares acima não estão ativos.
+    for (const TWeakObjectPtr<ANSBoardField>& Entry : Fields)
+        if (const ANSBoardField* Field = Entry.Get(); Field && Field->IsAlive() &&
+            Field->GetAbility() == ENSCardAbility::RoundTableRoundTable)
+            for (ANSBoardUnit* Unit : LiveUnits)
+                if (NearField(Unit, Field))
+                {
+                    Unit->AddSynergyModifier(TEXT("RoundTableFormation"),
+                        Field->GetAbilityParameter(TEXT("synergy_damage_multiplier"), 1.05f),
+                        Field->GetAbilityParameter(TEXT("synergy_damage_taken_multiplier"), 0.94f),
+                        1.0f / FMath::Max(0.1f, Field->GetAbilityParameter(
+                            TEXT("synergy_attack_speed_multiplier"), 1.05f)));
+                    Activate(TEXT("MESA DA TÁVOLA"));
+                }
 
     for (ANSBoardUnit* Unit : LiveUnits)
         if (Unit->GetAbility() == ENSCardAbility::RaAreaHeal)
@@ -268,6 +417,27 @@ void UNSCombatCoordinatorComponent::RecalculateSynergies()
         ENSCardAbility::BoilerWorker, ENSCardAbility::CoalColossus);
     AddStatus(TEXT("CARRUAGEM + AREIA"), TEXT("Controle da Areia amplifica o impacto da Carruagem."),
         ENSCardAbility::DesertChariotPush, ENSCardAbility::Quicksand, true);
+    AddStatus(TEXT("ARTHUR + GUARDIÃO"),
+        TEXT("Arthur causa +8% dano; o Guardião recebe 10% menos dano quando juntos."),
+        ENSCardAbility::RoundTableArthurCleave, ENSCardAbility::RoundTableTableGuardian);
+    AddStatus(TEXT("MERLIN + AVALON"),
+        TEXT("A Névoa de Avalon fortalece em 12% as proteções de Merlin próximo."),
+        ENSCardAbility::RoundTableMerlinWard, ENSCardAbility::RoundTableAvalonMist, true);
+    AddStatus(TEXT("GALAHAD + ESTRUTURA"),
+        TEXT("Galahad próximo de uma estrutura recebe resistência e cura 10% mais."),
+        ENSCardAbility::RoundTableGalahadGrail, ENSCardAbility::RoundTableCamelotBanner, true);
+    AddStatus(TEXT("GAWAIN + ARTHUR"),
+        TEXT("Gawain recebe 10% de resistência e Arthur ataca 8% mais rápido em formação."),
+        ENSCardAbility::RoundTableGawainSolar, ENSCardAbility::RoundTableArthurCleave);
+    AddStatus(TEXT("DON + CAPOREGIME"), TEXT("Comando próximo reforça dano e resistência."),
+        ENSCardAbility::PowerfulFamilyDonCommand, ENSCardAbility::PowerfulFamilyCaporegimeCommand);
+    AddStatus(TEXT("CONSIGLIERE + DON"), TEXT("Planos do Consigliere aceleram a pressão do Don."),
+        ENSCardAbility::PowerfulFamilyConsigliereMark, ENSCardAbility::PowerfulFamilyDonCommand);
+    AddStatus(TEXT("GUARDA-COSTAS + DON"), TEXT("Ambos recebem proteção enquanto mantêm formação."),
+        ENSCardAbility::PowerfulFamilyBodyguardIntercept, ENSCardAbility::PowerfulFamilyDonCommand);
+    AddStatus(TEXT("DEMOLIDOR + BARRICADA"), TEXT("Cobertura próxima reforça o Demolidor."),
+        ENSCardAbility::PowerfulFamilyDemolitionistBlast,
+        ENSCardAbility::PowerfulFamilyCarBarricade, true);
     auto AddConditionalStatus = [this, &LiveUnits](const TCHAR* Id, const TCHAR* Description,
         const ENSCardAbility Protagonist, TFunctionRef<bool()> IsConditionMet)
     {
@@ -295,8 +465,53 @@ void UNSCombatCoordinatorComponent::RecalculateSynergies()
     AddConditionalStatus(TEXT("SOLDADOR + ALVO PESADO"),
         TEXT("Soldador causa mais dano contra alvo de muita Vida."), ENSCardAbility::ArmoredWelder,
         [&LiveUnits]() { return LiveUnits.ContainsByPredicate([](const ANSBoardUnit* Unit)
-            { return Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Enemy &&
+        { return Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Enemy &&
                 Unit->GetMaxHealth() >= 140.0f; }); });
+    AddConditionalStatus(TEXT("LANCELOT + ALVO ISOLADO"),
+        TEXT("Lancelot causa +10% dano e ganha crítico contra uma unidade separada."),
+        ENSCardAbility::RoundTableLancelotDuel, [&LiveUnits, &IsIsolated]()
+        {
+            return LiveUnits.ContainsByPredicate([&IsIsolated](const ANSBoardUnit* Unit)
+            {
+                return Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Enemy &&
+                    IsIsolated(Unit, 1.05f);
+            });
+        });
+    AddConditionalStatus(TEXT("ARQUEIRO + TANQUE"),
+        TEXT("Arqueiro Real próximo de um Tanque recebe +8% dano e +5% crítico."),
+        ENSCardAbility::RoundTableRoyalArcher, [&LiveUnits, &Near]()
+        {
+            return LiveUnits.ContainsByPredicate([&LiveUnits, &Near](const ANSBoardUnit* Archer)
+            {
+                if (!Archer || Archer->GetUnitTeam() != ENSBoardUnitTeam::Player ||
+                    Archer->GetAbility() != ENSCardAbility::RoundTableRoyalArcher) return false;
+                return LiveUnits.ContainsByPredicate([Archer, &Near](const ANSBoardUnit* Other)
+                {
+                    return Other && Other != Archer && Other->GetCombatRole() == ENSCombatRole::Tank &&
+                        Near(Archer, Other);
+                });
+            });
+        });
+    AddConditionalStatus(TEXT("INFILTRADOR + ALVO MARCADO"),
+        TEXT("O Infiltrador ganha dano e cadência contra um alvo marcado."),
+        ENSCardAbility::PowerfulFamilyInfiltratorAmbush, [&LiveUnits]()
+        {
+            return LiveUnits.ContainsByPredicate([](const ANSBoardUnit* Unit)
+            { return Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Enemy && Unit->IsTargetMarked(); });
+        });
+    AddConditionalStatus(TEXT("MEDICO + BRUTAMONTES"),
+        TEXT("O Médico cura mais e age mais rápido próximo de um Brutamontes."),
+        ENSCardAbility::PowerfulFamilyUndergroundMedic, [&LiveUnits, &Near]()
+        {
+            return LiveUnits.ContainsByPredicate([&LiveUnits, &Near](const ANSBoardUnit* Medic)
+            {
+                if (!Medic || Medic->GetUnitTeam() != ENSBoardUnitTeam::Player ||
+                    Medic->GetAbility() != ENSCardAbility::PowerfulFamilyUndergroundMedic) return false;
+                return LiveUnits.ContainsByPredicate([Medic, &Near](const ANSBoardUnit* Other)
+                { return Other && Other != Medic && Other->GetCombatRole() == ENSCombatRole::Bruiser &&
+                    Near(Medic, Other); });
+            });
+        });
     FNSSynergyStatus MagnetMortar;
     MagnetMortar.Id = TEXT("ELETROIMA + MORTEIRO");
     MagnetMortar.DisplayName = TEXT("ELETROIMA + MORTEIRO");
@@ -318,6 +533,32 @@ void UNSCombatCoordinatorComponent::RecalculateSynergies()
     MagnetMortar.bActive = ActiveSynergies.Contains(MagnetMortar.Id);
     if (MagnetMortar.Current > 0 || MagnetMortar.bActive)
         SynergyStatuses.Add(MoveTemp(MagnetMortar));
+
+    FNSSynergyStatus RoundTableFormation;
+    RoundTableFormation.Id = TEXT("MESA DA TÁVOLA");
+    RoundTableFormation.DisplayName = TEXT("MESA DA TÁVOLA");
+    RoundTableFormation.Description = TEXT("Aliados em formação recebem +10% dano, 9% resistência e 8% cadência.");
+    const ANSBoardField* PlayerRoundTable = nullptr;
+    for (const TWeakObjectPtr<ANSBoardField>& Entry : Fields)
+        if (const ANSBoardField* Field = Entry.Get(); Field && Field->IsAlive() &&
+            Field->GetOwningTeam() == ENSBoardUnitTeam::Player &&
+            Field->GetAbility() == ENSCardAbility::RoundTableRoundTable)
+        {
+            PlayerRoundTable = Field;
+            RoundTableFormation.Contributors.Add(Field->GetSourceCardInstanceId());
+            break;
+        }
+    if (PlayerRoundTable)
+        for (const ANSBoardUnit* Unit : LiveUnits)
+            if (Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Player && NearField(Unit, PlayerRoundTable))
+            {
+                RoundTableFormation.Contributors.Add(Unit->GetSourceCardInstanceId());
+                break;
+            }
+    RoundTableFormation.Current = RoundTableFormation.Contributors.Num();
+    RoundTableFormation.bActive = ActiveSynergies.Contains(RoundTableFormation.Id);
+    if (RoundTableFormation.Current > 0 || RoundTableFormation.bActive)
+        SynergyStatuses.Add(MoveTemp(RoundTableFormation));
 
     if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
     {
@@ -381,6 +622,21 @@ ANSBoardUnit* UNSCombatCoordinatorComponent::SelectTarget(const ANSBoardUnit* Re
             break;
         default:
             break;
+        }
+        if (Requester->GetAbility() == ENSCardAbility::RoundTableLancelotDuel)
+        {
+            bool bCandidateIsolated = true;
+            const FVector2D CandidatePosition(Candidate->GetVisualColumn(), Candidate->GetVisualRow());
+            for (const TWeakObjectPtr<ANSBoardUnit>& OtherEntry : Units)
+                if (const ANSBoardUnit* Other = OtherEntry.Get(); Other && Other != Candidate &&
+                    Other->IsUnitAlive() && Other->GetUnitTeam() == Candidate->GetUnitTeam() &&
+                    FVector2D::Distance(CandidatePosition,
+                        FVector2D(Other->GetVisualColumn(), Other->GetVisualRow())) <= 1.05f)
+                {
+                    bCandidateIsolated = false;
+                    break;
+                }
+            if (bCandidateIsolated) Score -= 2.40f;
         }
         if (Score < BestScore) { BestScore = Score; Result = Candidate; }
     }

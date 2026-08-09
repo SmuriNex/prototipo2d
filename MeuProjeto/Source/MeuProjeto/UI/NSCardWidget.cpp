@@ -110,9 +110,16 @@ void UNSCardWidget::Configure(const FNSCardInstance* Card, const FNSCardDefiniti
     }
     if (InnerFrame)
     {
+        // Fundos preservam a mesma leitura escura de carta em todas as facções;
+        // apenas a temperatura varia. Isso impede que uma nova coleção pareça
+        // pertencer a outro jogo.
         const FLinearColor Base = Theme == ENSDeckTheme::SteamAge
             ? FLinearColor(0.055f, 0.065f, 0.075f, 0.98f)
-            : FLinearColor(0.095f, 0.065f, 0.025f, 0.98f);
+            : (Theme == ENSDeckTheme::RoundTable
+                ? FLinearColor(0.035f, 0.060f, 0.105f, 0.98f)
+                : (Theme == ENSDeckTheme::PowerfulFamily
+                    ? FLinearColor(0.090f, 0.030f, 0.040f, 0.98f)
+                    : FLinearColor(0.095f, 0.065f, 0.025f, 0.98f)));
         InnerFrame->SetBrushColor(Base);
     }
     if (NameText) NameText->SetText(FText::FromString(Definition->DisplayName));
@@ -168,12 +175,24 @@ FLinearColor UNSCardWidget::TypeColor(const ENSCardType Type, const ENSDeckTheme
 {
     if (Type == ENSCardType::Support)
         return Theme == ENSDeckTheme::SteamAge
-            ? FLinearColor(0.18f, 0.76f, 0.92f) : FLinearColor(0.18f, 0.72f, 0.84f);
+            ? FLinearColor(0.18f, 0.76f, 0.92f)
+            : (Theme == ENSDeckTheme::RoundTable
+                ? FLinearColor(0.54f, 0.82f, 0.96f)
+                : (Theme == ENSDeckTheme::PowerfulFamily
+                    ? FLinearColor(0.82f, 0.64f, 0.28f) : FLinearColor(0.18f, 0.72f, 0.84f)));
     if (Type == ENSCardType::Field)
         return Theme == ENSDeckTheme::SteamAge
-            ? FLinearColor(0.72f, 0.40f, 0.18f) : FLinearColor(0.64f, 0.72f, 0.22f);
+            ? FLinearColor(0.72f, 0.40f, 0.18f)
+            : (Theme == ENSDeckTheme::RoundTable
+                ? FLinearColor(0.36f, 0.70f, 0.88f)
+                : (Theme == ENSDeckTheme::PowerfulFamily
+                    ? FLinearColor(0.22f, 0.62f, 0.36f) : FLinearColor(0.64f, 0.72f, 0.22f)));
     return Theme == ENSDeckTheme::SteamAge
-        ? FLinearColor(0.82f, 0.35f, 0.18f) : FLinearColor(0.96f, 0.66f, 0.16f);
+        ? FLinearColor(0.82f, 0.35f, 0.18f)
+        : (Theme == ENSDeckTheme::RoundTable
+            ? FLinearColor(0.92f, 0.70f, 0.24f)
+            : (Theme == ENSDeckTheme::PowerfulFamily
+                ? FLinearColor(0.74f, 0.18f, 0.24f) : FLinearColor(0.96f, 0.66f, 0.16f)));
 }
 
 FText UNSCardWidget::TypeLabel(const ENSCardType Type)

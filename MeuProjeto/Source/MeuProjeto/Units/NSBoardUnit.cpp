@@ -31,10 +31,19 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
 
     AttackCooldown = FMath::Max(0.0f, AttackCooldown - DeltaSeconds);
     CombatDebuffRemaining = FMath::Max(0.0f, CombatDebuffRemaining - DeltaSeconds);
+    CombatRangeDebuffRemaining = FMath::Max(0.0f, CombatRangeDebuffRemaining - DeltaSeconds);
+    TargetMarkRemaining = FMath::Max(0.0f, TargetMarkRemaining - DeltaSeconds);
     RootRemaining = FMath::Max(0.0f, RootRemaining - DeltaSeconds);
     ControlResistanceRemaining = FMath::Max(0.0f, ControlResistanceRemaining - DeltaSeconds);
     RecentlyPulledRemaining = FMath::Max(0.0f, RecentlyPulledRemaining - DeltaSeconds);
     if (ControlResistanceRemaining <= 0.0f) ControlDurationMultiplier = 1.0f;
+    if (CombatRangeDebuffRemaining <= 0.0f) CombatRangeMultiplier = 1.0f;
+    if (TargetMarkRemaining <= 0.0f) TargetMarkDamageTakenMultiplier = 1.0f;
+    if (AbilityCombatDamageRemaining > 0.0f)
+    {
+        AbilityCombatDamageRemaining = FMath::Max(0.0f, AbilityCombatDamageRemaining - DeltaSeconds);
+        if (AbilityCombatDamageRemaining <= 0.0f) AbilityCombatDamageMultiplier = 1.0f;
+    }
     if (ForcedMovementRemaining > 0.0f)
     {
         const float Step = FMath::Min(ForcedMovementRemaining, DeltaSeconds);
@@ -90,9 +99,13 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
     const float EffectiveMoveSpeed = MoveSpeed * (TemporaryBuffRemaining > 0.0f
         ? TemporaryMoveMultiplier : 1.0f) *
         (CombatDebuffRemaining > 0.0f ? CombatMoveMultiplier : 1.0f);
+    const float FamilyRangeMultiplier = Ability == ENSCardAbility::PowerfulFamilySmugglerArsenal
+        ? GetAbilityParameter(TEXT("range_multiplier"), 1.12f) : 1.0f;
+    const float EffectiveAttackRange = AttackRange * FamilyRangeMultiplier *
+        (CombatRangeDebuffRemaining > 0.0f ? CombatRangeMultiplier : 1.0f);
     const bool bKeepsDistance = CombatRole == ENSCombatRole::Ranged ||
         CombatRole == ENSCombatRole::Support;
-    const float PreferredRange = GetAbilityParameter(TEXT("preferred_range"), AttackRange * 0.82f);
+    const float PreferredRange = GetAbilityParameter(TEXT("preferred_range"), EffectiveAttackRange * 0.82f);
     if (bKeepsDistance && Distance < PreferredRange * 0.62f && RootRemaining <= 0.0f)
     {
         const FVector2D RetreatDirection = (-ToTarget).GetSafeNormal();
@@ -103,14 +116,35 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
         bMovedDuringCombat = true;
         return;
     }
-    if (Distance <= AttackRange)
+    if (Distance <= EffectiveAttackRange)
     {
         if (AttackCooldown <= 0.0f)
         {
             float EffectiveDamage = Kind == ENSBoardUnitKind::Soldier
                 ? AttackDamage * static_cast<float>(GetActiveMemberCount())
                 : AttackDamage * ActiveCombatAttackMultiplier;
-            EffectiveDamage *= ChampionAttackMultiplier * SynergyDamageMultiplier;
+            EffectiveDamage *= ChampionAttackMultiplier * SynergyDamageMultiplier *
+                AbilityCombatDamageMultiplier * ArthurKillDamageMultiplier;
+            if (!bAttackField && Ability == ENSCardAbility::RoundTableLancelotDuel)
+            {
+                bool bTargetIsolated = true;
+                if (CombatCoordinator.IsValid())
+                {
+                    TArray<ANSBoardUnit*> Enemies;
+                    CombatCoordinator->GetEnemies(Team, Enemies);
+                    const FVector2D DuelTargetPosition(Target->GetVisualColumn(), Target->GetVisualRow());
+                    const float IsolationRadius = GetAbilityParameter(TEXT("isolation_radius"), 1.05f);
+                    bTargetIsolated = !Enemies.ContainsByPredicate([Target, DuelTargetPosition, IsolationRadius]
+                        (const ANSBoardUnit* Other)
+                    {
+                        return Other && Other != Target && Other->IsUnitAlive() &&
+                            FVector2D::Distance(DuelTargetPosition,
+                                FVector2D(Other->GetVisualColumn(), Other->GetVisualRow())) <= IsolationRadius;
+                    });
+                }
+                if (bTargetIsolated)
+                    EffectiveDamage *= GetAbilityParameter(TEXT("duel_damage_multiplier"), 1.15f);
+            }
             if (!bAttackField && Ability == ENSCardAbility::AnubisSpear)
             {
                 EffectiveDamage += Target->GetMaxHealth() *
@@ -121,16 +155,76 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
             }
             if (!bAttackField && Ability == ENSCardAbility::SootSaboteur && CombatAttackCount == 0)
                 EffectiveDamage *= 1.0f + GetAbilityParameter(TEXT("opening_blast_ratio"), 0.35f);
+            if (!bAttackField && Ability == ENSCardAbility::PowerfulFamilyCaporegimeCommand &&
+                CombatCoordinator.IsValid())
+            {
+                TArray<ANSBoardUnit*> Allies;
+                CombatCoordinator->GetAllies(this, Allies);
+                const float Radius = GetAbilityParameter(TEXT("nearby_ally_radius"), 1.20f);
+                const bool bHasNearbyAlly = Allies.ContainsByPredicate([this, Radius](const ANSBoardUnit* Ally)
+                {
+                    return Ally && Ally != this && Ally->IsUnitAlive() &&
+                        FVector2D::Distance(FVector2D(VisualColumn, VisualRow),
+                            FVector2D(Ally->GetVisualColumn(), Ally->GetVisualRow())) <= Radius;
+                });
+                if (bHasNearbyAlly)
+                    EffectiveDamage *= GetAbilityParameter(TEXT("street_fight_damage_multiplier"), 1.14f);
+            }
+            if (!bAttackField && Ability == ENSCardAbility::PowerfulFamilyInfiltratorAmbush)
+            {
+                if (CombatAttackCount == 0)
+                    EffectiveDamage *= GetAbilityParameter(TEXT("opening_damage_multiplier"), 1.35f);
+                if (Target && (Target->GetCombatRole() == ENSCombatRole::Ranged ||
+                    Target->GetCombatRole() == ENSCombatRole::Support))
+                    EffectiveDamage *= GetAbilityParameter(TEXT("backline_damage_multiplier"), 1.28f);
+                if (Target && Target->GetHealth() / FMath::Max(1.0f, Target->GetMaxHealth()) <=
+                    GetAbilityParameter(TEXT("execute_threshold"), 0.24f))
+                    EffectiveDamage *= 1.25f;
+            }
+            if (Ability == ENSCardAbility::PowerfulFamilySmugglerArsenal)
+            {
+                EffectiveDamage *= GetAbilityParameter(TEXT("adaptive_damage_multiplier"), 1.14f);
+                EffectiveDamage *= Distance <= EffectiveAttackRange * 0.55f
+                    ? GetAbilityParameter(TEXT("close_damage_multiplier"), 1.18f)
+                    : 1.0f + GetAbilityParameter(TEXT("long_range_bonus"), 0.34f) * 0.25f;
+            }
+            if (bAttackField && Ability == ENSCardAbility::PowerfulFamilyDemolitionistBlast)
+                EffectiveDamage *= GetAbilityParameter(TEXT("field_damage_multiplier"), 1.40f);
             bool bCritical = false;
-            const float AbilityCritChance = Ability == ENSCardAbility::BastetCritical
-                ? GetAbilityParameter(TEXT("critical_chance"), 0.35f) : 0.0f;
+            float AbilityCritChance = 0.0f;
+            float AbilityCritMultiplier = 2.0f;
+            if (Ability == ENSCardAbility::BastetCritical)
+            {
+                AbilityCritChance = GetAbilityParameter(TEXT("critical_chance"), 0.35f);
+                AbilityCritMultiplier = GetAbilityParameter(TEXT("critical_multiplier"), 2.0f);
+            }
+            else if (Ability == ENSCardAbility::RoundTableLancelotDuel)
+            {
+                AbilityCritChance = GetAbilityParameter(TEXT("duel_crit_chance"), 0.16f);
+                AbilityCritMultiplier = GetAbilityParameter(TEXT("duel_crit_multiplier"), 1.75f);
+            }
+            else if (Ability == ENSCardAbility::RoundTableRoyalArcher)
+            {
+                AbilityCritChance = GetAbilityParameter(TEXT("critical_chance"), 0.14f);
+                AbilityCritMultiplier = GetAbilityParameter(TEXT("critical_multiplier"), 1.70f);
+            }
+            else if (Ability == ENSCardAbility::PowerfulFamilyGunslingerPrecision)
+            {
+                AbilityCritChance = GetAbilityParameter(TEXT("critical_chance"), 0.14f);
+                AbilityCritMultiplier = GetAbilityParameter(TEXT("critical_multiplier"), 2.0f);
+                EffectiveDamage *= GetAbilityParameter(TEXT("precision_damage_multiplier"), 1.20f);
+                if (!bAttackField && Target &&
+                    Target->GetHealth() / FMath::Max(1.0f, Target->GetMaxHealth()) <=
+                        GetAbilityParameter(TEXT("execute_threshold"), 0.22f))
+                    EffectiveDamage *= 1.20f;
+            }
             if (CombatRandom.FRand() <= AbilityCritChance + PermanentCritChanceBonus +
-                    ((Target && (Target->IsRooted() || Target->IsSlowed()))
+                    ((Target && (Target->IsRooted() || Target->IsSlowed()) ||
+                        Ability == ENSCardAbility::RoundTableRoyalArcher ||
+                        Ability == ENSCardAbility::RoundTableLancelotDuel)
                         ? SynergyCritChanceBonus : 0.0f))
             {
-                EffectiveDamage *= (Ability == ENSCardAbility::BastetCritical
-                    ? GetAbilityParameter(TEXT("critical_multiplier"), 2.0f) : 2.0f) *
-                    PermanentCritDamageMultiplier;
+                EffectiveDamage *= AbilityCritMultiplier * PermanentCritDamageMultiplier;
                 bCritical = true;
             }
             else if (Ability == ENSCardAbility::NileFireArrow)
@@ -142,6 +236,17 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
             {
                 EffectiveDamage *= GetAbilityParameter(TEXT("high_health_bonus"), 1.10f);
             }
+            if (!bAttackField && Ability == ENSCardAbility::RoundTablePercivalPierce)
+            {
+                EffectiveDamage = (EffectiveDamage + Target->GetMaxHealth() *
+                    GetAbilityParameter(TEXT("max_health_damage_ratio"), 0.030f)) *
+                    GetAbilityParameter(TEXT("pierce_damage_multiplier"), 1.0f);
+            }
+            if (!bAttackField && Ability == ENSCardAbility::RoundTableRoyalArcher)
+            {
+                EffectiveDamage *= GetAbilityParameter(TEXT("precision_damage_multiplier"), 1.08f);
+            }
+            const bool bTargetAliveBeforeHit = !bAttackField && Target && Target->IsUnitAlive();
             if (bAttackField)
             {
                 FieldTarget->ReceiveUnitDamage(
@@ -227,6 +332,227 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
                 if (Wounded)
                     Wounded->HealUnit(GetAbilityParameter(TEXT("heal_amount"), 5.0f) * UnitLevel, this);
             }
+            if (!bAttackField && Ability == ENSCardAbility::PowerfulFamilyDonCommand &&
+                Target->IsUnitAlive())
+            {
+                Target->ApplyTargetMark(
+                    GetAbilityParameter(TEXT("marked_target_damage_multiplier"), 1.08f),
+                    GetAbilityParameter(TEXT("mark_duration"), 2.60f));
+            }
+            if (!bAttackField && Ability == ENSCardAbility::PowerfulFamilyConsigliereMark &&
+                Target->IsUnitAlive())
+            {
+                Target->ApplyTargetMark(GetAbilityParameter(TEXT("mark_damage_multiplier"), 1.12f),
+                    GetAbilityParameter(TEXT("mark_duration"), 2.80f));
+                Target->ApplyCombatDebuff(1.0f,
+                    GetAbilityParameter(TEXT("enemy_attack_interval_multiplier"), 1.12f),
+                    GetAbilityParameter(TEXT("mark_duration"), 2.80f));
+            }
+            if (!bAttackField && Ability == ENSCardAbility::PowerfulFamilyShotgunnerCone &&
+                CombatCoordinator.IsValid())
+            {
+                TArray<ANSBoardUnit*> Enemies;
+                CombatCoordinator->GetEnemies(Team, Enemies);
+                const float Radius = GetAbilityParameter(TEXT("cone_radius"), 1.05f);
+                int32 ExtraHits = 0;
+                for (ANSBoardUnit* Enemy : Enemies)
+                {
+                    if (!Enemy || Enemy == Target || !Enemy->IsUnitAlive() || ExtraHits >= 2 ||
+                        FVector2D::Distance(TargetPosition,
+                            FVector2D(Enemy->GetVisualColumn(), Enemy->GetVisualRow())) > Radius)
+                        continue;
+                    Enemy->ReceiveUnitDamage(EffectiveDamage *
+                        GetAbilityParameter(TEXT("cone_damage_ratio"), 0.72f), this);
+                    ++ExtraHits;
+                }
+            }
+            if (!bAttackField && Ability == ENSCardAbility::PowerfulFamilyDemolitionistBlast &&
+                CombatCoordinator.IsValid())
+            {
+                TArray<ANSBoardUnit*> Enemies;
+                CombatCoordinator->GetEnemies(Team, Enemies);
+                const float Radius = GetAbilityParameter(TEXT("splash_radius"), 1.0f);
+                for (ANSBoardUnit* Enemy : Enemies)
+                    if (Enemy && Enemy != Target && Enemy->IsUnitAlive() &&
+                        FVector2D::Distance(TargetPosition,
+                            FVector2D(Enemy->GetVisualColumn(), Enemy->GetVisualRow())) <= Radius)
+                        Enemy->ReceiveUnitDamage(EffectiveDamage *
+                            GetAbilityParameter(TEXT("splash_damage_ratio"), 0.72f), this);
+            }
+            if (!bAttackField && Ability == ENSCardAbility::PowerfulFamilyUndergroundMedic &&
+                CombatCoordinator.IsValid())
+            {
+                TArray<ANSBoardUnit*> Allies;
+                CombatCoordinator->GetAllies(this, Allies);
+                ANSBoardUnit* Wounded = nullptr;
+                const float Radius = GetAbilityParameter(TEXT("heal_radius"), 1.10f);
+                for (ANSBoardUnit* Ally : Allies)
+                    if (Ally && Ally->IsUnitAlive() && Ally->GetHealth() < Ally->GetMaxHealth() &&
+                        FVector2D::Distance(CurrentPosition,
+                            FVector2D(Ally->GetVisualColumn(), Ally->GetVisualRow())) <= Radius &&
+                        (!Wounded || Ally->GetHealth() / Ally->GetMaxHealth() <
+                            Wounded->GetHealth() / Wounded->GetMaxHealth()))
+                        Wounded = Ally;
+                if (Wounded)
+                {
+                    Wounded->HealUnit(GetAbilityParameter(TEXT("heal_amount"), 11.0f) *
+                        FMath::Sqrt(static_cast<float>(UnitLevel)), this);
+                    Wounded->ApplyTemporaryBuff(1.0f,
+                        1.0f / GetAbilityParameter(TEXT("stim_attack_speed_multiplier"), 1.12f), 1.5f);
+                }
+            }
+            if (!bAttackField && Ability == ENSCardAbility::RoundTableArthurCleave &&
+                CombatCoordinator.IsValid())
+            {
+                // Excalibur acerta o alvo principal e corta uma pequena formação
+                // atrás dele. O dano secundário continua passando pelo mesmo
+                // caminho de dano das unidades, sem evento visual determinando o hit.
+                TArray<ANSBoardUnit*> Enemies;
+                CombatCoordinator->GetEnemies(Team, Enemies);
+                const float CleaveRadius = GetAbilityParameter(TEXT("cleave_radius"), 1.05f);
+                const float CleaveRatio = GetAbilityParameter(TEXT("cleave_ratio"), 0.52f);
+                const int32 CleaveTargets = FMath::Max(1, FMath::RoundToInt(
+                    GetAbilityParameter(TEXT("cleave_targets"), 2.0f)));
+                int32 CleaveHits = 0;
+                for (ANSBoardUnit* Enemy : Enemies)
+                {
+                    if (!Enemy || Enemy == Target || !Enemy->IsUnitAlive() ||
+                        FVector2D::Distance(TargetPosition,
+                            FVector2D(Enemy->GetVisualColumn(), Enemy->GetVisualRow())) > CleaveRadius)
+                    {
+                        continue;
+                    }
+                    Enemy->ReceiveUnitDamage(EffectiveDamage * CleaveRatio, this);
+                    ++CleaveHits;
+                    if (CleaveHits >= CleaveTargets) break;
+                }
+                if (CleaveHits > 0)
+                    if (UNSVisualEffectSubsystem* Effects = GetWorld()
+                        ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+                        Effects->EmitNamed(TEXT("camelot_excalibur_cleave"),
+                            ENSVisualEffectType::MeleeSlash, CurrentPosition, TargetPosition,
+                            0.34f, 0.0f, 1.0f + 0.16f * CleaveHits);
+
+                if (bTargetAliveBeforeHit && !Target->IsUnitAlive())
+                {
+                    const float KillBonus = FMath::Max(0.0f,
+                        GetAbilityParameter(TEXT("kill_damage_bonus"), 0.10f));
+                    const float RawCap = GetAbilityParameter(TEXT("kill_damage_cap"), 1.35f);
+                    // O catálogo pode expressar o limite como multiplicador
+                    // absoluto (1.35) ou como bônus (+0.35). Aceitamos ambos
+                    // para preservar dados de balanceamento legados.
+                    const float MaxMultiplier = RawCap < 1.0f ? 1.0f + RawCap : RawCap;
+                    ArthurKillDamageMultiplier = FMath::Min(
+                        MaxMultiplier,
+                        ArthurKillDamageMultiplier * (1.0f + KillBonus));
+                    if (UNSVisualEffectSubsystem* Effects = GetWorld()
+                        ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+                        Effects->EmitNamed(TEXT("camelot_royal_momentum"), ENSVisualEffectType::Buff,
+                            CurrentPosition, CurrentPosition, 0.56f, 0.0f,
+                            ArthurKillDamageMultiplier);
+                }
+            }
+            if (!bAttackField && Ability == ENSCardAbility::RoundTableMerlinWard &&
+                CombatCoordinator.IsValid())
+            {
+                TArray<ANSBoardUnit*> Allies;
+                CombatCoordinator->GetAllies(this, Allies);
+                ANSBoardUnit* WardTarget = this;
+                const float WardRadius = GetAbilityParameter(TEXT("ward_radius"), 1.45f);
+                for (ANSBoardUnit* Ally : Allies)
+                {
+                    if (!Ally || !Ally->IsUnitAlive() ||
+                        FVector2D::Distance(CurrentPosition,
+                            FVector2D(Ally->GetVisualColumn(), Ally->GetVisualRow())) > WardRadius)
+                    {
+                        continue;
+                    }
+                    if (Ally->GetHealth() / FMath::Max(1.0f, Ally->GetMaxHealth()) <
+                        WardTarget->GetHealth() / FMath::Max(1.0f, WardTarget->GetMaxHealth()))
+                    {
+                        WardTarget = Ally;
+                    }
+                }
+                const float WardAmount = GetAbilityParameter(TEXT("ward_amount"), 8.0f) *
+                    static_cast<float>(UnitLevel) * SynergyHealMultiplier;
+                WardTarget->ApplyShield(WardAmount);
+                if (Target->IsUnitAlive())
+                    Target->ApplyCombatDebuff(GetAbilityParameter(TEXT("slow_multiplier"), 0.92f),
+                        GetAbilityParameter(TEXT("attack_interval_multiplier"), 1.08f), 1.2f);
+                if (UNSVisualEffectSubsystem* Effects = GetWorld()
+                    ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+                    Effects->EmitNamed(TEXT("camelot_merlin_ward"), ENSVisualEffectType::Shield,
+                        CurrentPosition, FVector2D(WardTarget->GetVisualColumn(), WardTarget->GetVisualRow()),
+                        0.58f, 0.0f, WardAmount / 8.0f);
+            }
+            if (!bAttackField && Ability == ENSCardAbility::RoundTableGalahadGrail &&
+                CombatCoordinator.IsValid())
+            {
+                TArray<ANSBoardUnit*> Allies;
+                CombatCoordinator->GetAllies(this, Allies);
+                ANSBoardUnit* GrailTarget = this;
+                const float GrailRadius = GetAbilityParameter(TEXT("grail_radius"), 1.35f);
+                for (ANSBoardUnit* Ally : Allies)
+                {
+                    if (!Ally || !Ally->IsUnitAlive() ||
+                        FVector2D::Distance(CurrentPosition,
+                            FVector2D(Ally->GetVisualColumn(), Ally->GetVisualRow())) > GrailRadius)
+                    {
+                        continue;
+                    }
+                    if (Ally->GetHealth() / FMath::Max(1.0f, Ally->GetMaxHealth()) <
+                        GrailTarget->GetHealth() / FMath::Max(1.0f, GrailTarget->GetMaxHealth()))
+                    {
+                        GrailTarget = Ally;
+                    }
+                }
+                const float GrailScale = static_cast<float>(UnitLevel) * SynergyHealMultiplier;
+                GrailTarget->HealUnit(GetAbilityParameter(TEXT("grail_heal_amount"), 4.5f) * GrailScale, this);
+                GrailTarget->ApplyShield(GetAbilityParameter(TEXT("grail_shield_amount"), 5.0f) * GrailScale);
+                if (UNSVisualEffectSubsystem* Effects = GetWorld()
+                    ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+                    Effects->EmitNamed(TEXT("camelot_grail_blessing"), ENSVisualEffectType::Heal,
+                        CurrentPosition, FVector2D(GrailTarget->GetVisualColumn(), GrailTarget->GetVisualRow()),
+                        0.58f, 0.0f, GrailScale);
+            }
+            if (!bAttackField && Ability == ENSCardAbility::RoundTableAvalonWitch &&
+                CombatCoordinator.IsValid())
+            {
+                if (Target->IsUnitAlive())
+                    Target->ApplyCombatDebuff(GetAbilityParameter(TEXT("slow_multiplier"), 0.86f),
+                        GetAbilityParameter(TEXT("attack_interval_multiplier"), 1.12f), 1.15f);
+                TArray<ANSBoardUnit*> Enemies;
+                CombatCoordinator->GetEnemies(Team, Enemies);
+                const float SplashRadius = GetAbilityParameter(TEXT("splash_radius"), 0.88f);
+                const float SplashRatio = GetAbilityParameter(TEXT("splash_damage_ratio"), 0.38f);
+                for (ANSBoardUnit* Enemy : Enemies)
+                {
+                    if (Enemy && Enemy != Target && Enemy->IsUnitAlive() &&
+                        FVector2D::Distance(TargetPosition,
+                            FVector2D(Enemy->GetVisualColumn(), Enemy->GetVisualRow())) <= SplashRadius)
+                    {
+                        Enemy->ReceiveUnitDamage(EffectiveDamage * SplashRatio, this);
+                    }
+                }
+                if (UNSVisualEffectSubsystem* Effects = GetWorld()
+                    ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+                    Effects->EmitNamed(TEXT("camelot_avalon_burst"), ENSVisualEffectType::Area,
+                        TargetPosition, TargetPosition, 0.48f, 0.0f, SplashRadius);
+            }
+            if (!bAttackField && Ability == ENSCardAbility::RoundTableTableGuardian &&
+                CombatCoordinator.IsValid())
+            {
+                TArray<ANSBoardUnit*> Allies;
+                CombatCoordinator->GetAllies(this, Allies);
+                const float GuardRadius = GetAbilityParameter(TEXT("guardian_radius"), 1.25f);
+                const float ReinforceAmount = GetAbilityParameter(TEXT("guardian_shield_amount"), 7.0f) *
+                    0.35f * static_cast<float>(UnitLevel);
+                for (ANSBoardUnit* Ally : Allies)
+                    if (Ally && Ally->IsUnitAlive() &&
+                        FVector2D::Distance(CurrentPosition,
+                            FVector2D(Ally->GetVisualColumn(), Ally->GetVisualRow())) <= GuardRadius)
+                        Ally->ApplyShield(ReinforceAmount);
+            }
             ++CombatAttackCount;
             AttackCooldown = AttackInterval * (TemporaryBuffRemaining > 0.0f
                 ? TemporaryAttackIntervalMultiplier : 1.0f) *
@@ -258,7 +584,7 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
     }
     Direction = (Direction + Separation * 0.32f).GetSafeNormal();
     const FVector2D NewPosition = CurrentPosition + Direction *
-        FMath::Min(FMath::Max(0.0f, Distance - AttackRange), EffectiveMoveSpeed * DeltaSeconds);
+        FMath::Min(FMath::Max(0.0f, Distance - EffectiveAttackRange), EffectiveMoveSpeed * DeltaSeconds);
     VisualColumn = FMath::Clamp(NewPosition.X, 0.0f, static_cast<float>(NSBoardGrid::TotalColumns - 1));
     VisualRow = FMath::Clamp(NewPosition.Y, 0.0f, static_cast<float>(NSBoardGrid::Rows - 1));
     bMovedDuringCombat = true;
@@ -473,8 +799,70 @@ void ANSBoardUnit::BeginAutoCombat()
     CombatHealingDone = 0.0f;
     CombatEliminations = 0;
     bReviveConsumed = false;
+    CombatRangeMultiplier = 1.0f;
+    CombatRangeDebuffRemaining = 0.0f;
+    TargetMarkDamageTakenMultiplier = 1.0f;
+    TargetMarkRemaining = 0.0f;
+    AbilityCombatDamageMultiplier = 1.0f;
+    AbilityCombatDamageRemaining = 0.0f;
+    ArthurKillDamageMultiplier = 1.0f;
     CurrentTarget.Reset();
     CurrentFieldTarget.Reset();
+
+    if (Ability == ENSCardAbility::RoundTableGawainSolar)
+    {
+        AbilityCombatDamageMultiplier = GetAbilityParameter(TEXT("solar_damage_multiplier"), 1.12f);
+        AbilityCombatDamageRemaining = GetAbilityParameter(TEXT("solar_duration"), 3.0f);
+        ApplyTemporaryBuff(GetAbilityParameter(TEXT("solar_move_multiplier"), 1.05f),
+            1.0f / FMath::Max(0.1f,
+                GetAbilityParameter(TEXT("solar_attack_speed_multiplier"), 1.08f)),
+            AbilityCombatDamageRemaining);
+        if (UNSVisualEffectSubsystem* Effects = GetWorld()
+            ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+            Effects->EmitNamed(TEXT("camelot_solar_oath"), ENSVisualEffectType::Buff,
+                FVector2D(VisualColumn, VisualRow), FVector2D(VisualColumn, VisualRow),
+                0.64f, 0.0f, AbilityCombatDamageMultiplier);
+    }
+    else if (Ability == ENSCardAbility::RoundTableTableGuardian && CombatCoordinator.IsValid())
+    {
+        TArray<ANSBoardUnit*> Allies;
+        CombatCoordinator->GetAllies(this, Allies);
+        const float GuardRadius = GetAbilityParameter(TEXT("guardian_radius"), 1.25f);
+        const float ShieldAmount = GetAbilityParameter(TEXT("guardian_shield_amount"), 7.0f) *
+            static_cast<float>(UnitLevel);
+        for (ANSBoardUnit* Ally : Allies)
+            if (Ally && Ally->IsUnitAlive() &&
+                FVector2D::Distance(FVector2D(VisualColumn, VisualRow),
+                    FVector2D(Ally->GetVisualColumn(), Ally->GetVisualRow())) <= GuardRadius)
+                Ally->ApplyShield(ShieldAmount);
+        if (UNSVisualEffectSubsystem* Effects = GetWorld()
+            ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+            Effects->EmitNamed(TEXT("camelot_table_guard"), ENSVisualEffectType::Shield,
+                FVector2D(VisualColumn, VisualRow), FVector2D(VisualColumn, VisualRow),
+                0.68f, 0.0f, ShieldAmount / 7.0f);
+    }
+    else if ((Ability == ENSCardAbility::PowerfulFamilyDonCommand ||
+        Ability == ENSCardAbility::PowerfulFamilyBodyguardIntercept) && CombatCoordinator.IsValid())
+    {
+        TArray<ANSBoardUnit*> Allies;
+        CombatCoordinator->GetAllies(this, Allies);
+        const float Radius = GetAbilityParameter(TEXT("aura_radius"),
+            GetAbilityParameter(TEXT("guard_radius"), 1.25f));
+        const float ShieldAmount = GetAbilityParameter(TEXT("leader_shield"),
+            GetAbilityParameter(TEXT("shield_amount"), 10.0f)) *
+            FMath::Sqrt(static_cast<float>(UnitLevel));
+        for (ANSBoardUnit* Ally : Allies)
+            if (Ally && Ally->IsUnitAlive() &&
+                FVector2D::Distance(FVector2D(VisualColumn, VisualRow),
+                    FVector2D(Ally->GetVisualColumn(), Ally->GetVisualRow())) <= Radius)
+                Ally->ApplyShield(ShieldAmount);
+        if (UNSVisualEffectSubsystem* Effects = GetWorld()
+            ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+            Effects->EmitNamed(Ability == ENSCardAbility::PowerfulFamilyDonCommand
+                    ? TEXT("family_don_command") : TEXT("family_bodyguard_cover"),
+                ENSVisualEffectType::Shield, FVector2D(VisualColumn, VisualRow),
+                FVector2D(VisualColumn, VisualRow), 0.64f, 0.0f, Radius);
+    }
 }
 
 void ANSBoardUnit::ResetForPreparation()
@@ -499,9 +887,16 @@ void ANSBoardUnit::ResetForPreparation()
     CombatMoveMultiplier = 1.0f;
     CombatAttackIntervalMultiplier = 1.0f;
     CombatDebuffRemaining = 0.0f;
+    CombatRangeMultiplier = 1.0f;
+    CombatRangeDebuffRemaining = 0.0f;
+    TargetMarkDamageTakenMultiplier = 1.0f;
+    TargetMarkRemaining = 0.0f;
     RootRemaining = 0.0f;
     ForcedMovementRemaining = 0.0f;
     ActiveCombatAttackMultiplier = 1.0f;
+    AbilityCombatDamageMultiplier = 1.0f;
+    AbilityCombatDamageRemaining = 0.0f;
+    ArthurKillDamageMultiplier = 1.0f;
     CurrentTarget.Reset();
     CurrentFieldTarget.Reset();
 }
@@ -515,6 +910,8 @@ void ANSBoardUnit::ReceiveUnitDamage(const float Damage, ANSBoardUnit* DamageSou
     }
 
     float EffectiveDamage = Damage;
+    if (TargetMarkRemaining > 0.0f)
+        EffectiveDamage *= TargetMarkDamageTakenMultiplier;
     bool bDefensiveAbilityApplied = false;
     if (Ability == ENSCardAbility::MedjayBaseGuard &&
         VisualColumn <= GetAbilityParameter(TEXT("base_guard_columns"), 1.5f))
@@ -527,12 +924,26 @@ void ANSBoardUnit::ReceiveUnitDamage(const float Damage, ANSBoardUnit* DamageSou
         EffectiveDamage *= 1.0f - GetAbilityParameter(TEXT("damage_reduction"), 0.18f);
         bDefensiveAbilityApplied = true;
     }
+    else if (Ability == ENSCardAbility::RoundTableBlackKnight)
+    {
+        EffectiveDamage *= 1.0f - GetAbilityParameter(TEXT("damage_reduction"), 0.14f);
+        bDefensiveAbilityApplied = true;
+    }
+    else if (Ability == ENSCardAbility::PowerfulFamilyBodyguardIntercept)
+    {
+        EffectiveDamage *= 1.0f - GetAbilityParameter(TEXT("damage_reduction"), 0.10f);
+        bDefensiveAbilityApplied = true;
+    }
 
     if (bDefensiveAbilityApplied)
         if (UNSVisualEffectSubsystem* Effects = GetWorld()
             ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
             Effects->EmitNamed(Ability == ENSCardAbility::KeyGuard
-                    ? TEXT("key_guard_defense_flash") : TEXT("medjay_defense_flash"),
+                    ? TEXT("key_guard_defense_flash")
+                    : Ability == ENSCardAbility::RoundTableBlackKnight
+                        ? TEXT("camelot_black_ward")
+                        : Ability == ENSCardAbility::PowerfulFamilyBodyguardIntercept
+                            ? TEXT("family_bodyguard_cover") : TEXT("medjay_defense_flash"),
                 ENSVisualEffectType::Shield, FVector2D(VisualColumn, VisualRow),
                 FVector2D(VisualColumn, VisualRow), 0.36f);
 
@@ -745,6 +1156,35 @@ void ANSBoardUnit::ApplyCombatDebuff(const float MoveMultiplier,
         Duration * ControlDurationMultiplier);
 }
 
+void ANSBoardUnit::ApplyCombatRangeDebuff(const float RangeMultiplier, const float Duration)
+{
+    CombatRangeMultiplier = FMath::Min(CombatRangeMultiplier,
+        FMath::Clamp(RangeMultiplier, 0.25f, 1.0f));
+    CombatRangeDebuffRemaining = FMath::Max(CombatRangeDebuffRemaining,
+        FMath::Max(0.0f, Duration * ControlDurationMultiplier));
+}
+
+void ANSBoardUnit::ApplyCombatRangeBuff(const float RangeBonus, const float Duration)
+{
+    CombatRangeMultiplier = FMath::Max(CombatRangeMultiplier, 1.0f + FMath::Max(0.0f, RangeBonus));
+    CombatRangeDebuffRemaining = FMath::Max(CombatRangeDebuffRemaining, FMath::Max(0.0f, Duration));
+}
+
+void ANSBoardUnit::ApplyTargetMark(const float DamageTakenMultiplier, const float Duration)
+{
+    if (!bAlive || Duration <= 0.0f) return;
+    TargetMarkDamageTakenMultiplier = FMath::Max(TargetMarkDamageTakenMultiplier,
+        FMath::Max(1.0f, DamageTakenMultiplier));
+    TargetMarkRemaining = FMath::Max(TargetMarkRemaining, Duration);
+    if (UNSVisualEffectSubsystem* Effects = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+    {
+        Effects->EmitNamed(TEXT("family_target_mark"), ENSVisualEffectType::Critical,
+            FVector2D(VisualColumn, VisualRow), FVector2D(VisualColumn, VisualRow),
+            0.46f, 0.0f, TargetMarkDamageTakenMultiplier);
+    }
+}
+
 void ANSBoardUnit::ApplyRoot(const float Duration)
 {
     RootRemaining = FMath::Max(RootRemaining,
@@ -919,7 +1359,7 @@ FNSResolvedUnitStats ANSBoardUnit::GetResolvedStats() const
 {
     FNSResolvedUnitStats Result;
     Result.Attack = AttackDamage * ActiveCombatAttackMultiplier * ChampionAttackMultiplier *
-        SynergyDamageMultiplier;
+        SynergyDamageMultiplier * AbilityCombatDamageMultiplier * ArthurKillDamageMultiplier;
     Result.Defense = FMath::Clamp(PermanentDefenseBonus +
         (1.0f - SynergyDamageTakenMultiplier), 0.0f, 0.85f);
     Result.MaxHealth = MaxHealth;
@@ -933,12 +1373,24 @@ FNSResolvedUnitStats ANSBoardUnit::GetResolvedStats() const
         SynergyAttackIntervalMultiplier;
     Result.AttackSpeed = Result.AttackInterval > KINDA_SMALL_NUMBER
         ? 1.0f / Result.AttackInterval : 0.0f;
-    Result.Range = AttackRange;
-    Result.CriticalChance = PermanentCritChanceBonus +
-        (Ability == ENSCardAbility::BastetCritical
-            ? GetAbilityParameter(TEXT("critical_chance"), 0.35f) : 0.0f);
+    Result.Range = AttackRange * (Ability == ENSCardAbility::PowerfulFamilySmugglerArsenal
+        ? GetAbilityParameter(TEXT("range_multiplier"), 1.12f) : 1.0f) *
+        (CombatRangeDebuffRemaining > 0.0f ? CombatRangeMultiplier : 1.0f);
+    Result.CriticalChance = PermanentCritChanceBonus + SynergyCritChanceBonus +
+        ((Ability == ENSCardAbility::BastetCritical ||
+            Ability == ENSCardAbility::RoundTableRoyalArcher ||
+            Ability == ENSCardAbility::PowerfulFamilyGunslingerPrecision)
+            ? GetAbilityParameter(TEXT("critical_chance"),
+                Ability == ENSCardAbility::BastetCritical ? 0.35f : 0.14f)
+            : Ability == ENSCardAbility::RoundTableLancelotDuel
+                ? GetAbilityParameter(TEXT("duel_crit_chance"), 0.16f) : 0.0f);
     Result.CriticalDamage = (Ability == ENSCardAbility::BastetCritical
-        ? GetAbilityParameter(TEXT("critical_multiplier"), 2.0f) : 2.0f) *
+        ? GetAbilityParameter(TEXT("critical_multiplier"), 2.0f)
+        : Ability == ENSCardAbility::RoundTableLancelotDuel
+            ? GetAbilityParameter(TEXT("duel_crit_multiplier"), 1.75f)
+            : Ability == ENSCardAbility::RoundTableRoyalArcher ||
+                Ability == ENSCardAbility::PowerfulFamilyGunslingerPrecision
+                ? GetAbilityParameter(TEXT("critical_multiplier"), 1.70f) : 2.0f) *
         PermanentCritDamageMultiplier;
     Result.Shield = Shield;
     Result.CombatRole = CombatRole;
@@ -960,6 +1412,19 @@ FNSResolvedUnitStats ANSBoardUnit::GetResolvedStats() const
 void ANSBoardUnit::GetInspectionBuffs(TArray<FNSBuffInstance>& OutBuffs) const
 {
     OutBuffs = PermanentBuffs;
+    if (TargetMarkRemaining > 0.0f)
+    {
+        FNSBuffInstance Mark;
+        Mark.BuffId = FGuid(0, 0, 0, 3);
+        Mark.Source = TEXT("FamilyTargetMark");
+        Mark.DisplayName = TEXT("ALVO MARCADO");
+        Mark.Description = TEXT("Recebe dano ampliado enquanto a marca estiver ativa.");
+        Mark.Persistence = ENSBuffPersistence::TemporaryCombat;
+        Mark.Magnitude = TargetMarkDamageTakenMultiplier - 1.0f;
+        Mark.RemainingDuration = TargetMarkRemaining;
+        Mark.Tooltip = TEXT("Temporario de Combate");
+        OutBuffs.Add(Mark);
+    }
     if (TemporaryBuffRemaining > 0.0f)
     {
         FNSBuffInstance Buff;

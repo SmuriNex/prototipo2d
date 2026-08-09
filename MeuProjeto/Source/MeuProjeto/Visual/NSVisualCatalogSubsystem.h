@@ -40,6 +40,8 @@ private:
         const FLinearColor& Accent, int32 TotalRows = 6);
     void AddFlipbookSlots(FName Id, const TCHAR* FactionFolder);
     void AddField(FName Id, int32 Column, int32 Row, const FLinearColor& Accent);
+    void AddField(FName Id, UTexture2D* Texture, int32 Column, int32 Row,
+        int32 Columns, int32 Rows, const FLinearColor& Accent);
     static FNSVisualRegion MakeRegion(UTexture2D* Texture, int32 Column, int32 Row,
         int32 Columns, int32 Rows, const FLinearColor& Accent, bool bFallback = false);
 
@@ -48,6 +50,12 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> SteamArena;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> RoundTableArena;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> PowerfulFamilyArena;
 
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> PharaohUnits;
@@ -68,7 +76,25 @@ private:
     TObjectPtr<UTexture2D> SteamNewWarriorAnimations;
 
     UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> RoundTableUnitAnimations;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> RoundTableNewWarriorAnimations;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> PowerfulFamilyUnitAnimations;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> PowerfulFamilyNewWarriorAnimations;
+
+    UPROPERTY(Transient)
     TObjectPtr<UTexture2D> FieldAtlas;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> RoundTableFieldAtlas;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> PowerfulFamilyFieldAtlas;
 
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> FallbackTexture;
@@ -88,6 +114,8 @@ private:
     FNSVisualRegion FallbackVisual;
     FNSVisualRegion PharaohBaseVisual;
     FNSVisualRegion SteamBaseVisual;
+    FNSVisualRegion RoundTableBaseVisual;
+    FNSVisualRegion PowerfulFamilyBaseVisual;
     FNSUnitAnimationSet EmptyAnimation;
     bool bPrimaryArtReady = false;
 };

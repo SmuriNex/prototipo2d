@@ -19,4 +19,4 @@ Os quatro pesos de raridade somam 100 em cada nível. Assim, Rara+Épica cresce 
 - Fusão de duas cartas na mão é gratuita.
 - Fusão com alvo implantado cobra o custo da cópia arrastada. A operação valida saldo antes de consumir a carta; se falhar, Ouro, carta e nível/cópias do alvo são restaurados.
 
-O Mercado de Guerra entrega cartas com a raridade declarada pela oferta. Ele não ignora o limite NV5 da Base, e os bots usam a mesma tabela de níveis, custos, soldados e atributos ao evoluir.
+O Mercado de Guerra foi removido do fluxo atual. Os bots usam a mesma tabela de níveis, custos, soldados e atributos do jogador ao evoluir.

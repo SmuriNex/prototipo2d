@@ -16,6 +16,10 @@ public:
     void GetDirectivesForFaction(FName FactionId,
         TArray<const FNSWarCouncilDirective*>& OutDirectives) const;
     void BuildCouncilOptions(FName FactionId, const FNSPlayerStrategicState& State,
+        int32 Round, int32 PlayerIndex, bool bHasValidWarriorTarget,
+        TArray<FNSWarCouncilDirective>& OutOptions) const;
+    // Compatibility overload for callers that do not collect valid Warrior targets yet.
+    void BuildCouncilOptions(FName FactionId, const FNSPlayerStrategicState& State,
         int32 Round, int32 PlayerIndex, TArray<FNSWarCouncilDirective>& OutOptions) const;
     bool IsValid() const { return bValid; }
     const TArray<FString>& GetErrors() const { return Errors; }

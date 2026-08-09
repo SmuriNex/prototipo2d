@@ -50,6 +50,48 @@ void UNSVisualEffectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
         FLinearColor(0.18f, 0.76f, 1.0f), 5.0f);
     Add(TEXT("medjay_defense_flash"), ENSVisualEffectType::Shield, 0.36f, 2,
         FLinearColor(0.20f, 0.92f, 1.0f), 6.0f);
+    // Távola Redonda: leitura clara em azul, prata, dourado e magia violeta.
+    // Estes perfis apenas desenham acontecimentos já resolvidos no combate.
+    Add(TEXT("camelot_excalibur_cleave"), ENSVisualEffectType::MeleeSlash, 0.34f, 3,
+        FLinearColor(1.0f, 0.78f, 0.22f), 8.0f);
+    Add(TEXT("camelot_royal_momentum"), ENSVisualEffectType::Buff, 0.56f, 2,
+        FLinearColor(1.0f, 0.74f, 0.18f), 7.0f);
+    Add(TEXT("camelot_merlin_ward"), ENSVisualEffectType::Shield, 0.58f, 3,
+        FLinearColor(0.38f, 0.58f, 1.0f), 6.0f);
+    Add(TEXT("camelot_grail_blessing"), ENSVisualEffectType::Heal, 0.58f, 3,
+        FLinearColor(0.84f, 0.96f, 1.0f), 6.0f);
+    Add(TEXT("camelot_avalon_burst"), ENSVisualEffectType::Area, 0.48f, 4,
+        FLinearColor(0.74f, 0.44f, 1.0f), 7.0f);
+    Add(TEXT("camelot_black_ward"), ENSVisualEffectType::Shield, 0.36f, 2,
+        FLinearColor(0.20f, 0.25f, 0.38f), 7.0f);
+    Add(TEXT("camelot_solar_oath"), ENSVisualEffectType::Buff, 0.64f, 3,
+        FLinearColor(1.0f, 0.70f, 0.16f), 7.0f);
+    Add(TEXT("camelot_table_guard"), ENSVisualEffectType::Shield, 0.68f, 3,
+        FLinearColor(0.30f, 0.70f, 1.0f), 7.0f);
+    Add(TEXT("camelot_banner_aura"), ENSVisualEffectType::Buff, 0.84f, 3,
+        FLinearColor(0.92f, 0.26f, 0.22f), 7.0f);
+    Add(TEXT("camelot_avalon_mist"), ENSVisualEffectType::Steam, 0.80f, 5,
+        FLinearColor(0.66f, 0.48f, 0.96f), 7.0f);
+    Add(TEXT("camelot_round_table_aura"), ENSVisualEffectType::GuardianAura, 0.86f, 3,
+        FLinearColor(0.32f, 0.66f, 1.0f), 7.0f);
+    Add(TEXT("camelot_excalibur_stone_pulse"), ENSVisualEffectType::PillarWave, 0.68f, 4,
+        FLinearColor(1.0f, 0.80f, 0.24f), 8.0f);
+    // Poderosa Familia: vinho, dourado envelhecido e verde escuro. A paleta
+    // segue os mesmos contornos e a mesma intensidade visual das demais faccoes.
+    Add(TEXT("family_target_mark"), ENSVisualEffectType::Critical, 0.52f, 3,
+        FLinearColor(0.86f, 0.18f, 0.22f), 6.0f);
+    Add(TEXT("family_don_command"), ENSVisualEffectType::Shield, 0.64f, 3,
+        FLinearColor(0.72f, 0.12f, 0.18f), 7.0f);
+    Add(TEXT("family_bodyguard_cover"), ENSVisualEffectType::Shield, 0.58f, 3,
+        FLinearColor(0.20f, 0.34f, 0.24f), 8.0f);
+    Add(TEXT("family_barricade_cover"), ENSVisualEffectType::GuardianAura, 0.72f, 3,
+        FLinearColor(0.30f, 0.34f, 0.22f), 7.0f);
+    Add(TEXT("family_speakeasy_morale"), ENSVisualEffectType::Heal, 0.78f, 4,
+        FLinearColor(0.82f, 0.58f, 0.20f), 6.0f);
+    Add(TEXT("family_lookout_mark"), ENSVisualEffectType::Critical, 0.66f, 3,
+        FLinearColor(1.0f, 0.78f, 0.24f), 5.0f);
+    Add(TEXT("family_explosives_depot"), ENSVisualEffectType::Mortar, 1.0f, 5,
+        FLinearColor(0.96f, 0.28f, 0.08f), 8.0f);
 
     // Perfis visuais são dados de apresentação. Não participam do cálculo de dano.
     auto AddAttack = [this, &Add](const TCHAR* VisualId, const TCHAR* AttackId,
@@ -143,6 +185,94 @@ void UNSVisualEffectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
         ENSVisualEffectType::Arrow, TEXT("medic_dart_impact"),
         FLinearColor(0.20f, 1.0f, 0.64f), 9.0f, 5.0f,
         TEXT("medic_support_pulse"), ENSVisualEffectType::Heal);
+    AddAttack(TEXT("round_table_king_arthur"), TEXT("camelot_excalibur_swing"),
+        ENSVisualEffectType::MeleeSlash, TEXT("camelot_excalibur_impact"),
+        FLinearColor(1.0f, 0.78f, 0.22f), 10.0f, 8.0f,
+        TEXT("camelot_excalibur_trail"), ENSVisualEffectType::PillarWave);
+    AddAttack(TEXT("round_table_lancelot"), TEXT("camelot_duel_lunge"),
+        ENSVisualEffectType::MeleeSlash, TEXT("camelot_duel_impact"),
+        FLinearColor(0.76f, 0.88f, 1.0f), 13.0f, 6.0f,
+        TEXT("camelot_duel_mark"), ENSVisualEffectType::Critical);
+    AddAttack(TEXT("round_table_merlin"), TEXT("camelot_arcane_bolt"),
+        ENSVisualEffectType::Lightning, TEXT("camelot_arcane_impact"),
+        FLinearColor(0.48f, 0.36f, 1.0f), 10.0f, 6.0f,
+        TEXT("camelot_arcane_spark"), ENSVisualEffectType::Shield);
+    AddAttack(TEXT("round_table_gawain"), TEXT("camelot_solar_slash"),
+        ENSVisualEffectType::MeleeSlash, TEXT("camelot_solar_impact"),
+        FLinearColor(1.0f, 0.66f, 0.16f), 10.5f, 8.0f,
+        TEXT("camelot_solar_glint"), ENSVisualEffectType::Buff);
+    AddAttack(TEXT("round_table_galahad"), TEXT("camelot_grail_strike"),
+        ENSVisualEffectType::MeleeSlash, TEXT("camelot_grail_impact"),
+        FLinearColor(0.78f, 0.94f, 1.0f), 8.0f, 8.0f,
+        TEXT("camelot_grail_flash"), ENSVisualEffectType::Heal);
+    AddAttack(TEXT("round_table_percival"), TEXT("camelot_lance_pierce"),
+        ENSVisualEffectType::Arrow, TEXT("camelot_lance_impact"),
+        FLinearColor(0.84f, 0.70f, 0.34f), 12.0f, 6.0f);
+    AddAttack(TEXT("round_table_avalon_witch"), TEXT("camelot_faerie_bolt"),
+        ENSVisualEffectType::FireArrow, TEXT("camelot_faerie_impact"),
+        FLinearColor(0.74f, 0.42f, 1.0f), 10.5f, 6.0f,
+        TEXT("camelot_faerie_burst"), ENSVisualEffectType::Area);
+    AddAttack(TEXT("round_table_black_knight"), TEXT("camelot_black_blade"),
+        ENSVisualEffectType::MeleeSlash, TEXT("camelot_black_impact"),
+        FLinearColor(0.22f, 0.28f, 0.42f), 8.0f, 10.0f,
+        TEXT("camelot_black_sparks"), ENSVisualEffectType::Shield);
+    AddAttack(TEXT("round_table_royal_archer"), TEXT("camelot_royal_arrow"),
+        ENSVisualEffectType::Arrow, TEXT("camelot_royal_arrow_impact"),
+        FLinearColor(0.36f, 0.74f, 1.0f), 14.0f, 4.0f,
+        TEXT("camelot_royal_arrow_glint"), ENSVisualEffectType::Critical);
+    AddAttack(TEXT("round_table_table_guardian"), TEXT("camelot_guardian_slam"),
+        ENSVisualEffectType::MeleeSlash, TEXT("camelot_guardian_impact"),
+        FLinearColor(0.28f, 0.64f, 1.0f), 7.5f, 10.0f,
+        TEXT("camelot_guardian_aegis"), ENSVisualEffectType::Shield);
+    // Compatibilidade com ids de carta que preservam o título "Sir". O
+    // renderer resolve ambos para o mesmo perfil, sem duplicar VFX ou regras.
+    auto AddAttackAlias = [this](const TCHAR* Alias, const TCHAR* Canonical)
+    {
+        if (const FNSAttackVisualDefinition* CanonicalProfile = AttackDefinitions.Find(FName(Canonical)))
+        {
+            FNSAttackVisualDefinition AliasProfile = *CanonicalProfile;
+            AliasProfile.VisualId = FName(Alias);
+            AttackDefinitions.Add(AliasProfile.VisualId, MoveTemp(AliasProfile));
+        }
+    };
+    AddAttackAlias(TEXT("round_table_sir_lancelot"), TEXT("round_table_lancelot"));
+    AddAttackAlias(TEXT("round_table_sir_gawain"), TEXT("round_table_gawain"));
+    AddAttackAlias(TEXT("round_table_sir_galahad"), TEXT("round_table_galahad"));
+    AddAttackAlias(TEXT("round_table_sir_percival"), TEXT("round_table_percival"));
+    AddAttack(TEXT("powerful_family_don"), TEXT("family_don_cane_strike"),
+        ENSVisualEffectType::MeleeSlash, TEXT("family_don_impact"),
+        FLinearColor(0.76f, 0.14f, 0.20f), 8.0f, 7.0f,
+        TEXT("family_don_command"), ENSVisualEffectType::Shield);
+    AddAttack(TEXT("powerful_family_caporegime"), TEXT("family_capo_club_swing"),
+        ENSVisualEffectType::MeleeSlash, TEXT("family_capo_impact"),
+        FLinearColor(0.40f, 0.50f, 0.24f), 9.0f, 8.0f);
+    AddAttack(TEXT("powerful_family_consigliere"), TEXT("family_scheme_mark"),
+        ENSVisualEffectType::Arrow, TEXT("family_scheme_impact"),
+        FLinearColor(0.84f, 0.66f, 0.28f), 9.0f, 5.0f,
+        TEXT("family_target_mark"), ENSVisualEffectType::Critical);
+    AddAttack(TEXT("powerful_family_gunslinger"), TEXT("family_pistol_tracer"),
+        ENSVisualEffectType::Arrow, TEXT("family_pistol_impact"),
+        FLinearColor(1.0f, 0.70f, 0.24f), 14.0f, 4.0f);
+    AddAttack(TEXT("powerful_family_bodyguard"), TEXT("family_guard_punch"),
+        ENSVisualEffectType::MeleeSlash, TEXT("family_guard_impact"),
+        FLinearColor(0.24f, 0.38f, 0.28f), 7.0f, 10.0f,
+        TEXT("family_bodyguard_cover"), ENSVisualEffectType::Shield);
+    AddAttack(TEXT("powerful_family_shotgunner"), TEXT("family_shotgun_blast"),
+        ENSVisualEffectType::FireArrow, TEXT("family_shotgun_impact"),
+        FLinearColor(1.0f, 0.46f, 0.12f), 12.0f, 10.0f);
+    AddAttack(TEXT("powerful_family_infiltrator"), TEXT("family_knife_dash"),
+        ENSVisualEffectType::MeleeSlash, TEXT("family_knife_impact"),
+        FLinearColor(0.18f, 0.46f, 0.30f), 14.0f, 5.0f);
+    AddAttack(TEXT("powerful_family_demolitionist"), TEXT("family_grenade_arc"),
+        ENSVisualEffectType::Mortar, TEXT("family_grenade_impact"),
+        FLinearColor(1.0f, 0.30f, 0.08f), 8.0f, 8.0f);
+    AddAttack(TEXT("powerful_family_underground_medic"), TEXT("family_medic_dart"),
+        ENSVisualEffectType::Arrow, TEXT("family_medic_impact"),
+        FLinearColor(0.30f, 0.86f, 0.48f), 9.0f, 5.0f,
+        TEXT("family_medic_pulse"), ENSVisualEffectType::Heal);
+    AddAttack(TEXT("powerful_family_smuggler"), TEXT("family_smuggler_tracer"),
+        ENSVisualEffectType::Arrow, TEXT("family_smuggler_impact"),
+        FLinearColor(0.78f, 0.58f, 0.28f), 12.0f, 5.0f);
     AddAttack(TEXT("unit_base_soldier"), TEXT("soldier_short_thrust"),
         ENSVisualEffectType::MeleeSlash, TEXT("soldier_impact"),
         FLinearColor(0.94f, 0.88f, 0.56f), 10.0f, 4.0f);

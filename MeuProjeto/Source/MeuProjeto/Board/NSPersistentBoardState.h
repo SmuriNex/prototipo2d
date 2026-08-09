@@ -26,6 +26,9 @@ struct FNSPersistentUnitState
     float BuffMoveMultiplier = 1.0f;
     float BuffAttackIntervalMultiplier = 1.0f;
     float BuffRemaining = 0.0f;
+    // Consumiveis estrategicos podem preparar o proximo combate de uma
+    // unidade. O valor precisa sobreviver a uma troca ataque/defesa de arena.
+    float PendingCombatAttackMultiplier = 1.0f;
     bool bChampion = false;
     FName SpecializationId = NAME_None;
     bool bSpecializationChosen = false;
@@ -55,10 +58,9 @@ struct FNSPersistentPlayerBoardState
     int32 BaseLevel = 1;
     // Para participantes controlados pela IA, estas colecoes sao a fonte de
     // verdade do mesmo ciclo de cartas usado pelo jogador: completar a mao,
-    // jogar, fundir, descartar e receber premios pendentes.
+    // jogar, fundir e descartar.
     TArray<FNSCardInstance> Hand;
     TArray<FNSCardInstance> DiscardPile;
-    TArray<FNSCardInstance> PendingMarketRewards;
     TArray<FNSCardInstance> DeployedCards;
     TSet<FName> DiscoveredWarriors;
     TArray<FNSPersistentUnitState> Warriors;

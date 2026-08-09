@@ -8,6 +8,39 @@
 
 namespace
 {
+    constexpr int32 ExpectedGenericDirectiveCount = 12;
+    constexpr int32 ExpectedFactionDirectiveCount = 4;
+    constexpr int32 ExpectedMigratedSupportCount = 6;
+    constexpr int32 ExpectedDirectiveCount = ExpectedGenericDirectiveCount +
+        ExpectedFactionDirectiveCount * 4;
+
+    const FName PharaohFactionId(TEXT("pharaoh"));
+    const FName SteamFactionId(TEXT("steam"));
+    const FName RoundTableFactionId(TEXT("round_table"));
+    const FName PowerfulFamilyFactionId(TEXT("powerful_family"));
+    const FName SoldierTag(TEXT("soldier"));
+    const FName FieldTag(TEXT("field"));
+    const FName WarriorTag(TEXT("warrior"));
+    const FName RangedTag(TEXT("ranged"));
+    const FName TankTag(TEXT("tank"));
+    const FName ChampionTag(TEXT("champion"));
+    const FName EconomyTag(TEXT("economy"));
+    const FName InvasionTag(TEXT("invasion"));
+    const FName ScoutingTag(TEXT("scouting"));
+
+    bool IsSupportedFactionId(const FName FactionId)
+    {
+        return FactionId.IsNone() || FactionId == PharaohFactionId || FactionId == SteamFactionId ||
+            FactionId == RoundTableFactionId || FactionId == PowerfulFamilyFactionId;
+    }
+
+    bool IsSupportedCompositionTag(const FName Tag)
+    {
+        return Tag == SoldierTag || Tag == FieldTag || Tag == WarriorTag || Tag == RangedTag ||
+            Tag == TankTag || Tag == ChampionTag || Tag == EconomyTag || Tag == InvasionTag ||
+            Tag == ScoutingTag;
+    }
+
     ENSCardRarity ParseRarity(const FString& Value)
     {
         if (Value.Equals(TEXT("Uncommon"))) return ENSCardRarity::Uncommon;
@@ -105,8 +138,15 @@ bool UNSStrategicCatalogSubsystem::Reload()
                 Definition.TierPrimaryValues.Add(Number(Tier, TEXT("primary"), 0.0));
                 Definition.TierSecondaryValues.Add(Number(Tier, TEXT("secondary"), 0.0));
             }
-        if (Definition.DirectiveId.IsNone() || Directives.Contains(Definition.DirectiveId) ||
-            Definition.TierModifiers.Num() != Definition.MaximumTier)
+        bool bDefinitionValid = !Definition.DirectiveId.IsNone() &&
+            !Directives.Contains(Definition.DirectiveId) &&
+            Definition.MaximumTier == 3 && Definition.TierModifiers.Num() == Definition.MaximumTier &&
+            !Definition.DisplayName.IsEmpty() && !Definition.Description.IsEmpty() &&
+            !Definition.VisualId.IsNone() && Definition.DrawWeight > 0.0f &&
+            IsSupportedFactionId(Definition.FactionId) && !Definition.CompositionTags.IsEmpty();
+        for (const FName Tag : Definition.CompositionTags)
+            bDefinitionValid &= IsSupportedCompositionTag(Tag);
+        if (!bDefinitionValid)
         {
             Errors.Add(FString::Printf(TEXT("Diretiva invalida ou duplicada: %s"),
                 *Definition.DirectiveId.ToString()));
@@ -114,13 +154,27 @@ bool UNSStrategicCatalogSubsystem::Reload()
         }
         Directives.Add(Definition.DirectiveId, Definition);
     }
-    int32 Migrated = 0, Generic = 0;
+    int32 Migrated = 0, Generic = 0, Pharaoh = 0, Steam = 0, RoundTable = 0, PowerfulFamily = 0;
     for (const TPair<FName, FNSWarCouncilDirective>& Pair : Directives)
     {
         Migrated += !Pair.Value.LegacySupportCardId.IsNone();
         Generic += Pair.Value.FactionId.IsNone();
+        Pharaoh += Pair.Value.FactionId == PharaohFactionId;
+        Steam += Pair.Value.FactionId == SteamFactionId;
+        RoundTable += Pair.Value.FactionId == RoundTableFactionId;
+        PowerfulFamily += Pair.Value.FactionId == PowerfulFamilyFactionId;
     }
-    bValid = Errors.IsEmpty() && Directives.Num() >= 12 && Migrated == 6 && Generic >= 6;
+    const bool bExactCatalogShape = Directives.Num() == ExpectedDirectiveCount &&
+        Migrated == ExpectedMigratedSupportCount && Generic == ExpectedGenericDirectiveCount &&
+        Pharaoh == ExpectedFactionDirectiveCount && Steam == ExpectedFactionDirectiveCount &&
+        RoundTable == ExpectedFactionDirectiveCount && PowerfulFamily == ExpectedFactionDirectiveCount;
+    if (!bExactCatalogShape)
+    {
+        Errors.Add(FString::Printf(
+            TEXT("Catalogo exige 28 diretivas: Genericas=%d Farao=%d Vapor=%d Tavola=%d Familia=%d Migradas=%d"),
+            Generic, Pharaoh, Steam, RoundTable, PowerfulFamily, Migrated));
+    }
+    bValid = Errors.IsEmpty();
     if (bValid)
     {
         UE_LOG(LogTemp, Display,
@@ -155,7 +209,7 @@ void UNSStrategicCatalogSubsystem::GetDirectivesForFaction(const FName FactionId
 
 void UNSStrategicCatalogSubsystem::BuildCouncilOptions(const FName FactionId,
     const FNSPlayerStrategicState& State, const int32 Round, const int32 PlayerIndex,
-    TArray<FNSWarCouncilDirective>& OutOptions) const
+    const bool bHasValidWarriorTarget, TArray<FNSWarCouncilDirective>& OutOptions) const
 {
     OutOptions.Reset();
     TArray<const FNSWarCouncilDirective*> Compatible;
@@ -167,8 +221,12 @@ void UNSStrategicCatalogSubsystem::BuildCouncilOptions(const FName FactionId,
             [Id](const FNSOwnedDirective& Entry) { return Entry.DirectiveId == Id; });
         return Owned ? Owned->Tier : 0;
     };
-    Compatible.RemoveAll([&OwnedTier](const FNSWarCouncilDirective* Definition)
-        { return !Definition || OwnedTier(Definition->DirectiveId) >= Definition->MaximumTier; });
+    Compatible.RemoveAll([&OwnedTier, bHasValidWarriorTarget](const FNSWarCouncilDirective* Definition)
+        {
+            return !Definition ||
+                (!bHasValidWarriorTarget && Definition->bRequiresWarriorTarget) ||
+                OwnedTier(Definition->DirectiveId) >= Definition->MaximumTier;
+        });
     Compatible.Sort([SelectionSeed, &OwnedTier](const FNSWarCouncilDirective& A,
         const FNSWarCouncilDirective& B)
     {
@@ -176,7 +234,8 @@ void UNSStrategicCatalogSubsystem::BuildCouncilOptions(const FName FactionId,
             static_cast<float>(HashCombine(GetTypeHash(A.DirectiveId), SelectionSeed) % 251) / 1000.0f;
         const float ScoreB = B.DrawWeight + (OwnedTier(B.DirectiveId) > 0 ? 0.8f : 0.0f) +
             static_cast<float>(HashCombine(GetTypeHash(B.DirectiveId), SelectionSeed) % 251) / 1000.0f;
-        return ScoreA > ScoreB;
+        return FMath::IsNearlyEqual(ScoreA, ScoreB)
+            ? A.DirectiveId.LexicalLess(B.DirectiveId) : ScoreA > ScoreB;
     });
     const FNSWarCouncilDirective* const* FactionResult = Compatible.FindByPredicate(
         [FactionId](const FNSWarCouncilDirective* D) { return D && D->FactionId == FactionId; });
@@ -189,7 +248,8 @@ void UNSStrategicCatalogSubsystem::BuildCouncilOptions(const FName FactionId,
     {
         const FNSWarCouncilDirective* Definition = FindDirective(Owned.DirectiveId);
         if (Definition && Owned.Tier < Definition->MaximumTier &&
-            (Definition->FactionId.IsNone() || Definition->FactionId == FactionId))
+            (Definition->FactionId.IsNone() || Definition->FactionId == FactionId) &&
+            (bHasValidWarriorTarget || !Definition->bRequiresWarriorTarget))
         {
             OwnedUpgradeOption = Definition;
             break;
@@ -207,4 +267,11 @@ void UNSStrategicCatalogSubsystem::BuildCouncilOptions(const FName FactionId,
             !OutOptions.ContainsByPredicate([Candidate](const FNSWarCouncilDirective& Existing)
                 { return Existing.DirectiveId == Candidate->DirectiveId; }))
             OutOptions.Add(*Candidate);
+}
+
+void UNSStrategicCatalogSubsystem::BuildCouncilOptions(const FName FactionId,
+    const FNSPlayerStrategicState& State, const int32 Round, const int32 PlayerIndex,
+    TArray<FNSWarCouncilDirective>& OutOptions) const
+{
+    BuildCouncilOptions(FactionId, State, Round, PlayerIndex, true, OutOptions);
 }

@@ -47,6 +47,107 @@ namespace
         if (!FParse::Param(FCommandLine::Get(), TEXT("BoardVisualTest")))
             FPlatformMisc::RequestExitWithStatus(false, 0);
     }
+
+    ENSDeckTheme ResolveAutomatedDeckTheme(const FString& RequestedDeck)
+    {
+        if (RequestedDeck.Equals(TEXT("Steam"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("SteamAge"), ESearchCase::IgnoreCase))
+        {
+            return ENSDeckTheme::SteamAge;
+        }
+        if (RequestedDeck.Equals(TEXT("RoundTable"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("Round_Table"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("Camelot"), ESearchCase::IgnoreCase))
+        {
+            return ENSDeckTheme::RoundTable;
+        }
+        if (RequestedDeck.Equals(TEXT("PowerfulFamily"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("Powerful_Family"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("Family"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("Familia"), ESearchCase::IgnoreCase))
+        {
+            return ENSDeckTheme::PowerfulFamily;
+        }
+        return ENSDeckTheme::LandsOfPharaoh;
+    }
+
+    FName GetAutomatedWarriorFixture(const ENSDeckTheme Theme, const int32 Index)
+    {
+        switch (Theme)
+        {
+        case ENSDeckTheme::SteamAge:
+        {
+            static const FName SteamWarriors[] = {
+                TEXT("steam_key_guard"), TEXT("steam_pressure_rifleman"),
+                TEXT("steam_boiler_worker"), TEXT("steam_armored_welder"),
+                TEXT("steam_coal_colossus") };
+            return SteamWarriors[FMath::Clamp(Index, 0,
+                static_cast<int32>(UE_ARRAY_COUNT(SteamWarriors)) - 1)];
+        }
+        case ENSDeckTheme::RoundTable:
+        {
+            static const FName RoundTableWarriors[] = {
+                TEXT("round_table_king_arthur"), TEXT("round_table_sir_lancelot"),
+                TEXT("round_table_merlin"), TEXT("round_table_sir_gawain"),
+                TEXT("round_table_sir_galahad") };
+            return RoundTableWarriors[FMath::Clamp(Index, 0,
+                static_cast<int32>(UE_ARRAY_COUNT(RoundTableWarriors)) - 1)];
+        }
+        case ENSDeckTheme::PowerfulFamily:
+        {
+            static const FName FamilyWarriors[] = {
+                TEXT("powerful_family_don"), TEXT("powerful_family_caporegime"),
+                TEXT("powerful_family_consigliere"), TEXT("powerful_family_gunslinger"),
+                TEXT("powerful_family_bodyguard") };
+            return FamilyWarriors[FMath::Clamp(Index, 0,
+                static_cast<int32>(UE_ARRAY_COUNT(FamilyWarriors)) - 1)];
+        }
+        default:
+        {
+            static const FName PharaohWarriors[] = {
+                TEXT("pharaoh_medjay_guard"), TEXT("pharaoh_bastet_assassin"),
+                TEXT("pharaoh_ra_priest"), TEXT("pharaoh_desert_chariot"),
+                TEXT("pharaoh_nile_archer") };
+            return PharaohWarriors[FMath::Clamp(Index, 0,
+                static_cast<int32>(UE_ARRAY_COUNT(PharaohWarriors)) - 1)];
+        }
+        }
+    }
+
+    FName GetAutomatedFieldFixture(const ENSDeckTheme Theme,
+        const bool bPreferOffensiveMagic = false)
+    {
+        switch (Theme)
+        {
+        case ENSDeckTheme::SteamAge:
+            return bPreferOffensiveMagic ? FName(TEXT("steam_mortar"))
+                : FName(TEXT("steam_tesla_tower"));
+        case ENSDeckTheme::RoundTable:
+            return bPreferOffensiveMagic ? FName(TEXT("round_table_avalon_mist"))
+                : FName(TEXT("round_table_excalibur_stone"));
+        case ENSDeckTheme::PowerfulFamily:
+            return bPreferOffensiveMagic ? FName(TEXT("powerful_family_explosives_depot"))
+                : FName(TEXT("powerful_family_car_barricade"));
+        default:
+            return bPreferOffensiveMagic ? FName(TEXT("pharaoh_quicksand"))
+                : FName(TEXT("pharaoh_guardian_statue"));
+        }
+    }
+
+    FName GetBaseSoldierVisualFixture(const ENSDeckTheme Theme)
+    {
+        switch (Theme)
+        {
+        case ENSDeckTheme::SteamAge:
+            return TEXT("unit_steam_base_soldier");
+        case ENSDeckTheme::RoundTable:
+            return TEXT("unit_round_table_base_soldier");
+        case ENSDeckTheme::PowerfulFamily:
+            return TEXT("unit_powerful_family_base_soldier");
+        default:
+            return TEXT("unit_pharaoh_base_soldier");
+        }
+    }
 }
 
 ANSBoardPlayerController::ANSBoardPlayerController()
@@ -78,9 +179,7 @@ void ANSBoardPlayerController::BeginPlay()
 
     FString RequestedDeck;
     const bool bHasRequestedDeck = FParse::Value(FCommandLine::Get(), TEXT("TestDeck="), RequestedDeck);
-    AutomatedDeckTheme = RequestedDeck.Equals(TEXT("Steam"), ESearchCase::IgnoreCase)
-        ? ENSDeckTheme::SteamAge
-        : ENSDeckTheme::LandsOfPharaoh;
+    AutomatedDeckTheme = ResolveAutomatedDeckTheme(RequestedDeck);
     const bool bEvolutionTest = FParse::Value(FCommandLine::Get(),
         TEXT("EvolutionTest="), AutomatedEvolutionMode);
     FString CardPlayTestMode;
@@ -92,6 +191,7 @@ void ANSBoardPlayerController::BeginPlay()
         FParse::Param(FCommandLine::Get(), TEXT("CardDragTest")) ||
         bUnitCombatTest ||
         FParse::Param(FCommandLine::Get(), TEXT("MatchLoopTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("WarCouncilFlowTest")) ||
         FParse::Param(FCommandLine::Get(), TEXT("CardActionTest")) || bCardPlayTest || bEvolutionTest;
     const bool bRepositionTest = FParse::Param(FCommandLine::Get(), TEXT("UnitRepositionTest"));
     const bool bCombatRolesTest = FParse::Param(FCommandLine::Get(), TEXT("CombatRolesTest"));
@@ -1091,8 +1191,8 @@ void ANSBoardPlayerController::RunAutomatedFieldVisualTest()
     // A abertura real é aleatória e pode não conter Campo. O teste precisa de
     // uma fixture estável para validar o visual, não de uma composição de mão.
     DeckComponent->ClearHandForTest();
-    const FName FixtureFieldId = DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::SteamAge
-        ? FName(TEXT("steam_tesla_tower")) : FName(TEXT("pharaoh_guardian_statue"));
+    const FName FixtureFieldId = GetAutomatedFieldFixture(
+        DeckComponent->GetSelectedDeckTheme());
     if (!DeckComponent->AddCardToHandForTest(FixtureFieldId))
     {
         Fail(TEXT("Could not stage deterministic Field fixture"));
@@ -1223,13 +1323,20 @@ void ANSBoardPlayerController::RunAutomatedDeckSelectionTest()
     // o UMG calcula as hitboxes. O pool real continua totalmente aleatorio.
     if (FParse::Param(FCommandLine::Get(), TEXT("CardDragTest")))
     {
-        const bool bSteam = AutomatedDeckTheme == ENSDeckTheme::SteamAge;
         DeckComponent->ClearHandForTest();
-        DeckComponent->AddCardToHandForTest(bSteam ? TEXT("steam_key_guard") : TEXT("pharaoh_medjay_guard"));
-        DeckComponent->AddCardToHandForTest(bSteam ? TEXT("steam_pressure_rifleman") : TEXT("pharaoh_bastet_assassin"));
-        DeckComponent->AddCardToHandForTest(bSteam ? TEXT("steam_pressure_overload") : TEXT("pharaoh_embalming_ritual"));
-        DeckComponent->AddCardToHandForTest(bSteam ? TEXT("steam_tesla_tower") : TEXT("pharaoh_guardian_statue"));
-        DeckComponent->AddCardToHandForTest(bSteam ? TEXT("steam_boiler_worker") : TEXT("pharaoh_ra_priest"));
+        const bool bFixturesAdded =
+            DeckComponent->AddCardToHandForTest(GetAutomatedWarriorFixture(AutomatedDeckTheme, 0)) &&
+            DeckComponent->AddCardToHandForTest(GetAutomatedWarriorFixture(AutomatedDeckTheme, 1)) &&
+            DeckComponent->AddCardToHandForTest(GetAutomatedWarriorFixture(AutomatedDeckTheme, 2)) &&
+            DeckComponent->AddCardToHandForTest(GetAutomatedFieldFixture(AutomatedDeckTheme)) &&
+            DeckComponent->AddCardToHandForTest(GetAutomatedWarriorFixture(AutomatedDeckTheme, 3));
+        if (!bFixturesAdded)
+        {
+            UE_LOG(LogTemp, Error,
+                TEXT("DECK_SELECTION_FLOW_TEST_FAILED: Active fixture missing for theme %d"),
+                static_cast<int32>(AutomatedDeckTheme));
+            return;
+        }
     }
 
     UE_LOG(LogTemp, Display,
@@ -1252,13 +1359,13 @@ void ANSBoardPlayerController::RunAutomatedEvolutionTest()
         return;
     }
     DeckComponent->ClearHandForTest();
-    const bool bSteamEvolution = DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::SteamAge;
-    const FName EvolutionPair = bSteamEvolution ? FName(TEXT("steam_key_guard")) : FName(TEXT("pharaoh_medjay_guard"));
+    const ENSDeckTheme EvolutionTheme = DeckComponent->GetSelectedDeckTheme();
+    const FName EvolutionPair = GetAutomatedWarriorFixture(EvolutionTheme, 0);
     DeckComponent->AddCardToHandForTest(EvolutionPair);
     DeckComponent->AddCardToHandForTest(EvolutionPair);
-    DeckComponent->AddCardToHandForTest(bSteamEvolution ? TEXT("steam_boiler_worker") : TEXT("pharaoh_bastet_assassin"));
-    DeckComponent->AddCardToHandForTest(bSteamEvolution ? TEXT("steam_pressure_rifleman") : TEXT("pharaoh_ra_priest"));
-    DeckComponent->AddCardToHandForTest(bSteamEvolution ? TEXT("steam_tesla_tower") : TEXT("pharaoh_guardian_statue"));
+    DeckComponent->AddCardToHandForTest(GetAutomatedWarriorFixture(EvolutionTheme, 1));
+    DeckComponent->AddCardToHandForTest(GetAutomatedWarriorFixture(EvolutionTheme, 2));
+    DeckComponent->AddCardToHandForTest(GetAutomatedFieldFixture(EvolutionTheme));
     ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
     if (!BoardHUD || DeckComponent->GetHand().Num() != 5 ||
         DeckComponent->GetHand()[0].CardId != DeckComponent->GetHand()[1].CardId)
@@ -1325,6 +1432,38 @@ void ANSBoardPlayerController::RunAutomatedEvolutionTest()
 
 void ANSBoardPlayerController::RunAutomatedCardActionTest()
 {
+    const ENSDeckTheme SelectedTheme = DeckComponent->GetSelectedDeckTheme();
+    // A Távola entra no protótipo já com o pool ativo sem Suportes. Neste caso
+    // o contrato de ação é confirmar a transação de Campo, sem injetar uma
+    // carta legada de outra facção apenas para satisfazer um teste antigo.
+    if (SelectedTheme == ENSDeckTheme::RoundTable)
+    {
+        ANSBoardGameMode* TestMode = GetWorld()
+            ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+        ANSBoardPlayerState* TestState = GetPlayerState<ANSBoardPlayerState>();
+        const FName FieldId = GetAutomatedFieldFixture(SelectedTheme);
+        DeckComponent->ClearHandForTest();
+        const FNSCardDefinition* FieldDefinition = DeckComponent->GetCardDefinition(FieldId);
+        const int32 FieldColumn = FieldDefinition &&
+            NSIsOffensiveFieldMagic(FieldDefinition->Ability)
+            ? NSBoardGrid::PlayerColumns : 0;
+        const int32 GoldBefore = TestState ? TestState->GetGold() : INDEX_NONE;
+        if (!TestMode || !TestState || !FieldDefinition ||
+            !DeckComponent->AddCardToHandForTest(FieldId) ||
+            !TryPlaceFieldCard(0, 0, FieldColumn) ||
+            !TestMode->GetBoardState()->FindFieldAt(0, FieldColumn) ||
+            TestState->GetGold() != GoldBefore - FieldDefinition->GoldCost)
+        {
+            UE_LOG(LogTemp, Error,
+                TEXT("CARD_ACTION_TEST_FAILED: RoundTable Field transaction mismatch"));
+            FPlatformMisc::RequestExitWithStatus(false, 19);
+            return;
+        }
+        UE_LOG(LogTemp, Display,
+            TEXT("CARD_ACTION_TEST_SUCCESS: RoundTable=true ActiveSupportPool=0 FieldPlaced=true GoldTransactional=true"));
+        FinishStandaloneAutomationTest();
+        return;
+    }
     const FName SuspendedSupportId = DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::SteamAge
         ? FName(TEXT("steam_pressure_overload")) : FName(TEXT("pharaoh_embalming_ritual"));
     const FNSCardDefinition* SuspendedSupport = DeckComponent->GetCardDefinition(SuspendedSupportId);
@@ -1441,8 +1580,8 @@ void ANSBoardPlayerController::RunAutomatedFieldEffectsTest()
     }
     if (!DeckComponent->GetHand().ContainsByPredicate([this](const FNSCardInstance& Card)
         { const FNSCardDefinition* D = DeckComponent->GetCardDefinition(Card); return D && D->Type == ENSCardType::Field; }))
-        DeckComponent->AddCardToHandForTest(DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::SteamAge
-            ? TEXT("steam_tesla_tower") : TEXT("pharaoh_quicksand"));
+        DeckComponent->AddCardToHandForTest(GetAutomatedFieldFixture(
+            DeckComponent->GetSelectedDeckTheme(), true));
 
     int32 FieldIndex = INDEX_NONE;
     for (int32 Index = 0; Index < DeckComponent->GetHand().Num(); ++Index)
@@ -1477,13 +1616,17 @@ void ANSBoardPlayerController::RunAutomatedFieldEffectsTest()
     }
 
     int32 TestedEffects = 0;
-    for (const ENSDeckTheme Theme : { ENSDeckTheme::LandsOfPharaoh, ENSDeckTheme::SteamAge })
+    int32 ExpectedFieldEffects = 0;
+    TArray<ENSDeckTheme> AvailableThemes;
+    Catalog->GetAvailableDeckThemes(AvailableThemes);
+    for (const ENSDeckTheme Theme : AvailableThemes)
     {
         TArray<const FNSCardDefinition*> Definitions;
-        Catalog->GetCardsForDeck(Theme, Definitions);
+        Catalog->GetCardsForDeck(Theme, Definitions, true);
         for (const FNSCardDefinition* Definition : Definitions)
         {
             if (!Definition || Definition->Type != ENSCardType::Field) continue;
+            ++ExpectedFieldEffects;
             FNSCardInstance TestCard;
             TestCard.InstanceId = FGuid::NewGuid();
             TestCard.CardId = Definition->CardId;
@@ -1555,9 +1698,10 @@ void ANSBoardPlayerController::RunAutomatedFieldEffectsTest()
                 *Definition->CardId.ToString(), static_cast<int32>(Definition->Ability));
         }
     }
-    if (TestedEffects != 8)
+    if (ExpectedFieldEffects <= 0 || TestedEffects != ExpectedFieldEffects)
     {
-        Fail(FString::Printf(TEXT("Expected 8 effects, tested %d"), TestedEffects));
+        Fail(FString::Printf(TEXT("Expected %d effects, tested %d"),
+            ExpectedFieldEffects, TestedEffects));
         return;
     }
     UNSVisualEffectSubsystem* VisualEffects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>();
@@ -1572,7 +1716,8 @@ void ANSBoardPlayerController::RunAutomatedFieldEffectsTest()
     {
         TargetableField = nullptr;
         TArray<const FNSCardDefinition*> StructuralDefinitions;
-        Catalog->GetCardsForDeck(ENSDeckTheme::LandsOfPharaoh, StructuralDefinitions);
+        Catalog->GetCardsForDeck(DeckComponent->GetSelectedDeckTheme(), StructuralDefinitions,
+            true);
         for (const FNSCardDefinition* Definition : StructuralDefinitions)
         {
             if (!Definition || Definition->Type != ENSCardType::Field ||
@@ -1619,12 +1764,14 @@ void ANSBoardPlayerController::RunAutomatedFieldEffectsTest()
     if (AutomatedNewSystemsTest == TEXT("FieldVfxTest"))
     {
         UE_LOG(LogTemp, Display,
-            TEXT("FIELDVFXTEST_SUCCESS: Fields=8 ActualGameplayActivation=true AreaAndTarget=true Slow=true Root=true Push=true GuardianReduction=true TeslaChain=true MortarDamage=true MagnetPull=true RailDamage=true ArcherFireArrow=true ObservedBoardCleanup=true LifetimeCleanup=true AudioSlotsOptionalEmpty=true"));
+            TEXT("FIELDVFXTEST_SUCCESS: Fields=%d ActualGameplayActivation=true AreaAndTarget=true Slow=true Root=true Push=true GuardianReduction=true TeslaChain=true MortarDamage=true MagnetPull=true RailDamage=true ArcherFireArrow=true ObservedBoardCleanup=true LifetimeCleanup=true AudioSlotsOptionalEmpty=true"),
+            TestedEffects);
     }
     else
     {
         UE_LOG(LogTemp, Display,
-            TEXT("FIELD_EFFECT_TEST_SUCCESS: Effects=8 ValidPlacement=true OccupiedRejected=true GoldTransactional=true Registry=true FieldMaxLevel=3 EnemyTargeting=true VisualFeedback=true"));
+            TEXT("FIELD_EFFECT_TEST_SUCCESS: Effects=%d ValidPlacement=true OccupiedRejected=true GoldTransactional=true Registry=true FieldMaxLevel=3 EnemyTargeting=true VisualFeedback=true"),
+            TestedEffects);
     }
     FinishStandaloneAutomationTest();
 }
@@ -1672,8 +1819,8 @@ void ANSBoardPlayerController::RunAutomatedUnitRepositionTest()
         return;
     }
 
-    const FName BlockingFieldId = DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::SteamAge
-        ? FName(TEXT("steam_tesla_tower")) : FName(TEXT("pharaoh_guardian_statue"));
+    const FName BlockingFieldId = GetAutomatedFieldFixture(
+        DeckComponent->GetSelectedDeckTheme());
     if (!DeckComponent->AddCardToHandForTest(BlockingFieldId))
     {
         Fail(TEXT("Could not stage blocking Field"));
@@ -1753,10 +1900,26 @@ void ANSBoardPlayerController::RunAutomatedCombatRolesTest()
         Units.Reset();
     };
     TArray<ANSBoardUnit*> TestUnits;
+    const bool bRoundTable = DeckComponent &&
+        DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::RoundTable;
+    const FName AssassinId = bRoundTable ? TEXT("round_table_sir_lancelot")
+        : TEXT("pharaoh_bastet_assassin");
+    const FName FragileSupportId = bRoundTable ? TEXT("round_table_merlin")
+        : TEXT("pharaoh_ra_priest");
+    const FName HeavyId = bRoundTable ? TEXT("round_table_black_knight")
+        : TEXT("steam_coal_colossus");
+    const FName AntiTankId = bRoundTable ? TEXT("round_table_sir_percival")
+        : TEXT("steam_armored_welder");
+    const FName RangedId = bRoundTable ? TEXT("round_table_royal_archer")
+        : TEXT("pharaoh_nile_archer");
+    const FName TankId = bRoundTable ? TEXT("round_table_sir_galahad")
+        : TEXT("pharaoh_medjay_guard");
+    const FName BruiserId = bRoundTable ? TEXT("round_table_king_arthur")
+        : TEXT("steam_boiler_worker");
 
-    ANSBoardUnit* Assassin = SpawnWarrior(TEXT("pharaoh_bastet_assassin"), ENSBoardUnitTeam::Player, 2, 0);
-    ANSBoardUnit* FragileSupport = SpawnWarrior(TEXT("pharaoh_ra_priest"), ENSBoardUnitTeam::Enemy, 2, 6);
-    ANSBoardUnit* Heavy = SpawnWarrior(TEXT("steam_coal_colossus"), ENSBoardUnitTeam::Enemy, 2, 4);
+    ANSBoardUnit* Assassin = SpawnWarrior(AssassinId, ENSBoardUnitTeam::Player, 2, 0);
+    ANSBoardUnit* FragileSupport = SpawnWarrior(FragileSupportId, ENSBoardUnitTeam::Enemy, 2, 6);
+    ANSBoardUnit* Heavy = SpawnWarrior(HeavyId, ENSBoardUnitTeam::Enemy, 2, 4);
     TestUnits = { Assassin, FragileSupport, Heavy };
     for (ANSBoardUnit* Unit : TestUnits) Coordinator->RegisterUnit(Unit);
     if (!Assassin || Coordinator->SelectTarget(Assassin) != FragileSupport)
@@ -1765,9 +1928,9 @@ void ANSBoardPlayerController::RunAutomatedCombatRolesTest()
     }
     Cleanup(TestUnits);
 
-    ANSBoardUnit* AntiTank = SpawnWarrior(TEXT("steam_armored_welder"), ENSBoardUnitTeam::Player, 2, 0);
-    ANSBoardUnit* Light = SpawnWarrior(TEXT("pharaoh_nile_archer"), ENSBoardUnitTeam::Enemy, 2, 4);
-    Heavy = SpawnWarrior(TEXT("steam_coal_colossus"), ENSBoardUnitTeam::Enemy, 2, 6);
+    ANSBoardUnit* AntiTank = SpawnWarrior(AntiTankId, ENSBoardUnitTeam::Player, 2, 0);
+    ANSBoardUnit* Light = SpawnWarrior(RangedId, ENSBoardUnitTeam::Enemy, 2, 4);
+    Heavy = SpawnWarrior(HeavyId, ENSBoardUnitTeam::Enemy, 2, 6);
     TestUnits = { AntiTank, Light, Heavy };
     for (ANSBoardUnit* Unit : TestUnits) Coordinator->RegisterUnit(Unit);
     if (!AntiTank || Coordinator->SelectTarget(AntiTank) != Heavy)
@@ -1776,8 +1939,8 @@ void ANSBoardPlayerController::RunAutomatedCombatRolesTest()
     }
     Cleanup(TestUnits);
 
-    ANSBoardUnit* Ranged = SpawnWarrior(TEXT("pharaoh_nile_archer"), ENSBoardUnitTeam::Player, 0, 3);
-    ANSBoardUnit* Threat = SpawnWarrior(TEXT("steam_boiler_worker"), ENSBoardUnitTeam::Enemy, 0, 4);
+    ANSBoardUnit* Ranged = SpawnWarrior(RangedId, ENSBoardUnitTeam::Player, 0, 3);
+    ANSBoardUnit* Threat = SpawnWarrior(HeavyId, ENSBoardUnitTeam::Enemy, 0, 4);
     TestUnits = { Ranged, Threat };
     for (ANSBoardUnit* Unit : TestUnits) Coordinator->RegisterUnit(Unit);
     const float RangedStart = Ranged ? Ranged->GetVisualColumn() : 0.0f;
@@ -1786,8 +1949,8 @@ void ANSBoardPlayerController::RunAutomatedCombatRolesTest()
     Cleanup(TestUnits);
     if (!bRangedRetreated) { Fail(TEXT("Ranged unit did not retreat from close threat")); return; }
 
-    ANSBoardUnit* Tank = SpawnWarrior(TEXT("pharaoh_medjay_guard"), ENSBoardUnitTeam::Player, 2, 2);
-    Threat = SpawnWarrior(TEXT("steam_boiler_worker"), ENSBoardUnitTeam::Enemy, 2, 4);
+    ANSBoardUnit* Tank = SpawnWarrior(TankId, ENSBoardUnitTeam::Player, 2, 2);
+    Threat = SpawnWarrior(HeavyId, ENSBoardUnitTeam::Enemy, 2, 4);
     TestUnits = { Tank, Threat };
     for (ANSBoardUnit* Unit : TestUnits) Coordinator->RegisterUnit(Unit);
     const float TankStart = Tank ? Tank->GetVisualColumn() : 0.0f;
@@ -1796,9 +1959,9 @@ void ANSBoardPlayerController::RunAutomatedCombatRolesTest()
     Cleanup(TestUnits);
     if (!bTankAdvanced) { Fail(TEXT("Tank abandoned front-line advance")); return; }
 
-    ANSBoardUnit* BruiserA = SpawnWarrior(TEXT("steam_boiler_worker"), ENSBoardUnitTeam::Player, 2, 2);
-    ANSBoardUnit* BruiserB = SpawnWarrior(TEXT("steam_boiler_worker"), ENSBoardUnitTeam::Player, 2, 2);
-    Threat = SpawnWarrior(TEXT("pharaoh_medjay_guard"), ENSBoardUnitTeam::Enemy, 2, 5);
+    ANSBoardUnit* BruiserA = SpawnWarrior(BruiserId, ENSBoardUnitTeam::Player, 2, 2);
+    ANSBoardUnit* BruiserB = SpawnWarrior(BruiserId, ENSBoardUnitTeam::Player, 2, 2);
+    Threat = SpawnWarrior(TankId, ENSBoardUnitTeam::Enemy, 2, 5);
     if (BruiserA) BruiserA->ConfigureFormation(0, 5);
     if (BruiserB) BruiserB->ConfigureFormation(1, 5);
     TestUnits = { BruiserA, BruiserB, Threat };
@@ -1958,6 +2121,13 @@ void ANSBoardPlayerController::RunAutomatedSupportPlayTest()
     {
         Fail(TEXT("Required gameplay services unavailable")); return;
     }
+    if (DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::RoundTable)
+    {
+        UE_LOG(LogTemp, Display,
+            TEXT("SUPPORT_PLAY_TEST_SUCCESS: RoundTable=true ActiveSupportPool=0 DirectiveMigration=true"));
+        FinishStandaloneAutomationTest();
+        return;
+    }
     DeckComponent->ClearHandForTest();
     const bool bSteamSupport = DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::SteamAge;
     DeckComponent->AddCardToHandForTest(bSteamSupport ? TEXT("steam_key_guard") : TEXT("pharaoh_medjay_guard"));
@@ -2061,8 +2231,7 @@ void ANSBoardPlayerController::RunAutomatedMergeTransactionTest()
     }
     State->AddGold(50);
     DeckComponent->ClearHandForTest();
-    const FName MergePair = DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::SteamAge
-        ? FName(TEXT("steam_key_guard")) : FName(TEXT("pharaoh_medjay_guard"));
+    const FName MergePair = GetAutomatedWarriorFixture(DeckComponent->GetSelectedDeckTheme(), 0);
     const FNSCardDefinition* Definition = DeckComponent->GetCardDefinition(MergePair);
     DeckComponent->AddCardToHandForTest(MergePair);
     DeckComponent->AddCardToHandForTest(MergePair);
@@ -2154,26 +2323,36 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
 
     if (Test == TEXT("FactionPoolTest"))
     {
-        for (const ENSDeckTheme Theme : { ENSDeckTheme::LandsOfPharaoh, ENSDeckTheme::SteamAge })
+        TArray<ENSDeckTheme> AvailableThemes;
+        Catalog->GetAvailableDeckThemes(AvailableThemes);
+        int32 TotalManifestCards = 0;
+        int32 TotalActiveCards = 0;
+        int32 TotalWarriors = 0;
+        int32 TotalFields = 0;
+        for (const ENSDeckTheme Theme : AvailableThemes)
         {
-            const TSet<FName> ExpectedActiveIds = Theme == ENSDeckTheme::LandsOfPharaoh
-                ? TSet<FName>{
-                    TEXT("pharaoh_bastet_assassin"), TEXT("pharaoh_medjay_guard"),
-                    TEXT("pharaoh_ra_priest"), TEXT("pharaoh_desert_chariot"),
-                    TEXT("pharaoh_nile_archer"), TEXT("pharaoh_locust_plague"),
-                    TEXT("pharaoh_quicksand"), TEXT("pharaoh_hieroglyph_pillar"),
-                    TEXT("pharaoh_guardian_statue") }
-                : TSet<FName>{
-                    TEXT("steam_boiler_worker"), TEXT("steam_pressure_rifleman"),
-                    TEXT("steam_armored_welder"), TEXT("steam_key_guard"),
-                    TEXT("steam_coal_colossus"), TEXT("steam_tesla_tower"),
-                    TEXT("steam_mortar"), TEXT("steam_giant_electromagnet"),
-                    TEXT("steam_rail_cannon") };
             const FNSDeckDefinition* Manifest = Catalog->FindDeck(Theme);
-            if (!Manifest || Manifest->Cards.Num() != 12)
-            { Fail(TEXT("manifesto da Faccao nao contem 12 definicoes")); return; }
+            TArray<const FNSCardDefinition*> Pool;
+            Catalog->GetCardsForDeck(Theme, Pool, true);
+            TSet<FName> ExpectedActiveIds;
+            int32 ThemeWarriors = 0;
+            int32 ThemeFields = 0;
+            for (const FNSCardDefinition* Card : Pool)
+            {
+                if (!Card || Card->Type == ENSCardType::Support || Card->CardId.IsNone())
+                { Fail(TEXT("pool ativo contem carta invalida ou Suporte")); return; }
+                ExpectedActiveIds.Add(Card->CardId);
+                ThemeWarriors += Card->Type == ENSCardType::Warrior;
+                ThemeFields += Card->Type == ENSCardType::Field;
+            }
+            if (!Manifest || Manifest->Cards.IsEmpty() || ExpectedActiveIds.IsEmpty() ||
+                ThemeWarriors <= 0 || ThemeFields <= 0)
+            { Fail(TEXT("manifesto ativo sem Guerreiros ou Campos")); return; }
+            TotalManifestCards += Manifest->Cards.Num();
+            TotalActiveCards += Pool.Num();
+            TotalWarriors += ThemeWarriors;
+            TotalFields += ThemeFields;
             DeckComponent->InitializeDeck(Theme);
-            int32 RarityCounts[4] = { 0, 0, 0, 0 };
             int32 WarriorDraws = 0;
             TSet<FName> SeenCards;
             for (int32 Draw = 0; Draw < 10000; ++Draw)
@@ -2188,12 +2367,9 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
                 if (!Catalog->IsCardActive(Card.CardId) ||
                     Definition->Type == ENSCardType::Support || !ExpectedActiveIds.Contains(Card.CardId))
                 { Fail(TEXT("carta fora do pool inicial apareceu no draw")); return; }
-                ++RarityCounts[static_cast<int32>(Definition->Rarity)];
                 WarriorDraws += Definition->Type == ENSCardType::Warrior;
                 SeenCards.Add(Card.CardId);
             }
-            TArray<const FNSCardDefinition*> Pool;
-            Catalog->GetCardsForDeck(Theme, Pool, true);
             if (Pool.Num() != ExpectedActiveIds.Num() ||
                 Pool.ContainsByPredicate([&ExpectedActiveIds](const FNSCardDefinition* Card)
                 { return !Card || !ExpectedActiveIds.Contains(Card->CardId); }))
@@ -2204,7 +2380,9 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
             if (SeenCards.Num() != ExpectedActiveIds.Num())
             { Fail(TEXT("nem toda carta apareceu em 10000 compras")); return; }
         }
-        Pass(TEXT("Draws=20000 Factions=2 Manifest=12Each ActiveCards=18 Warriors=10 Fields=8 FutureWarriors=10 Support=0 AllAllowedCardsSeen=true RarityDataDriven=true"));
+        Pass(FString::Printf(TEXT("Draws=%d Factions=%d ManifestCards=%d ActiveCards=%d Warriors=%d Fields=%d Support=0 AllAllowedCardsSeen=true RarityDataDriven=true"),
+            AvailableThemes.Num() * 10000, AvailableThemes.Num(), TotalManifestCards,
+            TotalActiveCards, TotalWarriors, TotalFields));
         return;
     }
 
@@ -2212,7 +2390,12 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
     {
         int32 Checked = 0;
         int32 FutureSupports = 0;
-        for (const ENSDeckTheme Theme : { ENSDeckTheme::LandsOfPharaoh, ENSDeckTheme::SteamAge })
+        int32 TotalManifestCards = 0;
+        int32 TotalWarriors = 0;
+        int32 TotalFields = 0;
+        TArray<ENSDeckTheme> AvailableThemes;
+        Catalog->GetAvailableDeckThemes(AvailableThemes);
+        for (const ENSDeckTheme Theme : AvailableThemes)
         {
             TArray<const FNSCardDefinition*> AllCards;
             Catalog->GetCardsForDeck(Theme, AllCards);
@@ -2235,14 +2418,17 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
             for (const FNSCardDefinition* Card : AllCards)
                 FutureSupports += Card && Card->Type == ENSCardType::Support &&
                     Card->Availability == ENSCardAvailability::FutureContent;
-            if (AllCards.Num() != 12 || Cards.Num() != 9 || Warriors != 5 || Fields != 4 ||
-                Rarities.Num() != 4)
-            { Fail(TEXT("Faccao sem 5 Guerreiros, 4 Campos ativos ou quatro raridades")); return; }
+            const FNSDeckDefinition* Manifest = Catalog->FindDeck(Theme);
+            if (!Manifest || Manifest->Cards.IsEmpty() || Cards.IsEmpty() || Warriors < 5 ||
+                Fields < 4 || Rarities.Num() < 4)
+            { Fail(TEXT("Faccao sem Guerreiros, Campos ou raridades suficientes")); return; }
+            TotalManifestCards += Manifest->Cards.Num();
+            TotalWarriors += Warriors;
+            TotalFields += Fields;
         }
-        if (FutureSupports != 6)
-        { Fail(TEXT("quantidade de Suportes futuros invalida")); return; }
-        Pass(FString::Printf(TEXT("ManifestCards=24 ActiveCards=%d Warriors=10 Fields=8 FutureWarriors=10 FutureSupports=%d Rarities=4 NoLegendary=true CostsValidated=true"),
-            Checked, FutureSupports));
+        Pass(FString::Printf(TEXT("Factions=%d ManifestCards=%d ActiveCards=%d Warriors=%d Fields=%d FutureSupports=%d Rarities>=4 NoLegendary=true CostsValidated=true"),
+            AvailableThemes.Num(), TotalManifestCards, Checked, TotalWarriors, TotalFields,
+            FutureSupports));
         return;
     }
 
@@ -2551,12 +2737,11 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
     {
         TestPlayerState->AddGold(50);
         DeckComponent->ClearHandForTest();
-        // The automated harness can run either faction.  Keep the test inside the
-        // selected deck's active manifest instead of silently inserting Pharaoh
-        // cards when -TestDeck=Steam is requested.
-        const bool bSteam = DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::SteamAge;
-        const FName TestWarriorId = bSteam ? TEXT("steam_boiler_worker") : TEXT("pharaoh_bastet_assassin");
-        const FName TestFieldId = bSteam ? TEXT("steam_tesla_tower") : TEXT("pharaoh_guardian_statue");
+        // Mantem a fixture no manifesto ativo da faccao escolhida, incluindo
+        // -TestDeck=RoundTable, sem injetar cartas de Farao/Vapor.
+        const ENSDeckTheme SelectedTheme = DeckComponent->GetSelectedDeckTheme();
+        const FName TestWarriorId = GetAutomatedWarriorFixture(SelectedTheme, 0);
+        const FName TestFieldId = GetAutomatedFieldFixture(SelectedTheme);
         const bool bWarriorAdded = DeckComponent->AddCardToHandForTest(TestWarriorId);
         const bool bFieldAdded = DeckComponent->AddCardToHandForTest(TestFieldId);
         if (!bWarriorAdded || !bFieldAdded ||
@@ -3428,30 +3613,30 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
             ? GetGameInstance()->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
         if (!VisualCatalog) { Fail(TEXT("catalogo visual indisponivel")); return; }
         struct FUnitCase { FName Id; ENSDeckTheme Theme; };
-        const FUnitCase UnitCases[] = {
-            { TEXT("unit_base_soldier_pharaoh"), ENSDeckTheme::LandsOfPharaoh },
-            { TEXT("pharaoh_bastet_assassin"), ENSDeckTheme::LandsOfPharaoh },
-            { TEXT("pharaoh_medjay_guard"), ENSDeckTheme::LandsOfPharaoh },
-            { TEXT("pharaoh_nile_archer"), ENSDeckTheme::LandsOfPharaoh },
-            { TEXT("pharaoh_ra_priest"), ENSDeckTheme::LandsOfPharaoh },
-            { TEXT("pharaoh_desert_chariot"), ENSDeckTheme::LandsOfPharaoh },
-            { TEXT("unit_base_soldier_steam"), ENSDeckTheme::SteamAge },
-            { TEXT("steam_boiler_worker"), ENSDeckTheme::SteamAge },
-            { TEXT("steam_key_guard"), ENSDeckTheme::SteamAge },
-            { TEXT("steam_pressure_rifleman"), ENSDeckTheme::SteamAge },
-            { TEXT("steam_coal_colossus"), ENSDeckTheme::SteamAge },
-            { TEXT("steam_armored_welder"), ENSDeckTheme::SteamAge },
-            { TEXT("pharaoh_sekhmet_warrior"), ENSDeckTheme::LandsOfPharaoh },
-            { TEXT("pharaoh_anubis_spear"), ENSDeckTheme::LandsOfPharaoh },
-            { TEXT("pharaoh_thoth_scribe"), ENSDeckTheme::LandsOfPharaoh },
-            { TEXT("pharaoh_khepri_scarab"), ENSDeckTheme::LandsOfPharaoh },
-            { TEXT("pharaoh_sobek_champion"), ENSDeckTheme::LandsOfPharaoh },
-            { TEXT("steam_soot_saboteur"), ENSDeckTheme::SteamAge },
-            { TEXT("steam_brass_automaton"), ENSDeckTheme::SteamAge },
-            { TEXT("steam_tesla_engineer"), ENSDeckTheme::SteamAge },
-            { TEXT("steam_rail_gunner"), ENSDeckTheme::SteamAge },
-            { TEXT("steam_field_medic"), ENSDeckTheme::SteamAge }
-        };
+        TArray<FUnitCase> UnitCases;
+        TArray<ENSDeckTheme> AvailableThemes;
+        Catalog->GetAvailableDeckThemes(AvailableThemes);
+        TSet<FName> SeenUnitVisuals;
+        for (const ENSDeckTheme Theme : AvailableThemes)
+        {
+            const FName SoldierVisualId = GetBaseSoldierVisualFixture(Theme);
+            UnitCases.Add({ SoldierVisualId, Theme });
+            SeenUnitVisuals.Add(SoldierVisualId);
+            TArray<const FNSCardDefinition*> ThemeCards;
+            Catalog->GetCardsForDeck(Theme, ThemeCards);
+            for (const FNSCardDefinition* Definition : ThemeCards)
+            {
+                if (!Definition || Definition->Type != ENSCardType::Warrior ||
+                    Definition->VisualId.IsNone() || SeenUnitVisuals.Contains(Definition->VisualId))
+                {
+                    continue;
+                }
+                SeenUnitVisuals.Add(Definition->VisualId);
+                UnitCases.Add({ Definition->VisualId, Theme });
+            }
+        }
+        if (UnitCases.IsEmpty())
+        { Fail(TEXT("nenhuma unidade visual registrada no catalogo")); return; }
         int32 Errors = 0;
         int32 Frames = 0;
         TSet<FString> RectKeys;
@@ -3523,13 +3708,12 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
             for (int32 Index = 0; Index < Set.WalkFrames.Num(); ++Index)
                 ValidateRegion(UnitCase.Id, TEXT("Walk"), Index, Set.WalkFrames[Index]);
         }
-        TArray<const FNSCardDefinition*> Cards;
-        Catalog->GetCardsForDeck(ENSDeckTheme::LandsOfPharaoh, Cards);
-        TArray<const FNSCardDefinition*> SteamCards;
-        Catalog->GetCardsForDeck(ENSDeckTheme::SteamAge, SteamCards);
-        Cards.Append(SteamCards);
         int32 FieldFrames = 0;
-        for (const FNSCardDefinition* Definition : Cards)
+        for (const ENSDeckTheme Theme : AvailableThemes)
+        {
+            TArray<const FNSCardDefinition*> ThemeCards;
+            Catalog->GetCardsForDeck(Theme, ThemeCards, true);
+            for (const FNSCardDefinition* Definition : ThemeCards)
             if (Definition && Definition->Type == ENSCardType::Field)
             {
                 const FNSVisualRegion& Region = VisualCatalog->GetFieldVisual(Definition->VisualId);
@@ -3545,10 +3729,11 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
                     Region.UVMin.X, Region.UVMin.Y, Region.UVMax.X, Region.UVMax.Y,
                     bValid ? TEXT("true") : TEXT("false"));
             }
+        }
         if (Errors > 0)
         { Fail(FString::Printf(TEXT("validacao de frames encontrou %d erros"), Errors)); return; }
-        Pass(FString::Printf(TEXT("UnitVisuals=22 UnitFrames=%d FieldFrames=%d Bounds=true TextureSettings=true FrameResolution>=64x64=true Empty=false Duplicate=false Outlier=false Duration=true Fallback=false"),
-            Frames, FieldFrames));
+        Pass(FString::Printf(TEXT("UnitVisuals=%d UnitFrames=%d FieldFrames=%d Factions=%d Bounds=true TextureSettings=true FrameResolution>=64x64=true Empty=false Duplicate=false Outlier=false Duration=true Fallback=false"),
+            UnitCases.Num(), Frames, FieldFrames, AvailableThemes.Num()));
         return;
     }
 

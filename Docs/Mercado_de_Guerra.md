@@ -1,32 +1,27 @@
-# Mercado de Guerra
+# Mercado de Guerra — legado removido
 
-## Agenda
+## Estado vigente
 
-O Mercado de Guerra acontece após as rodadas 5, 9 e 13. A agenda, duração de 75 segundos, atraso visual dos bots e composição das ofertas ficam em `gameplay_balance.json`.
+O Mercado de Guerra **não faz parte da partida jogável**. A partir do Marco 2
+da refatoração de *Dimensional Collision*, a partida não cria agenda, fase,
+cronômetro, ofertas, botões, escolhas de bots, telemetria ou recompensas de
+Mercado.
 
-## Ofertas compartilhadas
+O ciclo ativo segue diretamente de **Resultado** para **Preparação** enquanto o
+Conselho de Guerra é reintroduzido no marco seguinte.
 
-Cada Mercado cria oito ofertas compartilhadas:
+## Compatibilidade técnica
 
-- cinco reforços de Guerreiro NV1;
-- um Campo NV1;
-- um pacote de 6 de Ouro;
-- uma recompensa especial: Vale de Base ou Reserva de Ouro.
+Os enums, estruturas de dados e `UNSWarMarketComponent` permanecem no código
+como **Legacy/Deprecated** para não deslocar valores serializados nem quebrar
+referências históricas. Eles não são instanciados pelo `GameMode`, não recebem
+dados de balanceamento e não podem ser alcançados numa partida normal.
 
-As cartas são resolvidas para a Facção de quem as escolhe. Com a mão cheia, a recompensa entra em uma fila e ocupa o primeiro espaço livre, sem ultrapassar o limite de cinco cartas.
+Os aliases `-WarMarketTest` e `-WarMarketRemovalTest` agora verificam exatamente
+essa remoção: agenda vazia, duração zero e nenhuma fase ativa de Mercado.
 
-O Vale concede 4 de desconto na próxima evolução válida da Base e só é consumido quando a evolução acontece. A Reserva de Ouro concede Ouro imediatamente.
+## Histórico
 
-## Ordem e bots
-
-Somente participantes vivos escolhem. Menor Vida escolhe primeiro; em empate, usa-se a posição/seed determinística provisória. Cada oferta é consumida uma vez, e bots fazem sua escolha com atraso visual. Ao terminar todos os turnos, a partida volta à Preparação.
-
-## Valores iniciais
-
-- ofertas: 8;
-- Guerreiros: 5;
-- Campos: 1;
-- Ouro: 6;
-- desconto do Vale: 4;
-- duração: 75 segundos;
-- atraso de bot: 0,65 segundo.
+As regras de ofertas compartilhadas, Vale de Base e fila de recompensas foram
+retiradas do estado novo do jogador e dos bots. O histórico completo permanece
+no controle de versão; não deve ser usado como regra de design atual.

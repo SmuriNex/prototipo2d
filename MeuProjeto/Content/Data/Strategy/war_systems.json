@@ -1,52 +1,536 @@
 {
   "directives": [
     {
-      "directive_id":"directive_desert_wind","legacy_support_card_id":"pharaoh_desert_wind","display_name":"Vento do Deserto","description":"Aliados se movem mais rapido; invasores tambem atacam mais rapido.","faction_id":"pharaoh","duration":"PermanentMatch","rarity":"Uncommon","visual_id":"pharaoh_desert_wind","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["invasion"],
-      "tiers":[{"move_multiplier":1.08,"attack_speed_multiplier":1.05,"primary":0.08,"secondary":0.05},{"move_multiplier":1.12,"attack_speed_multiplier":1.07,"primary":0.12,"secondary":0.07},{"move_multiplier":1.15,"attack_speed_multiplier":1.10,"primary":0.15,"secondary":0.10}]
+      "directive_id": "directive_desert_wind",
+      "legacy_support_card_id": "pharaoh_desert_wind",
+      "display_name": "Vento do Deserto",
+      "description": "Aliados se movem mais rapido; invasores tambem atacam mais rapido.",
+      "faction_id": "pharaoh",
+      "duration": "PermanentMatch",
+      "rarity": "Uncommon",
+      "visual_id": "pharaoh_desert_wind",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["invasion"],
+      "tiers": [
+        {"move_multiplier": 1.08, "attack_speed_multiplier": 1.05, "primary": 0.08, "secondary": 0.05},
+        {"move_multiplier": 1.12, "attack_speed_multiplier": 1.07, "primary": 0.12, "secondary": 0.07},
+        {"move_multiplier": 1.15, "attack_speed_multiplier": 1.10, "primary": 0.15, "secondary": 0.10}
+      ]
     },
     {
-      "directive_id":"directive_embalming_ritual","legacy_support_card_id":"pharaoh_embalming_ritual","display_name":"Ritual de Embalsamamento","description":"Um Guerreiro vinculado inicia cada combate com escudo.","faction_id":"pharaoh","duration":"PermanentMatch","rarity":"Rare","visual_id":"pharaoh_embalming_ritual","draw_weight":1.0,"maximum_tier":3,"requires_target":true,"composition_tags":["warrior"],
-      "tiers":[{"shield_ratio":0.15,"primary":0.15},{"shield_ratio":0.22,"primary":0.22},{"shield_ratio":0.30,"primary":0.30}]
+      "directive_id": "directive_embalming_ritual",
+      "legacy_support_card_id": "pharaoh_embalming_ritual",
+      "display_name": "Ritual de Embalsamamento",
+      "description": "Um Guerreiro vinculado inicia cada combate com escudo.",
+      "faction_id": "pharaoh",
+      "duration": "PermanentMatch",
+      "rarity": "Rare",
+      "visual_id": "pharaoh_embalming_ritual",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": true,
+      "composition_tags": ["warrior"],
+      "tiers": [
+        {"shield_ratio": 0.15, "primary": 0.15},
+        {"shield_ratio": 0.22, "primary": 0.22},
+        {"shield_ratio": 0.30, "primary": 0.30}
+      ]
     },
     {
-      "directive_id":"directive_nile_riches","legacy_support_card_id":"pharaoh_nile_riches","display_name":"Riquezas do Nilo","description":"Concede Ouro imediato e renda periodica.","faction_id":"pharaoh","duration":"Immediate","rarity":"Common","visual_id":"pharaoh_nile_riches","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["economy"],
-      "tiers":[{"primary":4,"secondary":3},{"primary":5,"secondary":2},{"primary":6,"secondary":2}]
+      "directive_id": "directive_nile_riches",
+      "legacy_support_card_id": "pharaoh_nile_riches",
+      "display_name": "Riquezas do Nilo",
+      "description": "Concede Ouro imediato e renda periodica.",
+      "faction_id": "pharaoh",
+      "duration": "Immediate",
+      "rarity": "Common",
+      "visual_id": "pharaoh_nile_riches",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["economy"],
+      "tiers": [
+        {"primary": 4, "secondary": 3},
+        {"primary": 5, "secondary": 2},
+        {"primary": 6, "secondary": 2}
+      ]
     },
     {
-      "directive_id":"directive_pressure_overload","legacy_support_card_id":"steam_pressure_overload","display_name":"Sobrecarga de Pressao","description":"Um Guerreiro vinculado ataca mais rapido e sofre desgaste nao letal.","faction_id":"steam","duration":"PermanentMatch","rarity":"Rare","visual_id":"steam_pressure_overload","draw_weight":1.0,"maximum_tier":3,"requires_target":true,"composition_tags":["warrior"],
-      "tiers":[{"attack_speed_multiplier":1.12,"primary":0.12,"secondary":0.0075},{"attack_speed_multiplier":1.18,"primary":0.18,"secondary":0.01},{"attack_speed_multiplier":1.25,"primary":0.25,"secondary":0.0125}]
+      "directive_id": "directive_pharaoh_solar_bastion",
+      "legacy_support_card_id": "",
+      "display_name": "Bastiao Solar",
+      "description": "Campos defensivos e guardioes recebem Vida e Defesa.",
+      "faction_id": "pharaoh",
+      "duration": "PermanentMatch",
+      "rarity": "Rare",
+      "visual_id": "directive_pharaoh_solar_bastion",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["field", "tank"],
+      "tiers": [
+        {"health_multiplier": 1.10, "defense_bonus": 0.03, "primary": 0.10, "secondary": 0.03},
+        {"health_multiplier": 1.17, "defense_bonus": 0.05, "primary": 0.17, "secondary": 0.05},
+        {"health_multiplier": 1.25, "defense_bonus": 0.08, "primary": 0.25, "secondary": 0.08}
+      ]
     },
     {
-      "directive_id":"directive_lubricated_gears","legacy_support_card_id":"steam_lubricated_gears","display_name":"Engrenagens Lubrificadas","description":"Aliados ganham movimento e Campos recarregam mais rapido.","faction_id":"steam","duration":"PermanentMatch","rarity":"Uncommon","visual_id":"steam_lubricated_gears","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["field"],
-      "tiers":[{"move_multiplier":1.08,"interval_multiplier":0.96,"primary":0.08,"secondary":0.04},{"move_multiplier":1.12,"interval_multiplier":0.93,"primary":0.12,"secondary":0.07},{"move_multiplier":1.15,"interval_multiplier":0.90,"primary":0.15,"secondary":0.10}]
+      "directive_id": "directive_pressure_overload",
+      "legacy_support_card_id": "steam_pressure_overload",
+      "display_name": "Sobrecarga de Pressao",
+      "description": "Um Guerreiro vinculado ataca mais rapido e sofre desgaste nao letal.",
+      "faction_id": "steam",
+      "duration": "PermanentMatch",
+      "rarity": "Rare",
+      "visual_id": "steam_pressure_overload",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": true,
+      "composition_tags": ["warrior"],
+      "tiers": [
+        {"attack_speed_multiplier": 1.12, "primary": 0.12, "secondary": 0.0075},
+        {"attack_speed_multiplier": 1.18, "primary": 0.18, "secondary": 0.01},
+        {"attack_speed_multiplier": 1.25, "primary": 0.25, "secondary": 0.0125}
+      ]
     },
     {
-      "directive_id":"directive_factory_whistle","legacy_support_card_id":"steam_factory_whistle","display_name":"Apito da Fabrica","description":"O primeiro Guerreiro colocado ou evoluido recebe Ataque no proximo combate.","faction_id":"steam","duration":"OncePerRound","rarity":"Common","visual_id":"steam_factory_whistle","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["warrior"],
-      "tiers":[{"attack_multiplier":1.10,"primary":0.10},{"attack_multiplier":1.15,"primary":0.15},{"attack_multiplier":1.20,"primary":0.20}]
+      "directive_id": "directive_lubricated_gears",
+      "legacy_support_card_id": "steam_lubricated_gears",
+      "display_name": "Engrenagens Lubrificadas",
+      "description": "Aliados ganham movimento e Campos recarregam mais rapido.",
+      "faction_id": "steam",
+      "duration": "PermanentMatch",
+      "rarity": "Uncommon",
+      "visual_id": "steam_lubricated_gears",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["field"],
+      "tiers": [
+        {"move_multiplier": 1.08, "interval_multiplier": 0.96, "primary": 0.08, "secondary": 0.04},
+        {"move_multiplier": 1.12, "interval_multiplier": 0.93, "primary": 0.12, "secondary": 0.07},
+        {"move_multiplier": 1.15, "interval_multiplier": 0.90, "primary": 0.15, "secondary": 0.10}
+      ]
     },
     {
-      "directive_id":"directive_veteran_platoon","legacy_support_card_id":"","display_name":"Pelotao Veterano","description":"Soldados normais recebem mais Vida e dano.","faction_id":"","duration":"PermanentMatch","rarity":"Common","visual_id":"directive_veteran_platoon","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["soldier"],
-      "tiers":[{"attack_multiplier":1.06,"health_multiplier":1.08,"primary":0.08,"secondary":0.06},{"attack_multiplier":1.10,"health_multiplier":1.13,"primary":0.13,"secondary":0.10},{"attack_multiplier":1.15,"health_multiplier":1.20,"primary":0.20,"secondary":0.15}]
+      "directive_id": "directive_factory_whistle",
+      "legacy_support_card_id": "steam_factory_whistle",
+      "display_name": "Apito da Fabrica",
+      "description": "O primeiro Guerreiro colocado ou evoluido recebe Ataque no proximo combate.",
+      "faction_id": "steam",
+      "duration": "OncePerRound",
+      "rarity": "Common",
+      "visual_id": "steam_factory_whistle",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["warrior"],
+      "tiers": [
+        {"attack_multiplier": 1.10, "primary": 0.10},
+        {"attack_multiplier": 1.15, "primary": 0.15},
+        {"attack_multiplier": 1.20, "primary": 0.20}
+      ]
     },
     {
-      "directive_id":"directive_siege_doctrine","legacy_support_card_id":"","display_name":"Doutrina de Cerco","description":"Exercito causa mais dano somente contra Campos e Base.","faction_id":"","duration":"PermanentMatch","rarity":"Uncommon","visual_id":"directive_siege_doctrine","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["field"],
-      "tiers":[{"field_damage_multiplier":1.08,"primary":0.08},{"field_damage_multiplier":1.13,"primary":0.13},{"field_damage_multiplier":1.18,"primary":0.18}]
+      "directive_id": "directive_steam_forge_discipline",
+      "legacy_support_card_id": "",
+      "display_name": "Disciplina da Forja",
+      "description": "Soldados e Guerreiros recebem Ataque e Vida pela producao coordenada.",
+      "faction_id": "steam",
+      "duration": "PermanentMatch",
+      "rarity": "Uncommon",
+      "visual_id": "directive_steam_forge_discipline",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["soldier", "warrior"],
+      "tiers": [
+        {"attack_multiplier": 1.06, "health_multiplier": 1.08, "primary": 0.06, "secondary": 0.08},
+        {"attack_multiplier": 1.10, "health_multiplier": 1.14, "primary": 0.10, "secondary": 0.14},
+        {"attack_multiplier": 1.15, "health_multiplier": 1.21, "primary": 0.15, "secondary": 0.21}
+      ]
     },
     {
-      "directive_id":"directive_reinforced_fortifications","legacy_support_card_id":"","display_name":"Fortificacoes Reforcadas","description":"Estruturas de Campo recebem Vida e resistencia.","faction_id":"","duration":"PermanentMatch","rarity":"Uncommon","visual_id":"directive_reinforced_fortifications","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["field"],
-      "tiers":[{"health_multiplier":1.10,"defense_bonus":0.03,"primary":0.10,"secondary":0.03},{"health_multiplier":1.16,"defense_bonus":0.05,"primary":0.16,"secondary":0.05},{"health_multiplier":1.24,"defense_bonus":0.08,"primary":0.24,"secondary":0.08}]
+      "directive_id": "directive_veteran_platoon",
+      "legacy_support_card_id": "",
+      "display_name": "Pelotao Veterano",
+      "description": "Soldados normais recebem mais Vida e dano.",
+      "faction_id": "",
+      "duration": "PermanentMatch",
+      "rarity": "Common",
+      "visual_id": "directive_veteran_platoon",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["soldier"],
+      "tiers": [
+        {"attack_multiplier": 1.06, "health_multiplier": 1.08, "primary": 0.08, "secondary": 0.06},
+        {"attack_multiplier": 1.10, "health_multiplier": 1.13, "primary": 0.13, "secondary": 0.10},
+        {"attack_multiplier": 1.15, "health_multiplier": 1.20, "primary": 0.20, "secondary": 0.15}
+      ]
     },
     {
-      "directive_id":"directive_campaign_vaults","legacy_support_card_id":"","display_name":"Cofres de Campanha","description":"Aumenta o reembolso de venda.","faction_id":"","duration":"PermanentMatch","rarity":"Rare","visual_id":"directive_campaign_vaults","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["economy"],
-      "tiers":[{"primary":0.55},{"primary":0.60},{"primary":0.65}]
+      "directive_id": "directive_siege_doctrine",
+      "legacy_support_card_id": "",
+      "display_name": "Doutrina de Cerco",
+      "description": "Exercito causa mais dano somente contra Campos e Base.",
+      "faction_id": "",
+      "duration": "PermanentMatch",
+      "rarity": "Uncommon",
+      "visual_id": "directive_siege_doctrine",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["field", "invasion"],
+      "tiers": [
+        {"field_damage_multiplier": 1.08, "primary": 0.08},
+        {"field_damage_multiplier": 1.13, "primary": 0.13},
+        {"field_damage_multiplier": 1.18, "primary": 0.18}
+      ]
     },
     {
-      "directive_id":"directive_champion_hunters","legacy_support_card_id":"","display_name":"Cacadores de Campeoes","description":"Seu Campeao causa mais dano apenas ao Campeao adversario.","faction_id":"","duration":"PermanentMatch","rarity":"Rare","visual_id":"directive_champion_hunters","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["champion"],
-      "tiers":[{"primary":0.10},{"primary":0.16},{"primary":0.24}]
+      "directive_id": "directive_reinforced_fortifications",
+      "legacy_support_card_id": "",
+      "display_name": "Fortificacoes Reforcadas",
+      "description": "Estruturas de Campo recebem Vida e resistencia.",
+      "faction_id": "",
+      "duration": "PermanentMatch",
+      "rarity": "Uncommon",
+      "visual_id": "directive_reinforced_fortifications",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["field"],
+      "tiers": [
+        {"health_multiplier": 1.10, "defense_bonus": 0.03, "primary": 0.10, "secondary": 0.03},
+        {"health_multiplier": 1.16, "defense_bonus": 0.05, "primary": 0.16, "secondary": 0.05},
+        {"health_multiplier": 1.24, "defense_bonus": 0.08, "primary": 0.24, "secondary": 0.08}
+      ]
     },
     {
-      "directive_id":"directive_strategist_eye","legacy_support_card_id":"","display_name":"Olho do Estrategista","description":"Scouting revela especializacoes, Diretivas, sinergias e valores aproximados.","faction_id":"","duration":"PermanentMatch","rarity":"Epic","visual_id":"directive_strategist_eye","draw_weight":1.0,"maximum_tier":3,"requires_target":false,"composition_tags":["scouting"],
-      "tiers":[{"primary":1},{"primary":2},{"primary":3}]
+      "directive_id": "directive_campaign_vaults",
+      "legacy_support_card_id": "",
+      "display_name": "Cofres de Campanha",
+      "description": "Aumenta o reembolso de venda.",
+      "faction_id": "",
+      "duration": "PermanentMatch",
+      "rarity": "Rare",
+      "visual_id": "directive_campaign_vaults",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["economy"],
+      "tiers": [
+        {"primary": 0.55},
+        {"primary": 0.60},
+        {"primary": 0.65}
+      ]
+    },
+    {
+      "directive_id": "directive_champion_hunters",
+      "legacy_support_card_id": "",
+      "display_name": "Cacadores de Campeoes",
+      "description": "Seu Campeao causa mais dano apenas ao Campeao adversario.",
+      "faction_id": "",
+      "duration": "PermanentMatch",
+      "rarity": "Rare",
+      "visual_id": "directive_champion_hunters",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["champion"],
+      "tiers": [
+        {"primary": 0.10},
+        {"primary": 0.16},
+        {"primary": 0.24}
+      ]
+    },
+    {
+      "directive_id": "directive_strategist_eye",
+      "legacy_support_card_id": "",
+      "display_name": "Olho do Estrategista",
+      "description": "Scouting revela especializacoes, Diretivas, sinergias e valores aproximados.",
+      "faction_id": "",
+      "duration": "PermanentMatch",
+      "rarity": "Epic",
+      "visual_id": "directive_strategist_eye",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["scouting"],
+      "tiers": [
+        {"primary": 1},
+        {"primary": 2},
+        {"primary": 3}
+      ]
+    },
+    {
+      "directive_id": "directive_ranged_volley",
+      "legacy_support_card_id": "",
+      "display_name": "Salva Coordenada",
+      "description": "Guerreiros ranged recebem Ataque e velocidade de ataque.",
+      "faction_id": "",
+      "duration": "PermanentMatch",
+      "rarity": "Uncommon",
+      "visual_id": "directive_ranged_volley",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["ranged"],
+      "tiers": [
+        {"attack_multiplier": 1.07, "attack_speed_multiplier": 1.05, "primary": 0.07, "secondary": 0.05},
+        {"attack_multiplier": 1.12, "attack_speed_multiplier": 1.09, "primary": 0.12, "secondary": 0.09},
+        {"attack_multiplier": 1.18, "attack_speed_multiplier": 1.14, "primary": 0.18, "secondary": 0.14}
+      ]
+    },
+    {
+      "directive_id": "directive_stalwart_frontline",
+      "legacy_support_card_id": "",
+      "display_name": "Linha de Frente Resoluta",
+      "description": "Tanques recebem Vida e Defesa adicionais.",
+      "faction_id": "",
+      "duration": "PermanentMatch",
+      "rarity": "Uncommon",
+      "visual_id": "directive_stalwart_frontline",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["tank"],
+      "tiers": [
+        {"health_multiplier": 1.10, "defense_bonus": 0.03, "primary": 0.10, "secondary": 0.03},
+        {"health_multiplier": 1.17, "defense_bonus": 0.06, "primary": 0.17, "secondary": 0.06},
+        {"health_multiplier": 1.25, "defense_bonus": 0.09, "primary": 0.25, "secondary": 0.09}
+      ]
+    },
+    {
+      "directive_id": "directive_field_calibration",
+      "legacy_support_card_id": "",
+      "display_name": "Calibracao Territorial",
+      "description": "Campos ativam mais rapido e aumentam sua efetividade.",
+      "faction_id": "",
+      "duration": "PermanentMatch",
+      "rarity": "Uncommon",
+      "visual_id": "directive_field_calibration",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["field"],
+      "tiers": [
+        {"interval_multiplier": 0.95, "field_damage_multiplier": 1.06, "primary": 0.05, "secondary": 0.06},
+        {"interval_multiplier": 0.91, "field_damage_multiplier": 1.11, "primary": 0.09, "secondary": 0.11},
+        {"interval_multiplier": 0.86, "field_damage_multiplier": 1.17, "primary": 0.14, "secondary": 0.17}
+      ]
+    },
+    {
+      "directive_id": "directive_invasion_momentum",
+      "legacy_support_card_id": "",
+      "display_name": "Momentum de Invasao",
+      "description": "Invasores ganham movimento e Ataque apos cruzar a linha central.",
+      "faction_id": "",
+      "duration": "PermanentMatch",
+      "rarity": "Rare",
+      "visual_id": "directive_invasion_momentum",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["invasion"],
+      "tiers": [
+        {"move_multiplier": 1.08, "attack_multiplier": 1.05, "primary": 0.08, "secondary": 0.05},
+        {"move_multiplier": 1.13, "attack_multiplier": 1.10, "primary": 0.13, "secondary": 0.10},
+        {"move_multiplier": 1.19, "attack_multiplier": 1.16, "primary": 0.19, "secondary": 0.16}
+      ]
+    },
+    {
+      "directive_id": "directive_reserve_armor",
+      "legacy_support_card_id": "",
+      "display_name": "Reserva Blindada",
+      "description": "Soldados proximos da Base recebem Vida e Defesa.",
+      "faction_id": "",
+      "duration": "PermanentMatch",
+      "rarity": "Common",
+      "visual_id": "directive_reserve_armor",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["soldier", "tank"],
+      "tiers": [
+        {"health_multiplier": 1.08, "defense_bonus": 0.02, "primary": 0.08, "secondary": 0.02},
+        {"health_multiplier": 1.14, "defense_bonus": 0.04, "primary": 0.14, "secondary": 0.04},
+        {"health_multiplier": 1.21, "defense_bonus": 0.07, "primary": 0.21, "secondary": 0.07}
+      ]
+    },
+    {
+      "directive_id": "directive_warrior_veterancy",
+      "legacy_support_card_id": "",
+      "display_name": "Veterania de Guerra",
+      "description": "Guerreiros recebem Ataque e Vida em todos os combates.",
+      "faction_id": "",
+      "duration": "PermanentMatch",
+      "rarity": "Rare",
+      "visual_id": "directive_warrior_veterancy",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["warrior"],
+      "tiers": [
+        {"attack_multiplier": 1.06, "health_multiplier": 1.06, "primary": 0.06, "secondary": 0.06},
+        {"attack_multiplier": 1.11, "health_multiplier": 1.11, "primary": 0.11, "secondary": 0.11},
+        {"attack_multiplier": 1.17, "health_multiplier": 1.17, "primary": 0.17, "secondary": 0.17}
+      ]
+    },
+    {
+      "directive_id": "directive_round_table_camelot_banner",
+      "legacy_support_card_id": "",
+      "display_name": "Estandarte de Camelot",
+      "description": "Soldados e Guerreiros em formacao recebem Ataque e Vida.",
+      "faction_id": "round_table",
+      "duration": "PermanentMatch",
+      "rarity": "Uncommon",
+      "visual_id": "directive_round_table_camelot_banner",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["soldier", "warrior"],
+      "tiers": [
+        {"attack_multiplier": 1.06, "health_multiplier": 1.08, "primary": 0.06, "secondary": 0.08},
+        {"attack_multiplier": 1.10, "health_multiplier": 1.14, "primary": 0.10, "secondary": 0.14},
+        {"attack_multiplier": 1.15, "health_multiplier": 1.21, "primary": 0.15, "secondary": 0.21}
+      ]
+    },
+    {
+      "directive_id": "directive_round_table_avalon_aegis",
+      "legacy_support_card_id": "",
+      "display_name": "Egide de Avalon",
+      "description": "Um Guerreiro vinculado recebe escudo e Defesa antes do combate.",
+      "faction_id": "round_table",
+      "duration": "PermanentMatch",
+      "rarity": "Rare",
+      "visual_id": "directive_round_table_avalon_aegis",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": true,
+      "composition_tags": ["warrior", "tank"],
+      "tiers": [
+        {"shield_ratio": 0.12, "defense_bonus": 0.03, "primary": 0.12, "secondary": 0.03},
+        {"shield_ratio": 0.20, "defense_bonus": 0.06, "primary": 0.20, "secondary": 0.06},
+        {"shield_ratio": 0.30, "defense_bonus": 0.09, "primary": 0.30, "secondary": 0.09}
+      ]
+    },
+    {
+      "directive_id": "directive_round_table_knights_watch",
+      "legacy_support_card_id": "",
+      "display_name": "Vigia dos Cavaleiros",
+      "description": "Campos defensivos recebem Vida e ativam mais rapidamente.",
+      "faction_id": "round_table",
+      "duration": "PermanentMatch",
+      "rarity": "Uncommon",
+      "visual_id": "directive_round_table_knights_watch",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["field", "tank"],
+      "tiers": [
+        {"health_multiplier": 1.10, "interval_multiplier": 0.96, "primary": 0.10, "secondary": 0.04},
+        {"health_multiplier": 1.17, "interval_multiplier": 0.92, "primary": 0.17, "secondary": 0.08},
+        {"health_multiplier": 1.25, "interval_multiplier": 0.88, "primary": 0.25, "secondary": 0.12}
+      ]
+    },
+    {
+      "directive_id": "directive_round_table_honored_duel",
+      "legacy_support_card_id": "",
+      "display_name": "Duelo Honrado",
+      "description": "Um Guerreiro vinculado recebe Ataque e velocidade de ataque em duelos.",
+      "faction_id": "round_table",
+      "duration": "PermanentMatch",
+      "rarity": "Rare",
+      "visual_id": "directive_round_table_honored_duel",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": true,
+      "composition_tags": ["warrior"],
+      "tiers": [
+        {"attack_multiplier": 1.10, "attack_speed_multiplier": 1.06, "primary": 0.10, "secondary": 0.06},
+        {"attack_multiplier": 1.16, "attack_speed_multiplier": 1.11, "primary": 0.16, "secondary": 0.11},
+        {"attack_multiplier": 1.23, "attack_speed_multiplier": 1.17, "primary": 0.23, "secondary": 0.17}
+      ]
+    },
+    {
+      "directive_id": "directive_powerful_family_omerta",
+      "legacy_support_card_id": "",
+      "display_name": "Codigo de Omerta",
+      "description": "Soldados recebem Vida e Defesa enquanto protegem o territorio.",
+      "faction_id": "powerful_family",
+      "duration": "PermanentMatch",
+      "rarity": "Uncommon",
+      "visual_id": "directive_powerful_family_omerta",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["soldier", "tank"],
+      "tiers": [
+        {"health_multiplier": 1.09, "defense_bonus": 0.03, "primary": 0.09, "secondary": 0.03},
+        {"health_multiplier": 1.16, "defense_bonus": 0.06, "primary": 0.16, "secondary": 0.06},
+        {"health_multiplier": 1.24, "defense_bonus": 0.09, "primary": 0.24, "secondary": 0.09}
+      ]
+    },
+    {
+      "directive_id": "directive_powerful_family_doctors_order",
+      "legacy_support_card_id": "",
+      "display_name": "Ordem do Medico da Familia",
+      "description": "Um Guerreiro vinculado recebe Vida e escudo de emergencia.",
+      "faction_id": "powerful_family",
+      "duration": "PermanentMatch",
+      "rarity": "Rare",
+      "visual_id": "directive_powerful_family_doctors_order",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": true,
+      "composition_tags": ["warrior"],
+      "tiers": [
+        {"health_multiplier": 1.10, "shield_ratio": 0.10, "primary": 0.10, "secondary": 0.10},
+        {"health_multiplier": 1.17, "shield_ratio": 0.18, "primary": 0.17, "secondary": 0.18},
+        {"health_multiplier": 1.25, "shield_ratio": 0.27, "primary": 0.25, "secondary": 0.27}
+      ]
+    },
+    {
+      "directive_id": "directive_powerful_family_hidden_workshop",
+      "legacy_support_card_id": "",
+      "display_name": "Oficina Clandestina",
+      "description": "Campos recebem Vida e causam mais dano a invasores.",
+      "faction_id": "powerful_family",
+      "duration": "PermanentMatch",
+      "rarity": "Uncommon",
+      "visual_id": "directive_powerful_family_hidden_workshop",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["field"],
+      "tiers": [
+        {"health_multiplier": 1.08, "field_damage_multiplier": 1.07, "primary": 0.08, "secondary": 0.07},
+        {"health_multiplier": 1.14, "field_damage_multiplier": 1.13, "primary": 0.14, "secondary": 0.13},
+        {"health_multiplier": 1.21, "field_damage_multiplier": 1.20, "primary": 0.21, "secondary": 0.20}
+      ]
+    },
+    {
+      "directive_id": "directive_powerful_family_territory_control",
+      "legacy_support_card_id": "",
+      "display_name": "Controle de Territorio",
+      "description": "Guerreiros invasores recebem movimento e Ataque apos avancar.",
+      "faction_id": "powerful_family",
+      "duration": "PermanentMatch",
+      "rarity": "Rare",
+      "visual_id": "directive_powerful_family_territory_control",
+      "draw_weight": 1.0,
+      "maximum_tier": 3,
+      "requires_target": false,
+      "composition_tags": ["invasion", "warrior"],
+      "tiers": [
+        {"move_multiplier": 1.07, "attack_multiplier": 1.07, "primary": 0.07, "secondary": 0.07},
+        {"move_multiplier": 1.12, "attack_multiplier": 1.12, "primary": 0.12, "secondary": 0.12},
+        {"move_multiplier": 1.18, "attack_multiplier": 1.18, "primary": 0.18, "secondary": 0.18}
+      ]
     }
   ]
 }

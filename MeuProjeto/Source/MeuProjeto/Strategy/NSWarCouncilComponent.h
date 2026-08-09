@@ -12,10 +12,14 @@ class MEUPROJETO_API UNSWarCouncilComponent : public UActorComponent
 public:
     UNSWarCouncilComponent();
     bool BeginCouncil(int32 PlayerIndex, FName FactionId, int32 Round);
+    bool BeginCouncil(int32 PlayerIndex, FName FactionId, int32 Round,
+        const FNSPlayerStrategicState& ExistingState, bool bHasValidWarriorTarget);
     bool ChooseDirective(int32 PlayerIndex, FName DirectiveId, int32 Round,
         const FGuid& TargetInstanceId, const TArray<FGuid>& ValidWarriorTargets,
         FString& OutMessage);
+    void ResetMatch();
     const TArray<FNSWarCouncilDirective>& GetPendingOptions(int32 PlayerIndex) const;
+    bool HasPendingChoice(int32 PlayerIndex) const;
     const FNSPlayerStrategicState& GetPlayerState(int32 PlayerIndex) const;
     void RestorePlayerState(int32 PlayerIndex, const FNSPlayerStrategicState& State);
     void ClearBrokenTarget(int32 PlayerIndex, const FGuid& RemovedInstanceId);

@@ -52,6 +52,9 @@ public:
     int32 GetPendingImpactCount() const { return PendingImpacts.Num(); }
     void RecordCombatDamage(float Amount) { CombatDamageDealt += FMath::Max(0.0f, Amount); }
     float GetEffectRadius() const;
+    // Leitura imutável dos parâmetros declarativos do Campo para que o
+    // coordenador possa aplicar sinergias sem duplicar números em C++.
+    float GetAbilityParameter(FName Name, float Fallback) const;
     int32 GetAffectedTargetCount() const;
     const FGuid& GetSourceCardInstanceId() const { return SourceCardInstanceId; }
     const TArray<FNSBuffInstance>& GetPermanentBuffs() const { return PermanentBuffs; }
@@ -107,6 +110,7 @@ private:
     float ScaledParameter(FName Name, float Fallback) const;
     FVector2D GetBoardPosition() const;
     void GetEnemiesInRadius(float Radius, TArray<class ANSBoardUnit*>& OutEnemies) const;
+    void GetAlliesInRadius(float Radius, TArray<class ANSBoardUnit*>& OutAllies) const;
     void QueueDirectImpact(class ANSBoardUnit* Target, float Damage, float DelaySeconds);
     void QueueAreaImpact(const FVector2D& ImpactPosition, float Damage, float Radius,
         float DelaySeconds, float PulledDamageBonus);

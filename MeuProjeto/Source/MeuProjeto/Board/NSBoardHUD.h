@@ -35,6 +35,7 @@ public:
 
 private:
     bool EnsureVerticalSliceWidget();
+    void GetSelectableDeckThemes(TArray<ENSDeckTheme>& OutThemes) const;
     void UpdateInteractionLayout(float ViewWidth, float ViewHeight, bool bDeckSelection);
     void DrawPanel(const FLinearColor& FillColor, const FLinearColor& BorderColor,
         float X, float Y, float Width, float Height, float BorderThickness = 4.0f);
@@ -54,8 +55,7 @@ private:
     FVector2D CachedGridOrigin = FVector2D::ZeroVector;
     FVector2D CachedGridCellSize = FVector2D::ZeroVector;
     bool bLayoutReady = false;
-    FBox2D PharaohDeckHitBox;
-    FBox2D SteamDeckHitBox;
+    TMap<ENSDeckTheme, FBox2D> DeckOptionHitBoxes;
     bool bDeckOptionsReady = false;
     FBox2D BaseHitBox;
     TArray<FBox2D> StandingHitBoxes;

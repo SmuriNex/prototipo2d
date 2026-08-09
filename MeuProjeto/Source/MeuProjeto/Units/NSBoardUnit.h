@@ -57,6 +57,7 @@ public:
     void ResetForPreparation();
     void ReceiveUnitDamage(float Damage, ANSBoardUnit* DamageSource, bool bCritical = false);
     void ReceiveFieldDamage(float Damage, class ANSBoardField* DamageSource = nullptr);
+    void HealUnit(float Amount, ANSBoardUnit* HealingSource = nullptr);
     void ApplyShield(float Amount);
     void ApplyTemporaryBuff(float MoveMultiplier, float AttackIntervalMultiplier,
         float Duration, float MaxHealthDrainPerSecond = 0.0f);
@@ -71,6 +72,13 @@ public:
     FNSResolvedUnitStats GetResolvedStats() const;
     void GetInspectionBuffs(TArray<FNSBuffInstance>& OutBuffs) const;
     void ApplyCombatDebuff(float MoveMultiplier, float AttackIntervalMultiplier, float Duration);
+    // Debuff territorial separado de velocidade/ataque. A Névoa de Avalon o
+    // usa para reduzir o alcance efetivo sem alterar permanentemente a carta.
+    void ApplyCombatRangeDebuff(float RangeMultiplier, float Duration);
+    void ApplyCombatRangeBuff(float RangeBonus, float Duration);
+    // Marca de alvo temporária usada por leitura de foco da Poderosa Família.
+    // A marca não é um buff persistente de carta e expira com o combate.
+    void ApplyTargetMark(float DamageTakenMultiplier, float Duration);
     void ApplyRoot(float Duration);
     void ApplyForcedMovement(const FVector2D& Direction, float Distance, float Duration);
     void ApplyInvasionMomentum(float MoveMultiplier, float AttackSpeedMultiplier,
@@ -127,6 +135,8 @@ public:
     bool WasRecentlyPulled() const { return RecentlyPulledRemaining > 0.0f; }
     int32 GetActiveSynergyCount() const { return ActiveSynergySources.Num(); }
     bool HasInvasionMomentum() const { return ControlResistanceRemaining > 0.0f && bInvasionAttacker; }
+    bool IsTargetMarked() const { return TargetMarkRemaining > 0.0f; }
+    float GetTargetMarkDamageTakenMultiplier() const { return TargetMarkDamageTakenMultiplier; }
     const TArray<FName>& GetActiveSynergySources() const { return ActiveSynergySources; }
     float GetCombatDamageDealt() const { return CombatDamageDealt; }
     float GetCombatDamageReceived() const { return CombatDamageReceived; }
@@ -228,6 +238,10 @@ private:
     float CombatMoveMultiplier = 1.0f;
     float CombatAttackIntervalMultiplier = 1.0f;
     float CombatDebuffRemaining = 0.0f;
+    float CombatRangeMultiplier = 1.0f;
+    float CombatRangeDebuffRemaining = 0.0f;
+    float TargetMarkDamageTakenMultiplier = 1.0f;
+    float TargetMarkRemaining = 0.0f;
     float RootRemaining = 0.0f;
     float ControlResistanceRemaining = 0.0f;
     float ControlDurationMultiplier = 1.0f;
@@ -239,6 +253,11 @@ private:
     float SynergyCritChanceBonus = 0.0f;
     float SynergyPushMultiplier = 1.0f;
     float RecentlyPulledRemaining = 0.0f;
+    // Estados de identidade de combate. Eles sao temporarios, resetam no
+    // proximo combate/preparacao e nunca viram buffs persistentes da carta.
+    float AbilityCombatDamageMultiplier = 1.0f;
+    float AbilityCombatDamageRemaining = 0.0f;
+    float ArthurKillDamageMultiplier = 1.0f;
     TArray<FNSBuffInstance> PermanentBuffs;
     float PermanentAttackMultiplier = 1.0f;
     float PermanentDefenseBonus = 0.0f;
@@ -279,7 +298,6 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Visual")
     TObjectPtr<UNSBoardUnitVisualComponent> VisualComponent;
 
-    void HealUnit(float Amount, ANSBoardUnit* HealingSource = nullptr);
     void ApplyDamageInternal(float Damage);
     FVector2D GetFormationOffset() const;
     void RebuildPermanentModifiers();

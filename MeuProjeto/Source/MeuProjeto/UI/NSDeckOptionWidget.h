@@ -17,7 +17,10 @@ class MEUPROJETO_API UNSDeckOptionWidget : public UUserWidget
     GENERATED_BODY()
 
 public:
-    void Configure(ENSDeckTheme Theme, UTexture2D* ArenaTexture, bool bHovered);
+    // A opcao recebe o manifesto e as cartas ativas do catalogo. Isso evita
+    // textos/nomes duplicados na UI sempre que uma faccao nova for adicionada.
+    void Configure(const FNSDeckDefinition& Deck, const TArray<const FNSCardDefinition*>& Cards,
+        UTexture2D* ArenaTexture, const FLinearColor& Accent, bool bHovered);
 
 protected:
     virtual void NativeOnInitialized() override;
@@ -34,4 +37,3 @@ private:
     UPROPERTY(Transient) TObjectPtr<UBorder> ChooseButton;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> ChooseText;
 };
-

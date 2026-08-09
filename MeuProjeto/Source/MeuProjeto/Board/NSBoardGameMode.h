@@ -14,8 +14,10 @@ class ANSBoardPlayerState;
 class ANSBoardArenaActor;
 class UNSMatchFlowComponent;
 class UNSBotStrategyDirector;
-class UNSWarMarketComponent;
 class UNSCombatSummaryComponent;
+class UNSWarCouncilComponent;
+class ANSBoardUnit;
+class ANSBoardField;
 
 struct FNSRoundPairing
 {
@@ -25,7 +27,7 @@ struct FNSRoundPairing
 };
 
 // Estado persistente de cada adversario. A IA nao recebe um exercito pronto:
-// ela mantem a propria mao, descarte, recompensas pendentes, Ouro e Base e usa
+// ela mantem a propria mao, descarte, Ouro e Base e usa
 // as mesmas regras de compra/posicionamento/evolucao do participante local.
 struct FNSBotBoardState
 {
@@ -73,8 +75,8 @@ public:
     UNSBaseProgressionComponent* GetBaseProgression() const { return BaseProgression; }
     UNSMatchFlowComponent* GetMatchFlow() const { return MatchFlow; }
     UNSBotStrategyDirector* GetBotStrategyDirector() const { return BotStrategyDirector; }
-    UNSWarMarketComponent* GetWarMarket() const { return WarMarket; }
     UNSCombatSummaryComponent* GetCombatSummary() const { return CombatSummary; }
+    UNSWarCouncilComponent* GetWarCouncil() const { return WarCouncil; }
 
     bool StartMatchWithSelectedDeck(ENSDeckTheme DeckTheme);
     bool TryUpgradeBase(ANSBoardPlayerState* PlayerState);
@@ -98,7 +100,18 @@ public:
     bool IsCombatStillContested() const;
     static bool IsCombatContested(const UNSCombatCoordinatorComponent* Coordinator);
     bool SetLocalRecruitmentFocus(FName CardId, FString& OutMessage);
-    bool ChooseWarMarketOffer(int32 OfferIndex, FString& OutMessage);
+    // A interface do Conselho nunca recebe indices de actor: os efeitos
+    // individuais sao vinculados ao InstanceId persistente do Guerreiro.
+    TArray<FGuid> GetValidCouncilWarriorTargets(int32 PlayerIndex) const;
+    bool ChooseWarCouncilDirective(FName DirectiveId, const FGuid& TargetInstanceId,
+        FString& OutMessage);
+
+    // Pontos de integracao das transacoes de carta. Eles mantem a Diretiva
+    // no componente estrategico e o tabuleiro persistente como fonte de verdade.
+    void ApplyCouncilEffectsToLocalUnit(ANSBoardUnit* Unit, bool bInvading = false);
+    void ApplyCouncilEffectsToLocalField(ANSBoardField* Field);
+    void ClearCouncilTargetForLocal(const FGuid& RemovedInstanceId);
+    float GetLocalCouncilSellRefundRatio(float DefaultRatio) const;
 
 private:
     void StartPreparationPhase();
@@ -106,14 +119,22 @@ private:
     void ResolveRound();
     void EvaluateCombatEnd();
     void AdvanceAfterResolution();
-    void StartWarMarketPhase();
-    void AdvanceWarMarketTurn();
-    void CompleteWarMarketPhase();
-    void ApplyWarMarketOffer(int32 PlayerIndex, const FNSWarMarketOffer& Offer);
+    void StartWarCouncilPhase();
+    void ResolveBotCouncilChoices();
+    void ResolveWarCouncilTimeout();
+    void CompleteWarCouncilPhase();
+    bool ResolveCouncilChoiceForPlayer(int32 PlayerIndex, FName DirectiveId,
+        const FGuid& TargetInstanceId, bool bAutomatic, FString& OutMessage);
+    bool HasPendingCouncilChoices() const;
+    void SynchronizeCouncilStateFromBoard(int32 PlayerIndex);
+    void SynchronizeBoardStateFromCouncil(int32 PlayerIndex);
+    void GrantCouncilPeriodicIncome();
+    FName GetCouncilFactionId(ENSDeckTheme Theme) const;
     void ContinueAfterStrategicEvent();
     void StartMatchEndedPhase();
     void RestartMatch();
     void FailMatchLoopTest();
+    void FinishWarCouncilFlowTest();
     void BuildRoundPairings();
     void InitializeBotBoards();
     void AdvanceBotBoardsForRound();
@@ -124,8 +145,6 @@ private:
     const FNSCardDefinition* ChooseBotDrawDefinition(FNSBotBoardState& Bot,
         ENSCardType RequiredType = static_cast<ENSCardType>(255),
         ENSCardRarity PreferredRarity = static_cast<ENSCardRarity>(255));
-    bool GrantBotWarMarketCard(FNSBotBoardState& Bot, ENSCardType Type,
-        ENSCardRarity PreferredRarity);
     void ExecuteBotPreparation(int32 PlayerIndex, FNSBotBoardState& Bot, int32 Round,
         bool bGrantRoundIncome);
     bool TryBotUpgradeBase(FNSBotBoardState& Bot, int32 Round);
@@ -175,7 +194,7 @@ private:
     void FinishStrategicUITest();
 
     FTimerHandle PhaseTimer;
-    FTimerHandle WarMarketTurnTimer;
+    FTimerHandle CouncilConfirmationTimer;
     TArray<FNSRoundPairing> CurrentPairings;
     TMap<int32, FNSBotBoardState> BotBoards;
     TMap<int32, FNSPersistentPlayerBoardState> PersistentBoards;
@@ -189,6 +208,7 @@ private:
     float CombatElapsed = 0.0f;
     float CombatHardTimeout = 60.0f;
     bool bMatchLoopTest = false;
+    bool bWarCouncilFlowTest = false;
     bool bBoardVisualTest = false;
     bool bDragPreviewTest = false;
     bool bFieldVisualTest = false;
@@ -199,6 +219,7 @@ private:
     bool bDataLoadTest = false;
     FString StrategicUITestMode;
     bool bMatchStarted = false;
+    bool bWarCouncilCompletionScheduled = false;
     bool bCombatSnapshotActive = false;
     bool bScoutingActive = false;
     int32 ScoutedPlayerIndex = INDEX_NONE;
@@ -209,7 +230,7 @@ private:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBaseProgressionComponent> BaseProgression;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSMatchFlowComponent> MatchFlow;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBotStrategyDirector> BotStrategyDirector;
-    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarMarketComponent> WarMarket;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSCombatSummaryComponent> CombatSummary;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarCouncilComponent> WarCouncil;
     UPROPERTY(Transient) TObjectPtr<ANSBoardArenaActor> VisualArena;
 };

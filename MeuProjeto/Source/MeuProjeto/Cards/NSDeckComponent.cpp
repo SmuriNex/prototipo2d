@@ -37,7 +37,6 @@ void UNSDeckComponent::InitializeTestDeck()
 void UNSDeckComponent::InitializeDeck(const ENSDeckTheme DeckTheme)
 {
     DrawPile.Reset(); Hand.Reset(); DiscardPile.Reset(); DeployedCards.Reset();
-    PendingMarketRewards.Reset();
     InitialWarriorCount = 0; InitialSupportCount = 0; InitialFieldCount = 0;
     RecruitmentFocus = FNSRecruitmentFocusState();
     RecruitmentFocusRound = INDEX_NONE;
@@ -83,7 +82,9 @@ bool UNSDeckComponent::BuildDeckFromCatalog(const ENSDeckTheme DeckTheme)
         default: break;
         }
     }
-    return InitialWarriorCount > 0 && InitialSupportCount > 0 && InitialFieldCount > 0;
+    // Suportes saíram do pool ativo. Um deck legal precisa somente dos dois
+    // tipos que participam do loop de posicionamento: Guerreiros e Campos.
+    return InitialWarriorCount > 0 && InitialFieldCount > 0;
 }
 
 bool UNSDeckComponent::MoveWarriorFromHandToBoard(const int32 HandIndex, FNSCardInstance& OutCard)
@@ -261,11 +262,6 @@ void UNSDeckComponent::DrawToHand(const int32 TargetHandSize)
 {
     SanitizeUnavailableCards(false);
     const int32 Target = FMath::Clamp(TargetHandSize, 0, 5);
-    while (Hand.Num() < Target && !PendingMarketRewards.IsEmpty())
-    {
-        Hand.Add(PendingMarketRewards[0]);
-        PendingMarketRewards.RemoveAt(0);
-    }
     while (Hand.Num() < Target)
     {
         FNSCardInstance Drawn;
@@ -273,45 +269,6 @@ void UNSDeckComponent::DrawToHand(const int32 TargetHandSize)
         Hand.Add(MoveTemp(Drawn));
     }
     EnsureUsableHand();
-}
-
-bool UNSDeckComponent::GrantWarMarketCard(const ENSCardType Type,
-    const ENSCardRarity PreferredRarity, FNSCardInstance& OutCard, bool& bOutQueued)
-{
-    bOutQueued = false;
-    if (Type != ENSCardType::Warrior && Type != ENSCardType::Field) return false;
-    TArray<const FNSCardDefinition*> Cards;
-    if (const UNSCardCatalogSubsystem* Catalog = GetCatalog())
-        Catalog->GetCardsForDeck(SelectedDeckTheme, Cards, true);
-    Cards.RemoveAll([Type](const FNSCardDefinition* Card)
-        { return !Card || Card->Type != Type; });
-    TArray<const FNSCardDefinition*> Preferred = Cards.FilterByPredicate(
-        [PreferredRarity](const FNSCardDefinition* Card)
-        { return Card && Card->Rarity == PreferredRarity; });
-    const TArray<const FNSCardDefinition*>& Pool = Preferred.IsEmpty() ? Cards : Preferred;
-    if (Pool.IsEmpty()) return false;
-    float TotalWeight = 0.0f;
-    for (const FNSCardDefinition* Card : Pool) TotalWeight += GetEffectiveCardWeight(*Card);
-    float Roll = PoolRandom.FRandRange(0.0f, TotalWeight);
-    const FNSCardDefinition* Selected = Pool.Last();
-    for (const FNSCardDefinition* Card : Pool)
-    {
-        Roll -= GetEffectiveCardWeight(*Card);
-        if (Roll <= 0.0f) { Selected = Card; break; }
-    }
-    OutCard.InstanceId = FGuid::NewGuid();
-    OutCard.CardId = Selected->CardId;
-    OutCard.Level = 1;
-    OutCard.CopiesRepresented = 1;
-    DiscoveredWarriors.Add(Selected->Type == ENSCardType::Warrior
-        ? Selected->CardId : NAME_None);
-    DiscoveredWarriors.Remove(NAME_None);
-    if (Hand.Num() < 5) Hand.Add(OutCard);
-    else { PendingMarketRewards.Add(OutCard); bOutQueued = true; }
-    UE_LOG(LogTemp, Display,
-        TEXT("WAR_MARKET_CARD_GRANTED: Card=%s Queued=%s"), *OutCard.CardId.ToString(),
-        bOutQueued ? TEXT("true") : TEXT("false"));
-    return true;
 }
 
 int32 UNSDeckComponent::GetDeployedGoldCost() const
@@ -675,8 +632,8 @@ bool UNSDeckComponent::RunAutomatedEvolutionRulesTest()
     };
     FNSCardInstance WarriorCopy, FieldCopy, SupportCopy;
     if (!FindTemplate(ENSCardType::Warrior, WarriorCopy) ||
-        !FindTemplate(ENSCardType::Field, FieldCopy) ||
-        !FindTemplate(ENSCardType::Support, SupportCopy)) return false;
+        !FindTemplate(ENSCardType::Field, FieldCopy)) return false;
+    const bool bHasSupportTemplate = FindTemplate(ENSCardType::Support, SupportCopy);
     auto BuildCopies = [this](const FNSCardInstance& Template, int32 Count)
     {
         Hand.Reset();
@@ -704,14 +661,19 @@ bool UNSDeckComponent::RunAutomatedEvolutionRulesTest()
     bool bField = MergeLevel(1) && MergeLevel(2) && Hand.Num() == 1 && Hand[0].Level == 3;
     FNSCardInstance ExtraField = Hand[0]; ExtraField.InstanceId = FGuid::NewGuid(); Hand.Add(ExtraField);
     bField &= !CanMergeHandCards(0, 1);
-    BuildCopies(SupportCopy, 2);
-    const bool bSupport = !CanMergeHandCards(0, 1);
+    bool bSupport = true;
+    if (bHasSupportTemplate)
+    {
+        BuildCopies(SupportCopy, 2);
+        bSupport = !CanMergeHandCards(0, 1);
+    }
     Hand = SavedHand;
     const bool bSuccess = bWarrior && bField && bSupport;
     if (bSuccess)
     {
         UE_LOG(LogTemp, Display,
-            TEXT("CARD_EVOLUTION_LIMITS_SUCCESS: LinearWarriorNV5=true FieldNV3=true SupportNoEvolution=true"));
+            TEXT("CARD_EVOLUTION_LIMITS_SUCCESS: LinearWarriorNV5=true FieldNV3=true SupportNoEvolution=true SupportPoolPresent=%s"),
+            bHasSupportTemplate ? TEXT("true") : TEXT("false"));
     }
     else
     {

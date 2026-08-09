@@ -13,7 +13,7 @@ O protótipo registra dados de balanceamento somente no computador do jogador. N
 
 ## Dados atuais
 
-O JSON registra a Facção, duração, eventos de Conselho, Mercado e Foco de Recrutamento, resultado da rodada, dano total e por Guerreiro, dano dos Campos, Campeão, especializações, Diretiva e sinergias relevantes. Nenhum nome real, e-mail, caminho do usuário ou dado externo entra no arquivo.
+O JSON registra a Facção, duração, Foco de Recrutamento, resultado da rodada, dano total e por Guerreiro, dano dos Campos, Campeão, especializações, Diretiva e sinergias relevantes. O Mercado de Guerra não emite mais telemetria; os eventos do Conselho serão registrados quando o Marco 3 estiver ativo. Nenhum nome real, e-mail, caminho do usuário ou dado externo entra no arquivo.
 
 ## Desativação
 

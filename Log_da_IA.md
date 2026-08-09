@@ -433,3 +433,61 @@ O histórico das iterações antigas foi movido para `_Arquivo/2026-07-prototipo
 - A inspeção de unidade/Campo foi reestruturada como ficha compacta e legível: retrato, raridade, nível, Vida/Escudo, atributos, histórico de combate, efeitos, sinergias, venda e papel do Campo. Painéis de Base, Campeão, Sinergia e mão também receberam hierarquia visual responsiva.
 - Iniciada a camada sonora em `Audio/NSPrototypeAudioSubsystem`: sinais PCM curtos para golpe, projétil, impacto, crítico, cura, escudo, morte, seleção, evolução e sinergia. Ela tem limitação de repetição, não baixa assets e toca o impacto junto do VFX ativo. O teste novo é `-AudioLayerTest`.
 - Compilação C++ `MeuProjetoEditor Win64 Development` por Live Coding concluída com sucesso em 20,43 s, sem fechar o Unreal Editor em uso. A aplicação e a validação em runtime ainda dependem da recarga Live Coding do Editor aberto; a IA mantém o processo do usuário intacto e continuará a validação nesta sessão.
+
+## 2026-08-09 — Marco 2: Mercado de Guerra removido do produto ativo
+
+- A auditoria inicial confirmou que o Mercado ainda estava ativo: agenda 5/9/13, oito ofertas, botões, bots, recompensas de carta/Ouro/Vale e telemetria. Esse estado foi registrado antes da alteração em `Docs/Checkpoints/2026-08-09_Marco1_Baseline.md`.
+- Removidas todas as integrações ativas do `GameMode`, HUD, fluxo de fases, timers, escolha do jogador, decisão dos bots, telemetria e recompensas pendentes. Resultado volta diretamente para Preparação até a reativação do Conselho de Guerra no próximo marco.
+- `PendingMarketRewards` e `GrantWarMarketCard` foram removidos do estado novo do jogador e dos bots. As chaves `war_market_*` também foram removidas do JSON e do parser de balanceamento.
+- Para compatibilidade, os enums/tipos e `UNSWarMarketComponent` permanecem marcados como legado; o componente limpa o próprio estado e retorna `false` ao receber uma tentativa de início. O alias `-WarMarketTest` continua existente, mas agora valida a remoção.
+- Documentação atualizada: `Docs/Mercado_de_Guerra.md` virou registro legado, e as notas de pool, economia, telemetria, Facções e Conselho não apresentam mais o Mercado como regra vigente.
+- Build não-Unity/sem PCH aprovado: `MeuProjetoEditor Win64 Development -NoUnity -NoPCH`.
+- Testes em runtime aprovados: `-WarMarketTest`, `-WarMarketRemovalTest` (`ScheduleDetached=true`, `DurationDisabled=true`, `ActivePhaseSafe=true`, `LegacyComponentInert=true`), `-ArchitectureSeparationTest`, `-DataLoadTest` e `-MatchLoopTest`.
+
+### Decisão temporária para revisão
+
+- O Conselho de Guerra continua desligado somente durante a transição entre marcos. O próximo marco o reconecta em vez de restaurar qualquer oferta de Mercado.
+
+## 2026-08-09 — Marco 3: Conselho de Guerra reconectado e validado
+
+- O Conselho voltou ao loop ativo como pausa estratégica após as rodadas **3, 6, 9 e 12**: `Resultado → Conselho → Preparação`. O Mercado de Guerra permanece desligado; as anotações históricas anteriores que o citam como ativo não descrevem mais o produto atual.
+- Cada participante vivo recebe três Diretivas distintas e válidas, com Tier I–III. A escolha é permanente para a partida, descarta as duas alternativas e impede resolução duplicada na mesma rodada.
+- Diretivas que exigem Guerreiro usam `InstanceId` persistente. A UI abre primeiro as opções e depois uma lista de alvos; venda ou remoção limpa o vínculo sem deixar bônus órfão.
+- Os sete bots passam pelo mesmo Conselho, escolhem Diretiva de acordo com o próprio tabuleiro e priorizam Campeão, nível e `InstanceId` para alvos. Os oito estados estratégicos persistem entre arenas e entram na estimativa bot versus bot.
+- O catálogo foi consolidado em 28 Diretivas: 12 genéricas, 4 Faraó, 4 Vapor, 4 Távola Redonda e 4 Poderosa Família. Távola e Família ainda são dados de expansão; não foram anunciadas como facções jogáveis neste marco.
+- Suportes continuam fora do pool ativo. Seis IDs legados permanecem como `FutureContent` e são a origem de seis Diretivas migradas.
+- Build `MeuProjetoEditor Win64 Development -NoUnity -NoPCH` aprovado. Testes aprovados: `-WarCouncilDataTest`, `-WarCouncilFlowTest`, `-SupportDirectiveMigrationTest`, `-WarMarketRemovalTest`, `-ArchitectureSeparationTest`, `-DataLoadTest`, `-BotParityTest` e `-MatchLoopTest`.
+- A tela foi renderizada em execução separada e enviada no chat. Evidência: `MeuProjeto/Saved/Screenshots/WarCouncilUI.png`; logs e checkpoint em `Docs/Checkpoints/2026-08-09_Marco3_Conselho_de_Guerra.md`.
+
+### Próxima decisão de produto
+
+- Marco 4 é Távola Redonda: torná-la uma terceira facção jogável com Base, pool próprio, dez Guerreiros, quatro Campos e identidade visual 2D consistente. Antes de iniciar, validar com o usuário a fantasia principal da facção para não criar elenco superficial.
+
+## 2026-08-09 — Marco 4: Távola Redonda e contrato de arte permanente
+
+- A Távola Redonda foi integrada como terceira Facção jogável: Base **Castelo de Camelot**, dez Guerreiros, quatro Campos, pool infinito próprio e identidade visual azul/prata/dourado em arena horizontal 2D.
+- As quatorze cartas ativas são orientadas por dados: dez Guerreiros com duas especializações descritas e quatro Campos. A Facção não recebe Suportes artificiais; os testes de evolução reconhecem corretamente esse pool sem Suporte.
+- Os comportamentos de combate, Campos, sinergias e VFX da Távola foram conectados ao mesmo loop de preparação, compra, arrasto, fusão, combate e bots das demais Facções.
+- A arte usa arena, atlas de unidades e atlas de Campos `StyleLocked`. Foram mantidos contorno escuro, cor chapada, silhuetas simples e animação econômica; carta, retrato, ator e efeito resolvem o mesmo `VisualId`.
+- Criado o contrato obrigatório `Docs/Direcao_de_Arte_2D.md` e o validador não destrutivo `MeuProjeto/Scripts/validate_art_style_contract.py`. Toda arte nova deve ter versão `StyleLocked`, passar a checagem técnica e revisão humana contra pelo menos duas referências aprovadas no tamanho da carta e da célula do tabuleiro. A checagem automática não substitui essa comparação de traço.
+- Pipeline Paper2D generalizado para 33 identidades: 132 sprites e 66 flipbooks, incluindo os 11 slots da Távola. O atlas de origem continua como fallback seguro de runtime quando a textura importada não disponibiliza resolução íntegra em execução isolada.
+- Build `MeuProjetoEditor Win64 Development -NoUnity -NoPCH` aprovada sem fechar o Editor do usuário. Testes em runtime isolado aprovados: `RoundTableDataTest`, evolução, fusão, Campo, integridade visual, validação de atlas/Paper2D e captura geral do tabuleiro.
+- Evidências: `ROUND_TABLE_DATA_TEST_SUCCESS`, `CARD_EVOLUTION_LIMITS_SUCCESS`, `MERGE_TRANSACTION_TEST_SUCCESS`, `FIELD_VISUAL_TEST_SUCCESS`, `NEWWARRIORVISUALINTEGRITYTEST_SUCCESS`, `SPRITEFRAMEVALIDATIONTEST_SUCCESS` e `ART_STYLE_CONTRACT_SUCCESS`.
+- Capturas reais enviadas no chat: `MeuProjeto/Saved/Screenshots/Board2D.png` e `MeuProjeto/Saved/Screenshots/FieldVisual.png`. Checkpoint técnico: `Docs/Checkpoints/2026-08-09_Marco4_Tavola_Redonda.md`.
+
+## 2026-08-09 — Marco 5: Poderosa Família e quatro pools completos
+
+- A Poderosa Família foi integrada como quarta Facção jogável com Base **Mansão da Família**, dez Guerreiros, quatro Campos, pool infinito e identidade vinho/carvão/verde/dourado.
+- Don, Caporegime, Consigliere, Pistoleiro, Guarda-Costas, Escopeteiro, Infiltrador, Demolidor, Médico Clandestino e Contrabandista receberam comportamento próprio. Barricada, Bar Clandestino, Posto de Vigia e Depósito de Explosivos também participam do combate real.
+- O dano do Depósito é resolvido pela fila de impacto somente depois da detonação visual. Marcação de alvo aparece como efeito temporário inspecionável.
+- Foram adicionadas seis sinergias opcionais, com bônus entre 5% e 12%, sem composição obrigatória.
+- Os cinco Guerreiros extras de Terras do Faraó e os cinco extras da Era do Vapor foram ativados. Os quatro manifests agora seguem exatamente 10 Guerreiros + 4 Campos; os seis Suportes legados continuam `FutureContent` e fora do pool.
+- Contrato global confirmado: 4 Facções, 40 Guerreiros ativos, 16 Campos ativos, 80 caminhos de especialização descritos e 0 Suportes ativos.
+- A arte da Família usa quatro assets `StyleLocked`. O primeiro enquadramento da arena 2:1 foi preservado como V1 de referência; a V2 foi normalizada para 1672x941 e aprovada. Não foi integrada arte reprovada ou de estilo incompatível.
+- Build `MeuProjetoEditor Win64 Development -NoUnity -NoPCH` aprovado. Testes runtime isolados aprovados: `DataLoadTest`, `FourFactionDataTest`, `BoardVisualTest` e `UnitCombatTest`; contrato de arte aprovado com `ART_STYLE_CONTRACT_SUCCESS assets=4`.
+- Pipeline Paper2D materializado e validado em instância isolada: 8 atlas, 44 identidades, 176 sprites e 88 flipbooks; `SPRITEFRAMEVALIDATIONTEST_SUCCESS`.
+- Captura real enviada no chat: `MeuProjeto/Saved/Screenshots/Board2D.png`. Checkpoint: `Docs/Checkpoints/2026-08-09_Marco5_Poderosa_Familia.md`.
+
+### Próximo marco
+
+- Transformar as 80 especializações descritas em escolhas de gameplay integralmente funcionais, com efeitos e Capstones NV5 testados para as quatro Facções.

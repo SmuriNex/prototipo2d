@@ -9,6 +9,17 @@
 
 namespace NSCatalog
 {
+    const TArray<ENSDeckTheme>& GetSupportedThemes()
+    {
+        static const TArray<ENSDeckTheme> Themes = {
+            ENSDeckTheme::LandsOfPharaoh,
+            ENSDeckTheme::SteamAge,
+            ENSDeckTheme::RoundTable,
+            ENSDeckTheme::PowerfulFamily
+        };
+        return Themes;
+    }
+
     template<typename TEnum>
     bool ParseEnum(const FString& Text, TEnum& OutValue)
     {
@@ -44,8 +55,12 @@ bool UNSCardCatalogSubsystem::ReloadCatalog()
     bool bLoaded = true;
     bLoaded &= LoadCardsFile(TEXT("Cards/pharaoh_cards.json"), ENSDeckTheme::LandsOfPharaoh);
     bLoaded &= LoadCardsFile(TEXT("Cards/steam_cards.json"), ENSDeckTheme::SteamAge);
+    bLoaded &= LoadCardsFile(TEXT("Cards/round_table_cards.json"), ENSDeckTheme::RoundTable);
+    bLoaded &= LoadCardsFile(TEXT("Cards/powerful_family_cards.json"), ENSDeckTheme::PowerfulFamily);
     bLoaded &= LoadDeckFile(TEXT("Decks/pharaoh_deck.json"), ENSDeckTheme::LandsOfPharaoh);
     bLoaded &= LoadDeckFile(TEXT("Decks/steam_deck.json"), ENSDeckTheme::SteamAge);
+    bLoaded &= LoadDeckFile(TEXT("Decks/round_table_deck.json"), ENSDeckTheme::RoundTable);
+    bLoaded &= LoadDeckFile(TEXT("Decks/powerful_family_deck.json"), ENSDeckTheme::PowerfulFamily);
     bLoaded &= LoadBalanceFile(TEXT("Balance/gameplay_balance.json"));
     bCatalogValid = bLoaded && ValidateCatalog();
     if (!bCatalogValid)
@@ -73,6 +88,18 @@ const FNSCardDefinition* UNSCardCatalogSubsystem::FindCard(const FName CardId) c
 const FNSDeckDefinition* UNSCardCatalogSubsystem::FindDeck(const ENSDeckTheme Theme) const
 {
     return DecksByTheme.Find(Theme);
+}
+
+void UNSCardCatalogSubsystem::GetAvailableDeckThemes(TArray<ENSDeckTheme>& OutThemes) const
+{
+    OutThemes.Reset();
+    for (const ENSDeckTheme Theme : NSCatalog::GetSupportedThemes())
+    {
+        if (DecksByTheme.Contains(Theme))
+        {
+            OutThemes.Add(Theme);
+        }
+    }
 }
 
 void UNSCardCatalogSubsystem::GetCardsForDeck(const ENSDeckTheme Theme,
@@ -343,13 +370,6 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
     if (Root->TryGetNumberField(TEXT("recruitment_focus_extra_change_cost"), Number)) Balance.RecruitmentFocusExtraChangeCost = FMath::RoundToInt(Number); else bValid = false;
     if (Root->TryGetNumberField(TEXT("duplicate_protection_threshold"), Number)) Balance.DuplicateProtectionThreshold = FMath::RoundToInt(Number); else bValid = false;
     if (Root->TryGetNumberField(TEXT("war_council_duration"), Number)) Balance.WarCouncilDuration = Number; else bValid = false;
-    if (Root->TryGetNumberField(TEXT("war_market_duration"), Number)) Balance.WarMarketDuration = Number; else bValid = false;
-    if (Root->TryGetNumberField(TEXT("war_market_bot_pick_delay"), Number)) Balance.WarMarketBotPickDelay = Number; else bValid = false;
-    if (Root->TryGetNumberField(TEXT("war_market_gold_offer"), Number)) Balance.WarMarketGoldOffer = FMath::RoundToInt(Number); else bValid = false;
-    if (Root->TryGetNumberField(TEXT("war_market_offer_count"), Number)) Balance.WarMarketOfferCount = FMath::RoundToInt(Number); else bValid = false;
-    if (Root->TryGetNumberField(TEXT("war_market_warrior_offers"), Number)) Balance.WarMarketWarriorOffers = FMath::RoundToInt(Number); else bValid = false;
-    if (Root->TryGetNumberField(TEXT("war_market_field_offers"), Number)) Balance.WarMarketFieldOffers = FMath::RoundToInt(Number); else bValid = false;
-    if (Root->TryGetNumberField(TEXT("war_market_base_voucher_discount"), Number)) Balance.WarMarketBaseVoucherDiscount = FMath::RoundToInt(Number); else bValid = false;
     const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
     if (Root->TryGetArrayField(TEXT("card_level_multipliers"), Values) && Values)
         for (const TSharedPtr<FJsonValue>& Value : *Values) Balance.CardLevelMultipliers.Add(Value->AsNumber());
@@ -357,10 +377,6 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
     if (Root->TryGetArrayField(TEXT("war_council_rounds"), Values) && Values)
         for (const TSharedPtr<FJsonValue>& Value : *Values)
             Balance.WarCouncilRounds.Add(FMath::RoundToInt(Value->AsNumber()));
-    else bValid = false;
-    if (Root->TryGetArrayField(TEXT("war_market_rounds"), Values) && Values)
-        for (const TSharedPtr<FJsonValue>& Value : *Values)
-            Balance.WarMarketRounds.Add(FMath::RoundToInt(Value->AsNumber()));
     else bValid = false;
     if (Root->TryGetArrayField(TEXT("field_level_multipliers"), Values) && Values)
         for (const TSharedPtr<FJsonValue>& Value : *Values) Balance.FieldLevelMultipliers.Add(Value->AsNumber());
@@ -390,9 +406,13 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
 
 bool UNSCardCatalogSubsystem::ValidateCatalog()
 {
-    bool bValid = CardsById.Num() == 34 && DecksByTheme.Num() == 2 &&
+    bool bValid = DecksByTheme.Num() == NSCatalog::GetSupportedThemes().Num() &&
         Balance.CardLevelMultipliers.Num() == 5 && Balance.FieldLevelMultipliers.Num() == 3 &&
         Balance.BaseLevels.Num() == 5 && Balance.InitialGold >= 0 && Balance.GoldPerRound >= 0;
+    for (const ENSDeckTheme Theme : NSCatalog::GetSupportedThemes())
+    {
+        bValid &= DecksByTheme.Contains(Theme);
+    }
     for (const TPair<ENSDeckTheme, FNSDeckDefinition>& DeckPair : DecksByTheme)
     {
         int32 Warriors = 0, Supports = 0, Fields = 0;
@@ -425,8 +445,13 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
                 }
             }
         }
-        bValid &= SeenIds.Num() == 12 && Warriors == 5 && Supports == 3 && Fields == 4 &&
-            ActiveWarriors == 5 && ActiveFields == 4 && ActiveSupports == 0;
+        // O manifesto e a única fonte do pool. Ele pode conter conteúdo futuro
+        // legado, mas uma facção jogável sempre disponibiliza Guerreiro e Campo
+        // suficientes para respeitar a mão de cinco e os limites globais 4/2.
+        bValid &= !DeckPair.Value.DisplayName.IsEmpty() && !DeckPair.Value.BaseName.IsEmpty() &&
+            !DeckPair.Value.BaseVisualId.IsNone() && SeenIds.Num() == DeckPair.Value.Cards.Num() &&
+            Warriors == 10 && Fields == 4 && Supports == 0 &&
+            ActiveWarriors == 10 && ActiveFields == 4 && ActiveSupports == 0;
 
         // Nenhuma carta marcada como ativa pode ficar fora do manifesto. Isso
         // evita que uma unidade em preparacao/futura escape para o pool por
@@ -450,11 +475,11 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
             bValid &= Card.BaseHealth > 0.0f && Card.BaseDamage > 0.0f && Card.MoveSpeed > 0.0f &&
                 Card.AttackInterval > 0.0f && Card.AttackRange > 0.0f &&
                 Card.CombatRole != ENSCombatRole::None && Card.MaxLevel == 5;
-            if (Card.Specializations.Num() >= 2)
-                bValid &= Card.Specializations[0].SpecializationId !=
+            bValid &= Card.Specializations.Num() == 2 &&
+                Card.Specializations[0].SpecializationId !=
                     Card.Specializations[1].SpecializationId &&
-                    !Card.Specializations[0].SpecializationId.IsNone() &&
-                    !Card.Specializations[1].SpecializationId.IsNone();
+                !Card.Specializations[0].SpecializationId.IsNone() &&
+                !Card.Specializations[1].SpecializationId.IsNone();
         }
         else if (Card.Type == ENSCardType::Support)
             bValid &= Card.MaxLevel == 1 &&
@@ -491,6 +516,37 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
         case ENSCardAbility::SteamMortar: bValid &= HasPositive(TEXT("splash_radius")); break;
         case ENSCardAbility::GiantElectromagnet: bValid &= HasPositive(TEXT("pulse_interval")) && HasPositive(TEXT("pull_distance")) && HasPositive(TEXT("radius")); break;
         case ENSCardAbility::RailCannon: bValid &= HasPositive(TEXT("line_width")); break;
+        // Távola Redonda: o catálogo valida exatamente o contrato consumido
+        // pelas habilidades. Assim um asset/cartão novo não cai em defaults
+        // silenciosos e preserva leitura e comportamento consistentes.
+        case ENSCardAbility::RoundTableArthurCleave: bValid &= HasPositive(TEXT("cleave_ratio")) && HasPositive(TEXT("cleave_radius")) && HasPositive(TEXT("cleave_targets")) && HasPositive(TEXT("kill_damage_bonus")) && HasPositive(TEXT("kill_damage_cap")); break;
+        case ENSCardAbility::RoundTableLancelotDuel: bValid &= HasPositive(TEXT("isolation_radius")) && HasPositive(TEXT("duel_damage_multiplier")) && HasPositive(TEXT("duel_crit_chance")) && HasPositive(TEXT("duel_crit_multiplier")); break;
+        case ENSCardAbility::RoundTableMerlinWard: bValid &= HasPositive(TEXT("ward_radius")) && HasPositive(TEXT("ward_amount")) && HasPositive(TEXT("slow_multiplier")) && HasPositive(TEXT("attack_interval_multiplier")); break;
+        case ENSCardAbility::RoundTableGawainSolar: bValid &= HasPositive(TEXT("solar_duration")) && HasPositive(TEXT("solar_damage_multiplier")) && HasPositive(TEXT("solar_move_multiplier")) && HasPositive(TEXT("solar_attack_speed_multiplier")); break;
+        case ENSCardAbility::RoundTableGalahadGrail: bValid &= HasPositive(TEXT("grail_radius")) && HasPositive(TEXT("grail_heal_amount")) && HasPositive(TEXT("grail_shield_amount")); break;
+        case ENSCardAbility::RoundTablePercivalPierce: bValid &= HasPositive(TEXT("max_health_damage_ratio")) && HasPositive(TEXT("pierce_damage_multiplier")); break;
+        case ENSCardAbility::RoundTableAvalonWitch: bValid &= HasPositive(TEXT("splash_radius")) && HasPositive(TEXT("splash_damage_ratio")) && HasPositive(TEXT("slow_multiplier")) && HasPositive(TEXT("attack_interval_multiplier")); break;
+        case ENSCardAbility::RoundTableBlackKnight: bValid &= HasPositive(TEXT("damage_reduction")); break;
+        case ENSCardAbility::RoundTableRoyalArcher: bValid &= HasPositive(TEXT("precision_damage_multiplier")) && HasPositive(TEXT("critical_chance")) && HasPositive(TEXT("critical_multiplier")); break;
+        case ENSCardAbility::RoundTableTableGuardian: bValid &= HasPositive(TEXT("guardian_radius")) && HasPositive(TEXT("guardian_shield_amount")); break;
+        case ENSCardAbility::RoundTableCamelotBanner: bValid &= HasPositive(TEXT("attack_speed_multiplier")) && HasPositive(TEXT("radius")); break;
+        case ENSCardAbility::RoundTableAvalonMist: bValid &= HasPositive(TEXT("slow_multiplier")) && HasPositive(TEXT("attack_interval_multiplier")) && HasPositive(TEXT("range_multiplier")) && HasPositive(TEXT("debuff_duration")) && HasPositive(TEXT("radius")); break;
+        case ENSCardAbility::RoundTableRoundTable: bValid &= HasPositive(TEXT("synergy_damage_multiplier")) && HasPositive(TEXT("synergy_damage_taken_multiplier")) && HasPositive(TEXT("synergy_attack_speed_multiplier")) && HasPositive(TEXT("shield_amount")) && HasPositive(TEXT("damage_reduction")) && HasPositive(TEXT("radius")); break;
+        case ENSCardAbility::RoundTableExcaliburStone: bValid &= HasPositive(TEXT("pulse_damage")) && HasPositive(TEXT("ally_shield_amount")) && HasPositive(TEXT("radius")); break;
+        case ENSCardAbility::PowerfulFamilyDonCommand: bValid &= HasPositive(TEXT("aura_radius")) && HasPositive(TEXT("ally_damage_multiplier")) && HasPositive(TEXT("leader_shield")) && HasPositive(TEXT("mark_duration")) && HasPositive(TEXT("marked_target_damage_multiplier")); break;
+        case ENSCardAbility::PowerfulFamilyCaporegimeCommand: bValid &= HasPositive(TEXT("aura_radius")) && HasPositive(TEXT("ally_damage_multiplier")) && HasPositive(TEXT("ally_defense_multiplier")) && HasPositive(TEXT("street_fight_damage_multiplier")); break;
+        case ENSCardAbility::PowerfulFamilyConsigliereMark: bValid &= HasPositive(TEXT("scheme_radius")) && HasPositive(TEXT("mark_damage_multiplier")) && HasPositive(TEXT("enemy_attack_interval_multiplier")) && HasPositive(TEXT("mark_duration")); break;
+        case ENSCardAbility::PowerfulFamilyGunslingerPrecision: bValid &= HasPositive(TEXT("precision_damage_multiplier")) && HasPositive(TEXT("critical_chance")) && HasPositive(TEXT("critical_multiplier")) && HasPositive(TEXT("execute_threshold")); break;
+        case ENSCardAbility::PowerfulFamilyBodyguardIntercept: bValid &= HasPositive(TEXT("guard_radius")) && HasPositive(TEXT("intercept_ratio")) && HasPositive(TEXT("shield_amount")) && HasPositive(TEXT("damage_reduction")); break;
+        case ENSCardAbility::PowerfulFamilyShotgunnerCone: bValid &= HasPositive(TEXT("cone_radius")) && HasPositive(TEXT("cone_damage_ratio")) && HasPositive(TEXT("close_range_multiplier")); break;
+        case ENSCardAbility::PowerfulFamilyInfiltratorAmbush: bValid &= HasPositive(TEXT("opening_damage_multiplier")) && HasPositive(TEXT("backline_damage_multiplier")) && HasPositive(TEXT("execute_threshold")); break;
+        case ENSCardAbility::PowerfulFamilyDemolitionistBlast: bValid &= HasPositive(TEXT("splash_radius")) && HasPositive(TEXT("splash_damage_ratio")) && HasPositive(TEXT("field_damage_multiplier")); break;
+        case ENSCardAbility::PowerfulFamilyUndergroundMedic: bValid &= HasPositive(TEXT("heal_amount")) && HasPositive(TEXT("heal_radius")) && HasPositive(TEXT("stim_attack_speed_multiplier")); break;
+        case ENSCardAbility::PowerfulFamilySmugglerArsenal: bValid &= HasPositive(TEXT("range_multiplier")) && HasPositive(TEXT("adaptive_damage_multiplier")) && HasPositive(TEXT("close_damage_multiplier")); break;
+        case ENSCardAbility::PowerfulFamilyCarBarricade: bValid &= HasPositive(TEXT("radius")) && HasPositive(TEXT("damage_reduction")) && HasPositive(TEXT("intercept_ratio")); break;
+        case ENSCardAbility::PowerfulFamilySpeakeasy: bValid &= HasPositive(TEXT("radius")) && HasPositive(TEXT("attack_speed_multiplier")) && HasPositive(TEXT("heal_amount")) && HasPositive(TEXT("pulse_interval")); break;
+        case ENSCardAbility::PowerfulFamilyWatchPost: bValid &= HasPositive(TEXT("radius")) && HasPositive(TEXT("range_bonus")) && HasPositive(TEXT("priority_damage_multiplier")) && HasPositive(TEXT("mark_duration")); break;
+        case ENSCardAbility::PowerfulFamilyExplosiveDepot: bValid &= HasPositive(TEXT("pulse_damage")) && HasPositive(TEXT("splash_radius")) && HasPositive(TEXT("detonation_delay")) && HasPositive(TEXT("debuff_duration")); break;
         default: break;
         }
     }

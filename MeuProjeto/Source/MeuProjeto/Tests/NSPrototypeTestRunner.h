@@ -19,13 +19,16 @@ public:
 private:
     void RunRequestedTest();
     bool RunArchitectureSeparationTest(FString& OutDetails) const;
+    bool RunRoundTableDataTest(FString& OutDetails) const;
+    bool RunFourFactionDataTest(FString& OutDetails) const;
     bool RunWarCouncilTest(FString& OutDetails) const;
+    bool RunWarCouncilDataTest(FString& OutDetails) const;
     bool RunSupportDirectiveMigrationTest(FString& OutDetails) const;
     bool RunBranchEvolutionTest(FString& OutDetails) const;
     bool RunBranchMergeRulesTest(FString& OutDetails) const;
     bool RunWarriorRosterValidationTest(FString& OutDetails) const;
     bool RunRecruitmentFocusTest(FString& OutDetails) const;
-    bool RunWarMarketTest(FString& OutDetails) const;
+    bool RunWarMarketRemovalTest(FString& OutDetails) const;
     bool RunCombatSummaryTest(FString& OutDetails) const;
     bool RunLocalTelemetryTest(FString& OutDetails) const;
     bool RunNewWarriorVisualIntegrityTest(FString& OutDetails) const;

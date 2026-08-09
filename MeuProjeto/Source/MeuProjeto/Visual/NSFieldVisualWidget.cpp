@@ -45,8 +45,10 @@ void UNSFieldVisualWidget::NativeOnInitialized()
     GlowBorder->SetPadding(FMargin(4.0f));
     GlowBorder->SetVisibility(ESlateVisibility::Collapsed);
 
+    // Os atlas de campo usam celulas 416x512; preservar a proporcao evita
+    // deformar a silhueta entre faccoes (especialmente estruturas altas).
     StructureImage = NSFieldWidget::Add<UImage>(WidgetTree, RootCanvas, TEXT("Structure"),
-        FVector2D(5.0f, 4.0f), FVector2D(150.0f, 150.0f), 1);
+        FVector2D(19.0f, 3.0f), FVector2D(122.0f, 150.0f), 1);
     HealthBar = NSFieldWidget::Add<UProgressBar>(WidgetTree, RootCanvas, TEXT("Health"),
         FVector2D(24.0f, 1.0f), FVector2D(112.0f, 7.0f), 4);
     HealthBar->SetFillColorAndOpacity(FLinearColor(0.22f, 0.80f, 0.34f));

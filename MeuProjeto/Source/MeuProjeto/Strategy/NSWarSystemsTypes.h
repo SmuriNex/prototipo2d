@@ -131,4 +131,7 @@ struct MEUPROJETO_API FNSPlayerStrategicState
     UPROPERTY(BlueprintReadOnly) FNSRecruitmentFocusState RecruitmentFocus;
     UPROPERTY(BlueprintReadOnly) int32 BaseUpgradeVoucherDiscount = 0;
     UPROPERTY(BlueprintReadOnly) int32 PendingCouncilRerolls = 0;
+    // Guarda contra dupla resolucao quando o timer do Conselho expira ao mesmo
+    // tempo que uma escolha valida chega do jogador.
+    UPROPERTY(BlueprintReadOnly) int32 LastCouncilResolvedRound = INDEX_NONE;
 };

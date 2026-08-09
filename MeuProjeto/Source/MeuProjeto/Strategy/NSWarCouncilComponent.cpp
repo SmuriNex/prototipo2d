@@ -5,6 +5,7 @@
 
 #include "Strategy/NSStrategicCatalogSubsystem.h"
 #include "Engine/GameInstance.h"
+#include "Engine/World.h"
 
 const TArray<FNSWarCouncilDirective> UNSWarCouncilComponent::EmptyOptions;
 const FNSPlayerStrategicState UNSWarCouncilComponent::EmptyState;
@@ -17,13 +18,26 @@ UNSWarCouncilComponent::UNSWarCouncilComponent()
 bool UNSWarCouncilComponent::BeginCouncil(const int32 PlayerIndex, const FName FactionId,
     const int32 Round)
 {
+    return BeginCouncil(PlayerIndex, FactionId, Round,
+        GetPlayerState(PlayerIndex), true);
+}
+
+bool UNSWarCouncilComponent::BeginCouncil(const int32 PlayerIndex, const FName FactionId,
+    const int32 Round, const FNSPlayerStrategicState& ExistingState,
+    const bool bHasValidWarriorTarget)
+{
     const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
     const UNSStrategicCatalogSubsystem* Catalog = GameInstance
         ? GameInstance->GetSubsystem<UNSStrategicCatalogSubsystem>() : nullptr;
     if (!Catalog || !Catalog->IsValid() || PlayerIndex < 0) return false;
-    FNSPlayerStrategicState& State = PlayerStates.FindOrAdd(PlayerIndex);
+    if (ExistingState.LastCouncilResolvedRound == Round) return false;
+    PlayerStates.Add(PlayerIndex, ExistingState);
+    FNSPlayerStrategicState& State = PlayerStates.FindChecked(PlayerIndex);
     TArray<FNSWarCouncilDirective>& Options = PendingOptions.FindOrAdd(PlayerIndex);
-    Catalog->BuildCouncilOptions(FactionId, State, Round, PlayerIndex, Options);
+    // O catalogo filtra alvos individuais antes de montar a selecao; remover
+    // depois de sortear podia deixar menos de tres escolhas e travar a fase.
+    Catalog->BuildCouncilOptions(FactionId, State, Round, PlayerIndex,
+        bHasValidWarriorTarget, Options);
     if (Options.Num() != 3) return false;
     PendingFactions.Add(PlayerIndex, FactionId);
     PendingRounds.Add(PlayerIndex, Round);
@@ -39,6 +53,9 @@ bool UNSWarCouncilComponent::ChooseDirective(const int32 PlayerIndex, const FNam
     const TArray<FGuid>& ValidWarriorTargets, FString& OutMessage)
 {
     TArray<FNSWarCouncilDirective>* Options = PendingOptions.Find(PlayerIndex);
+    const int32* PendingRound = PendingRounds.Find(PlayerIndex);
+    if (!PendingRound || *PendingRound != Round)
+    { OutMessage = TEXT("Esta escolha do Conselho nao pertence a rodada atual"); return false; }
     FNSWarCouncilDirective* Selected = Options ? Options->FindByPredicate(
         [DirectiveId](const FNSWarCouncilDirective& Entry)
         { return Entry.DirectiveId == DirectiveId; }) : nullptr;
@@ -50,6 +67,8 @@ bool UNSWarCouncilComponent::ChooseDirective(const int32 PlayerIndex, const FNam
         return false;
     }
     FNSPlayerStrategicState& State = PlayerStates.FindOrAdd(PlayerIndex);
+    if (State.LastCouncilResolvedRound == Round)
+    { OutMessage = TEXT("O Conselho desta rodada ja foi resolvido"); return false; }
     FNSOwnedDirective* Owned = State.Directives.FindByPredicate(
         [DirectiveId](const FNSOwnedDirective& Entry) { return Entry.DirectiveId == DirectiveId; });
     if (!Owned)
@@ -59,9 +78,13 @@ bool UNSWarCouncilComponent::ChooseDirective(const int32 PlayerIndex, const FNam
         Owned->Tier = 1;
         Owned->AcquiredRound = Round;
     }
-    else Owned->Tier = FMath::Min(Owned->Tier + 1, Selected->MaximumTier);
+    else if (Owned->Tier < Selected->MaximumTier)
+        Owned->Tier = FMath::Min(Owned->Tier + 1, Selected->MaximumTier);
+    else
+    { OutMessage = TEXT("Esta Diretiva ja atingiu Tier III"); return false; }
     if (Selected->bRequiresWarriorTarget) Owned->TargetInstanceId = TargetInstanceId;
     if (Selected->Duration == ENSDirectiveDuration::OncePerRound) Owned->Charges = 1;
+    State.LastCouncilResolvedRound = Round;
     PendingOptions.Remove(PlayerIndex);
     PendingFactions.Remove(PlayerIndex);
     PendingRounds.Remove(PlayerIndex);
@@ -74,11 +97,26 @@ bool UNSWarCouncilComponent::ChooseDirective(const int32 PlayerIndex, const FNam
     return true;
 }
 
+void UNSWarCouncilComponent::ResetMatch()
+{
+    PlayerStates.Reset();
+    PendingFactions.Reset();
+    PendingRounds.Reset();
+    PendingChoiceByPlayer.Reset();
+    PendingOptions.Reset();
+}
+
 const TArray<FNSWarCouncilDirective>& UNSWarCouncilComponent::GetPendingOptions(
     const int32 PlayerIndex) const
 {
     const TArray<FNSWarCouncilDirective>* Result = PendingOptions.Find(PlayerIndex);
     return Result ? *Result : EmptyOptions;
+}
+
+bool UNSWarCouncilComponent::HasPendingChoice(const int32 PlayerIndex) const
+{
+    const TArray<FNSWarCouncilDirective>* Options = PendingOptions.Find(PlayerIndex);
+    return Options && !Options->IsEmpty();
 }
 
 const FNSPlayerStrategicState& UNSWarCouncilComponent::GetPlayerState(
@@ -120,7 +158,9 @@ int32 UNSWarCouncilComponent::CollectPeriodicIncome(const int32 PlayerIndex, con
         Definition->TierSecondaryValues.Num() - 1);
     const int32 Interval = FMath::Max(1,
         FMath::RoundToInt(Definition->TierSecondaryValues[Index]));
-    if (Round <= Riches->AcquiredRound || Round % Interval != 0) return 0;
+    if (Riches->LastTriggeredRound == Round || Round <= Riches->AcquiredRound ||
+        Round % Interval != 0) return 0;
+    Riches->LastTriggeredRound = Round;
     return Riches->Tier >= 3 ? 2 : 1;
 }
 
@@ -250,6 +290,42 @@ void UNSWarCouncilComponent::ApplyUnitEffects(const int32 PlayerIndex,
         else if (Owned.DirectiveId == TEXT("directive_champion_hunters") &&
             Definition->TierPrimaryValues.IsValidIndex(TierIndex))
             ChampionMultiplier = 1.0f + Definition->TierPrimaryValues[TierIndex];
+        else if (Definition->bRequiresWarriorTarget &&
+            Unit->GetSourceCardInstanceId() == Owned.TargetInstanceId)
+        {
+            // Diretivas individuais futuras reutilizam os dados de tier sem
+            // precisar de um switch por nome. ShieldRatio no JSON e relativo
+            // à Vida do alvo, enquanto o buff do Actor recebe valor absoluto.
+            Modifiers = SourceModifiers;
+            if (Modifiers.ShieldBonus > 0.0f)
+                Modifiers.ShieldBonus *= Unit->GetMaxHealth();
+            bApply = true;
+        }
+        else
+        {
+            const bool bSoldier = Definition->CompositionTags.Contains(TEXT("soldier"));
+            const bool bWarrior = Definition->CompositionTags.Contains(TEXT("warrior"));
+            const bool bRanged = Definition->CompositionTags.Contains(TEXT("ranged"));
+            const bool bTank = Definition->CompositionTags.Contains(TEXT("tank"));
+            const bool bInvasion = Definition->CompositionTags.Contains(TEXT("invasion"));
+            const bool bChampion = Definition->CompositionTags.Contains(TEXT("champion"));
+            const bool bHasUnitClass = bSoldier || bWarrior || bRanged || bTank;
+            const bool bClassMatches = (bSoldier && Unit->GetUnitKind() == ENSBoardUnitKind::Soldier) ||
+                (bWarrior && Unit->GetUnitKind() == ENSBoardUnitKind::Warrior) ||
+                (bRanged && (Unit->GetCombatRole() == ENSCombatRole::Ranged ||
+                    Unit->GetCombatRole() == ENSCombatRole::Support)) ||
+                (bTank && (Unit->GetCombatRole() == ENSCombatRole::Tank ||
+                    Unit->GetCombatRole() == ENSCombatRole::Bruiser));
+            const bool bOnlyFieldOrEconomy = !bHasUnitClass && !bInvasion && !bChampion;
+            if (!bOnlyFieldOrEconomy && (!bHasUnitClass || bClassMatches) &&
+                (!bInvasion || bInvading) && (!bChampion || Unit->IsChampion()))
+            {
+                Modifiers = SourceModifiers;
+                if (Modifiers.ShieldBonus > 0.0f)
+                    Modifiers.ShieldBonus *= Unit->GetMaxHealth();
+                bApply = true;
+            }
+        }
         if (!bApply) continue;
         FNSBuffInstance Buff;
         Buff.Source = Owned.DirectiveId;
@@ -284,6 +360,15 @@ void UNSWarCouncilComponent::ApplyFieldEffects(const int32 PlayerIndex,
         else if (Owned.DirectiveId == TEXT("directive_reinforced_fortifications") &&
             !Field->IsOffensiveMagic())
         { Modifiers = Definition->TierModifiers[TierIndex]; bApply = true; }
+        else if (Definition->CompositionTags.Contains(TEXT("field")) &&
+            Owned.DirectiveId != TEXT("directive_siege_doctrine") &&
+            !(Definition->CompositionTags.Contains(TEXT("tank")) && Field->IsOffensiveMagic()))
+        {
+            // Campos recebem a mesma definicao de tier; a restricao tank evita
+            // conceder Fortificacao a uma magia ofensiva no lado inimigo.
+            Modifiers = Definition->TierModifiers[TierIndex];
+            bApply = true;
+        }
         if (!bApply) continue;
         FNSBuffInstance Buff;
         Buff.Source = Owned.DirectiveId;

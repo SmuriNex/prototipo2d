@@ -1,4 +1,5 @@
 import os
+import sys
 import unreal
 
 
@@ -6,81 +7,42 @@ PROJECT_DIR = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_di
 SOURCE_ROOT = os.path.join(PROJECT_DIR, "Content", "Art", "Units")
 ASSET_ROOT = "/Game/Art/Units/Flipbooks"
 
-FACTIONS = {
-    "Pharaoh": {
-        "folder": "Pharaoh",
-        "texture_name": "T_Pharaoh_UnitAnimation",
-        "source": os.path.join(SOURCE_ROOT, "Pharaoh", "Units_Pharaoh_Animation_Isolated_V2.png"),
-        "units": [
-            "unit_base_soldier_pharaoh",
-            "pharaoh_bastet_assassin",
-            "pharaoh_medjay_guard",
-            "pharaoh_nile_archer",
-            "pharaoh_ra_priest",
-            "pharaoh_desert_chariot",
-        ],
-        "idle_fps": 2.4,
-        "walk_fps": 6.5,
-    },
-    "Steam": {
-        "folder": "Steam",
-        "texture_name": "T_Steam_UnitAnimation",
-        "source": os.path.join(SOURCE_ROOT, "Steam", "Units_Steam_Animation_Isolated_V2.png"),
-        "units": [
-            "unit_base_soldier_steam",
-            "steam_boiler_worker",
-            "steam_key_guard",
-            "steam_pressure_rifleman",
-            "steam_coal_colossus",
-            "steam_armored_welder",
-        ],
-        "idle_fps": 2.4,
-        "walk_fps": 6.5,
-    },
-    "PharaohNew": {
-        "folder": "Pharaoh",
-        "texture_name": "T_Pharaoh_NewWarriorAnimation",
-        "source": os.path.join(SOURCE_ROOT, "Pharaoh", "Units_Pharaoh_NewWarriors_Isolated_V2.png"),
-        "units": [
-            "pharaoh_sekhmet_warrior",
-            "pharaoh_anubis_spear",
-            "pharaoh_thoth_scribe",
-            "pharaoh_khepri_scarab",
-            "pharaoh_sobek_champion",
-        ],
-        "idle_fps": 2.4,
-        "walk_fps": 6.5,
-    },
-    "SteamNew": {
-        "folder": "Steam",
-        "texture_name": "T_Steam_NewWarriorAnimation",
-        "source": os.path.join(SOURCE_ROOT, "Steam", "Units_Steam_NewWarriors_Isolated_V2.png"),
-        "units": [
-            "steam_soot_saboteur",
-            "steam_brass_automaton",
-            "steam_tesla_engineer",
-            "steam_rail_gunner",
-            "steam_field_medic",
-        ],
-        "idle_fps": 2.4,
-        "walk_fps": 6.5,
-    },
-}
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() \
+    else os.path.join(PROJECT_DIR, "Scripts")
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+from paper2d_unit_manifest import (  # noqa: E402
+    ATLAS_COLUMNS,
+    CELL_SIZE,
+    UNIT_ATLASES,
+    get_expected_counts,
+)
 
 
 def import_texture(asset_tools, source_file, folder, texture_name):
-    task = unreal.AssetImportTask()
-    task.set_editor_property("filename", source_file)
-    task.set_editor_property("destination_path", f"{ASSET_ROOT}/{folder}/Textures")
-    task.set_editor_property("destination_name", texture_name)
-    task.set_editor_property("automated", True)
-    task.set_editor_property("replace_existing", True)
-    task.set_editor_property("save", True)
-    asset_tools.import_asset_tasks([task])
-    objects = task.get_objects()
-    if not objects:
-        raise RuntimeError(f"Falha ao importar atlas: {source_file}")
-    texture = objects[0]
+    if not os.path.isfile(source_file):
+        raise RuntimeError(f"Atlas PNG ausente: {source_file}")
+    asset_path = f"{ASSET_ROOT}/{folder}/Textures/{texture_name}"
+    texture = unreal.EditorAssetLibrary.load_asset(asset_path) \
+        if unreal.EditorAssetLibrary.does_asset_exist(asset_path) else None
+    if texture:
+        unreal.log(f"PAPER2D_TEXTURE_REUSED: {asset_path}")
+    else:
+        task = unreal.AssetImportTask()
+        task.set_editor_property("filename", source_file)
+        task.set_editor_property("destination_path", f"{ASSET_ROOT}/{folder}/Textures")
+        task.set_editor_property("destination_name", texture_name)
+        task.set_editor_property("automated", True)
+        # O atlas e versionado. Uma versao ja importada e reutilizada acima;
+        # este caminho so cria o asset quando ele ainda nao existe.
+        task.set_editor_property("replace_existing", False)
+        task.set_editor_property("save", True)
+        asset_tools.import_asset_tasks([task])
+        objects = task.get_objects()
+        if not objects:
+            raise RuntimeError(f"Falha ao importar atlas: {source_file}")
+        texture = objects[0]
     texture.set_editor_property("srgb", True)
     texture.set_editor_property("never_stream", True)
     # Atlas 2D: sem mips (que misturam celulas), sem wrap e com amostragem estavel.
@@ -145,16 +107,20 @@ def main():
     asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
     created_sprites = 0
     created_flipbooks = 0
-    for _, data in FACTIONS.items():
+    for data in UNIT_ATLASES:
         folder = data["folder"]
-        texture = import_texture(asset_tools, data["source"], folder, data["texture_name"])
+        source_file = os.path.join(SOURCE_ROOT, *data["source_relative"])
+        texture = import_texture(asset_tools, source_file, folder, data["texture_name"])
         texture_width = texture.blueprint_get_size_x()
         texture_height = texture.blueprint_get_size_y()
-        expected_height = 320 * len(data["units"])
-        if texture_width != 1280 or texture_height != expected_height:
-            raise RuntimeError(f"Atlas isolado invalido {folder}: {texture_width}x{texture_height}")
-        column_edges = [index * 320 for index in range(5)]
-        row_edges = [index * 320 for index in range(len(data["units"]) + 1)]
+        expected_width = ATLAS_COLUMNS * CELL_SIZE
+        expected_height = CELL_SIZE * len(data["units"])
+        if texture_width != expected_width or texture_height != expected_height:
+            raise RuntimeError(
+                f"Atlas isolado invalido {data['key']}: {texture_width}x{texture_height}; "
+                f"esperado {expected_width}x{expected_height}")
+        column_edges = [index * CELL_SIZE for index in range(ATLAS_COLUMNS + 1)]
+        row_edges = [index * CELL_SIZE for index in range(len(data["units"]) + 1)]
         for row, unit_id in enumerate(data["units"]):
             package_path = f"{ASSET_ROOT}/{folder}/{unit_id}"
             sprites = []
@@ -177,7 +143,16 @@ def main():
                             sprites[2:4], data["walk_fps"])
             created_flipbooks += 2
     unreal.EditorAssetLibrary.save_directory(ASSET_ROOT, only_if_is_dirty=False, recursive=True)
-    unreal.log(f"PAPER2D_FLIPBOOK_GENERATION_SUCCESS: Sprites={created_sprites} Flipbooks={created_flipbooks} Units=22")
+    expected = get_expected_counts()
+    if created_sprites != expected["sprites"] or created_flipbooks != expected["flipbooks"]:
+        raise RuntimeError(
+            f"Contagem Paper2D inesperada: Sprites={created_sprites}/{expected['sprites']} "
+            f"Flipbooks={created_flipbooks}/{expected['flipbooks']}")
+    unreal.log(
+        "PAPER2D_FLIPBOOK_GENERATION_SUCCESS: "
+        f"Atlases={expected['atlases']} Sprites={created_sprites} "
+        f"Flipbooks={created_flipbooks} Units={expected['units']} "
+        "RoundTableSlots=11")
 
 
 if __name__ == "__main__":

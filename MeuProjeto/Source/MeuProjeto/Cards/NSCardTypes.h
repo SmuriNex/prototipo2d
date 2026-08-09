@@ -32,7 +32,9 @@ enum class ENSDeckTheme : uint8
 {
     None UMETA(DisplayName = "Nenhum"),
     LandsOfPharaoh UMETA(DisplayName = "Terras do Faraó"),
-    SteamAge UMETA(DisplayName = "Era do Vapor")
+    SteamAge UMETA(DisplayName = "Era do Vapor"),
+    RoundTable UMETA(DisplayName = "Távola Redonda"),
+    PowerfulFamily UMETA(DisplayName = "Poderosa Família")
 };
 
 UENUM(BlueprintType)
@@ -72,13 +74,47 @@ enum class ENSCardAbility : uint8
     BrassAutomaton,
     TeslaEngineer,
     RailGunner,
-    SteamFieldMedic
+    SteamFieldMedic,
+    // Távola Redonda. Cada identidade possui um núcleo pequeno e legível;
+    // especializações continuam sendo aplicadas no Marco 6.
+    RoundTableArthurCleave,
+    RoundTableLancelotDuel,
+    RoundTableMerlinWard,
+    RoundTableGawainSolar,
+    RoundTableGalahadGrail,
+    RoundTablePercivalPierce,
+    RoundTableAvalonWitch,
+    RoundTableBlackKnight,
+    RoundTableRoyalArcher,
+    RoundTableTableGuardian,
+    RoundTableCamelotBanner,
+    RoundTableAvalonMist,
+    RoundTableRoundTable,
+    RoundTableExcaliburStone,
+    // Poderosa Família. A facção usa foco de alvo, proteção, emboscada e
+    // economia limitada; nenhuma habilidade cria renda infinita.
+    PowerfulFamilyDonCommand,
+    PowerfulFamilyCaporegimeCommand,
+    PowerfulFamilyConsigliereMark,
+    PowerfulFamilyGunslingerPrecision,
+    PowerfulFamilyBodyguardIntercept,
+    PowerfulFamilyShotgunnerCone,
+    PowerfulFamilyInfiltratorAmbush,
+    PowerfulFamilyDemolitionistBlast,
+    PowerfulFamilyUndergroundMedic,
+    PowerfulFamilySmugglerArsenal,
+    PowerfulFamilyCarBarricade,
+    PowerfulFamilySpeakeasy,
+    PowerfulFamilyWatchPost,
+    PowerfulFamilyExplosiveDepot
 };
 
 FORCEINLINE bool NSIsOffensiveFieldMagic(const ENSCardAbility Ability)
 {
     return Ability == ENSCardAbility::LocustPlague ||
-        Ability == ENSCardAbility::Quicksand;
+        Ability == ENSCardAbility::Quicksand ||
+        Ability == ENSCardAbility::RoundTableAvalonMist ||
+        Ability == ENSCardAbility::PowerfulFamilyExplosiveDepot;
 }
 
 UENUM(BlueprintType)
@@ -101,6 +137,7 @@ enum class ENSCardTargetMode : uint8
     AlliedUnit,
     AlliedArea,
     AlliedCell,
+    EnemyCell,
     Economy
 };
 
@@ -355,14 +392,17 @@ struct MEUPROJETO_API FNSGameplayBalance
     UPROPERTY(BlueprintReadOnly) int32 RecruitmentFocusExtraChangeCost = 1;
     UPROPERTY(BlueprintReadOnly) int32 DuplicateProtectionThreshold = 6;
     UPROPERTY(BlueprintReadOnly) float WarCouncilDuration = 40.0f;
-    UPROPERTY(BlueprintReadOnly) float WarMarketDuration = 75.0f;
-    UPROPERTY(BlueprintReadOnly) float WarMarketBotPickDelay = 0.65f;
-    UPROPERTY(BlueprintReadOnly) int32 WarMarketGoldOffer = 6;
-    UPROPERTY(BlueprintReadOnly) int32 WarMarketOfferCount = 8;
-    UPROPERTY(BlueprintReadOnly) int32 WarMarketWarriorOffers = 5;
-    UPROPERTY(BlueprintReadOnly) int32 WarMarketFieldOffers = 1;
-    UPROPERTY(BlueprintReadOnly) int32 WarMarketBaseVoucherDiscount = 4;
+    // Compatibilidade de dados legados. O Mercado de Guerra foi removido do
+    // produto ativo e estes valores nao sao carregados pelo catalogo.
+    UPROPERTY(BlueprintReadOnly) float WarMarketDuration = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float WarMarketBotPickDelay = 0.0f;
+    UPROPERTY(BlueprintReadOnly) int32 WarMarketGoldOffer = 0;
+    UPROPERTY(BlueprintReadOnly) int32 WarMarketOfferCount = 0;
+    UPROPERTY(BlueprintReadOnly) int32 WarMarketWarriorOffers = 0;
+    UPROPERTY(BlueprintReadOnly) int32 WarMarketFieldOffers = 0;
+    UPROPERTY(BlueprintReadOnly) int32 WarMarketBaseVoucherDiscount = 0;
     UPROPERTY(BlueprintReadOnly) TArray<int32> WarCouncilRounds;
+    // Legado vazio: nenhuma configuracao ativa preenche esta lista.
     UPROPERTY(BlueprintReadOnly) TArray<int32> WarMarketRounds;
     UPROPERTY(BlueprintReadOnly) TArray<float> CardLevelMultipliers;
     UPROPERTY(BlueprintReadOnly) TArray<float> FieldLevelMultipliers;

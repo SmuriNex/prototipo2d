@@ -6,6 +6,9 @@
 #include "Strategy/NSWarSystemsTypes.h"
 #include "NSWarMarketComponent.generated.h"
 
+// Legacy/Deprecated: referencia serializavel do antigo Mercado de Guerra.
+// Nenhum fluxo de partida ativo instancia ou consulta este componente;
+// BeginMarket limpa o estado e recusa iniciar ofertas.
 UCLASS(ClassGroup=(Strategy), meta=(BlueprintSpawnableComponent))
 class MEUPROJETO_API UNSWarMarketComponent : public UActorComponent
 {
@@ -24,8 +27,6 @@ public:
     int32 GetRound() const { return MarketRound; }
 
 private:
-    void AddOffer(ENSWarMarketOfferType Type, ENSCardRarity Rarity,
-        const FString& Name, const FString& Description, int32 Amount = 0);
     UPROPERTY(Transient) TArray<FNSWarMarketOffer> Offers;
     UPROPERTY(Transient) TArray<int32> PickOrder;
     UPROPERTY(Transient) int32 CurrentPickIndex = 0;

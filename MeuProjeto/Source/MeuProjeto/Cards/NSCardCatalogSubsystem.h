@@ -17,9 +17,13 @@ public:
 
     bool ReloadCatalog();
     bool IsCatalogValid() const { return bCatalogValid; }
+    int32 GetCardCount() const { return CardsById.Num(); }
     const FNSCardDefinition* FindCard(FName CardId) const;
     const FNSDeckDefinition* FindDeck(ENSDeckTheme Theme) const;
     const FNSGameplayBalance& GetBalance() const { return Balance; }
+    // Ordem canônica de apresentação. A interface e os bots consultam o catálogo,
+    // em vez de assumir que existem somente duas facções.
+    void GetAvailableDeckThemes(TArray<ENSDeckTheme>& OutThemes) const;
     void GetCardsForDeck(ENSDeckTheme Theme, TArray<const FNSCardDefinition*>& OutCards,
         bool bActiveOnly = false) const;
     bool IsCardActive(FName CardId) const;

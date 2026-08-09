@@ -19,6 +19,7 @@
 #include "Units/NSBoardUnit.h"
 #include "UI/NSBoardHUDWidget.h"
 #include "UI/NSBoardScreenLayout.h"
+#include "Visual/NSVisualCatalogSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 
 namespace BoardPalette
@@ -422,6 +423,15 @@ bool ANSBoardHUD::EnsureVerticalSliceWidget()
     return VerticalSliceWidget->IsVisualTreeReady();
 }
 
+void ANSBoardHUD::GetSelectableDeckThemes(TArray<ENSDeckTheme>& OutThemes) const
+{
+    OutThemes.Reset();
+    const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GameInstance
+        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (Catalog) Catalog->GetAvailableDeckThemes(OutThemes);
+}
+
 void ANSBoardHUD::UpdateInteractionLayout(const float ViewWidth, const float ViewHeight,
     const bool bDeckSelection)
 {
@@ -430,12 +440,17 @@ void ANSBoardHUD::UpdateInteractionLayout(const float ViewWidth, const float Vie
     {
         bLayoutReady = false;
         HandCardHitBoxes.Reset();
-        PharaohDeckHitBox = Layout.PharaohDeckBox;
-        SteamDeckHitBox = Layout.SteamDeckBox;
-        bDeckOptionsReady = true;
+        DeckOptionHitBoxes.Reset();
+        TArray<ENSDeckTheme> Themes;
+        GetSelectableDeckThemes(Themes);
+        const TArray<FBox2D> OptionBoxes = Layout.GetDeckOptionBoxes(Themes.Num());
+        for (int32 Index = 0; Index < Themes.Num() && OptionBoxes.IsValidIndex(Index); ++Index)
+            DeckOptionHitBoxes.Add(Themes[Index], OptionBoxes[Index]);
+        bDeckOptionsReady = !DeckOptionHitBoxes.IsEmpty();
         return;
     }
     bDeckOptionsReady = false;
+    DeckOptionHitBoxes.Reset();
     CachedGridOrigin = Layout.GridOrigin;
     CachedGridCellSize = Layout.CellSize;
     BaseHitBox = Layout.BaseBox;
@@ -499,6 +514,97 @@ void ANSBoardHUD::DrawDeckSelectionScreen(const float ViewWidth, const float Vie
 {
     bLayoutReady = false;
     HandCardHitBoxes.Reset();
+
+    TArray<ENSDeckTheme> Themes;
+    GetSelectableDeckThemes(Themes);
+    const FNSBoardScreenLayout Layout = FNSBoardScreenLayout::Calculate(ViewWidth, ViewHeight);
+    const TArray<FBox2D> OptionBoxes = Layout.GetDeckOptionBoxes(Themes.Num());
+    DeckOptionHitBoxes.Reset();
+    for (int32 Index = 0; Index < Themes.Num() && OptionBoxes.IsValidIndex(Index); ++Index)
+        DeckOptionHitBoxes.Add(Themes[Index], OptionBoxes[Index]);
+    bDeckOptionsReady = !DeckOptionHitBoxes.IsEmpty();
+
+    DrawCenteredLabel(TEXT("ESCOLHA SUA FACÇÃO"), 0.0f, ViewHeight * 0.045f,
+        ViewWidth, ViewHeight * 0.065f, BoardPalette::Text,
+        1.05f * PixelScale, GEngine->GetMediumFont());
+    DrawCenteredLabel(TEXT("A escolha define sua Base, guerreiros e estilo de combate"),
+        0.0f, ViewHeight * 0.105f, ViewWidth, ViewHeight * 0.05f,
+        BoardPalette::MutedText, 0.62f * PixelScale, GEngine->GetSmallFont());
+
+    float MouseX = -1.0f;
+    float MouseY = -1.0f;
+    if (APlayerController* PlayerController = GetOwningPlayerController())
+        PlayerController->GetMousePosition(MouseX, MouseY);
+    const FVector2D MousePosition(MouseX, MouseY);
+    UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+    UNSCardCatalogSubsystem* CardCatalog = GameInstance
+        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    UNSVisualCatalogSubsystem* VisualCatalog = GameInstance
+        ? GameInstance->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
+
+    for (int32 Index = 0; Index < Themes.Num() && OptionBoxes.IsValidIndex(Index); ++Index)
+    {
+        if (!CardCatalog) break;
+        const FNSDeckDefinition* Deck = CardCatalog->FindDeck(Themes[Index]);
+        if (!Deck) continue;
+        const FBox2D& Box = OptionBoxes[Index];
+        const FVector2D Size = Box.GetSize();
+        const bool bHovered = Box.IsInside(MousePosition);
+        const FLinearColor Accent = VisualCatalog
+            ? VisualCatalog->GetBaseVisual(Themes[Index]).Accent
+            : FLinearColor(0.66f, 0.76f, 0.78f);
+        const FLinearColor Fill(Accent.R * 0.18f, Accent.G * 0.18f,
+            Accent.B * 0.18f, 0.98f);
+        DrawRect(BoardPalette::Shadow, Box.Min.X + 7.0f * PixelScale,
+            Box.Min.Y + 8.0f * PixelScale, Size.X, Size.Y);
+        DrawPanel(Fill, bHovered ? FLinearColor::White : Accent,
+            Box.Min.X, Box.Min.Y, Size.X, Size.Y,
+            (bHovered ? 4.0f : 2.0f) * PixelScale);
+        DrawCenteredLabel(Deck->DisplayName.ToUpper(), Box.Min.X, Box.Min.Y + Size.Y * 0.07f,
+            Size.X, Size.Y * 0.10f, BoardPalette::Text,
+            0.72f * PixelScale, GEngine->GetMediumFont());
+        DrawCenteredLabel(TEXT("BASE: ") + Deck->BaseName,
+            Box.Min.X, Box.Min.Y + Size.Y * 0.20f, Size.X, Size.Y * 0.07f,
+            Accent, 0.50f * PixelScale, GEngine->GetSmallFont());
+
+        TArray<const FNSCardDefinition*> Cards;
+        CardCatalog->GetCardsForDeck(Themes[Index], Cards, true);
+        int32 Warriors = 0;
+        int32 Fields = 0;
+        TArray<FString> WarriorNames;
+        for (const FNSCardDefinition* Card : Cards)
+        {
+            if (!Card) continue;
+            if (Card->Type == ENSCardType::Warrior)
+            {
+                ++Warriors;
+                if (WarriorNames.Num() < 4) WarriorNames.Add(Card->DisplayName);
+            }
+            else if (Card->Type == ENSCardType::Field)
+            {
+                ++Fields;
+            }
+        }
+        DrawCenteredLabel(FString::Printf(TEXT("%d GUERREIROS • %d CAMPOS"), Warriors, Fields),
+            Box.Min.X, Box.Min.Y + Size.Y * 0.32f, Size.X, Size.Y * 0.07f,
+            BoardPalette::Text, 0.50f * PixelScale, GEngine->GetSmallFont());
+        DrawCenteredLabel(FString::Join(WarriorNames, TEXT("\n")),
+            Box.Min.X + Size.X * 0.08f, Box.Min.Y + Size.Y * 0.42f,
+            Size.X * 0.84f, Size.Y * 0.28f, BoardPalette::MutedText,
+            0.46f * PixelScale, GEngine->GetSmallFont());
+        const float ButtonWidth = Size.X * 0.70f;
+        const float ButtonHeight = Size.Y * 0.11f;
+        const float ButtonX = Box.GetCenter().X - ButtonWidth * 0.5f;
+        const float ButtonY = Box.Max.Y - ButtonHeight - Size.Y * 0.08f;
+        DrawPanel(bHovered ? Accent : FLinearColor(0.08f, 0.09f, 0.09f, 1.0f), Accent,
+            ButtonX, ButtonY, ButtonWidth, ButtonHeight, 2.0f * PixelScale);
+        DrawCenteredLabel(TEXT("ESCOLHER ESTA FACÇÃO"), ButtonX, ButtonY,
+            ButtonWidth, ButtonHeight, BoardPalette::Text,
+            0.48f * PixelScale, GEngine->GetSmallFont());
+    }
+    return;
+
+#if 0 // Replaced two-faction Canvas fallback retained below for historical reference.
 
     const float Margin = ViewWidth * 0.065f;
     const float Gap = ViewWidth * 0.025f;
@@ -615,23 +721,17 @@ void ANSBoardHUD::DrawDeckSelectionScreen(const float ViewWidth, const float Vie
         { TEXT("Operário das Caldeiras"), TEXT("Fuzileiro de Pressão"), TEXT("Soldador Blindado"),
           TEXT("Guarda-Chaves"), TEXT("Colosso a Carvão") },
         FLinearColor(0.075f, 0.105f, 0.115f, 1.0f), FLinearColor(0.28f, 0.76f, 0.84f, 1.0f));
+#endif
 }
 
 bool ANSBoardHUD::HitTestDeckOption(const FVector2D& ScreenPosition, ENSDeckTheme& OutDeckTheme) const
 {
     OutDeckTheme = ENSDeckTheme::None;
-    if (!bDeckOptionsReady)
+    if (!bDeckOptionsReady) return false;
+    for (const TPair<ENSDeckTheme, FBox2D>& Option : DeckOptionHitBoxes)
     {
-        return false;
-    }
-    if (PharaohDeckHitBox.IsInside(ScreenPosition))
-    {
-        OutDeckTheme = ENSDeckTheme::LandsOfPharaoh;
-        return true;
-    }
-    if (SteamDeckHitBox.IsInside(ScreenPosition))
-    {
-        OutDeckTheme = ENSDeckTheme::SteamAge;
+        if (!Option.Value.IsInside(ScreenPosition)) continue;
+        OutDeckTheme = Option.Key;
         return true;
     }
     return false;
@@ -643,9 +743,9 @@ bool ANSBoardHUD::GetDeckOptionCenter(const ENSDeckTheme DeckTheme, FVector2D& O
     {
         return false;
     }
-    OutCenter = DeckTheme == ENSDeckTheme::SteamAge
-        ? SteamDeckHitBox.GetCenter()
-        : PharaohDeckHitBox.GetCenter();
+    const FBox2D* OptionBox = DeckOptionHitBoxes.Find(DeckTheme);
+    if (!OptionBox || !OptionBox->bIsValid) return false;
+    OutCenter = OptionBox->GetCenter();
     return true;
 }
 

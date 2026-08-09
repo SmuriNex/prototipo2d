@@ -7,6 +7,7 @@
 #include "Board/NSBoardField.h"
 #include "Board/NSBoardPlayerController.h"
 #include "Board/NSBoardStateComponent.h"
+#include "Cards/NSCardCatalogSubsystem.h"
 #include "Cards/NSDeckComponent.h"
 #include "Cards/NSCardActionComponent.h"
 #include "Components/Border.h"
@@ -32,8 +33,8 @@
 #include "Visual/NSVisualEffectSubsystem.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Combat/NSCombatSummaryComponent.h"
+#include "Strategy/NSWarCouncilComponent.h"
 #include "Units/NSBoardUnit.h"
-#include "Strategy/NSWarMarketComponent.h"
 #include "Styling/CoreStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 
@@ -322,10 +323,16 @@ void UNSBoardHUDWidget::BuildGameLayer()
         FLinearColor(0.035f, 0.052f, 0.066f, 0.955f), 14.0f,
         FLinearColor(0.82f, 0.64f, 0.25f, 0.90f), 1.5f));
     StrategicBackdrop->SetVisibility(ESlateVisibility::Collapsed);
+    StrategicModalPanel = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer,
+        TEXT("StrategicModalPanel"), 101);
+    StrategicModalPanel->SetBrush(FSlateRoundedBoxBrush(
+        FLinearColor(0.018f, 0.038f, 0.060f, 0.985f), 14.0f,
+        FLinearColor(0.78f, 0.63f, 0.26f, 0.96f), 1.5f));
+    StrategicModalPanel->SetVisibility(ESlateVisibility::Collapsed);
     StrategicTitle = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer,
-        TEXT("StrategicTitle"), 101);
+        TEXT("StrategicTitle"), 102);
     StrategicSubtitle = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer,
-        TEXT("StrategicSubtitle"), 101);
+        TEXT("StrategicSubtitle"), 102);
     for (UTextBlock* Text : { StrategicTitle.Get(), StrategicSubtitle.Get() })
     {
         Text->SetJustification(ETextJustify::Center);
@@ -338,7 +345,7 @@ void UNSBoardHUDWidget::BuildGameLayer()
     for (int32 Index = 0; Index < 8; ++Index)
     {
         UButton* Button = NSBoardUMG::Add<UButton>(WidgetTree, GameLayer,
-            *FString::Printf(TEXT("StrategicChoice%d"), Index), 102);
+            *FString::Printf(TEXT("StrategicChoice%d"), Index), 103);
         UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(
             UTextBlock::StaticClass(), *FString::Printf(TEXT("StrategicChoiceText%d"), Index));
         Label->SetJustification(ETextJustify::Center);
@@ -391,10 +398,18 @@ void UNSBoardHUDWidget::BuildDeckSelectionLayer()
     DeckSelectionSubtitle->SetJustification(ETextJustify::Center);
     DeckSelectionSubtitle->SetColorAndOpacity(FSlateColor(FLinearColor(0.66f, 0.72f, 0.74f)));
     DeckSelectionSubtitle->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 10));
-    PharaohOption = NSBoardUMG::Add<UNSDeckOptionWidget>(WidgetTree, DeckSelectionLayer,
-        TEXT("PharaohOption"), 3);
-    SteamOption = NSBoardUMG::Add<UNSDeckOptionWidget>(WidgetTree, DeckSelectionLayer,
-        TEXT("SteamOption"), 3);
+}
+
+void UNSBoardHUDWidget::EnsureDeckOptionWidgets(const int32 RequiredCount)
+{
+    if (!WidgetTree || !DeckSelectionLayer) return;
+    while (DeckOptions.Num() < RequiredCount)
+    {
+        const int32 Index = DeckOptions.Num();
+        const FName WidgetName(*FString::Printf(TEXT("DeckOption_%d"), Index));
+        DeckOptions.Add(NSBoardUMG::Add<UNSDeckOptionWidget>(WidgetTree,
+            DeckSelectionLayer, WidgetName, 3));
+    }
 }
 
 void UNSBoardHUDWidget::Refresh(const FNSBoardScreenLayout& Layout,
@@ -427,8 +442,10 @@ void UNSBoardHUDWidget::Refresh(const FNSBoardScreenLayout& Layout,
         VisualLayout.ArenaBox.GetSize() - FVector2D(Border * 2.0f, Border * 2.0f));
     if (ArenaImage && VisualCatalog)
         ArenaImage->SetBrushFromTexture(VisualCatalog->GetArenaTexture(Theme), true);
-    ArenaFrame->SetBrushColor(Theme == ENSDeckTheme::SteamAge
-        ? FLinearColor(0.40f, 0.24f, 0.12f) : FLinearColor(0.62f, 0.40f, 0.12f));
+    const FLinearColor ArenaAccent = VisualCatalog
+        ? VisualCatalog->GetBaseVisual(Theme).Accent
+        : FLinearColor(0.62f, 0.40f, 0.12f);
+    ArenaFrame->SetBrushColor(ArenaAccent * FLinearColor(0.66f, 0.66f, 0.66f, 1.0f));
 
     RefreshTopBar(VisualLayout, Controller, MatchState);
     RefreshWorldPresentations(VisualLayout);
@@ -448,11 +465,179 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
     for (UButton* Button : StrategicButtons)
         if (Button) Button->SetVisibility(ESlateVisibility::Collapsed);
     if (StrategicBackdrop) StrategicBackdrop->SetVisibility(ESlateVisibility::Collapsed);
+    if (StrategicModalPanel) StrategicModalPanel->SetVisibility(ESlateVisibility::Collapsed);
     if (StrategicTitle) StrategicTitle->SetVisibility(ESlateVisibility::Collapsed);
     if (StrategicSubtitle) StrategicSubtitle->SetVisibility(ESlateVisibility::Collapsed);
     if (!Controller || !MatchState) return;
     const ENSMatchPhase Phase = MatchState->GetMatchPhase();
+    if (Phase != ENSMatchPhase::WarCouncil)
+    {
+        PendingCouncilDirectiveId = NAME_None;
+        PendingCouncilTargets.Reset();
+        CouncilStatusMessage.Empty();
+    }
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (Phase == ENSMatchPhase::WarCouncil)
+    {
+        // O backdrop cobre toda a viewport e permanece hit-testable. Isso
+        // impede que os cliques atravessem o modal para cartas, Base ou grade.
+        const float Scale = FMath::Max(0.75f, Layout.PixelScale);
+        const float Margin = 18.0f * Scale;
+        FVector2D ModalSize(
+            FMath::Clamp(Layout.ViewWidth * 0.76f, 620.0f * Scale, 1120.0f * Scale),
+            FMath::Clamp(Layout.ViewHeight * 0.64f, 330.0f * Scale, 640.0f * Scale));
+        ModalSize.X = FMath::Max(1.0f, FMath::Min(ModalSize.X, Layout.ViewWidth - Margin * 2.0f));
+        ModalSize.Y = FMath::Max(1.0f, FMath::Min(ModalSize.Y, Layout.ViewHeight - Margin * 2.0f));
+        const FVector2D ModalOrigin((Layout.ViewWidth - ModalSize.X) * 0.5f,
+            (Layout.ViewHeight - ModalSize.Y) * 0.5f);
+        const FLinearColor CouncilAccent(0.80f, 0.66f, 0.27f, 1.0f);
+        const FLinearColor CouncilInk(0.012f, 0.024f, 0.040f, 0.990f);
+        const FLinearColor DimInk(0.003f, 0.008f, 0.015f, 0.82f);
+        StrategicBackdrop->SetBrush(FSlateRoundedBoxBrush(DimInk, 0.0f));
+        StrategicModalPanel->SetBrush(FSlateRoundedBoxBrush(CouncilInk, 14.0f,
+            CouncilAccent, 1.6f));
+        NSBoardUMG::Place(StrategicBackdrop, FVector2D::ZeroVector,
+            FVector2D(Layout.ViewWidth, Layout.ViewHeight));
+        NSBoardUMG::Place(StrategicModalPanel, ModalOrigin, ModalSize);
+        NSBoardUMG::Place(StrategicTitle, ModalOrigin + FVector2D(24.0f * Scale, 18.0f * Scale),
+            FVector2D(ModalSize.X - 48.0f * Scale, 28.0f * Scale));
+        NSBoardUMG::Place(StrategicSubtitle, ModalOrigin + FVector2D(28.0f * Scale, 48.0f * Scale),
+            FVector2D(ModalSize.X - 56.0f * Scale, 44.0f * Scale));
+        StrategicBackdrop->SetVisibility(ESlateVisibility::Visible);
+        StrategicModalPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
+        StrategicTitle->SetVisibility(ESlateVisibility::HitTestInvisible);
+        StrategicSubtitle->SetVisibility(ESlateVisibility::HitTestInvisible);
+        StrategicTitle->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
+            FMath::RoundToInt(17.0f * Scale)));
+        StrategicSubtitle->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
+            FMath::RoundToInt(9.0f * Scale)));
+        StrategicTitle->SetColorAndOpacity(FSlateColor(CouncilAccent));
+        StrategicSubtitle->SetColorAndOpacity(FSlateColor(FLinearColor(0.78f, 0.86f, 0.88f, 1.0f)));
+
+        const int32 SecondsRemaining = FMath::Max(0,
+            FMath::CeilToInt(MatchState->GetRemainingPhaseTime()));
+        UNSWarCouncilComponent* Council = Mode ? Mode->GetWarCouncil() : nullptr;
+        if (!Council)
+        {
+            StrategicTitle->SetText(FText::FromString(TEXT("CONSELHO DE GUERRA")));
+            StrategicSubtitle->SetText(FText::FromString(FString::Printf(
+                TEXT("Preparando as diretivas...  |  %ds restantes\nO tabuleiro permanece bloqueado ate a escolha ficar disponivel."),
+                SecondsRemaining)));
+            return;
+        }
+
+        const TArray<FNSWarCouncilDirective>& Options = Council->GetPendingOptions(0);
+        if (!Council->HasPendingChoice(0))
+        {
+            StrategicTitle->SetText(FText::FromString(TEXT("CONSELHO DE GUERRA — DIRETIVA REGISTRADA")));
+            StrategicSubtitle->SetText(FText::FromString(
+                TEXT("Sua decisão foi salva para esta partida. Retornando à Preparação...")));
+            return;
+        }
+        if (Options.Num() != 3)
+        {
+            StrategicTitle->SetText(FText::FromString(TEXT("CONSELHO DE GUERRA")));
+            StrategicSubtitle->SetText(FText::FromString(FString::Printf(
+                TEXT("Aguardando 3 diretivas validas...  |  %ds restantes\n%s"), SecondsRemaining,
+                CouncilStatusMessage.IsEmpty() ? TEXT("A escolha sera atualizada automaticamente.")
+                    : *CouncilStatusMessage)));
+            return;
+        }
+
+        const float ContentTop = 106.0f * Scale;
+        const float FooterHeight = 32.0f * Scale;
+        const float CardGap = 14.0f * Scale;
+        const float HorizontalPadding = 24.0f * Scale;
+        const float ContentWidth = ModalSize.X - HorizontalPadding * 2.0f;
+        if (!PendingCouncilDirectiveId.IsNone())
+        {
+            PendingCouncilTargets = Mode->GetValidCouncilWarriorTargets(0);
+            StrategicTitle->SetText(FText::FromString(TEXT("CONSELHO DE GUERRA  |  ESCOLHA O ALVO")));
+            StrategicSubtitle->SetText(FText::FromString(FString::Printf(
+                TEXT("Selecione um Guerreiro implantado para confirmar a diretiva.  |  %ds restantes%s"),
+                SecondsRemaining, CouncilStatusMessage.IsEmpty() ? TEXT("")
+                    : *FString::Printf(TEXT("\n%s"), *CouncilStatusMessage))));
+            const float TargetGap = 10.0f * Scale;
+            const int32 Columns = PendingCouncilTargets.Num() > 4 ? 4 : FMath::Max(1, PendingCouncilTargets.Num());
+            const int32 VisibleTargetCount = FMath::Min(7, PendingCouncilTargets.Num());
+            const float TargetWidth = (ContentWidth - TargetGap * (Columns - 1)) / Columns;
+            const float TargetHeight = FMath::Max(58.0f * Scale,
+                (ModalSize.Y - ContentTop - FooterHeight - 30.0f * Scale) /
+                    static_cast<float>(VisibleTargetCount > Columns ? 2 : 1));
+            const FNSPersistentPlayerBoardState* Board = Mode->GetPersistentBoards().Find(0);
+            for (int32 Index = 0; Index < VisibleTargetCount; ++Index)
+            {
+                const FGuid TargetId = PendingCouncilTargets[Index];
+                const FNSPersistentUnitState* Unit = Board ? Board->Warriors.FindByPredicate(
+                    [TargetId](const FNSPersistentUnitState& Entry)
+                    { return Entry.InstanceId == TargetId; }) : nullptr;
+                const FNSCardDefinition* Definition = Unit && Controller->GetDeckComponent()
+                    ? Controller->GetDeckComponent()->GetCardDefinition(Unit->CardId) : nullptr;
+                const FString TargetName = Definition ? Definition->DisplayName
+                    : (Unit ? Unit->CardId.ToString() : TEXT("Guerreiro"));
+                StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
+                    TEXT("%s\nNV %d  |  LINHA %d  POS %d%s\n\nCONFIRMAR ALVO"),
+                    *TargetName,
+                    Unit ? Unit->Level : 1, Unit ? Unit->Row + 1 : 0, Unit ? Unit->Column + 1 : 0,
+                    Unit && Unit->bChampion ? TEXT("  |  CAMPEAO") : TEXT(""))));
+                StrategicButtonTexts[Index]->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
+                    FMath::RoundToInt(8.5f * Scale)));
+                StrategicButtons[Index]->SetIsEnabled(true);
+                StrategicButtons[Index]->SetBackgroundColor(FLinearColor(0.055f, 0.20f, 0.19f, 1.0f));
+                NSBoardUMG::Place(StrategicButtons[Index], ModalOrigin + FVector2D(
+                    HorizontalPadding + (Index % Columns) * (TargetWidth + TargetGap),
+                    ContentTop + (Index / Columns) * (TargetHeight + TargetGap)),
+                    FVector2D(TargetWidth, TargetHeight));
+                StrategicButtons[Index]->SetVisibility(ESlateVisibility::Visible);
+            }
+            StrategicButtonTexts[7]->SetText(FText::FromString(PendingCouncilTargets.IsEmpty()
+                ? TEXT("VOLTAR: NENHUM GUERREIRO VALIDO") : TEXT("VOLTAR AS DIRETIVAS")));
+            StrategicButtonTexts[7]->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
+                FMath::RoundToInt(8.0f * Scale)));
+            StrategicButtons[7]->SetIsEnabled(true);
+            StrategicButtons[7]->SetBackgroundColor(FLinearColor(0.20f, 0.075f, 0.070f, 1.0f));
+            NSBoardUMG::Place(StrategicButtons[7], ModalOrigin + FVector2D(ModalSize.X * 0.33f,
+                ModalSize.Y - FooterHeight - 15.0f * Scale), FVector2D(ModalSize.X * 0.34f, FooterHeight));
+            StrategicButtons[7]->SetVisibility(ESlateVisibility::Visible);
+            return;
+        }
+
+        StrategicTitle->SetText(FText::FromString(FString::Printf(
+            TEXT("CONSELHO DE GUERRA  |  RODADA %d"), MatchState->GetRoundNumber())));
+        StrategicSubtitle->SetText(FText::FromString(FString::Printf(
+            TEXT("Escolha uma das 3 diretivas. A decisao e permanente nesta partida.  |  %ds restantes%s"),
+            SecondsRemaining, CouncilStatusMessage.IsEmpty() ? TEXT("")
+                : *FString::Printf(TEXT("\n%s"), *CouncilStatusMessage))));
+        const FNSPlayerStrategicState& CouncilState = Council->GetPlayerState(0);
+        const float CardWidth = (ContentWidth - CardGap * 2.0f) / 3.0f;
+        const float CardHeight = ModalSize.Y - ContentTop - 22.0f * Scale;
+        for (int32 Index = 0; Index < 3; ++Index)
+        {
+            const FNSWarCouncilDirective& Option = Options[Index];
+            const FNSOwnedDirective* Owned = CouncilState.Directives.FindByPredicate(
+                [&Option](const FNSOwnedDirective& Entry) { return Entry.DirectiveId == Option.DirectiveId; });
+            const int32 NextTier = FMath::Min(Option.MaximumTier, Owned ? Owned->Tier + 1 : 1);
+            const FString Scope = Option.bRequiresWarriorTarget
+                ? TEXT("ALVO: GUERREIRO IMPLANTADO")
+                : (Option.FactionId.IsNone() ? TEXT("EFEITO GLOBAL") : TEXT("DIRETIVA DA FACCAO"));
+            StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
+                TEXT("%s\n\n%s\n\nTIER %d/%d  |  %s\n\n%s"), *Option.DisplayName,
+                *Option.Description, NextTier, Option.MaximumTier, *Scope,
+                Option.bRequiresWarriorTarget ? TEXT("CLIQUE E ESCOLHA O ALVO") : TEXT("CLIQUE PARA CONFIRMAR"))));
+            StrategicButtonTexts[Index]->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
+                FMath::RoundToInt(9.0f * Scale)));
+            StrategicButtons[Index]->SetIsEnabled(true);
+            StrategicButtons[Index]->SetBackgroundColor(Option.bRequiresWarriorTarget
+                ? FLinearColor(0.16f, 0.105f, 0.24f, 1.0f)
+                : (Option.FactionId.IsNone() ? FLinearColor(0.045f, 0.18f, 0.21f, 1.0f)
+                    : FLinearColor(0.23f, 0.16f, 0.052f, 1.0f)));
+            NSBoardUMG::Place(StrategicButtons[Index], ModalOrigin + FVector2D(
+                HorizontalPadding + Index * (CardWidth + CardGap), ContentTop),
+                FVector2D(CardWidth, CardHeight));
+            StrategicButtons[Index]->SetVisibility(ESlateVisibility::Visible);
+        }
+        return;
+    }
     if (!Mode) return;
     // Outros paineis estrategicos usam a identidade neutra. O cartao de
     // resultado abaixo troca para verde/vermelho somente durante a Resolucao.
@@ -672,134 +857,83 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
         return;
     }
 #endif
-    if (Phase != ENSMatchPhase::WarMarket) return;
-    const FVector2D Origin(Layout.ViewWidth * 0.13f, Layout.ViewHeight * 0.13f);
-    const FVector2D Size(Layout.ViewWidth * 0.74f, Layout.ViewHeight * 0.72f);
-    NSBoardUMG::Place(StrategicBackdrop, Origin, Size);
-    NSBoardUMG::Place(StrategicTitle, Origin + FVector2D(18.0f, 18.0f),
-        FVector2D(Size.X - 36.0f, 34.0f));
-    NSBoardUMG::Place(StrategicSubtitle, Origin + FVector2D(28.0f, 54.0f),
-        FVector2D(Size.X - 56.0f, 38.0f));
-    StrategicBackdrop->SetVisibility(ESlateVisibility::HitTestInvisible);
-    StrategicTitle->SetVisibility(ESlateVisibility::HitTestInvisible);
-    StrategicSubtitle->SetVisibility(ESlateVisibility::HitTestInvisible);
-    StrategicSubtitle->SetText(FText::FromString(FString::Printf(
-        TEXT("Tempo: %.0fs"), MatchState->GetRemainingPhaseTime())));
-#if 0 // Conselho de Guerra removido do loop e da interface.
-    if (Phase == ENSMatchPhase::WarCouncil)
-    {
-        if (!PendingCouncilDirectiveId.IsNone())
-        {
-            const FNSPersistentPlayerBoardState* Board = Mode->GetPersistentBoards().Find(0);
-            PendingCouncilTargets.Reset();
-            if (Board)
-                for (const FNSPersistentUnitState& Unit : Board->Warriors)
-                    PendingCouncilTargets.Add(Unit.InstanceId);
-            StrategicTitle->SetText(FText::FromString(TEXT("ESCOLHA O GUERREIRO ALVO")));
-            StrategicSubtitle->SetText(FText::FromString(
-                TEXT("A diretiva so sera confirmada depois desta escolha. CANCELAR volta as opcoes.")));
-            const float Gap = 12.0f;
-            const float Width = (Size.X - 72.0f - Gap * 3.0f) / 4.0f;
-            const float Height = 132.0f;
-            for (int32 Index = 0; Index < FMath::Min(7, PendingCouncilTargets.Num()); ++Index)
-            {
-                const FNSPersistentUnitState& Unit = Board->Warriors[Index];
-                const FNSCardDefinition* Definition = Controller->GetDeckComponent()
-                    ? Controller->GetDeckComponent()->GetCardDefinition(Unit.CardId) : nullptr;
-                StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
-                    TEXT("%s\nNV %d%s\n\nSELECIONAR"),
-                    Definition ? *Definition->DisplayName : *Unit.CardId.ToString(), Unit.Level,
-                    Unit.bChampion ? TEXT("  |  CAMPEAO") : TEXT(""))));
-                StrategicButtons[Index]->SetIsEnabled(true);
-                StrategicButtons[Index]->SetBackgroundColor(FLinearColor(0.12f, 0.25f, 0.20f, 1.0f));
-                NSBoardUMG::Place(StrategicButtons[Index],
-                    Origin + FVector2D(36.0f + (Index % 4) * (Width + Gap),
-                        112.0f + (Index / 4) * (Height + Gap)), FVector2D(Width, Height));
-                StrategicButtons[Index]->SetVisibility(ESlateVisibility::Visible);
-            }
-            StrategicButtonTexts[7]->SetText(FText::FromString(PendingCouncilTargets.IsEmpty()
-                ? TEXT("SEM GUERREIROS VALIDOS — CANCELAR") : TEXT("CANCELAR")));
-            StrategicButtons[7]->SetIsEnabled(true);
-            StrategicButtons[7]->SetBackgroundColor(FLinearColor(0.18f, 0.08f, 0.08f, 1.0f));
-            NSBoardUMG::Place(StrategicButtons[7],
-                Origin + FVector2D(Size.X * 0.35f, Size.Y - 56.0f),
-                FVector2D(Size.X * 0.30f, 36.0f));
-            StrategicButtons[7]->SetVisibility(ESlateVisibility::Visible);
-            return;
-        }
-        StrategicTitle->SetText(NSLOCTEXT("NSVisual", "CouncilTitle", "CONSELHO DE GUERRA"));
-        const TArray<FNSWarCouncilDirective>& Options =
-            Mode->GetWarCouncil()->GetPendingOptions(0);
-        const float Gap = 18.0f;
-        const float Width = (Size.X - 72.0f - Gap * 2.0f) / 3.0f;
-        for (int32 Index = 0; Index < FMath::Min(3, Options.Num()); ++Index)
-        {
-            const FNSWarCouncilDirective& Option = Options[Index];
-            const FNSPlayerStrategicState& State = Mode->GetWarCouncil()->GetPlayerState(0);
-            const FNSOwnedDirective* Owned = State.Directives.FindByPredicate(
-                [&Option](const FNSOwnedDirective& D) { return D.DirectiveId == Option.DirectiveId; });
-            const int32 NextTier = FMath::Min(Option.MaximumTier, Owned ? Owned->Tier + 1 : 1);
-            StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
-                TEXT("%s\n\n%s\n\nTIER %d  |  %s%s"), *Option.DisplayName,
-                *Option.Description, NextTier,
-                Option.FactionId.IsNone() ? TEXT("GENERICA") : TEXT("FACCAO"),
-                Option.bRequiresWarriorTarget ? TEXT("\nALVO: GUERREIRO") : TEXT(""))));
-            StrategicButtons[Index]->SetBackgroundColor(Option.FactionId.IsNone()
-                ? FLinearColor(0.12f, 0.20f, 0.22f, 1.0f)
-                : FLinearColor(0.28f, 0.19f, 0.07f, 1.0f));
-            NSBoardUMG::Place(StrategicButtons[Index],
-                Origin + FVector2D(36.0f + Index * (Width + Gap), 112.0f),
-                FVector2D(Width, Size.Y - 144.0f));
-            StrategicButtons[Index]->SetVisibility(ESlateVisibility::Visible);
-        }
-        return;
-    }
-#endif
-    UNSWarMarketComponent* Market = Mode->GetWarMarket();
-    StrategicTitle->SetText(FText::FromString(FString::Printf(
-        TEXT("MERCADO DE GUERRA  |  VEZ: JOGADOR %d"),
-        Market ? Market->GetCurrentPlayerIndex() + 1 : 0)));
-    if (!Market) return;
-    const TArray<FNSWarMarketOffer>& Offers = Market->GetOffers();
-    const float Gap = 12.0f;
-    const float Width = (Size.X - 72.0f - Gap * 3.0f) / 4.0f;
-    const float Height = (Size.Y - 136.0f - Gap) / 2.0f;
-    for (int32 Index = 0; Index < FMath::Min(8, Offers.Num()); ++Index)
-    {
-        const FNSWarMarketOffer& Offer = Offers[Index];
-        StrategicButtonTexts[Index]->SetText(FText::FromString(Offer.bConsumed
-            ? FString::Printf(TEXT("ESCOLHIDA\nPOR JOGADOR %d"), Offer.ChosenByPlayerIndex + 1)
-            : FString::Printf(TEXT("%s\n\n%s\nRARIDADE %d%s"), *Offer.DisplayName,
-                *Offer.Description, static_cast<int32>(Offer.Rarity) + 1,
-                Offer.Amount > 0 ? *FString::Printf(TEXT("\nVALOR %d"), Offer.Amount) : TEXT(""))));
-        StrategicButtons[Index]->SetIsEnabled(!Offer.bConsumed &&
-            Market->GetCurrentPlayerIndex() == 0);
-        StrategicButtons[Index]->SetBackgroundColor(Offer.bConsumed
-            ? FLinearColor(0.06f, 0.065f, 0.07f, 1.0f)
-            : FLinearColor(0.10f, 0.22f, 0.25f, 1.0f));
-        const int32 Column = Index % 4;
-        const int32 Row = Index / 4;
-        NSBoardUMG::Place(StrategicButtons[Index],
-            Origin + FVector2D(36.0f + Column * (Width + Gap),
-                108.0f + Row * (Height + Gap)), FVector2D(Width, Height));
-        StrategicButtons[Index]->SetVisibility(ESlateVisibility::Visible);
-    }
 }
 
 void UNSBoardHUDWidget::HandleStrategicChoice(const int32 Index)
 {
     ANSBoardPlayerController* Controller = CurrentController.Get();
-    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     const ANSMatchGameState* State = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
-    if (!Controller || !Mode || !State) return;
-    FString Message;
+    if (!Controller || !State) return;
     if (State->GetMatchPhase() == ENSMatchPhase::Resolution)
     {
         if (Index == 7) bCombatSummaryExpanded = !bCombatSummaryExpanded;
         return;
     }
-    if (State->GetMatchPhase() == ENSMatchPhase::WarMarket)
-    { Mode->ChooseWarMarketOffer(Index, Message); return; }
+    if (State->GetMatchPhase() != ENSMatchPhase::WarCouncil) return;
+
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    UNSWarCouncilComponent* Council = Mode ? Mode->GetWarCouncil() : nullptr;
+    if (!Mode || !Council)
+    {
+        CouncilStatusMessage = TEXT("Conselho indisponivel; aguardando sincronizacao.");
+        return;
+    }
+
+    if (!PendingCouncilDirectiveId.IsNone())
+    {
+        if (Index == 7)
+        {
+            PendingCouncilDirectiveId = NAME_None;
+            PendingCouncilTargets.Reset();
+            CouncilStatusMessage.Empty();
+            return;
+        }
+        if (!PendingCouncilTargets.IsValidIndex(Index))
+        {
+            CouncilStatusMessage = TEXT("Escolha um Guerreiro valido ou volte para as diretivas.");
+            return;
+        }
+        FString OutMessage;
+        if (Mode->ChooseWarCouncilDirective(PendingCouncilDirectiveId,
+            PendingCouncilTargets[Index], OutMessage))
+        {
+            PendingCouncilDirectiveId = NAME_None;
+            PendingCouncilTargets.Reset();
+            CouncilStatusMessage = OutMessage;
+        }
+        else
+        {
+            CouncilStatusMessage = OutMessage.IsEmpty()
+                ? TEXT("Nao foi possivel confirmar este alvo.") : OutMessage;
+        }
+        return;
+    }
+
+    const TArray<FNSWarCouncilDirective>& Options = Council->GetPendingOptions(0);
+    if (!Options.IsValidIndex(Index))
+    {
+        CouncilStatusMessage = TEXT("A opcao escolhida nao esta mais disponivel.");
+        return;
+    }
+
+    const FNSWarCouncilDirective& Option = Options[Index];
+    if (Option.bRequiresWarriorTarget)
+    {
+        PendingCouncilDirectiveId = Option.DirectiveId;
+        PendingCouncilTargets = Mode->GetValidCouncilWarriorTargets(0);
+        CouncilStatusMessage = PendingCouncilTargets.IsEmpty()
+            ? TEXT("Nao ha Guerreiro valido para esta diretiva. Escolha outra opcao.")
+            : FString::Printf(TEXT("Diretiva %s selecionada. Agora escolha o alvo."),
+                *Option.DisplayName);
+        return;
+    }
+
+    FString OutMessage;
+    if (Mode->ChooseWarCouncilDirective(Option.DirectiveId, FGuid(), OutMessage))
+        CouncilStatusMessage = OutMessage;
+    else
+        CouncilStatusMessage = OutMessage.IsEmpty()
+            ? TEXT("Nao foi possivel confirmar a diretiva.") : OutMessage;
 }
 
 void UNSBoardHUDWidget::OnStrategicChoice0() { HandleStrategicChoice(0); }
@@ -1087,11 +1221,14 @@ void UNSBoardHUDWidget::RefreshVisualEffects(const FNSBoardScreenLayout& Layout)
         case ENSVisualEffectType::MagnetPull:
         case ENSVisualEffectType::Area:
         {
-            const FLinearColor Color = Effect.Type == ENSVisualEffectType::GuardianAura
-                ? FLinearColor(0.18f, 0.82f, 1.0f, 0.18f * Fade)
+            const FLinearColor DefaultColor = Effect.Type == ENSVisualEffectType::GuardianAura
+                ? FLinearColor(0.18f, 0.82f, 1.0f)
                 : (Effect.Type == ENSVisualEffectType::MagnetPull
-                    ? FLinearColor(0.62f, 0.24f, 0.92f, 0.20f * Fade)
-                    : FLinearColor(0.96f, 0.70f, 0.22f, 0.20f * Fade));
+                    ? FLinearColor(0.62f, 0.24f, 0.92f)
+                    : FLinearColor(0.96f, 0.70f, 0.22f));
+            const FLinearColor BaseColor = Effect.Tint.Equals(FLinearColor::White) ? DefaultColor : Effect.Tint;
+            const FLinearColor Color = WithAlpha(BaseColor,
+                (Effect.Type == ENSVisualEffectType::GuardianAura ? 0.18f : 0.20f) * Fade);
             const float Radius = (Effect.Type == ENSVisualEffectType::PillarWave
                 ? 132.0f * Progress : 94.0f * Effect.Intensity);
             DrawBurst(End, Radius, Color, Pulse);
@@ -1099,7 +1236,7 @@ void UNSBoardHUDWidget::RefreshVisualEffects(const FNSBoardScreenLayout& Layout)
                 Effect.Type == ENSVisualEffectType::Area)
             {
                 const float RingRadius = FMath::Max(14.0f, Radius * (0.46f + Progress * 0.30f));
-                DrawReticle(End, RingRadius, FLinearColor(1.0f, 0.82f, 0.28f),
+                DrawReticle(End, RingRadius, BaseColor,
                     0.50f * Fade, Progress * PI * 0.25f);
             }
             if (Effect.Type == ENSVisualEffectType::MagnetPull)
@@ -1107,7 +1244,7 @@ void UNSBoardHUDWidget::RefreshVisualEffects(const FNSBoardScreenLayout& Layout)
                 {
                     const float Angle = Arm * PI * 0.5f + Progress;
                     DrawLine(End + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * 65.0f,
-                        End, FLinearColor(0.78f, 0.38f, 1.0f, 0.62f * Fade), 3.0f);
+                        End, WithAlpha(BaseColor, 0.62f * Fade), 3.0f);
                 }
             break;
         }
@@ -1128,31 +1265,47 @@ void UNSBoardHUDWidget::RefreshVisualEffects(const FNSBoardScreenLayout& Layout)
             break;
         }
         case ENSVisualEffectType::Heal:
-            DrawBurst(End, 42.0f, FLinearColor(0.18f, 1.0f, 0.42f, 0.26f * Fade), Pulse);
-            DrawReticle(End, 16.0f + Progress * 20.0f, FLinearColor(0.30f, 1.0f, 0.54f),
+        {
+            const FLinearColor HealColor = Effect.Tint.Equals(FLinearColor::White)
+                ? FLinearColor(0.30f, 1.0f, 0.54f) : Effect.Tint;
+            DrawBurst(End, 42.0f, WithAlpha(HealColor, 0.26f * Fade), Pulse);
+            DrawReticle(End, 16.0f + Progress * 20.0f, HealColor,
                 0.54f * Fade, -Progress * PI * 0.30f);
-            DrawLabel(End, TEXT("+"), FLinearColor(0.34f, 1.0f, 0.52f, Fade));
+            DrawLabel(End, TEXT("+"), WithAlpha(HealColor, Fade));
             break;
+        }
         case ENSVisualEffectType::Shield:
-            DrawBurst(End, 52.0f, FLinearColor(0.16f, 0.72f, 1.0f, 0.24f * Fade), Pulse);
-            DrawReticle(End, 23.0f + Progress * 15.0f, FLinearColor(0.26f, 0.86f, 1.0f),
+        {
+            const FLinearColor ShieldColor = Effect.Tint.Equals(FLinearColor::White)
+                ? FLinearColor(0.26f, 0.86f, 1.0f) : Effect.Tint;
+            DrawBurst(End, 52.0f, WithAlpha(ShieldColor, 0.24f * Fade), Pulse);
+            DrawReticle(End, 23.0f + Progress * 15.0f, ShieldColor,
                 0.70f * Fade, Progress * PI * 0.25f);
             break;
+        }
         case ENSVisualEffectType::Steam:
+        {
+            const FLinearColor SteamColor = Effect.Tint.Equals(FLinearColor::White)
+                ? FLinearColor(0.72f, 0.78f, 0.80f) : Effect.Tint;
             for (int32 Puff = 0; Puff < 3; ++Puff)
             {
                 const FVector2D Offset((Puff - 1) * 14.0f,
                     -Progress * (28.0f + Puff * 8.0f));
                 DrawBurst(End + Offset, 20.0f + Puff * 6.0f,
-                    FLinearColor(0.72f, 0.78f, 0.80f, 0.18f * Fade), 0.8f + Progress);
+                    WithAlpha(SteamColor, 0.18f * Fade), 0.8f + Progress);
             }
             break;
+        }
         case ENSVisualEffectType::Buff:
-            DrawBurst(End, 48.0f, FLinearColor(0.92f, 0.72f, 0.18f, 0.20f * Fade), Pulse);
-            DrawReticle(End, 18.0f + Progress * 18.0f, FLinearColor(1.0f, 0.86f, 0.30f),
+        {
+            const FLinearColor BuffColor = Effect.Tint.Equals(FLinearColor::White)
+                ? FLinearColor(1.0f, 0.86f, 0.30f) : Effect.Tint;
+            DrawBurst(End, 48.0f, WithAlpha(BuffColor, 0.20f * Fade), Pulse);
+            DrawReticle(End, 18.0f + Progress * 18.0f, BuffColor,
                 0.44f * Fade, Progress * PI * 0.20f);
-            DrawLabel(End, TEXT("▲"), FLinearColor(1.0f, 0.88f, 0.32f, Fade));
+            DrawLabel(End, TEXT("▲"), WithAlpha(BuffColor, Fade));
             break;
+        }
         case ENSVisualEffectType::Critical:
         {
             const FLinearColor CriticalColor = Effect.Tint.Equals(FLinearColor::White)
@@ -1316,21 +1469,45 @@ void UNSBoardHUDWidget::RefreshDeckSelection(const FNSBoardScreenLayout& Layout,
         FVector2D(Layout.ViewWidth, Layout.ViewHeight * 0.065f));
     NSBoardUMG::Place(DeckSelectionSubtitle, FVector2D(0.0f, Layout.ViewHeight * 0.105f),
         FVector2D(Layout.ViewWidth, Layout.ViewHeight * 0.05f));
-    NSBoardUMG::Place(PharaohOption, Layout.PharaohDeckBox);
-    NSBoardUMG::Place(SteamOption, Layout.SteamDeckBox);
     float MouseX = -1.0f;
     float MouseY = -1.0f;
     Controller->GetMousePosition(MouseX, MouseY);
     const FVector2D Mouse(MouseX, MouseY);
     const FVector2D VisualMouse = Mouse / CurrentViewportScale;
+    UNSCardCatalogSubsystem* CardCatalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
     UNSVisualCatalogSubsystem* Catalog = GetGameInstance()
         ? GetGameInstance()->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
-    if (PharaohOption) PharaohOption->Configure(ENSDeckTheme::LandsOfPharaoh,
-        Catalog ? Catalog->GetArenaTexture(ENSDeckTheme::LandsOfPharaoh) : nullptr,
-        Layout.PharaohDeckBox.IsInside(VisualMouse));
-    if (SteamOption) SteamOption->Configure(ENSDeckTheme::SteamAge,
-        Catalog ? Catalog->GetArenaTexture(ENSDeckTheme::SteamAge) : nullptr,
-        Layout.SteamDeckBox.IsInside(VisualMouse));
+    TArray<ENSDeckTheme> Themes;
+    if (CardCatalog) CardCatalog->GetAvailableDeckThemes(Themes);
+    const TArray<FBox2D> OptionBoxes = Layout.GetDeckOptionBoxes(Themes.Num());
+    EnsureDeckOptionWidgets(Themes.Num());
+
+    for (int32 Index = 0; Index < DeckOptions.Num(); ++Index)
+    {
+        UNSDeckOptionWidget* Option = DeckOptions[Index];
+        if (!Option) continue;
+        if (!Themes.IsValidIndex(Index) || !OptionBoxes.IsValidIndex(Index) || !CardCatalog)
+        {
+            Option->SetVisibility(ESlateVisibility::Collapsed);
+            continue;
+        }
+        const ENSDeckTheme Theme = Themes[Index];
+        const FNSDeckDefinition* Deck = CardCatalog->FindDeck(Theme);
+        if (!Deck)
+        {
+            Option->SetVisibility(ESlateVisibility::Collapsed);
+            continue;
+        }
+        TArray<const FNSCardDefinition*> Cards;
+        CardCatalog->GetCardsForDeck(Theme, Cards, true);
+        NSBoardUMG::Place(Option, OptionBoxes[Index]);
+        const FLinearColor Accent = Catalog
+            ? Catalog->GetBaseVisual(Theme).Accent : FLinearColor(0.66f, 0.76f, 0.78f);
+        Option->Configure(*Deck, Cards, Catalog ? Catalog->GetArenaTexture(Theme) : nullptr,
+            Accent, OptionBoxes[Index].IsInside(VisualMouse));
+        Option->SetVisibility(ESlateVisibility::HitTestInvisible);
+    }
 }
 
 void UNSBoardHUDWidget::RefreshTopBar(const FNSBoardScreenLayout& Layout,
@@ -1396,7 +1573,7 @@ void UNSBoardHUDWidget::RefreshTopBar(const FNSBoardScreenLayout& Layout,
     const FLinearColor PhaseColor = Phase == ENSMatchPhase::Combat
         ? FLinearColor(0.34f, 0.12f, 0.08f, 0.96f)
         : (Phase == ENSMatchPhase::Resolution ? FLinearColor(0.28f, 0.22f, 0.07f, 0.96f)
-            : (Phase == ENSMatchPhase::WarMarket ? FLinearColor(0.20f, 0.12f, 0.30f, 0.96f)
+            : (Phase == ENSMatchPhase::WarCouncil ? FLinearColor(0.13f, 0.10f, 0.20f, 0.98f)
                 : FLinearColor(0.06f, 0.20f, 0.18f, 0.96f)));
     PhaseStatusBlock->SetBrush(FSlateRoundedBoxBrush(PhaseColor, 5.0f,
         FLinearColor(0.70f, 0.74f, 0.68f, 0.58f), 1.0f));
@@ -1636,7 +1813,15 @@ void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
     BasePanel->SetBrush(FSlateRoundedBoxBrush(FLinearColor(BaseAccent.R * (bHovered ? 0.24f : 0.09f),
         BaseAccent.G * (bHovered ? 0.24f : 0.09f), BaseAccent.B * (bHovered ? 0.24f : 0.09f),
         bHovered ? 0.94f : 0.88f), 6.0f, BaseAccent, bHovered ? 1.6f : 1.0f));
-    const FString Name = Theme == ENSDeckTheme::SteamAge ? TEXT("CASA DE MÁQUINAS") : TEXT("PIRÂMIDE INCOMPLETA");
+    const UNSCardCatalogSubsystem* CardCatalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const FNSDeckDefinition* DeckDefinition = CardCatalog ? CardCatalog->FindDeck(Theme) : nullptr;
+    const FString Name = DeckDefinition && !DeckDefinition->BaseName.IsEmpty()
+        ? DeckDefinition->BaseName
+        : (Theme == ENSDeckTheme::SteamAge ? TEXT("CASA DE MÁQUINAS")
+            : (Theme == ENSDeckTheme::RoundTable ? TEXT("CASTELO DE CAMELOT")
+                : (Theme == ENSDeckTheme::PowerfulFamily ? TEXT("MANSÃO DA FAMÍLIA")
+                    : TEXT("PIRÂMIDE INCOMPLETA"))));
     const FString BaseAction = Mode && Mode->IsScoutingBoard() ? TEXT("SOMENTE LEITURA")
         : (Cost >= 0 ? FString::Printf(TEXT("MELHORAR: %d OURO"), Cost) : TEXT("NIVEL MAXIMO"));
     const int32 SoldierCount = Base ? Base->GetSoldierCount() : 5;
@@ -1834,8 +2019,8 @@ FText UNSBoardHUDWidget::PhaseText(const ANSMatchGameState* MatchState)
     case ENSMatchPhase::Preparation: return NSLOCTEXT("NSVisual", "Preparation", "PREPARAÇÃO");
     case ENSMatchPhase::Combat: return NSLOCTEXT("NSVisual", "Combat", "COMBATE");
     case ENSMatchPhase::Resolution: return NSLOCTEXT("NSVisual", "Resolution", "RESUMO");
-    case ENSMatchPhase::WarCouncil: return NSLOCTEXT("NSVisual", "LegacyCouncil", "EVENTO REMOVIDO");
-    case ENSMatchPhase::WarMarket: return NSLOCTEXT("NSVisual", "WarMarket", "MERCADO DE GUERRA");
+    case ENSMatchPhase::WarCouncil: return NSLOCTEXT("NSVisual", "WarCouncil", "CONSELHO DE GUERRA");
+    case ENSMatchPhase::WarMarket: return NSLOCTEXT("NSVisual", "LegacyMarket", "EVENTO LEGADO INATIVO");
     case ENSMatchPhase::MatchEnded: return NSLOCTEXT("NSVisual", "MatchEnd", "FIM DA PARTIDA");
     default: return NSLOCTEXT("NSVisual", "FactionSelection", "SELEÇÃO DE FACÇÃO");
     }

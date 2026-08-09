@@ -21,8 +21,6 @@ struct FNSBoardScreenLayout
     FVector2D GridOrigin = FVector2D::ZeroVector;
     FVector2D CellSize = FVector2D::ZeroVector;
     TArray<FBox2D> HandCards;
-    FBox2D PharaohDeckBox;
-    FBox2D SteamDeckBox;
 
     static FNSBoardScreenLayout Calculate(const float Width, const float Height)
     {
@@ -123,16 +121,57 @@ struct FNSBoardScreenLayout
             FVector2D(Result.ArenaBox.Max.X - 12.0f * Result.PixelScale,
                 Result.ArenaBox.Min.Y + 34.0f * Result.PixelScale + InspectHeight));
 
-        const float SelectionMargin = Result.ViewWidth * 0.065f;
-        const float SelectionGap = Result.ViewWidth * 0.025f;
-        const float PanelTop = Result.ViewHeight * 0.19f;
-        const float PanelBottom = Result.ViewHeight * 0.94f;
-        const float PanelWidth = (Result.ViewWidth - SelectionMargin * 2.0f - SelectionGap) * 0.5f;
-        Result.PharaohDeckBox = FBox2D(FVector2D(SelectionMargin, PanelTop),
-            FVector2D(SelectionMargin + PanelWidth, PanelBottom));
-        Result.SteamDeckBox = FBox2D(FVector2D(SelectionMargin + PanelWidth + SelectionGap, PanelTop),
-            FVector2D(SelectionMargin + PanelWidth * 2.0f + SelectionGap, PanelBottom));
         return Result;
+    }
+
+    // A selecao de faccao nao tem quantidade fixa. O catalogo pode expor tres
+    // opcoes hoje e quatro (ou mais) em uma atualizacao sem espalhar novos
+    // retangulos nomeados pelo HUD. Ate quatro opcoes recebem uma faixa
+    // horizontal inteira, preservando a leitura das artes. Se o catalogo
+    // crescer alem disso, as linhas seguintes mantem o mesmo tamanho e a
+    // ultima linha fica centralizada.
+    static TArray<FBox2D> CalculateDeckOptionBoxes(const float Width, const float Height,
+        const int32 OptionCount)
+    {
+        TArray<FBox2D> Result;
+        if (OptionCount <= 0) return Result;
+
+        const float ViewWidth = FMath::Max(1.0f, Width);
+        const float ViewHeight = FMath::Max(1.0f, Height);
+        const float Margin = ViewWidth * 0.065f;
+        const float Gap = FMath::Clamp(ViewWidth * 0.018f, 12.0f, 32.0f);
+        const float PanelTop = ViewHeight * 0.185f;
+        const float PanelBottom = ViewHeight * 0.94f;
+        const float AvailableWidth = FMath::Max(1.0f, ViewWidth - Margin * 2.0f);
+        const float AvailableHeight = FMath::Max(1.0f, PanelBottom - PanelTop);
+        constexpr int32 MaxVisibleColumns = 4;
+        const int32 Columns = FMath::Min(OptionCount, MaxVisibleColumns);
+        const int32 Rows = FMath::DivideAndRoundUp(OptionCount, Columns);
+        const float RowHeight = FMath::Max(1.0f, (AvailableHeight - Gap * (Rows - 1)) / Rows);
+
+        Result.Reserve(OptionCount);
+        for (int32 Row = 0; Row < Rows; ++Row)
+        {
+            const int32 FirstIndex = Row * Columns;
+            const int32 ItemsInRow = FMath::Min(Columns, OptionCount - FirstIndex);
+            const float PanelWidth = FMath::Max(1.0f,
+                (AvailableWidth - Gap * (Columns - 1)) / Columns);
+            const float UsedWidth = PanelWidth * ItemsInRow + Gap * (ItemsInRow - 1);
+            const float RowStartX = Margin + (AvailableWidth - UsedWidth) * 0.5f;
+            const float PanelY = PanelTop + Row * (RowHeight + Gap);
+            for (int32 Column = 0; Column < ItemsInRow; ++Column)
+            {
+                const float PanelX = RowStartX + Column * (PanelWidth + Gap);
+                Result.Add(FBox2D(FVector2D(PanelX, PanelY),
+                    FVector2D(PanelX + PanelWidth, PanelY + RowHeight)));
+            }
+        }
+        return Result;
+    }
+
+    TArray<FBox2D> GetDeckOptionBoxes(const int32 OptionCount) const
+    {
+        return CalculateDeckOptionBoxes(ViewWidth, ViewHeight, OptionCount);
     }
 
     FBox2D GetCellBox(const int32 Row, const int32 Column) const

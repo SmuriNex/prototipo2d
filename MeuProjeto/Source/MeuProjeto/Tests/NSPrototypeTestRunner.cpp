@@ -49,8 +49,16 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
 {
     if (FParse::Param(FCommandLine::Get(), TEXT("ArchitectureSeparationTest")))
         RequestedTest = TEXT("ArchitectureSeparationTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("RoundTableDataTest")))
+        RequestedTest = TEXT("RoundTableDataTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("FourFactionDataTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("PowerfulFamilyDataTest")))
+        RequestedTest = TEXT("FourFactionDataTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("WarCouncilDataTest")))
+        RequestedTest = TEXT("WarCouncilDataTest");
+    // Alias mantido para automacoes antigas: agora valida o Conselho ativo.
     else if (FParse::Param(FCommandLine::Get(), TEXT("WarCouncilTest")))
-        RequestedTest = TEXT("WarCouncilTest");
+        RequestedTest = TEXT("WarCouncilDataTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("SupportDirectiveMigrationTest")))
         RequestedTest = TEXT("SupportDirectiveMigrationTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("BranchEvolutionTest")))
@@ -61,6 +69,10 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
         RequestedTest = TEXT("WarriorRosterValidationTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("RecruitmentFocusTest")))
         RequestedTest = TEXT("RecruitmentFocusTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("WarMarketRemovalTest")))
+        RequestedTest = TEXT("WarMarketRemovalTest");
+    // Alias historico: mantido para automacoes antigas, mas agora valida que o
+    // Mercado esteja desconectado do fluxo de partida.
     else if (FParse::Param(FCommandLine::Get(), TEXT("WarMarketTest")))
         RequestedTest = TEXT("WarMarketTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("CombatSummaryTest")))
@@ -86,8 +98,12 @@ void UNSPrototypeTestRunner::RunRequestedTest()
     bool bSuccess = false;
     if (RequestedTest == TEXT("ArchitectureSeparationTest"))
         bSuccess = RunArchitectureSeparationTest(Details);
-    else if (RequestedTest == TEXT("WarCouncilTest"))
-        bSuccess = RunWarCouncilTest(Details);
+    else if (RequestedTest == TEXT("RoundTableDataTest"))
+        bSuccess = RunRoundTableDataTest(Details);
+    else if (RequestedTest == TEXT("FourFactionDataTest"))
+        bSuccess = RunFourFactionDataTest(Details);
+    else if (RequestedTest == TEXT("WarCouncilDataTest"))
+        bSuccess = RunWarCouncilDataTest(Details);
     else if (RequestedTest == TEXT("SupportDirectiveMigrationTest"))
         bSuccess = RunSupportDirectiveMigrationTest(Details);
     else if (RequestedTest == TEXT("BranchEvolutionTest"))
@@ -98,8 +114,9 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunWarriorRosterValidationTest(Details);
     else if (RequestedTest == TEXT("RecruitmentFocusTest"))
         bSuccess = RunRecruitmentFocusTest(Details);
-    else if (RequestedTest == TEXT("WarMarketTest"))
-        bSuccess = RunWarMarketTest(Details);
+    else if (RequestedTest == TEXT("WarMarketTest") ||
+        RequestedTest == TEXT("WarMarketRemovalTest"))
+        bSuccess = RunWarMarketRemovalTest(Details);
     else if (RequestedTest == TEXT("CombatSummaryTest"))
         bSuccess = RunCombatSummaryTest(Details);
     else if (RequestedTest == TEXT("LocalTelemetryTest"))
@@ -110,7 +127,79 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunBaseEconomyRulesTest(Details);
     else if (RequestedTest == TEXT("AudioLayerTest"))
         bSuccess = RunAudioLayerTest(Details);
-    Finish(bSuccess, RequestedTest.ToUpper(), Details);
+    const FString Marker = RequestedTest == TEXT("RoundTableDataTest")
+        ? TEXT("ROUND_TABLE_DATA_TEST") : RequestedTest.ToUpper();
+    Finish(bSuccess, Marker, Details);
+}
+
+bool UNSPrototypeTestRunner::RunFourFactionDataTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UGameInstance* GI = PC && PC->GetWorld() ? PC->GetWorld()->GetGameInstance() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!Catalog || !Catalog->IsCatalogValid())
+    {
+        OutDetails = TEXT("Card catalog unavailable");
+        return false;
+    }
+
+    TArray<ENSDeckTheme> Themes;
+    Catalog->GetAvailableDeckThemes(Themes);
+    int32 TotalWarriors = 0;
+    int32 TotalFields = 0;
+    int32 TotalSpecializations = 0;
+    TSet<FName> CardIds;
+    TSet<FName> VisualIds;
+    bool bValid = Themes.Num() == 4;
+    for (const ENSDeckTheme Theme : Themes)
+    {
+        const FNSDeckDefinition* Deck = Catalog->FindDeck(Theme);
+        TArray<const FNSCardDefinition*> ActiveCards;
+        Catalog->GetCardsForDeck(Theme, ActiveCards, true);
+        int32 Warriors = 0;
+        int32 Fields = 0;
+        bValid &= Deck && Deck->Cards.Num() == 14 && ActiveCards.Num() == 14 &&
+            !Deck->BaseVisualId.IsNone();
+        for (const FNSCardDefinition* Card : ActiveCards)
+        {
+            if (!Card || CardIds.Contains(Card->CardId) || VisualIds.Contains(Card->VisualId))
+            {
+                bValid = false;
+                continue;
+            }
+            CardIds.Add(Card->CardId);
+            VisualIds.Add(Card->VisualId);
+            bValid &= Card->Availability == ENSCardAvailability::Active &&
+                Card->Deck == Theme && !Card->VisualId.IsNone();
+            if (Card->Type == ENSCardType::Warrior)
+            {
+                ++Warriors;
+                TotalSpecializations += Card->Specializations.Num();
+                bValid &= Card->MaxLevel == 5 && Card->Specializations.Num() == 2;
+                for (const FNSSpecializationDefinition& Spec : Card->Specializations)
+                    bValid &= !Spec.SpecializationId.IsNone() &&
+                        !Spec.CapstoneDescription.IsEmpty();
+            }
+            else if (Card->Type == ENSCardType::Field)
+            {
+                ++Fields;
+                bValid &= Card->MaxLevel == 3;
+            }
+            else bValid = false;
+        }
+        bValid &= Warriors == 10 && Fields == 4;
+        TotalWarriors += Warriors;
+        TotalFields += Fields;
+    }
+    bValid &= TotalWarriors == 40 && TotalFields == 16 &&
+        TotalSpecializations == 80 && CardIds.Num() == 56 && VisualIds.Num() == 56;
+    OutDetails = FString::Printf(
+        TEXT("Factions=%d Warriors=%d Fields=%d Specializations=%d ActiveCards=%d UniqueCardIds=%s UniqueVisualIds=%s SupportsInPool=0"),
+        Themes.Num(), TotalWarriors, TotalFields, TotalSpecializations, CardIds.Num(),
+        CardIds.Num() == 56 ? TEXT("true") : TEXT("false"),
+        VisualIds.Num() == 56 ? TEXT("true") : TEXT("false"));
+    return bValid;
 }
 
 bool UNSPrototypeTestRunner::RunAudioLayerTest(FString& OutDetails) const
@@ -332,7 +421,17 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
         { TEXT("steam_brass_automaton"), ENSDeckTheme::SteamAge },
         { TEXT("steam_tesla_engineer"), ENSDeckTheme::SteamAge },
         { TEXT("steam_rail_gunner"), ENSDeckTheme::SteamAge },
-        { TEXT("steam_field_medic"), ENSDeckTheme::SteamAge }
+        { TEXT("steam_field_medic"), ENSDeckTheme::SteamAge },
+        { TEXT("round_table_king_arthur"), ENSDeckTheme::RoundTable },
+        { TEXT("round_table_sir_lancelot"), ENSDeckTheme::RoundTable },
+        { TEXT("round_table_merlin"), ENSDeckTheme::RoundTable },
+        { TEXT("round_table_sir_gawain"), ENSDeckTheme::RoundTable },
+        { TEXT("round_table_sir_galahad"), ENSDeckTheme::RoundTable },
+        { TEXT("round_table_sir_percival"), ENSDeckTheme::RoundTable },
+        { TEXT("round_table_avalon_witch"), ENSDeckTheme::RoundTable },
+        { TEXT("round_table_black_knight"), ENSDeckTheme::RoundTable },
+        { TEXT("round_table_royal_archer"), ENSDeckTheme::RoundTable },
+        { TEXT("round_table_table_guardian"), ENSDeckTheme::RoundTable }
     };
 
     int32 ValidPortraits = 0;
@@ -425,16 +524,102 @@ bool UNSPrototypeTestRunner::RunArchitectureSeparationTest(FString& OutDetails) 
     const UGameInstance* GI = PC && PC->GetWorld() ? PC->GetWorld()->GetGameInstance() : nullptr;
     const UNSStrategicCatalogSubsystem* Catalog = GI
         ? GI->GetSubsystem<UNSStrategicCatalogSubsystem>() : nullptr;
-    const bool bValid = PC && PC->GetInteractionComponent() && Mode && Mode->GetMatchFlow() &&
-        Mode->GetBotStrategyDirector() && Mode->GetWarMarket() && Catalog && Catalog->IsValid();
+    const UNSMatchFlowComponent* Flow = Mode ? Mode->GetMatchFlow() : nullptr;
+    bool bMarketDetached = Flow && Flow->GetWarMarketRounds().IsEmpty() &&
+        FMath::IsNearlyZero(Flow->GetDuration(ENSMatchPhase::WarMarket));
+    for (int32 Round = 1; bMarketDetached && Round <= 20; ++Round)
+        bMarketDetached &= Flow->GetEventAfterRound(Round) != ENSStrategicEvent::WarMarket;
+    const bool bValid = PC && PC->GetInteractionComponent() && Mode && Flow &&
+        Mode->GetBotStrategyDirector() && Catalog && Catalog->IsValid() && bMarketDetached;
     OutDetails = FString::Printf(
-        TEXT("Interaction=%s MatchFlow=%s BotDirector=%s WarMarket=%s CouncilRemoved=true StrategicCatalog=%s NewTestsOutsidePlayerController=true"),
+        TEXT("Interaction=%s MatchFlow=%s BotDirector=%s WarMarketDetached=%s StrategicCatalog=%s NewTestsOutsidePlayerController=true"),
         PC && PC->GetInteractionComponent() ? TEXT("true") : TEXT("false"),
         Mode && Mode->GetMatchFlow() ? TEXT("true") : TEXT("false"),
         Mode && Mode->GetBotStrategyDirector() ? TEXT("true") : TEXT("false"),
-        Mode && Mode->GetWarMarket() ? TEXT("true") : TEXT("false"),
+        bMarketDetached ? TEXT("true") : TEXT("false"),
         Catalog && Catalog->IsValid() ? TEXT("true") : TEXT("false"));
     return bValid;
+}
+
+bool UNSPrototypeTestRunner::RunRoundTableDataTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UGameInstance* GI = PC && PC->GetWorld() ? PC->GetWorld()->GetGameInstance() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!Catalog || !Catalog->IsCatalogValid())
+    {
+        OutDetails = TEXT("Card catalog unavailable");
+        return false;
+    }
+
+    TArray<ENSDeckTheme> AvailableThemes;
+    Catalog->GetAvailableDeckThemes(AvailableThemes);
+    const FNSDeckDefinition* Deck = Catalog->FindDeck(ENSDeckTheme::RoundTable);
+    TArray<const FNSCardDefinition*> ActiveCards;
+    Catalog->GetCardsForDeck(ENSDeckTheme::RoundTable, ActiveCards, true);
+
+    int32 Warriors = 0;
+    int32 Fields = 0;
+    int32 Specializations = 0;
+    bool bCardMetadata = true;
+    bool bVisualIds = true;
+    bool bTwoSpecializationsPerWarrior = true;
+    for (const FNSCardDefinition* Card : ActiveCards)
+    {
+        if (!Card)
+        {
+            bCardMetadata = false;
+            continue;
+        }
+        bCardMetadata &= Card->Deck == ENSDeckTheme::RoundTable &&
+            Card->FactionId == TEXT("round_table") && !Card->CardId.IsNone() &&
+            !Card->DisplayName.IsEmpty() && Card->Ability != ENSCardAbility::None &&
+            Card->GoldCost > 0;
+        bVisualIds &= !Card->VisualId.IsNone() &&
+            Card->VisualId.ToString().StartsWith(TEXT("round_table_"));
+
+        if (Card->Type == ENSCardType::Warrior)
+        {
+            ++Warriors;
+            bTwoSpecializationsPerWarrior &= Card->Specializations.Num() == 2;
+            for (const FNSSpecializationDefinition& Specialization : Card->Specializations)
+            {
+                ++Specializations;
+                bVisualIds &= !Specialization.SpecializationId.IsNone() &&
+                    !Specialization.VisualId.IsNone() &&
+                    Specialization.VisualId.ToString().StartsWith(TEXT("spec_")) &&
+                    !Specialization.DisplayName.IsEmpty() &&
+                    !Specialization.Description.IsEmpty() &&
+                    !Specialization.CapstoneDescription.IsEmpty();
+            }
+        }
+        else if (Card->Type == ENSCardType::Field)
+        {
+            ++Fields;
+            bCardMetadata &= Card->MaxLevel == 3;
+        }
+        else
+        {
+            bCardMetadata = false;
+        }
+    }
+
+    const bool bThemeRegistered = AvailableThemes.Contains(ENSDeckTheme::RoundTable);
+    const bool bDeckShape = Deck && Deck->Cards.Num() == 14 &&
+        Deck->BaseVisualId == TEXT("base_round_table_camelot");
+    const bool bCounts = ActiveCards.Num() == 14 && Warriors == 10 && Fields == 4 &&
+        Specializations == 20;
+    OutDetails = FString::Printf(
+        TEXT("ThemeRegistered=%s DeckCards=%d ActiveCards=%d Warriors=%d Fields=%d Specializations=%d CardMetadata=%s VisualIds=%s TwoSpecializationsPerWarrior=%s BaseVisual=%s"),
+        bThemeRegistered ? TEXT("true") : TEXT("false"), Deck ? Deck->Cards.Num() : 0,
+        ActiveCards.Num(), Warriors, Fields, Specializations,
+        bCardMetadata ? TEXT("true") : TEXT("false"),
+        bVisualIds ? TEXT("true") : TEXT("false"),
+        bTwoSpecializationsPerWarrior ? TEXT("true") : TEXT("false"),
+        bDeckShape ? TEXT("true") : TEXT("false"));
+    return bThemeRegistered && bDeckShape && bCounts && bCardMetadata && bVisualIds &&
+        bTwoSpecializationsPerWarrior;
 }
 
 #if 0 // Regressao do sistema removido; mantida temporariamente apenas como referencia historica.
@@ -578,18 +763,122 @@ bool UNSPrototypeTestRunner::RunWarCouncilTest(FString& OutDetails) const
 
 bool UNSPrototypeTestRunner::RunWarCouncilTest(FString& OutDetails) const
 {
+    // Mantido por compatibilidade de chamada interna; o alias de linha de
+    // comando ja aponta diretamente para o teste de dados ativo.
+    return RunWarCouncilDataTest(OutDetails);
+}
+
+bool UNSPrototypeTestRunner::RunWarCouncilDataTest(FString& OutDetails) const
+{
     ANSBoardPlayerController* PC = Controller.Get();
     ANSBoardGameMode* Mode = PC && PC->GetWorld()
         ? PC->GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    UGameInstance* GI = PC && PC->GetWorld() ? PC->GetWorld()->GetGameInstance() : nullptr;
     const UNSMatchFlowComponent* Flow = Mode ? Mode->GetMatchFlow() : nullptr;
-    const bool bRemoved = Flow && Flow->GetEventAfterRound(3) != ENSStrategicEvent::WarCouncil &&
-        Flow->GetEventAfterRound(7) != ENSStrategicEvent::WarCouncil &&
-        Flow->GetEventAfterRound(11) != ENSStrategicEvent::WarCouncil;
-    OutDetails = FString::Printf(TEXT("CouncilRemoved=%s MarketKeepsStrategicSlot=%s"),
-        bRemoved ? TEXT("true") : TEXT("false"),
-        Flow && Flow->GetEventAfterRound(5) == ENSStrategicEvent::WarMarket
-            ? TEXT("true") : TEXT("false"));
-    return bRemoved;
+    UNSWarCouncilComponent* Council = Mode ? Mode->GetWarCouncil() : nullptr;
+    const UNSStrategicCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSStrategicCatalogSubsystem>() : nullptr;
+    if (!Flow || !Council || !Catalog || !Catalog->IsValid())
+    { OutDetails = TEXT("MatchFlow, Council ou catalogo indisponivel"); return false; }
+
+    const TArray<int32> ExpectedRounds = { 3, 6, 9, 12 };
+    bool bSchedule = Flow->GetWarCouncilRounds() == ExpectedRounds &&
+        Flow->GetDuration(ENSMatchPhase::WarCouncil) > 0.0f;
+    for (int32 Round = 1; Round <= 20; ++Round)
+    {
+        const bool bExpectedCouncil = ExpectedRounds.Contains(Round);
+        bSchedule &= (Flow->GetEventAfterRound(Round) == ENSStrategicEvent::WarCouncil) ==
+            bExpectedCouncil;
+        bSchedule &= Flow->GetEventAfterRound(Round) != ENSStrategicEvent::WarMarket;
+    }
+    const bool bMarketDetached = Flow->GetWarMarketRounds().IsEmpty() &&
+        FMath::IsNearlyZero(Flow->GetDuration(ENSMatchPhase::WarMarket));
+
+    TSet<FName> UniqueIds;
+    int32 Generic = 0, Pharaoh = 0, Steam = 0, RoundTable = 0, PowerfulFamily = 0;
+    bool bTierContract = true;
+    for (const FName Faction : { FName(TEXT("pharaoh")), FName(TEXT("steam")),
+        FName(TEXT("round_table")), FName(TEXT("powerful_family")) })
+    {
+        TArray<const FNSWarCouncilDirective*> Entries;
+        Catalog->GetDirectivesForFaction(Faction, Entries);
+        for (const FNSWarCouncilDirective* Entry : Entries)
+        {
+            if (!Entry || UniqueIds.Contains(Entry->DirectiveId)) continue;
+            UniqueIds.Add(Entry->DirectiveId);
+            Generic += Entry->FactionId.IsNone();
+            Pharaoh += Entry->FactionId == TEXT("pharaoh");
+            Steam += Entry->FactionId == TEXT("steam");
+            RoundTable += Entry->FactionId == TEXT("round_table");
+            PowerfulFamily += Entry->FactionId == TEXT("powerful_family");
+            bTierContract &= Entry->MaximumTier == 3 && Entry->TierModifiers.Num() == 3 &&
+                Entry->TierPrimaryValues.Num() == 3 && Entry->TierSecondaryValues.Num() == 3 &&
+                !Entry->DisplayName.IsEmpty() && !Entry->Description.IsEmpty();
+        }
+    }
+    const bool bCatalogShape = UniqueIds.Num() == 28 && Generic == 12 && Pharaoh == 4 &&
+        Steam == 4 && RoundTable == 4 && PowerfulFamily == 4 && bTierContract;
+
+    bool bNoTargetOptions = true;
+    FNSPlayerStrategicState EmptyState;
+    for (const FName Faction : { FName(TEXT("pharaoh")), FName(TEXT("steam")),
+        FName(TEXT("round_table")), FName(TEXT("powerful_family")) })
+    {
+        TArray<FNSWarCouncilDirective> Options;
+        Catalog->BuildCouncilOptions(Faction, EmptyState, 3, GetTypeHash(Faction) & 15,
+            false, Options);
+        TSet<FName> OptionIds;
+        for (const FNSWarCouncilDirective& Option : Options)
+        {
+            OptionIds.Add(Option.DirectiveId);
+            bNoTargetOptions &= !Option.bRequiresWarriorTarget;
+        }
+        bNoTargetOptions &= Options.Num() == 3 && OptionIds.Num() == 3;
+    }
+
+    Council->ResetMatch();
+    FNSPlayerStrategicState PlayerState;
+    // O Conselho valida o alvo pelo InstanceId persistente, sem precisar de
+    // um Actor no tabuleiro para exercitar a regra transacional.
+    const FGuid TargetInstanceId = FGuid::NewGuid();
+    const TArray<FGuid> ValidTargets = { TargetInstanceId };
+    const bool bOptions = Council->BeginCouncil(0, TEXT("pharaoh"), 3, PlayerState, true) &&
+        Council->GetPendingOptions(0).Num() == 3;
+    const FNSWarCouncilDirective* Targeted = Council->GetPendingOptions(0).FindByPredicate(
+        [](const FNSWarCouncilDirective& Entry) { return Entry.bRequiresWarriorTarget; });
+    bool bTargetValidation = true;
+    FString Message;
+    if (Targeted)
+    {
+        const int32 Before = Council->GetPendingOptions(0).Num();
+        bTargetValidation = !Council->ChooseDirective(0, Targeted->DirectiveId, 3,
+            FGuid::NewGuid(), ValidTargets, Message) &&
+            Council->GetPendingOptions(0).Num() == Before &&
+            Council->ChooseDirective(0, Targeted->DirectiveId, 3, TargetInstanceId,
+                ValidTargets, Message);
+    }
+    else
+    {
+        const FNSWarCouncilDirective* Choice = Council->GetPendingOptions(0).FindByPredicate(
+            [](const FNSWarCouncilDirective& Entry) { return !Entry.bRequiresWarriorTarget; });
+        bTargetValidation = Choice && Council->ChooseDirective(0, Choice->DirectiveId, 3,
+            FGuid(), ValidTargets, Message);
+    }
+    const bool bPersistedExactlyOnce = bTargetValidation &&
+        Council->GetPlayerState(0).LastCouncilResolvedRound == 3 &&
+        Council->GetPlayerState(0).Directives.Num() == 1 &&
+        !Council->ChooseDirective(0, NAME_None, 3, FGuid(), ValidTargets, Message);
+
+    const bool bSuccess = bSchedule && bMarketDetached && bCatalogShape && bNoTargetOptions &&
+        bOptions && bTargetValidation && bPersistedExactlyOnce;
+    OutDetails = FString::Printf(
+        TEXT("Schedule=3,6,9,12 MarketDetached=%s Catalog=28[%dG/%dP/%dS/%dT/%dF] TierI-III=%s NoTargetOptions=%s InstanceTarget=%s PersistenceOnce=%s"),
+        bMarketDetached ? TEXT("true") : TEXT("false"), Generic, Pharaoh, Steam,
+        RoundTable, PowerfulFamily, bTierContract ? TEXT("true") : TEXT("false"),
+        bNoTargetOptions ? TEXT("true") : TEXT("false"),
+        bTargetValidation ? TEXT("true") : TEXT("false"),
+        bPersistedExactlyOnce ? TEXT("true") : TEXT("false"));
+    return bSuccess;
 }
 
 bool UNSPrototypeTestRunner::RunSupportDirectiveMigrationTest(FString& OutDetails) const
@@ -871,69 +1160,40 @@ bool UNSPrototypeTestRunner::RunRecruitmentFocusTest(FString& OutDetails) const
     return bFree && bPaid && bNewRoundFree && bProtectedDraw && bWeightedNotGuaranteed;
 }
 
-bool UNSPrototypeTestRunner::RunWarMarketTest(FString& OutDetails) const
+bool UNSPrototypeTestRunner::RunWarMarketRemovalTest(FString& OutDetails) const
 {
     ANSBoardPlayerController* PC = Controller.Get();
     ANSBoardGameMode* Mode = PC && PC->GetWorld()
         ? PC->GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
-    UNSWarMarketComponent* Market = Mode ? Mode->GetWarMarket() : nullptr;
-    UNSBotStrategyDirector* Director = Mode ? Mode->GetBotStrategyDirector() : nullptr;
-    UNSDeckComponent* Deck = PC ? PC->GetDeckComponent() : nullptr;
-    ANSBoardPlayerState* State = PC ? PC->GetPlayerState<ANSBoardPlayerState>() : nullptr;
-    if (!Market || !Director || !Deck || !State)
-    { OutDetails = TEXT("Market services unavailable"); return false; }
-    TArray<FNSMatchPlayerData> Players;
-    for (int32 Index = 0; Index < 8; ++Index)
-    {
-        FNSMatchPlayerData& Player = Players.Emplace_GetRef();
-        Player.PlayerIndex = Index;
-        Player.Health = Index == 0 ? 10 : (Index <= 2 ? 30 : 60);
-    }
-    const bool bStarted = Market->BeginMarket(Players, 5);
-    const bool bEightOffers = Market->GetOffers().Num() == 8;
-    const bool bRecoveryOrder = Market->GetPickOrder().Num() == 8 &&
-        Market->GetPickOrder()[0] == 0 && Market->GetPickOrder()[1] == 2 &&
-        Market->GetPickOrder()[2] == 1;
-    const int32 GoldOffer = Market->GetOffers().IndexOfByPredicate(
-        [](const FNSWarMarketOffer& Offer)
-        { return Offer.Type == ENSWarMarketOfferType::Gold; });
-    FNSWarMarketOffer Pick; FString Message;
-    const bool bLocalPick = Market->TryChooseOffer(0, GoldOffer, Pick, Message);
-    const int32 GoldBefore = State->GetGold();
-    if (bLocalPick) State->AddGold(Pick.Amount);
-    const bool bRewardApplied = State->GetGold() == GoldBefore + Pick.Amount;
-    FNSWarMarketOffer Rejected;
-    const bool bConsumedRejected = !Market->TryChooseOffer(
-        Market->GetCurrentPlayerIndex(), GoldOffer, Rejected, Message);
-    bool bBots = true;
-    while (!Market->IsComplete() && Market->GetCompletedPickCount() < 7)
-    {
-        FNSPersistentPlayerBoardState Board;
-        Board.PlayerIndex = Market->GetCurrentPlayerIndex();
-        const int32 Choice = Director->ChooseMarketOffer(Market->GetOffers(), Board, 5);
-        bBots &= Market->TryChooseOffer(Board.PlayerIndex, Choice, Pick, Message);
-    }
-    const bool bTimeout = !Market->IsComplete() &&
-        Market->AutoChooseFirstAvailable(Pick, Message) && Market->IsComplete();
-    Deck->InitializeDeck(ENSDeckTheme::LandsOfPharaoh);
-    Deck->ClearHandForTest();
-    FNSCardInstance CardReward; bool bQueued = true;
-    const bool bFactionReward = Deck->GrantWarMarketCard(ENSCardType::Warrior,
-        ENSCardRarity::Common, CardReward, bQueued) && !bQueued &&
-        Deck->GetCardDefinition(CardReward)->Deck == ENSDeckTheme::LandsOfPharaoh;
-    const bool bSchedule = Mode->GetMatchFlow()->GetEventAfterRound(5) ==
-        ENSStrategicEvent::WarMarket && Mode->GetMatchFlow()->GetEventAfterRound(6) ==
-        ENSStrategicEvent::None;
-    OutDetails = FString::Printf(TEXT("Offers=8 RecoveryOrder=%s Consumed=%s Bots=%s TimeoutAutopick=%s RewardApplied=%s FactionCard=%s ReturnSchedule=%s"),
-        bRecoveryOrder ? TEXT("true") : TEXT("false"),
-        bConsumedRejected ? TEXT("true") : TEXT("false"),
-        bBots ? TEXT("true") : TEXT("false"), bTimeout ? TEXT("true") : TEXT("false"),
-        bRewardApplied ? TEXT("true") : TEXT("false"),
-        bFactionReward ? TEXT("true") : TEXT("false"),
-        bSchedule ? TEXT("true") : TEXT("false"));
-    return bStarted && bEightOffers && bRecoveryOrder && bLocalPick &&
-        bConsumedRejected && bBots && bTimeout && bRewardApplied &&
-        bFactionReward && bSchedule;
+    const UNSMatchFlowComponent* Flow = Mode ? Mode->GetMatchFlow() : nullptr;
+    const ANSMatchGameState* State = PC && PC->GetWorld()
+        ? PC->GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (!Mode || !Flow || !State)
+    { OutDetails = TEXT("Match services unavailable"); return false; }
+
+    bool bNoMarketSchedule = Flow->GetWarMarketRounds().IsEmpty();
+    for (int32 Round = 1; bNoMarketSchedule && Round <= 20; ++Round)
+        bNoMarketSchedule &= Flow->GetEventAfterRound(Round) != ENSStrategicEvent::WarMarket;
+    const bool bNoMarketDuration = FMath::IsNearlyZero(Flow->GetDuration(ENSMatchPhase::WarMarket));
+    const bool bNoActiveMarketPhase = State->GetMatchPhase() != ENSMatchPhase::WarMarket;
+    TArray<FNSMatchPlayerData> LegacyPlayers;
+    FNSMatchPlayerData& LocalLegacyPlayer = LegacyPlayers.Emplace_GetRef();
+    LocalLegacyPlayer.PlayerIndex = 0;
+    FNSMatchPlayerData& BotLegacyPlayer = LegacyPlayers.Emplace_GetRef();
+    BotLegacyPlayer.PlayerIndex = 1;
+    UNSWarMarketComponent* LegacyComponent = NewObject<UNSWarMarketComponent>();
+    const bool bLegacyComponentInert = LegacyComponent &&
+        !LegacyComponent->BeginMarket(LegacyPlayers, 5) &&
+        LegacyComponent->GetOffers().IsEmpty() && LegacyComponent->GetPickOrder().IsEmpty();
+
+    OutDetails = FString::Printf(
+        TEXT("LegacyAliasCompatible=true ScheduleDetached=%s DurationDisabled=%s ActivePhaseSafe=%s LegacyComponentInert=%s UIAndChoiceAPIs=CompileDetached"),
+        bNoMarketSchedule ? TEXT("true") : TEXT("false"),
+        bNoMarketDuration ? TEXT("true") : TEXT("false"),
+        bNoActiveMarketPhase ? TEXT("true") : TEXT("false"),
+        bLegacyComponentInert ? TEXT("true") : TEXT("false"));
+    return bNoMarketSchedule && bNoMarketDuration && bNoActiveMarketPhase &&
+        bLegacyComponentInert;
 }
 
 bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const

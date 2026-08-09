@@ -21,6 +21,59 @@ namespace NSDeckOption
         Slot->SetZOrder(Z);
         return Widget;
     }
+
+    FString RoleLabel(const ENSCombatRole Role)
+    {
+        switch (Role)
+        {
+        case ENSCombatRole::Tank: return TEXT("TANQUE");
+        case ENSCombatRole::Assassin: return TEXT("ASSASSINO");
+        case ENSCombatRole::Ranged: return TEXT("DISTÂNCIA");
+        case ENSCombatRole::Bruiser: return TEXT("BRIGA");
+        case ENSCombatRole::Support: return TEXT("SUPORTE");
+        case ENSCombatRole::Disruptor: return TEXT("CONTROLE");
+        case ENSCombatRole::AntiTank: return TEXT("ANTITANQUE");
+        default: return FString();
+        }
+    }
+
+    void DescribeDeckCards(const TArray<const FNSCardDefinition*>& Cards, FString& OutStyle,
+        FString& OutContents)
+    {
+        int32 WarriorCount = 0;
+        int32 FieldCount = 0;
+        TArray<ENSCombatRole> Roles;
+        TArray<FString> WarriorNames;
+        for (const FNSCardDefinition* Card : Cards)
+        {
+            if (!Card) continue;
+            if (Card->Type == ENSCardType::Warrior)
+            {
+                ++WarriorCount;
+                if (WarriorNames.Num() < 5) WarriorNames.Add(Card->DisplayName);
+                if (Card->CombatRole != ENSCombatRole::None && !Roles.Contains(Card->CombatRole))
+                    Roles.Add(Card->CombatRole);
+            }
+            else if (Card->Type == ENSCardType::Field)
+            {
+                ++FieldCount;
+            }
+        }
+
+        TArray<FString> RoleLabels;
+        for (const ENSCombatRole Role : Roles)
+        {
+            const FString Label = RoleLabel(Role);
+            if (!Label.IsEmpty() && RoleLabels.Num() < 3) RoleLabels.Add(Label);
+        }
+        OutStyle = RoleLabels.IsEmpty()
+            ? TEXT("ESTRATÉGIA • ADAPTAÇÃO • PRESSÃO")
+            : FString::Join(RoleLabels, TEXT(" • "));
+        const FString Names = WarriorNames.IsEmpty()
+            ? TEXT("Pool em configuração") : FString::Join(WarriorNames, TEXT(" • "));
+        OutContents = FString::Printf(TEXT("%d GUERREIROS • %d CAMPOS\n%s"),
+            WarriorCount, FieldCount, *Names);
+    }
 }
 
 void UNSDeckOptionWidget::NativeOnInitialized()
@@ -70,33 +123,25 @@ void UNSDeckOptionWidget::NativeOnInitialized()
     ChooseButton->SetContent(ChooseText);
 }
 
-void UNSDeckOptionWidget::Configure(const ENSDeckTheme Theme, UTexture2D* ArenaTexture,
-    const bool bHovered)
+void UNSDeckOptionWidget::Configure(const FNSDeckDefinition& Deck,
+    const TArray<const FNSCardDefinition*>& Cards, UTexture2D* ArenaTexture,
+    const FLinearColor& InAccent, const bool bHovered)
 {
-    const bool bSteam = Theme == ENSDeckTheme::SteamAge;
-    const FLinearColor Accent = bSteam
-        ? FLinearColor(0.18f, 0.78f, 0.90f)
-        : FLinearColor(0.96f, 0.68f, 0.16f);
+    const FLinearColor Accent = InAccent.A > KINDA_SMALL_NUMBER
+        ? InAccent : FLinearColor(0.66f, 0.76f, 0.78f);
+    FString StyleText;
+    FString ContentsText;
+    NSDeckOption::DescribeDeckCards(Cards, StyleText, ContentsText);
     if (Frame) Frame->SetBrushColor(bHovered ? FLinearColor::White : Accent);
     if (Preview && ArenaTexture) Preview->SetBrushFromTexture(ArenaTexture, true);
-    if (Title) Title->SetText(bSteam
-        ? NSLOCTEXT("NSVisual", "SteamDeck", "ERA DO VAPOR")
-        : NSLOCTEXT("NSVisual", "PharaohDeck", "TERRAS DO FARAÓ"));
+    if (Title) Title->SetText(FText::FromString(Deck.DisplayName.ToUpper()));
     if (Style)
     {
-        Style->SetText(bSteam
-            ? NSLOCTEXT("NSVisual", "SteamStyle", "ARMADURA • PRESSÃO • ARTILHARIA")
-            : NSLOCTEXT("NSVisual", "PharaohStyle", "VELOCIDADE • MAGIA • CONTROLE"));
+        Style->SetText(FText::FromString(StyleText));
         Style->SetColorAndOpacity(FSlateColor(Accent));
     }
-    if (BaseName) BaseName->SetText(bSteam
-        ? NSLOCTEXT("NSVisual", "SteamBase", "BASE: CASA DE MÁQUINAS")
-        : NSLOCTEXT("NSVisual", "PharaohBase", "BASE: PIRÂMIDE INCOMPLETA"));
-    if (Contents) Contents->SetText(bSteam
-        ? NSLOCTEXT("NSVisual", "SteamContents",
-            "Operário • Fuzileiro • Soldador • Guarda-Chaves • Colosso\nPool temático com raridades ponderadas")
-        : NSLOCTEXT("NSVisual", "PharaohContents",
-            "Bastet • Medjay • Sacerdote de Rá • Carruagem • Arqueiro\nPool temático com raridades ponderadas"));
+    if (BaseName) BaseName->SetText(FText::FromString(TEXT("BASE: ") + Deck.BaseName));
+    if (Contents) Contents->SetText(FText::FromString(ContentsText));
     if (ChooseButton) ChooseButton->SetBrushColor(bHovered
         ? Accent : FLinearColor(0.035f, 0.045f, 0.052f, 0.94f));
     FWidgetTransform Transform;

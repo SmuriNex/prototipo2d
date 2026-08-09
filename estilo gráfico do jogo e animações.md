@@ -27,3 +27,25 @@ Direções temáticas: [[Terras do Faraó]] e [[Era do Vapor]].
 - A direção segue alvo/movimento apenas no Combate. Quando o Combate termina, as unidades do jogador voltam a olhar para a direita.
 - Ataques e Campos concentram a expressividade em projéteis e VFX reutilizáveis, mantendo bonecos simples.
 - Ver [[Docs/Sprites_Animacoes]] e [[Docs/Efeitos_Combate]].
+
+## Contrato permanente de consistência visual — 2026-08-09
+
+Esta é uma regra de produção, não apenas uma preferência: todo boneco, base,
+campo, carta, arena e efeito novo deve parecer parte do mesmo jogo.
+
+- Manter 2D cartoon simples, contorno escuro, poucas cores locais e leitura
+  imediata no tamanho de uma célula do tabuleiro.
+- Não usar ilustração realista, textura fotográfica, render 3D/PBR, gradiente
+  complexo ou uma animação cara que só exista para uma carta.
+- A identidade de cada facção vem de paleta, silhueta e VFX; o traço, a câmera
+  e a proporção cartoon permanecem comuns a todas elas.
+- Carta e ator de campo usam o mesmo `VisualId`/atlas aprovado, evitando que
+  uma unidade pareça diferente ao sair da mão.
+- Nenhuma arte aprovada é sobrescrita: criar uma versão `StyleLocked_V<N>`,
+  validar tecnicamente e comparar visualmente com assets aprovados antes de
+  apontá-la no catálogo.
+
+O contrato completo e a ferramenta de validação estão em
+[[Docs/Direcao_de_Arte_2D]]. A checagem técnica não substitui a revisão humana:
+antes de integrar, comparar o asset ao menos com duas referências já aprovadas
+no tamanho da carta e no tamanho real do tabuleiro.

@@ -16,8 +16,14 @@ public:
     UNSBotStrategyDirector();
     FName ChooseDirective(const TArray<FNSWarCouncilDirective>& Options,
         const FNSPersistentPlayerBoardState& Board, int32 Gold) const;
+    // Diretrizes individuais precisam de um alvo persistente. A escolha nunca
+    // depende da ordem de iteracao: campeoes, nivel e InstanceId definem a
+    // prioridade de forma reproduzivel.
+    FGuid ChooseDirectiveTarget(const FNSWarCouncilDirective& Directive,
+        const FNSPersistentPlayerBoardState& Board) const;
     FName ChooseSpecialization(const FNSCardDefinition& Warrior,
         const FNSPersistentPlayerBoardState& Board) const;
+    // Legado: nao chamado por bots no produto ativo apos a remocao do Mercado.
     int32 ChooseMarketOffer(const TArray<FNSWarMarketOffer>& Offers,
         const FNSPersistentPlayerBoardState& Board, int32 Gold) const;
     FName ChooseRecruitmentFocus(const FNSPersistentPlayerBoardState& Board) const;

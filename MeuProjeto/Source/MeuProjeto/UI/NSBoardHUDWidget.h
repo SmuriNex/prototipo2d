@@ -40,6 +40,7 @@ protected:
 private:
     void BuildGameLayer();
     void BuildDeckSelectionLayer();
+    void EnsureDeckOptionWidgets(int32 RequiredCount);
     void RefreshDeckSelection(const FNSBoardScreenLayout& Layout,
         ANSBoardPlayerController* Controller);
     void RefreshTopBar(const FNSBoardScreenLayout& Layout,
@@ -118,6 +119,10 @@ private:
     UPROPERTY(Transient) TObjectPtr<UBorder> SpriteArtifactDebugPanel;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> SpriteArtifactDebugText;
     UPROPERTY(Transient) TObjectPtr<UBorder> StrategicBackdrop;
+    // Painel interno do Conselho. O Backdrop cobre a viewport e intercepta os
+    // cliques; este painel concentra o conteudo estrategico sem apagar a
+    // leitura visual do tabuleiro por completo.
+    UPROPERTY(Transient) TObjectPtr<UBorder> StrategicModalPanel;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> StrategicTitle;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> StrategicSubtitle;
     UPROPERTY(Transient) TArray<TObjectPtr<UButton>> StrategicButtons;
@@ -126,8 +131,9 @@ private:
     UPROPERTY(Transient) TObjectPtr<UCanvasPanel> DeckSelectionLayer;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> DeckSelectionTitle;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> DeckSelectionSubtitle;
-    UPROPERTY(Transient) TObjectPtr<UNSDeckOptionWidget> PharaohOption;
-    UPROPERTY(Transient) TObjectPtr<UNSDeckOptionWidget> SteamOption;
+    // Criados sob demanda a partir do catalogo. A selecao deixa de assumir
+    // que so existem Farao e Vapor.
+    UPROPERTY(Transient) TArray<TObjectPtr<UNSDeckOptionWidget>> DeckOptions;
 
     int32 LastBaseLevel = INDEX_NONE;
     float BasePulseRemaining = 0.0f;
@@ -135,4 +141,10 @@ private:
     TWeakObjectPtr<ANSBoardPlayerController> CurrentController;
     int32 DisplayedCombatSummaryRound = INDEX_NONE;
     bool bCombatSummaryExpanded = false;
+    // Escolha local temporaria: a diretiva so e enviada ao GameMode depois
+    // que um alvo valido for clicado. A fonte de verdade continua sendo o
+    // UNSWarCouncilComponent no GameMode.
+    FName PendingCouncilDirectiveId = NAME_None;
+    TArray<FGuid> PendingCouncilTargets;
+    FString CouncilStatusMessage;
 };
