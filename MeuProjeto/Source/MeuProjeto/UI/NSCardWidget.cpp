@@ -101,11 +101,20 @@ void UNSCardWidget::Configure(const FNSCardInstance* Card, const FNSCardDefiniti
     SetVisibility(ESlateVisibility::HitTestInvisible);
     const FLinearColor Accent = TypeColor(Definition->Type, Theme);
     const FLinearColor RarityAccent = RarityColor(Definition->Rarity);
+    const FNSSpecializationDefinition* Specialization = Card->bSpecializationChosen
+        ? Definition->Specializations.FindByPredicate([Card](const FNSSpecializationDefinition& Spec)
+            { return Spec.SpecializationId == Card->SpecializationId; }) : nullptr;
     if (OuterFrame)
     {
+        const FLinearColor BranchColor = Specialization
+            ? (Definition->Specializations.IndexOfByPredicate([Specialization](
+                const FNSSpecializationDefinition& Spec)
+                { return Spec.SpecializationId == Specialization->SpecializationId; }) == 0
+                ? FLinearColor(0.96f, 0.70f, 0.22f) : FLinearColor(0.24f, 0.78f, 0.88f))
+            : RarityAccent;
         const FLinearColor FrameColor = bMergePossible
             ? FLinearColor(0.24f, 1.0f, 0.48f, 1.0f)
-            : (bHovered ? FLinearColor::White : RarityAccent);
+            : (bHovered ? FLinearColor::White : BranchColor);
         OuterFrame->SetBrushColor(FrameColor);
     }
     if (InnerFrame)
@@ -126,13 +135,22 @@ void UNSCardWidget::Configure(const FNSCardInstance* Card, const FNSCardDefiniti
     if (TypeText) TypeText->SetText(FText::Format(
         NSLOCTEXT("NSVisual", "CardTypeRarity", "{0} - {1}"),
         TypeLabel(Definition->Type), RarityLabel(Definition->Rarity)));
-    if (LevelText) LevelText->SetText(FText::Format(NSLOCTEXT("NSVisual", "CardLevel", "NV {0}"),
-        FText::AsNumber(Card->Level)));
+    if (LevelText) LevelText->SetText(FText::FromString(Specialization
+        ? FString::Printf(TEXT("NV%d - %s%s"), Card->Level,
+            *(!Specialization->ShortName.IsEmpty() ? Specialization->ShortName
+                : Specialization->DisplayName), Card->Level >= 5 ? TEXT(" MAX") : TEXT(""))
+        : FString::Printf(TEXT("NV%d%s"), Card->Level,
+            Card->Level >= 3 && Definition->Type == ENSCardType::Warrior
+                ? TEXT(" - ESCOLHA") : TEXT(""))));
     if (CostText) CostText->SetText(FText::Format(NSLOCTEXT("NSVisual", "CardCost", "{0} OURO"),
         FText::AsNumber(Definition->GoldCost)));
     if (DescriptionText)
     {
         FString Description = Definition->Description;
+        if (Specialization)
+            Description = FString::Printf(TEXT("%s\nCAMINHO: %s%s\n%s"), *Description,
+                *Specialization->DisplayName, Card->Level >= 5 ? TEXT(" | PODER MAXIMO ATIVO") : TEXT(""),
+                *Specialization->Description);
         const FString Synergy = SynergyHint(Definition->Ability);
         if (!Synergy.IsEmpty()) Description += TEXT("\nSINERGIA: ") + Synergy;
         DescriptionText->SetText(FText::FromString(Description));

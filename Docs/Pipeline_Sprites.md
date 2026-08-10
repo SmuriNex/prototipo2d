@@ -1,5 +1,18 @@
 # Pipeline de sprites
 
+## Pipeline vigente de productization (2026-08-09)
+
+O manifesto canônico é `MeuProjeto/Scripts/paper2d_unit_manifest.py`: 8 atlases, 44 identidades, 176 sprites e 88 flipbooks. Alterações aprovadas criam um novo nome `StyleLocked_VN`; nunca sobrescrevem o PNG anterior.
+
+1. Gere folhas e métricas sem alterar arte: `python MeuProjeto/Scripts/audit_sprite_semantics.py --phase Before`.
+2. Revise área alfa, bounding box, centroide, componentes conexos, histograma e silhueta espacial.
+3. Corrija somente achados aprovados em uma versão nova. Partículas intencionais permanecem sob revisão humana.
+4. Rode `UnrealEditor.exe MeuProjeto.uproject -ExecutePythonScript=MeuProjeto/Scripts/run_paper2d_generation_editor.py -RenderOffscreen -unattended`.
+5. Valide com `run_paper2d_validation_editor.py` e gere `--phase After`.
+6. Execute os testes Semantic, RuntimeConsistency, FieldSemantic, ContactSheet, FrameValidation e ArtifactStress.
+
+Não use o PythonScriptCommandlet para importar PNG no frame zero do UE 5.7; o Interchange exige uma aplicação Slate válida. O wrapper fecha somente sua própria instância isolada.
+
 ## Regra central
 
 Nenhum pixel opaco de uma pose pode cruzar a margem segura de sua célula. `Clamp`, inset UV e material não substituem padding físico.

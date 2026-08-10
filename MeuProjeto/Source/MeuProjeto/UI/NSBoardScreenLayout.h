@@ -111,10 +111,10 @@ struct FNSBoardScreenLayout
         // A inspecao e uma ficha de leitura, nao uma faixa vazia sobre a arena.
         // Em telas pequenas ela recebe largura minima legivel; em telas maiores
         // permanece ancorada a direita para nao esconder o centro do combate.
-        const float InspectWidth = FMath::Min(ArenaWidth * 0.86f, FMath::Clamp(ArenaWidth * 0.30f,
-            248.0f * Result.PixelScale, 344.0f * Result.PixelScale));
-        const float InspectHeight = FMath::Min(ArenaHeight * 0.80f, FMath::Clamp(ArenaHeight * 0.70f,
-            270.0f * Result.PixelScale, 448.0f * Result.PixelScale));
+        const float InspectWidth = FMath::Min(ArenaWidth * 0.86f, FMath::Clamp(ArenaWidth * 0.34f,
+            300.0f * Result.PixelScale, 430.0f * Result.PixelScale));
+        const float InspectHeight = FMath::Min(ArenaHeight * 0.88f, FMath::Clamp(ArenaHeight * 0.82f,
+            310.0f * Result.PixelScale, 560.0f * Result.PixelScale));
         Result.InspectionBox = FBox2D(
             FVector2D(Result.ArenaBox.Max.X - InspectWidth - 12.0f * Result.PixelScale,
                 Result.ArenaBox.Min.Y + 34.0f * Result.PixelScale),

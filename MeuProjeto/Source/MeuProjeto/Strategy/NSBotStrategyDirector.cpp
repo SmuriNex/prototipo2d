@@ -60,7 +60,37 @@ FGuid UNSBotStrategyDirector::ChooseDirectiveTarget(const FNSWarCouncilDirective
 FName UNSBotStrategyDirector::ChooseSpecialization(const FNSCardDefinition& Warrior,
     const FNSPersistentPlayerBoardState& Board) const
 {
-    return NAME_None;
+    if (Warrior.Specializations.Num() != 2) return NAME_None;
+    float BestScore = -FLT_MAX;
+    FName BestId = NAME_None;
+    for (const FNSSpecializationDefinition& Spec : Warrior.Specializations)
+    {
+        const FNSBuffModifiers& M = Spec.Modifiers;
+        float Score = (M.AttackMultiplier - 1.0f) * 10.0f +
+            (M.MaxHealthMultiplier - 1.0f) * 8.0f +
+            (M.AttackSpeedMultiplier - 1.0f) * 7.0f +
+            M.DefenseBonus * 0.15f + M.ShieldBonus * 0.10f +
+            M.CriticalChanceBonus * 6.0f + M.RangeBonus * 1.5f;
+        if (Warrior.CombatRole == ENSCombatRole::Tank ||
+            Warrior.CombatRole == ENSCombatRole::Bruiser)
+            Score += (M.MaxHealthMultiplier - 1.0f) * 5.0f + M.ShieldBonus * 0.08f;
+        if (Warrior.CombatRole == ENSCombatRole::Ranged ||
+            Warrior.CombatRole == ENSCombatRole::Assassin)
+            Score += (M.AttackMultiplier - 1.0f) * 5.0f + M.CriticalChanceBonus * 4.0f;
+        // Pequena adaptacao ao tabuleiro: formacao curta favorece sobrevivencia;
+        // formacao completa consegue converter melhor dano/ritmo.
+        if (Board.Warriors.Num() < 3)
+            Score += (M.MaxHealthMultiplier - 1.0f) * 3.0f + M.DefenseBonus * 0.05f;
+        else
+            Score += (M.AttackMultiplier - 1.0f) * 3.0f +
+                (M.AttackSpeedMultiplier - 1.0f) * 2.0f;
+        if (Score > BestScore)
+        {
+            BestScore = Score;
+            BestId = Spec.SpecializationId;
+        }
+    }
+    return BestId;
 }
 
 int32 UNSBotStrategyDirector::ChooseMarketOffer(const TArray<FNSWarMarketOffer>& Offers,

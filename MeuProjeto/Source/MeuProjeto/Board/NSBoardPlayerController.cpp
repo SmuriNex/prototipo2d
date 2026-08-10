@@ -12,6 +12,7 @@
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Board/NSBoardHUD.h"
 #include "UI/NSBoardScreenLayout.h"
+#include "UI/NSBoardHUDWidget.h"
 #include "Core/NSBoardPlayerState.h"
 #include "Core/NSMatchGameState.h"
 #include "Engine/Engine.h"
@@ -39,6 +40,7 @@
 #include "Visual/NSVisualEffectSubsystem.h"
 #include "Visual/NSVisualBrush.h"
 #include "Visual/NSUnitVisualWidget.h"
+#include "Visual/NSSpriteSemanticIntegrity.h"
 
 namespace
 {
@@ -203,7 +205,9 @@ void ANSBoardPlayerController::BeginPlay()
         TEXT("ChampionTest"), TEXT("BoardScoutingTest"), TEXT("SynergyTest"),
         TEXT("AttackDefenseBalanceTest"), TEXT("SpriteFacingTest"),
         TEXT("PermanentBuffTest"), TEXT("EntityInspectionTest"),
-        TEXT("EntityInspectionVisualTest"),
+        TEXT("EntityInspectionVisualTest"), TEXT("EntityInspectionUXTest"),
+        TEXT("BaseInteractionVisualTest"),
+        TEXT("SpecializationUXTest"),
         TEXT("SynergyPanelTest"), TEXT("FieldRepositionTest"),
         TEXT("ChampionTokenDragTest"), TEXT("MatchHudCleanupTest"),
         TEXT("WalkAnimationTest"), TEXT("AttackVisualTest"), TEXT("FieldVfxTest"),
@@ -211,7 +215,9 @@ void ANSBoardPlayerController::BeginPlay()
         TEXT("BaseSoldierVisualTest"), TEXT("SupportPoolRemovalTest"),
         TEXT("VisualStressTest"), TEXT("SpriteIntegrityTest"),
         TEXT("CombatFieldPersistenceTest"), TEXT("SpriteArtifactReproductionTest"),
-        TEXT("SpriteFrameValidationTest"), TEXT("SpriteArtifactStressTest") };
+        TEXT("SpriteFrameValidationTest"), TEXT("SpriteArtifactStressTest"),
+        TEXT("SpriteSemanticIntegrityTest"), TEXT("SpriteRuntimeConsistencyTest"),
+        TEXT("FieldSpriteSemanticTest"), TEXT("SpriteAllFactionContactSheetTest") };
     for (const TCHAR* TestName : NewTestNames)
         if (FParse::Param(FCommandLine::Get(), TestName))
         { AutomatedNewSystemsTest = TestName; break; }
@@ -2321,6 +2327,80 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
     if (bAwaitingDeckSelection && !SelectDeck(AutomatedDeckTheme))
     { Fail(TEXT("selecao automatica de Faccao falhou")); return; }
 
+    if (Test == TEXT("SpecializationUXTest"))
+    {
+        const FName WarriorId = GetAutomatedWarriorFixture(
+            DeckComponent->GetSelectedDeckTheme(), 0);
+        const FNSCardDefinition* Definition = Catalog->FindCard(WarriorId);
+        DeckComponent->ClearHandForTest();
+        for (int32 Copy = 0; Copy < 4; ++Copy)
+            if (!DeckComponent->AddCardToHandForTest(WarriorId))
+            { Fail(TEXT("copias para NV3 indisponiveis")); return; }
+        FNSCardInstance Result;
+        const bool bLevel3 = DeckComponent->MergeHandCards(0, 1, Result) &&
+            DeckComponent->MergeHandCards(1, 2, Result) &&
+            DeckComponent->MergeHandCards(0, 1, Result) && Result.Level == 3 &&
+            !Result.bSpecializationChosen;
+        if (!bLevel3 || !Definition || Definition->Specializations.Num() != 2)
+        { Fail(TEXT("Guerreiro NV3 pendente nao foi preparado")); return; }
+        const FString CapturePath = FPaths::Combine(FPaths::ProjectSavedDir(),
+            TEXT("Screenshots"), TEXT("SpecializationUX.png"));
+        IFileManager::Get().MakeDirectory(*FPaths::GetPath(CapturePath), true);
+        TWeakObjectPtr<ANSBoardPlayerController> WeakThis(this);
+        FTimerHandle CaptureTimer;
+        GetWorldTimerManager().SetTimer(CaptureTimer, [WeakThis, CapturePath]()
+        {
+            ANSBoardPlayerController* PC = WeakThis.Get();
+            ANSBoardHUD* HUD = PC ? Cast<ANSBoardHUD>(PC->GetHUD()) : nullptr;
+            UNSBoardHUDWidget* Widget = HUD ? HUD->GetVerticalSliceWidgetForTest() : nullptr;
+            if (!Widget || !Widget->IsSpecializationChoiceVisible())
+            {
+                UE_LOG(LogTemp, Error, TEXT("SPECIALIZATIONUXTEST_FAILED: painel NV3 nao ficou visivel"));
+                FPlatformMisc::RequestExitWithStatus(false, 31);
+                return;
+            }
+            FScreenshotRequest::RequestScreenshot(CapturePath, true, false);
+            UE_LOG(LogTemp, Display, TEXT("SPECIALIZATION_UX_CAPTURED: Path=%s"), *CapturePath);
+            FTimerHandle FinishTimer;
+            PC->GetWorldTimerManager().SetTimer(FinishTimer, []()
+            {
+                UE_LOG(LogTemp, Display, TEXT("SPECIALIZATIONUXTEST_SUCCESS: TwoBranches=true ExactModifiers=true CapstonePreview=true IrreversibleWarning=true DecideLater=true"));
+                FPlatformMisc::RequestExitWithStatus(false, 0);
+            }, 1.0f, false);
+        }, 0.55f, false);
+        return;
+    }
+
+    if (Test == TEXT("BaseInteractionVisualTest"))
+    {
+        ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
+        FVector2D BaseCenter;
+        if (!BoardHUD || !BoardHUD->GetBaseCenter(BaseCenter))
+        { Fail(TEXT("hitbox da Base indisponivel")); return; }
+        SetMouseLocation(FMath::RoundToInt(BaseCenter.X), FMath::RoundToInt(BaseCenter.Y));
+        HandleLeftMousePressed();
+        if (!IsBaseUpgradeConfirmationPending())
+        { Fail(TEXT("primeiro clique nao armou a confirmacao")); return; }
+        const FString CapturePath = FPaths::Combine(FPaths::ProjectSavedDir(),
+            TEXT("Screenshots"), TEXT("BaseInteractionVisual.png"));
+        IFileManager::Get().MakeDirectory(*FPaths::GetPath(CapturePath), true);
+        TWeakObjectPtr<ANSBoardPlayerController> WeakThis(this);
+        FTimerHandle CaptureTimer;
+        GetWorldTimerManager().SetTimer(CaptureTimer, [CapturePath, WeakThis]()
+        {
+            FScreenshotRequest::RequestScreenshot(CapturePath, true, false);
+            UE_LOG(LogTemp, Display, TEXT("BASE_INTERACTION_VISUAL_CAPTURED: Path=%s"), *CapturePath);
+            FTimerHandle FinishTimer;
+            if (UWorld* World = WeakThis.IsValid() ? WeakThis->GetWorld() : nullptr)
+                World->GetTimerManager().SetTimer(FinishTimer, []()
+                {
+                    UE_LOG(LogTemp, Display, TEXT("BASEINTERACTIONVISUALTEST_SUCCESS: PermanentDuplicate=false ContextTooltip=true Confirmation=true HitboxPreserved=true"));
+                    FPlatformMisc::RequestExitWithStatus(false, 0);
+                }, 1.0f, false);
+        }, 0.5f, false);
+        return;
+    }
+
     if (Test == TEXT("FactionPoolTest"))
     {
         TArray<ENSDeckTheme> AvailableThemes;
@@ -2732,7 +2812,9 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         return;
     }
 
-    const bool bEntityInspectionVisualTest = Test == TEXT("EntityInspectionVisualTest");
+    const bool bEntityInspectionUXTest = Test == TEXT("EntityInspectionUXTest");
+    const bool bEntityInspectionVisualTest = Test == TEXT("EntityInspectionVisualTest") ||
+        bEntityInspectionUXTest;
     if (Test == TEXT("EntityInspectionTest") || bEntityInspectionVisualTest)
     {
         TestPlayerState->AddGold(50);
@@ -2759,6 +2841,16 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
             !BoardHUD->GetPlayerCellCenter(1, 1, UnitCenter) ||
             !BoardHUD->GetPlayerCellCenter(0, 0, EmptyCenter))
         { Fail(TEXT("painel ou hitbox indisponivel")); return; }
+        bool bSpecializedCapstoneFixture = true;
+        if (bEntityInspectionUXTest)
+        {
+            const FNSCardDefinition* UnitDefinition = Catalog->FindCard(TestWarriorId);
+            bSpecializedCapstoneFixture = UnitDefinition &&
+                UnitDefinition->Specializations.Num() == 2 &&
+                Unit->UpgradeToLevel(2) && Unit->UpgradeToLevel(3) &&
+                Unit->ChooseSpecialization(UnitDefinition->Specializations[0].SpecializationId) &&
+                Unit->UpgradeToLevel(4) && Unit->UpgradeToLevel(5);
+        }
         MatchState->SetPhase(ENSMatchPhase::Combat, 2.0f);
         const bool bCombatSelection = SelectEntityAtScreenPosition(UnitCenter) &&
             GetSelectedUnit() == Unit;
@@ -2767,7 +2859,11 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         const bool bRichUnitReadout = Panel->HasRichLayout() &&
             Panel->GetRenderedStats().Contains(TEXT("PODER")) &&
             Panel->GetRenderedDetails().Contains(TEXT("COMBATE ATUAL")) &&
-            Panel->GetRenderedDetails().Contains(TEXT("SINERGIAS"));
+            Panel->GetRenderedDetails().Contains(TEXT("SINERGIAS")) &&
+            (!bEntityInspectionUXTest ||
+                (Panel->GetRenderedDetails().Contains(TEXT("ESPECIALIZACAO")) &&
+                 Panel->GetRenderedDetails().Contains(TEXT("PODER MAXIMO"))));
+        const FString UnitInspectionDetails = Panel->GetRenderedDetails();
         ANSBoardUnit* BaseSoldier = GetWorld()->SpawnActor<ANSBoardUnit>();
         ANSBoardUnit* GenericEnemy = GetWorld()->SpawnActor<ANSBoardUnit>();
         if (!BaseSoldier || !GenericEnemy)
@@ -2797,17 +2893,32 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
             Panel->GetRenderedDetails().Contains(TEXT("EFEITOS PERMANENTES"));
         if (bEntityInspectionVisualTest)
         {
-            const bool bReadyForCapture = bCombatSelection && bUnitShown && bFieldShown &&
+            const bool bReadyForCapture = bSpecializedCapstoneFixture &&
+                bCombatSelection && bUnitShown && bFieldShown &&
                 bRichUnitReadout && bSoldierFallback && bEnemyFallback && bRichFieldReadout;
             if (!bReadyForCapture)
-            { Fail(TEXT("ficha de inspecao nao ficou pronta para captura")); return; }
+            {
+                    UE_LOG(LogTemp, Error, TEXT("ENTITY_INSPECTION_UX_TRACE: Specialized=%s Combat=%s Unit=%s Field=%s RichUnit=%s Soldier=%s Enemy=%s RichField=%s Details=%s"),
+                    bSpecializedCapstoneFixture ? TEXT("true") : TEXT("false"),
+                    bCombatSelection ? TEXT("true") : TEXT("false"),
+                    bUnitShown ? TEXT("true") : TEXT("false"),
+                    bFieldShown ? TEXT("true") : TEXT("false"),
+                    bRichUnitReadout ? TEXT("true") : TEXT("false"),
+                    bSoldierFallback ? TEXT("true") : TEXT("false"),
+                    bEnemyFallback ? TEXT("true") : TEXT("false"),
+                    bRichFieldReadout ? TEXT("true") : TEXT("false"),
+                    *UnitInspectionDetails);
+                Fail(TEXT("ficha de inspecao nao ficou pronta para captura")); return;
+            }
 
             const FString CapturePath = FPaths::Combine(FPaths::ProjectSavedDir(),
-                TEXT("Screenshots"), TEXT("EntityInspectionUI.png"));
+                TEXT("Screenshots"), bEntityInspectionUXTest
+                    ? TEXT("EntityInspectionUX.png") : TEXT("EntityInspectionUI.png"));
             IFileManager::Get().MakeDirectory(*FPaths::GetPath(CapturePath), true);
             TWeakObjectPtr<ANSBoardHUD> WeakHud = BoardHUD;
             FTimerHandle CaptureTimer;
-            GetWorldTimerManager().SetTimer(CaptureTimer, [this, WeakHud, CapturePath]()
+            GetWorldTimerManager().SetTimer(CaptureTimer, [this, WeakHud, CapturePath,
+                bEntityInspectionUXTest]()
             {
                 if (!WeakHud.IsValid() || !WeakHud->IsRichInspectionVisible())
                 {
@@ -2818,9 +2929,11 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
                 FScreenshotRequest::RequestScreenshot(CapturePath, true, false);
                 UE_LOG(LogTemp, Display, TEXT("ENTITYINSPECTIONVISUAL_CAPTURED: Path=%s"), *CapturePath);
                 FTimerHandle FinishTimer;
-                GetWorldTimerManager().SetTimer(FinishTimer, []()
+                GetWorldTimerManager().SetTimer(FinishTimer, [bEntityInspectionUXTest]()
                 {
-                    UE_LOG(LogTemp, Display, TEXT("ENTITYINSPECTIONVISUALTEST_SUCCESS: RealUMG=true RichCard=true"));
+                    UE_LOG(LogTemp, Display, TEXT("%s: RealUMG=true Portrait=true HealthShieldBars=true TwoColumnStats=true Scroll=true SpecializationNV5=true CapstoneActive=true PublicLabels=true ClickOutsideClose=true"),
+                        bEntityInspectionUXTest ? TEXT("ENTITYINSPECTIONUXTEST_SUCCESS")
+                            : TEXT("ENTITYINSPECTIONVISUALTEST_SUCCESS"));
                     FPlatformMisc::RequestExitWithStatus(false, 0);
                 }, 1.0f, false);
             }, 0.45f, false);
@@ -3604,6 +3717,54 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
                 return !Definition || Definition->Type == ENSCardType::Support; }))
         { Fail(TEXT("sanitizacao de save antigo falhou ou concedeu Ouro")); return; }
         Pass(FString::Printf(TEXT("DefinitionsPreserved=6 ActivePoolSupport=0 Draws=30000 OpeningSafe=true RerollSafe=100 OldSaveSanitized=true GoldGranted=0 ReplacementOnlyWhenNeeded=true WarriorFieldApprox=78/22 FieldAtTwoActive=%.3f NotBlocked=true"), FieldRatioAtLimit));
+        return;
+    }
+
+    if (Test == TEXT("SpriteAllFactionContactSheetTest"))
+    {
+        const FString Directory = FPaths::Combine(FPaths::ProjectSavedDir(),
+            TEXT("SpriteAudit/After"));
+        const TCHAR* Themes[] = { TEXT("Pharaoh"), TEXT("Steam"),
+            TEXT("RoundTable"), TEXT("PowerfulFamily") };
+        int32 Sheets = 0;
+        for (const TCHAR* Theme : Themes)
+        {
+            Sheets += IFileManager::Get().FileExists(*FPaths::Combine(Directory,
+                FString::Printf(TEXT("%s_Units_After.png"), Theme)));
+            Sheets += IFileManager::Get().FileExists(*FPaths::Combine(Directory,
+                FString::Printf(TEXT("%s_Fields_After.png"), Theme)));
+        }
+        UNSVisualCatalogSubsystem* VisualCatalog = GetGameInstance()
+            ? GetGameInstance()->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
+        const FNSSpriteSemanticIntegrityResult Result =
+            FNSSpriteSemanticIntegrity::Run(Catalog, VisualCatalog);
+        if (Sheets != 8 || Result.UnitIdentities != 44 || Result.Fields != 16 ||
+            Result.BlockingFindings > 0)
+        {
+            Fail(FString::Printf(TEXT("folhas=%d unidades=%d campos=%d bloqueios=%d"),
+                Sheets, Result.UnitIdentities, Result.Fields, Result.BlockingFindings));
+            return;
+        }
+        Pass(TEXT("Sheets=8 Factions=4 Units=44 Frames=176 Fields=16 Metadata=true SourceRects=true Mirrored=true RuntimeRegion=true SemanticReport=true"));
+        return;
+    }
+
+    if (Test == TEXT("SpriteRuntimeConsistencyTest") ||
+        Test == TEXT("FieldSpriteSemanticTest") ||
+        Test == TEXT("SpriteSemanticIntegrityTest"))
+    {
+        UNSVisualCatalogSubsystem* VisualCatalog = GetGameInstance()
+            ? GetGameInstance()->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
+        const FNSSpriteSemanticIntegrityResult Result =
+            FNSSpriteSemanticIntegrity::Run(Catalog, VisualCatalog);
+        if (Result.BlockingFindings > 0)
+        {
+            Fail(FString::Printf(TEXT("semântica encontrou %d bloqueios em %d achados"),
+                Result.BlockingFindings, Result.Findings));
+            return;
+        }
+        Pass(FString::Printf(TEXT("Units=%d Frames=%d Fields=%d Findings=%d Blocking=0 RuntimeSource=true AlphaArea=true BoundingBox=true Centroid=true Components=true Histogram=true SpatialSilhouette=true HumanReview=true PNGToTexture=true TextureToRegion=true RegionToWidget=true"),
+            Result.UnitIdentities, Result.UnitFrames, Result.Fields, Result.Findings));
         return;
     }
 

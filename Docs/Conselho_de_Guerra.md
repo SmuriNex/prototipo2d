@@ -2,6 +2,8 @@
 
 > Estado do Marco 3: integração concluída e validada em execução separada. A página documenta o contrato ativo do jogo e os testes que o cobrem.
 
+> Atualização do Marco C (09/08): os cartões mostram categoria, Tier, escopo e valores do Tier. Diretivas com alvo abrem uma segunda etapa com retrato do atlas vigente, função, nível, posição, Campeão, especialização, efeitos e confirmação explícita.
+
 ## Papel no loop
 
 O Conselho de Guerra é a pausa estratégica entre **Resultado** e a próxima **Preparação**. Ele acontece após as rodadas **3, 6, 9 e 12**. Nas demais rodadas, o Resultado segue diretamente para a Preparação seguinte.
@@ -22,7 +24,7 @@ As opções são montadas pelo catálogo de forma determinística, considerando:
 - exclusão de Diretivas no tier máximo;
 - exclusão antecipada de Diretivas que exigem alvo quando não há Guerreiro elegível.
 
-O catálogo atual tem 28 Diretivas: 12 genéricas e 4 para cada grupo de facção (`pharaoh`, `steam`, `round_table` e `powerful_family`). Seis delas preservam o vínculo com Suportes legados. No protótipo selecionável, `Terras do Faraó` usa `pharaoh` e `Era do Vapor` usa `steam`; os outros dois grupos já são dados de expansão, não facções selecionáveis nesta etapa.
+O catálogo atual tem 28 Diretivas: 12 genéricas e 4 para cada facção (`pharaoh`, `steam`, `round_table` e `powerful_family`). As quatro facções estão disponíveis no protótipo. Seis Diretivas preservam somente a origem histórica de antigos Suportes nos dados, sem recolocar cartas de Suporte no pool jogável.
 
 ## Tiers e duração
 

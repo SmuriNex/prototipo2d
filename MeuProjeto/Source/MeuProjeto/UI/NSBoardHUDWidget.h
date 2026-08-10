@@ -11,6 +11,7 @@ class UBorder;
 class UButton;
 class UCanvasPanel;
 class UImage;
+class USizeBox;
 class UProgressBar;
 class UTextBlock;
 class UNSCardWidget;
@@ -33,6 +34,10 @@ public:
     bool IsVisualTreeReady() const { return RootCanvas != nullptr && ArenaImage != nullptr; }
     bool IsMatchHudFactionPanelRemoved() const;
     bool IsRichInspectionVisible() const;
+    bool IsSpecializationChoiceVisible() const
+    { return PendingSpecializationInstanceId.IsValid(); }
+    void PrepareCouncilTargetPreviewForTest(FName DirectiveId)
+    { PendingCouncilDirectiveId = DirectiveId; }
 
 protected:
     virtual void NativeOnInitialized() override;
@@ -127,6 +132,10 @@ private:
     UPROPERTY(Transient) TObjectPtr<UTextBlock> StrategicSubtitle;
     UPROPERTY(Transient) TArray<TObjectPtr<UButton>> StrategicButtons;
     UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> StrategicButtonTexts;
+    UPROPERTY(Transient) TArray<TObjectPtr<USizeBox>> StrategicIconSizes;
+    UPROPERTY(Transient) TArray<TObjectPtr<UBorder>> StrategicIconFrames;
+    UPROPERTY(Transient) TArray<TObjectPtr<UImage>> StrategicIcons;
+    UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> StrategicIconLabels;
 
     UPROPERTY(Transient) TObjectPtr<UCanvasPanel> DeckSelectionLayer;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> DeckSelectionTitle;
@@ -147,4 +156,9 @@ private:
     FName PendingCouncilDirectiveId = NAME_None;
     TArray<FGuid> PendingCouncilTargets;
     FString CouncilStatusMessage;
+    int32 PendingSpecializationHandIndex = INDEX_NONE;
+    TWeakObjectPtr<ANSBoardUnit> PendingSpecializationUnit;
+    TArray<FName> PendingSpecializationIds;
+    FGuid PendingSpecializationInstanceId;
+    bool bSpecializationPanelMinimized = false;
 };

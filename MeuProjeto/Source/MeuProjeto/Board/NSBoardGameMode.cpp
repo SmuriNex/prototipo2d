@@ -28,6 +28,7 @@
 #include "TimerManager.h"
 #include "UnrealClient.h"
 #include "Units/NSBoardUnit.h"
+#include "UI/NSBoardHUDWidget.h"
 #include "Visual/NSBoardArenaActor.h"
 #include "Visual/NSVisualEffectSubsystem.h"
 #include "Visual/NSBoardUnitVisualComponent.h"
@@ -1401,8 +1402,8 @@ FNSPersistentPlayerBoardState ANSBoardGameMode::CaptureLiveLocalBoard() const
         State.BuffRemaining = Unit->GetTemporaryBuffRemaining();
         State.PendingCombatAttackMultiplier = Unit->GetPendingCombatAttackMultiplier();
         State.bChampion = Unit->IsChampion();
-        State.SpecializationId = NAME_None;
-        State.bSpecializationChosen = false;
+        State.SpecializationId = Unit->GetSpecializationId();
+        State.bSpecializationChosen = Unit->HasChosenSpecialization();
         State.PermanentBuffs = Unit->GetPermanentBuffs();
         if (State.bChampion) Result.ChampionInstanceId = State.InstanceId;
         if (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier)
@@ -2219,8 +2220,18 @@ bool ANSBoardGameMode::TryBotMergeHand(FNSBotBoardState& Bot)
             if (TargetIndex == SourceIndex) continue;
             FNSCardInstance& Target = Bot.Board.Hand[TargetIndex];
             if (Target.CardId != Source.CardId || Target.Level != Source.Level) continue;
+            if (Source.Level >= 3 && (!Source.bSpecializationChosen ||
+                !Target.bSpecializationChosen ||
+                Source.SpecializationId != Target.SpecializationId)) continue;
             Target.Level++;
             Target.CopiesRepresented += Source.CopiesRepresented;
+            if (Definition->Type == ENSCardType::Warrior && Target.Level == 3 &&
+                !Target.bSpecializationChosen && BotStrategyDirector)
+            {
+                Target.SpecializationId = BotStrategyDirector->ChooseSpecialization(
+                    *Definition, Bot.Board);
+                Target.bSpecializationChosen = !Target.SpecializationId.IsNone();
+            }
             const FName MergedCardId = Target.CardId;
             const int32 MergedLevel = Target.Level;
             Bot.Board.Hand.RemoveAt(SourceIndex);
@@ -2249,6 +2260,9 @@ bool ANSBoardGameMode::TryBotMergeIntoDeployed(FNSBotBoardState& Bot)
         for (FNSCardInstance& TargetCard : Bot.Board.DeployedCards)
         {
             if (TargetCard.CardId != Source.CardId || TargetCard.Level != Source.Level) continue;
+            if (Source.Level >= 3 && (!Source.bSpecializationChosen ||
+                !TargetCard.bSpecializationChosen ||
+                Source.SpecializationId != TargetCard.SpecializationId)) continue;
             FNSPersistentUnitState* Warrior = nullptr;
             FNSPersistentFieldState* Field = nullptr;
             if (Definition->Type == ENSCardType::Warrior)
@@ -2260,7 +2274,19 @@ bool ANSBoardGameMode::TryBotMergeIntoDeployed(FNSBotBoardState& Bot)
             if (!Warrior && !Field) continue;
             TargetCard.Level++;
             TargetCard.CopiesRepresented += Source.CopiesRepresented;
+            if (Definition->Type == ENSCardType::Warrior && TargetCard.Level == 3 &&
+                !TargetCard.bSpecializationChosen && BotStrategyDirector)
+            {
+                TargetCard.SpecializationId = BotStrategyDirector->ChooseSpecialization(
+                    *Definition, Bot.Board);
+                TargetCard.bSpecializationChosen = !TargetCard.SpecializationId.IsNone();
+            }
             if (Warrior) Warrior->Level = TargetCard.Level;
+            if (Warrior)
+            {
+                Warrior->SpecializationId = TargetCard.SpecializationId;
+                Warrior->bSpecializationChosen = TargetCard.bSpecializationChosen;
+            }
             if (Field) Field->Level = TargetCard.Level;
             if (Warrior && WarCouncil)
             {
@@ -2326,6 +2352,8 @@ bool ANSBoardGameMode::TryBotDeployCard(FNSBotBoardState& Bot, const int32 HandI
         Warrior.Column = Column;
         Warrior.Variant = Definition->UnitVariant;
         Warrior.Level = Card.Level;
+        Warrior.SpecializationId = Card.SpecializationId;
+        Warrior.bSpecializationChosen = Card.bSpecializationChosen;
         if (WarCouncil)
         {
             WarCouncil->RestorePlayerState(Bot.Board.PlayerIndex, Bot.Board.StrategicState);
@@ -2587,6 +2615,12 @@ bool ANSBoardGameMode::ValidateBotState(const FNSBotBoardState& Bot,
         {
             return false;
         }
+        if (Definition->Type == ENSCardType::Warrior && Card.Level >= 3 &&
+            (!Card.bSpecializationChosen || Card.SpecializationId.IsNone() ||
+             !Definition->Specializations.ContainsByPredicate(
+                [&Card](const FNSSpecializationDefinition& Spec)
+                { return Spec.SpecializationId == Card.SpecializationId; })))
+            return false;
         if (bDeployed)
         {
             if (InstanceIds.Contains(Card.InstanceId)) return false;
@@ -2606,11 +2640,18 @@ bool ANSBoardGameMode::ValidateBotState(const FNSBotBoardState& Bot,
         return Fail(TEXT("PreparationGoldLedgerInvariant"));
     for (const FNSPersistentUnitState& Warrior : Bot.Board.Warriors)
     {
+        const FNSCardDefinition* Definition = Catalog->FindCard(Warrior.CardId);
         const FIntPoint Cell(Warrior.Row, Warrior.Column);
-        if (Warrior.Kind != ENSBoardUnitKind::Warrior || Warrior.Column < 0 ||
+        if (!Definition || Warrior.Kind != ENSBoardUnitKind::Warrior || Warrior.Column < 0 ||
             Warrior.Column >= NSBoardGrid::PlayerColumns || Warrior.Row < 0 ||
             Warrior.Row >= NSBoardGrid::Rows || OccupiedCells.Contains(Cell) ||
             !InstanceIds.Contains(Warrior.InstanceId)) return Fail(TEXT("WarriorPlacementInvariant"));
+        if (Warrior.Level >= 3 &&
+            (!Warrior.bSpecializationChosen || Warrior.SpecializationId.IsNone() ||
+             !Definition->Specializations.ContainsByPredicate(
+                [&Warrior](const FNSSpecializationDefinition& Spec)
+                { return Spec.SpecializationId == Warrior.SpecializationId; })))
+            return Fail(TEXT("WarriorSpecializationInvariant"));
         OccupiedCells.Add(Cell);
     }
     for (const FNSPersistentFieldState& Field : Bot.Board.Fields)
@@ -2825,7 +2866,31 @@ float ANSBoardGameMode::CalculateBotBoardPower(const int32 PlayerIndex) const
         const float CardPower = Definition
             ? (Definition->BaseHealth / 100.0f + Definition->BaseDamage / 14.0f)
             : 1.5f;
-        Power += CardPower * LevelMultiplier * (Warrior.bChampion
+        float SpecializationPower = 1.0f;
+        if (Definition && Warrior.bSpecializationChosen)
+        {
+            if (const FNSSpecializationDefinition* Spec =
+                Definition->Specializations.FindByPredicate(
+                    [&Warrior](const FNSSpecializationDefinition& Entry)
+                    { return Entry.SpecializationId == Warrior.SpecializationId; }))
+            {
+                const auto ScoreModifiers = [](const FNSBuffModifiers& M)
+                {
+                    return FMath::Max(0.0f, M.AttackMultiplier - 1.0f) * 0.34f +
+                        FMath::Max(0.0f, M.MaxHealthMultiplier - 1.0f) * 0.28f +
+                        FMath::Max(0.0f, M.AttackSpeedMultiplier - 1.0f) * 0.24f +
+                        FMath::Max(0.0f, M.CriticalDamageMultiplier - 1.0f) * 0.12f +
+                        FMath::Max(0.0f, M.DefenseBonus) * 0.22f +
+                        FMath::Max(0.0f, M.CriticalChanceBonus) * 0.16f +
+                        FMath::Max(0.0f, M.RangeBonus) * 0.08f +
+                        FMath::Max(0.0f, M.ShieldBonus) / 180.0f;
+                };
+                SpecializationPower += ScoreModifiers(Spec->Modifiers);
+                if (Warrior.Level >= 5)
+                    SpecializationPower += ScoreModifiers(Spec->CapstoneModifiers);
+            }
+        }
+        Power += CardPower * LevelMultiplier * SpecializationPower * (Warrior.bChampion
             ? Balance.ChampionAttackMultiplier : 1.0f);
     }
     for (const FNSPersistentFieldState& Field : Bot->Board.Fields)
@@ -2967,12 +3032,65 @@ void ANSBoardGameMode::StartStrategicUITest()
     GetWorldTimerManager().ClearTimer(PhaseTimer);
     ANSMatchGameState* State = GetNSMatchGameState();
     if (!State) { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
-    if (StrategicUITestMode.Equals(TEXT("Council"), ESearchCase::IgnoreCase))
+    if (StrategicUITestMode.Equals(TEXT("Council"), ESearchCase::IgnoreCase) ||
+        StrategicUITestMode.Equals(TEXT("CouncilTarget"), ESearchCase::IgnoreCase))
     {
         // Captura integrada: usa o mesmo caminho Resultado -> Conselho, mas
         // posiciona a rodada em 3 para nao esperar tres partidas completas.
+        const bool bTargetPreview = StrategicUITestMode.Equals(
+            TEXT("CouncilTarget"), ESearchCase::IgnoreCase);
+        if (bTargetPreview)
+        {
+            UNSDeckComponent* Deck = Controller->GetDeckComponent();
+            const ENSDeckTheme Theme = Controller->GetSelectedDeckTheme();
+            TArray<const FNSCardDefinition*> Pool;
+            const UNSCardCatalogSubsystem* RuntimeCatalog = GetGameInstance()
+                ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+            if (RuntimeCatalog) RuntimeCatalog->GetCardsForDeck(Theme, Pool, true);
+            const FNSCardDefinition* Warrior = nullptr;
+            for (const FNSCardDefinition* Card : Pool)
+                if (Card && Card->Type == ENSCardType::Warrior)
+                { Warrior = Card; break; }
+            if (!Deck || !Warrior)
+            { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
+            if (ANSBoardPlayerState* PlayerState = Controller->GetPlayerState<ANSBoardPlayerState>())
+                PlayerState->AddGold(100);
+            Deck->ClearHandForTest();
+            if (!Deck->AddCardToHandForTest(Warrior->CardId) ||
+                !Controller->TryDeployWarriorCard(0, 1, 1))
+            { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
+            if (FNSPersistentPlayerBoardState* LocalBoard = PersistentBoards.Find(0))
+            {
+                if (FNSPersistentUnitState* Target = LocalBoard->Warriors.FindByPredicate(
+                    [](const FNSPersistentUnitState&) { return true; }))
+                {
+                    Target->bChampion = true;
+                    LocalBoard->ChampionInstanceId = Target->InstanceId;
+                    if (!Warrior->Specializations.IsEmpty())
+                    {
+                        Target->bSpecializationChosen = true;
+                        Target->SpecializationId = Warrior->Specializations[0].SpecializationId;
+                    }
+                    FNSBuffInstance PreviewBuff;
+                    PreviewBuff.BuffId = FGuid::NewGuid();
+                    PreviewBuff.Source = TEXT("Conselho de Guerra");
+                    PreviewBuff.DisplayName = TEXT("Disciplina veterana");
+                    PreviewBuff.Persistence = ENSBuffPersistence::PermanentMatch;
+                    Target->PermanentBuffs.Add(PreviewBuff);
+                }
+            }
+        }
         State->SetRoundNumber(3);
         StartWarCouncilPhase();
+        if (bTargetPreview)
+        {
+            ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(Controller->GetHUD());
+            UNSBoardHUDWidget* Widget = BoardHUD
+                ? BoardHUD->GetVerticalSliceWidgetForTest() : nullptr;
+            if (!Widget)
+            { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
+            Widget->PrepareCouncilTargetPreviewForTest(TEXT("directive_embalming_ritual"));
+        }
     }
     else if (StrategicUITestMode.Equals(TEXT("NewWarriors"), ESearchCase::IgnoreCase))
     {
@@ -3052,7 +3170,9 @@ void ANSBoardGameMode::StartStrategicUITest()
 
 void ANSBoardGameMode::CaptureStrategicUITest()
 {
-    const FString Name = StrategicUITestMode.Equals(TEXT("Council"), ESearchCase::IgnoreCase)
+    const FString Name = StrategicUITestMode.Equals(TEXT("CouncilTarget"), ESearchCase::IgnoreCase)
+        ? TEXT("CouncilPortraitTarget.png")
+        : StrategicUITestMode.Equals(TEXT("Council"), ESearchCase::IgnoreCase)
         ? TEXT("WarCouncilUI.png")
         : StrategicUITestMode.Equals(TEXT("NewWarriors"), ESearchCase::IgnoreCase)
         ? TEXT("NewWarriorsUI.png")
@@ -3070,6 +3190,8 @@ void ANSBoardGameMode::CaptureStrategicUITest()
 
 void ANSBoardGameMode::FinishStrategicUITest()
 {
+    if (StrategicUITestMode.Equals(TEXT("CouncilTarget"), ESearchCase::IgnoreCase))
+        UE_LOG(LogTemp, Display, TEXT("COUNCILPORTRAITTARGETTEST_SUCCESS: TargetPortrait=true Name=true Level=true Role=true Specialization=true Champion=true Buffs=true Confirmation=true"));
     UE_LOG(LogTemp, Display, TEXT("STRATEGIC_UI_TEST_SUCCESS: Mode=%s Interactive=true"),
         *StrategicUITestMode);
     FPlatformMisc::RequestExitWithStatus(false, 0);

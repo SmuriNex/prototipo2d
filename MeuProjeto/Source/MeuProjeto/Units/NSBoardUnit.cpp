@@ -644,6 +644,14 @@ void ANSBoardUnit::InitializeUnit(const ENSBoardUnitKind NewKind, const ENSBoard
             if (const FNSCardDefinition* Definition = Catalog->FindCard(CardId))
             {
                 CombatRole = Definition->CombatRole;
+                if (bNewSpecializationChosen && NewLevel >= 3 &&
+                    Definition->Specializations.ContainsByPredicate(
+                        [NewSpecializationId](const FNSSpecializationDefinition& Spec)
+                        { return Spec.SpecializationId == NewSpecializationId; }))
+                {
+                    SpecializationId = NewSpecializationId;
+                    bSpecializationChosen = true;
+                }
             }
         }
     }
@@ -665,7 +673,7 @@ void ANSBoardUnit::InitializeUnit(const ENSBoardUnitKind NewKind, const ENSBoard
     }
     VisualRow = static_cast<float>(GridRow);
     VisualColumn = static_cast<float>(GridColumn);
-    ConfigureStats();
+    RebuildPermanentModifiers();
     Health = MaxHealth;
     bAlive = true;
     bInCombat = false;
@@ -684,7 +692,7 @@ bool ANSBoardUnit::UpgradeToLevel(const int32 NewLevel)
         return false;
     }
     UnitLevel = NewLevel;
-    ConfigureStats();
+    RebuildPermanentModifiers();
     Health = MaxHealth;
     bAlive = true;
     if (VisualComponent) VisualComponent->RefreshDefinition();
@@ -695,14 +703,28 @@ bool ANSBoardUnit::UpgradeToLevel(const int32 NewLevel)
 
 bool ANSBoardUnit::ChooseSpecialization(const FName NewSpecializationId)
 {
-    return false;
+    if (Kind != ENSBoardUnitKind::Warrior || UnitLevel < 3 ||
+        bSpecializationChosen || NewSpecializationId.IsNone()) return false;
+    const UGameInstance* GameInstance = GetGameInstance();
+    const UNSCardCatalogSubsystem* Catalog = GameInstance
+        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(CardId) : nullptr;
+    if (!Definition || !Definition->Specializations.ContainsByPredicate(
+        [NewSpecializationId](const FNSSpecializationDefinition& Spec)
+        { return Spec.SpecializationId == NewSpecializationId; })) return false;
+    SpecializationId = NewSpecializationId;
+    bSpecializationChosen = true;
+    RebuildPermanentModifiers();
+    return true;
 }
 
 void ANSBoardUnit::RestoreLevelForTransaction(const int32 PreviousLevel)
 {
     UnitLevel = FMath::Clamp(PreviousLevel, 1, 5);
-    ConfigureStats();
-    Health = FMath::Min(Health, MaxHealth);
+    // Uma fusao que falha depois de aplicar temporariamente o NV5 precisa
+    // retirar tambem o Capstone. Reconfigurar apenas os atributos-base deixava
+    // os multiplicadores permanentes do ramo presos na unidade.
+    RebuildPermanentModifiers();
 }
 
 void ANSBoardUnit::SetGridCell(const int32 NewRow, const int32 NewColumn)
@@ -1350,6 +1372,35 @@ void ANSBoardUnit::RebuildPermanentModifiers()
         PermanentFieldDamageMultiplier *= FMath::Pow(FMath::Max(0.1f,
             Buff.Modifiers.FieldDamageMultiplier), Stacks);
     }
+    if (bSpecializationChosen)
+    {
+        const UGameInstance* GameInstance = GetGameInstance();
+        const UNSCardCatalogSubsystem* Catalog = GameInstance
+            ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+        const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(CardId) : nullptr;
+        const FNSSpecializationDefinition* Spec = Definition
+            ? Definition->Specializations.FindByPredicate(
+                [this](const FNSSpecializationDefinition& Entry)
+                { return Entry.SpecializationId == SpecializationId; }) : nullptr;
+        auto ApplyModifiers = [this](const FNSBuffModifiers& M)
+        {
+            PermanentAttackMultiplier *= FMath::Max(0.1f, M.AttackMultiplier);
+            PermanentDefenseBonus += M.DefenseBonus;
+            PermanentHealthMultiplier *= FMath::Max(0.1f, M.MaxHealthMultiplier);
+            PermanentMoveMultiplier *= FMath::Max(0.1f, M.MoveSpeedMultiplier);
+            PermanentAttackSpeedMultiplier *= FMath::Max(0.1f, M.AttackSpeedMultiplier);
+            PermanentRangeBonus += M.RangeBonus;
+            PermanentCritChanceBonus += M.CriticalChanceBonus;
+            PermanentCritDamageMultiplier *= FMath::Max(0.1f, M.CriticalDamageMultiplier);
+            PermanentShieldBonus += M.ShieldBonus;
+            PermanentFieldDamageMultiplier *= FMath::Max(0.1f, M.FieldDamageMultiplier);
+        };
+        if (Spec)
+        {
+            ApplyModifiers(Spec->Modifiers);
+            if (UnitLevel >= 5) ApplyModifiers(Spec->CapstoneModifiers);
+        }
+    }
     ConfigureStats();
     Health = FMath::Clamp(MaxHealth * PreviousRatio, 0.0f, MaxHealth);
     Shield = FMath::Max(Shield, PermanentShieldBonus);
@@ -1490,6 +1541,12 @@ float ANSBoardUnit::GetAbilityParameter(const FName Parameter, const float Fallb
     {
         return Fallback;
     }
+    if (bSpecializationChosen)
+        if (const FNSSpecializationDefinition* Spec = Definition->Specializations.FindByPredicate(
+            [this](const FNSSpecializationDefinition& Entry)
+            { return Entry.SpecializationId == SpecializationId; }))
+            if (const float* SpecializedValue = Spec->AbilityParameters.Find(Parameter))
+                return *SpecializedValue;
     const float* Value = Definition->AbilityParameters.Find(Parameter);
     return Value ? *Value : Fallback;
 }

@@ -1,5 +1,13 @@
 # Sprites e animações
 
+## Estado vigente após quatro facções
+
+O catálogo ativo possui 44 identidades (40 Guerreiros + 4 soldados-base), 176 PaperSprites, 88 PaperFlipbooks e 16 Campos. Números antigos de 22/88/44 abaixo são históricos.
+
+O soldado-base Vapor usa `Units_Steam_Animation_StyleLocked_V4.png`, que preserva escudo e chave nos dois frames de Idle e Walk. Os Campos da Távola usam `Fields_RoundTable_StyleLocked_V4.png`; o Estandarte é contínuo e os brilhos separados da Pedra de Excalibur permanecem intencionais.
+
+A auditoria compara área alfa, bounding box, centroide, componentes, histograma e silhueta espacial, registra SHA-256 e confirma no runtime a cadeia PNG → UTexture2D → FNSVisualRegion → UNSUnitVisualWidget.
+
 ## Direção visual vigente
 
 O protótipo usa personagens 2D simples, com contorno escuro, cores chapadas e poucos detalhes. A prioridade é leitura rápida, silhueta reconhecível e baixo custo de produção. As arenas V4 seguem a mesma linguagem; versões anteriores foram preservadas.

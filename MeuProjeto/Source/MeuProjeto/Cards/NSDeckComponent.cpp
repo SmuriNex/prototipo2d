@@ -146,6 +146,15 @@ bool UNSDeckComponent::CanMergeInstances(const FNSCardInstance& Source,
     if (!Definition || Definition->Type == ENSCardType::Support ||
         Source.CardId != Target.CardId || Source.Level != Target.Level ||
         Target.Level >= Definition->MaxLevel) return false;
+    // Ao chegar ao NV3 o caminho torna-se parte da identidade da instancia.
+    // NV3 sem decisao nao avanca; caminhos diferentes nunca se fundem.
+    if (Source.Level >= 3)
+    {
+        if (!Source.bSpecializationChosen || !Target.bSpecializationChosen ||
+            Source.SpecializationId.IsNone() ||
+            Source.SpecializationId != Target.SpecializationId)
+            return false;
+    }
     return true;
 }
 
@@ -224,21 +233,40 @@ bool UNSDeckComponent::MergeHandCardIntoDeployed(const int32 SourceIndex,
 bool UNSDeckComponent::IsValidSpecialization(const FNSCardInstance& Card,
     const FName SpecializationId) const
 {
-    return false;
+    if (Card.Level < 3 || Card.bSpecializationChosen || SpecializationId.IsNone())
+        return false;
+    const FNSCardDefinition* Definition = GetCardDefinition(Card);
+    return Definition && Definition->Type == ENSCardType::Warrior &&
+        Definition->Specializations.Num() == 2 &&
+        Definition->Specializations.ContainsByPredicate(
+            [SpecializationId](const FNSSpecializationDefinition& Spec)
+            { return Spec.SpecializationId == SpecializationId; });
 }
 
 bool UNSDeckComponent::ChooseHandSpecialization(const int32 HandIndex,
     const FName SpecializationId, FNSCardInstance& OutCard)
 {
     OutCard = FNSCardInstance();
-    return false;
+    if (!Hand.IsValidIndex(HandIndex) ||
+        !IsValidSpecialization(Hand[HandIndex], SpecializationId)) return false;
+    Hand[HandIndex].SpecializationId = SpecializationId;
+    Hand[HandIndex].bSpecializationChosen = true;
+    OutCard = Hand[HandIndex];
+    return true;
 }
 
 bool UNSDeckComponent::ChooseDeployedSpecialization(const FGuid& InstanceId,
     const FName SpecializationId, FNSCardInstance& OutCard)
 {
     OutCard = FNSCardInstance();
-    return false;
+    FNSCardInstance* Card = DeployedCards.FindByPredicate(
+        [InstanceId](const FNSCardInstance& Entry)
+        { return Entry.InstanceId == InstanceId; });
+    if (!Card || !IsValidSpecialization(*Card, SpecializationId)) return false;
+    Card->SpecializationId = SpecializationId;
+    Card->bSpecializationChosen = true;
+    OutCard = *Card;
+    return true;
 }
 
 bool UNSDeckComponent::RemoveDeployedCardForSale(const FGuid& InstanceId,
@@ -655,7 +683,17 @@ bool UNSDeckComponent::RunAutomatedEvolutionRulesTest()
         }
     };
     BuildCopies(WarriorCopy, 16);
-    bool bWarrior = true; for (int32 Level = 1; Level <= 4; ++Level) bWarrior &= MergeLevel(Level);
+    bool bWarrior = MergeLevel(1) && MergeLevel(2);
+    const FNSCardDefinition* WarriorDefinition = GetCardDefinition(WarriorCopy);
+    const FName TestBranch = WarriorDefinition && !WarriorDefinition->Specializations.IsEmpty()
+        ? WarriorDefinition->Specializations[0].SpecializationId : NAME_None;
+    for (int32 Index = 0; bWarrior && Index < Hand.Num(); ++Index)
+    {
+        FNSCardInstance Chosen;
+        bWarrior &= Hand[Index].Level == 3 &&
+            ChooseHandSpecialization(Index, TestBranch, Chosen);
+    }
+    bWarrior &= MergeLevel(3) && MergeLevel(4);
     bWarrior &= Hand.Num() == 1 && Hand[0].Level == 5 && Hand[0].CopiesRepresented == 16;
     BuildCopies(FieldCopy, 4);
     bool bField = MergeLevel(1) && MergeLevel(2) && Hand.Num() == 1 && Hand[0].Level == 3;

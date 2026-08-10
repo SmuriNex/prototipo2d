@@ -350,15 +350,53 @@ bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardU
 bool UNSCardActionComponent::TryChooseHandSpecialization(const int32 HandIndex,
     const FName SpecializationId, FString& OutMessage)
 {
-    OutMessage = TEXT("Especializacoes foram removidas do prototipo atual");
-    return false;
+    const ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (!Deck || !MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+    { OutMessage = TEXT("Escolha a especializacao durante a PREPARACAO"); return false; }
+    FNSCardInstance Updated;
+    if (!Deck->ChooseHandSpecialization(HandIndex, SpecializationId, Updated))
+    { OutMessage = TEXT("Caminho invalido, ja escolhido ou Guerreiro abaixo do NV3"); return false; }
+    const FNSCardDefinition* Definition = Deck->GetCardDefinition(Updated);
+    const FNSSpecializationDefinition* Spec = Definition
+        ? Definition->Specializations.FindByPredicate(
+            [SpecializationId](const FNSSpecializationDefinition& Entry)
+            { return Entry.SpecializationId == SpecializationId; }) : nullptr;
+    OutMessage = FString::Printf(TEXT("%s escolheu %s | escolha permanente"),
+        Definition ? *Definition->DisplayName : *Updated.CardId.ToString(),
+        Spec ? *Spec->DisplayName : *SpecializationId.ToString());
+    UE_LOG(LogTemp, Display, TEXT("SPECIALIZATION_HAND_CHOICE_SUCCESS: Card=%s Branch=%s Level=%d"),
+        *Updated.CardId.ToString(), *SpecializationId.ToString(), Updated.Level);
+    return true;
 }
 
 bool UNSCardActionComponent::TryChooseUnitSpecialization(ANSBoardUnit* Unit,
     const FName SpecializationId, FString& OutMessage)
 {
-    OutMessage = TEXT("Especializacoes foram removidas do prototipo atual");
-    return false;
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (!Deck || !Unit || Unit->GetUnitTeam() != ENSBoardUnitTeam::Player ||
+        !MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+    { OutMessage = TEXT("Escolha um Guerreiro seu durante a PREPARACAO"); return false; }
+    FNSCardInstance Updated;
+    if (!Deck->ChooseDeployedSpecialization(Unit->GetSourceCardInstanceId(),
+        SpecializationId, Updated))
+    { OutMessage = TEXT("Caminho invalido, ja escolhido ou Guerreiro abaixo do NV3"); return false; }
+    if (!Unit->ChooseSpecialization(SpecializationId))
+    { OutMessage = TEXT("A unidade recusou a especializacao"); return false; }
+    if (Mode) Mode->RefreshLocalPersistentBoardState();
+    const FNSCardDefinition* Definition = Deck->GetCardDefinition(Updated);
+    const FNSSpecializationDefinition* Spec = Definition
+        ? Definition->Specializations.FindByPredicate(
+            [SpecializationId](const FNSSpecializationDefinition& Entry)
+            { return Entry.SpecializationId == SpecializationId; }) : nullptr;
+    OutMessage = FString::Printf(TEXT("%s escolheu %s | escolha permanente"),
+        Definition ? *Definition->DisplayName : *Updated.CardId.ToString(),
+        Spec ? *Spec->DisplayName : *SpecializationId.ToString());
+    UE_LOG(LogTemp, Display, TEXT("SPECIALIZATION_UNIT_CHOICE_SUCCESS: Card=%s Branch=%s Level=%d"),
+        *Updated.CardId.ToString(), *SpecializationId.ToString(), Updated.Level);
+    return true;
 }
 
 bool UNSCardActionComponent::TryMergeIntoField(const int32 SourceIndex, ANSBoardField* TargetField,

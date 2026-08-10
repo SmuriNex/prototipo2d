@@ -15,7 +15,12 @@
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Image.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
 #include "Components/ProgressBar.h"
+#include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Core/NSBoardPlayerState.h"
 #include "Core/NSMatchGameState.h"
@@ -346,17 +351,56 @@ void UNSBoardHUDWidget::BuildGameLayer()
     {
         UButton* Button = NSBoardUMG::Add<UButton>(WidgetTree, GameLayer,
             *FString::Printf(TEXT("StrategicChoice%d"), Index), 103);
+        UHorizontalBox* ChoiceRow = WidgetTree->ConstructWidget<UHorizontalBox>(
+            UHorizontalBox::StaticClass(), *FString::Printf(TEXT("StrategicChoiceRow%d"), Index));
+        USizeBox* IconSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
+            *FString::Printf(TEXT("StrategicIconSize%d"), Index));
+        IconSize->SetWidthOverride(66.0f);
+        IconSize->SetHeightOverride(66.0f);
+        UBorder* IconFrame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(),
+            *FString::Printf(TEXT("StrategicIconFrame%d"), Index));
+        IconFrame->SetPadding(FMargin(3.0f));
+        UOverlay* IconOverlay = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(),
+            *FString::Printf(TEXT("StrategicIconOverlay%d"), Index));
+        UImage* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(),
+            *FString::Printf(TEXT("StrategicIcon%d"), Index));
+        UTextBlock* IconLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(),
+            *FString::Printf(TEXT("StrategicIconLabel%d"), Index));
+        IconLabel->SetJustification(ETextJustify::Center);
+        IconLabel->SetColorAndOpacity(FSlateColor(FLinearColor(0.96f, 0.84f, 0.40f)));
+        IconLabel->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
+        IconOverlay->AddChildToOverlay(Icon);
+        if (UOverlaySlot* LabelSlot = IconOverlay->AddChildToOverlay(IconLabel))
+        {
+            LabelSlot->SetHorizontalAlignment(HAlign_Center);
+            LabelSlot->SetVerticalAlignment(VAlign_Center);
+        }
+        IconFrame->SetContent(IconOverlay);
+        IconSize->AddChild(IconFrame);
+        if (UHorizontalBoxSlot* IconSlot = ChoiceRow->AddChildToHorizontalBox(IconSize))
+            IconSlot->SetPadding(FMargin(7.0f));
         UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(
             UTextBlock::StaticClass(), *FString::Printf(TEXT("StrategicChoiceText%d"), Index));
         Label->SetJustification(ETextJustify::Center);
         Label->SetAutoWrapText(true);
         Label->SetColorAndOpacity(FSlateColor(FLinearColor(0.94f, 0.93f, 0.84f)));
         Label->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 10));
-        Button->SetContent(Label);
+        if (UHorizontalBoxSlot* LabelSlot = ChoiceRow->AddChildToHorizontalBox(Label))
+        {
+            LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+            LabelSlot->SetPadding(FMargin(5.0f, 5.0f, 9.0f, 5.0f));
+            LabelSlot->SetVerticalAlignment(VAlign_Center);
+        }
+        Button->SetContent(ChoiceRow);
         Button->SetBackgroundColor(FLinearColor(0.12f, 0.18f, 0.21f, 1.0f));
         Button->SetVisibility(ESlateVisibility::Collapsed);
         StrategicButtons.Add(Button);
         StrategicButtonTexts.Add(Label);
+        StrategicIconSizes.Add(IconSize);
+        StrategicIconFrames.Add(IconFrame);
+        StrategicIcons.Add(Icon);
+        StrategicIconLabels.Add(IconLabel);
+        IconSize->SetVisibility(ESlateVisibility::Collapsed);
     }
     StrategicButtons[0]->OnClicked.AddDynamic(this, &UNSBoardHUDWidget::OnStrategicChoice0);
     StrategicButtons[1]->OnClicked.AddDynamic(this, &UNSBoardHUDWidget::OnStrategicChoice1);
@@ -464,6 +508,12 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
 {
     for (UButton* Button : StrategicButtons)
         if (Button) Button->SetVisibility(ESlateVisibility::Collapsed);
+    for (int32 Index = 0; Index < StrategicIconSizes.Num(); ++Index)
+    {
+        StrategicIconSizes[Index]->SetVisibility(ESlateVisibility::Collapsed);
+        StrategicIcons[Index]->SetVisibility(ESlateVisibility::Collapsed);
+        StrategicIconLabels[Index]->SetVisibility(ESlateVisibility::HitTestInvisible);
+    }
     if (StrategicBackdrop) StrategicBackdrop->SetVisibility(ESlateVisibility::Collapsed);
     if (StrategicModalPanel) StrategicModalPanel->SetVisibility(ESlateVisibility::Collapsed);
     if (StrategicTitle) StrategicTitle->SetVisibility(ESlateVisibility::Collapsed);
@@ -560,10 +610,15 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
             const float TargetGap = 10.0f * Scale;
             const int32 Columns = PendingCouncilTargets.Num() > 4 ? 4 : FMath::Max(1, PendingCouncilTargets.Num());
             const int32 VisibleTargetCount = FMath::Min(7, PendingCouncilTargets.Num());
-            const float TargetWidth = (ContentWidth - TargetGap * (Columns - 1)) / Columns;
-            const float TargetHeight = FMath::Max(58.0f * Scale,
+            const float TargetGridWidth = FMath::Min(ContentWidth,
+                Columns * 250.0f * Scale + TargetGap * (Columns - 1));
+            const float TargetWidth = FMath::Min(250.0f * Scale,
+                (TargetGridWidth - TargetGap * (Columns - 1)) / Columns);
+            const float TargetHeight = FMath::Clamp(
                 (ModalSize.Y - ContentTop - FooterHeight - 30.0f * Scale) /
-                    static_cast<float>(VisibleTargetCount > Columns ? 2 : 1));
+                    static_cast<float>(VisibleTargetCount > Columns ? 2 : 1),
+                112.0f * Scale, 176.0f * Scale);
+            const float TargetGridX = HorizontalPadding + (ContentWidth - TargetGridWidth) * 0.5f;
             const FNSPersistentPlayerBoardState* Board = Mode->GetPersistentBoards().Find(0);
             for (int32 Index = 0; Index < VisibleTargetCount; ++Index)
             {
@@ -575,17 +630,68 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
                     ? Controller->GetDeckComponent()->GetCardDefinition(Unit->CardId) : nullptr;
                 const FString TargetName = Definition ? Definition->DisplayName
                     : (Unit ? Unit->CardId.ToString() : TEXT("Guerreiro"));
+                FString Role = TEXT("VERSATIL");
+                if (Definition)
+                {
+                    switch (Definition->CombatRole)
+                    {
+                    case ENSCombatRole::Tank: Role = TEXT("TANQUE"); break;
+                    case ENSCombatRole::Assassin: Role = TEXT("ASSASSINO"); break;
+                    case ENSCombatRole::Ranged: Role = TEXT("DISTANCIA"); break;
+                    case ENSCombatRole::Bruiser: Role = TEXT("BRIGAO"); break;
+                    case ENSCombatRole::Support: Role = TEXT("SUPORTE"); break;
+                    case ENSCombatRole::Disruptor: Role = TEXT("CONTROLE"); break;
+                    case ENSCombatRole::AntiTank: Role = TEXT("ANTI-TANQUE"); break;
+                    default: break;
+                    }
+                }
+                FString Specialization = TEXT("SEM ESPECIALIZACAO");
+                if (Unit && Unit->bSpecializationChosen)
+                {
+                    Specialization = Unit->SpecializationId.ToString();
+                    if (Definition)
+                        if (const FNSSpecializationDefinition* Spec = Definition->Specializations.FindByPredicate(
+                            [Unit](const FNSSpecializationDefinition& Entry)
+                            { return Entry.SpecializationId == Unit->SpecializationId; }))
+                            Specialization = Spec->DisplayName;
+                }
+                StrategicIconSizes[Index]->SetVisibility(ESlateVisibility::HitTestInvisible);
+                StrategicIconFrames[Index]->SetBrush(FSlateRoundedBoxBrush(
+                    FLinearColor(0.025f, 0.075f, 0.080f, 1.0f), 7.0f,
+                    Unit && Unit->bChampion ? FLinearColor(0.98f, 0.74f, 0.22f)
+                        : FLinearColor(0.30f, 0.80f, 0.72f), 1.2f));
+                StrategicIconLabels[Index]->SetText(FText::FromString(Unit && Unit->bChampion
+                    ? TEXT("CAMPEAO") : TEXT("ALVO")));
+                if (Definition)
+                {
+                    const UNSVisualCatalogSubsystem* VisualCatalog = GetGameInstance()
+                        ? GetGameInstance()->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
+                    if (VisualCatalog)
+                    {
+                        const FNSVisualRegion& Region = VisualCatalog->GetCardVisual(
+                            Definition->VisualId, Definition->Type, Definition->Deck,
+                            Definition->UnitVariant);
+                        if (Region.Texture && !Region.bFallback)
+                        {
+                            NSVisualBrush::ApplyRegion(StrategicIcons[Index], Region);
+                            StrategicIcons[Index]->SetVisibility(ESlateVisibility::HitTestInvisible);
+                            StrategicIconLabels[Index]->SetVisibility(ESlateVisibility::Collapsed);
+                        }
+                    }
+                }
                 StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
-                    TEXT("%s\nNV %d  |  LINHA %d  POS %d%s\n\nCONFIRMAR ALVO"),
+                    TEXT("%s\n%s  |  NV %d  |  LINHA %d  POS %d%s\n%s  |  EFEITOS %d\n\nCONFIRMAR ALVO"),
                     *TargetName,
-                    Unit ? Unit->Level : 1, Unit ? Unit->Row + 1 : 0, Unit ? Unit->Column + 1 : 0,
-                    Unit && Unit->bChampion ? TEXT("  |  CAMPEAO") : TEXT(""))));
+                    *Role, Unit ? Unit->Level : 1, Unit ? Unit->Row + 1 : 0,
+                    Unit ? Unit->Column + 1 : 0,
+                    Unit && Unit->bChampion ? TEXT("  |  CAMPEAO") : TEXT(""),
+                    *Specialization, Unit ? Unit->PermanentBuffs.Num() : 0)));
                 StrategicButtonTexts[Index]->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
                     FMath::RoundToInt(8.5f * Scale)));
                 StrategicButtons[Index]->SetIsEnabled(true);
                 StrategicButtons[Index]->SetBackgroundColor(FLinearColor(0.055f, 0.20f, 0.19f, 1.0f));
                 NSBoardUMG::Place(StrategicButtons[Index], ModalOrigin + FVector2D(
-                    HorizontalPadding + (Index % Columns) * (TargetWidth + TargetGap),
+                    TargetGridX + (Index % Columns) * (TargetWidth + TargetGap),
                     ContentTop + (Index / Columns) * (TargetHeight + TargetGap)),
                     FVector2D(TargetWidth, TargetHeight));
                 StrategicButtons[Index]->SetVisibility(ESlateVisibility::Visible);
@@ -620,9 +726,35 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
             const FString Scope = Option.bRequiresWarriorTarget
                 ? TEXT("ALVO: GUERREIRO IMPLANTADO")
                 : (Option.FactionId.IsNone() ? TEXT("EFEITO GLOBAL") : TEXT("DIRETIVA DA FACCAO"));
+            const float Primary = Option.TierPrimaryValues.IsValidIndex(NextTier - 1)
+                ? Option.TierPrimaryValues[NextTier - 1] : 0.0f;
+            const float Secondary = Option.TierSecondaryValues.IsValidIndex(NextTier - 1)
+                ? Option.TierSecondaryValues[NextTier - 1] : 0.0f;
+            const auto FormatDirectiveValue = [](const float Value)
+            {
+                return FMath::Abs(Value) <= 1.0f
+                    ? FString::Printf(TEXT("%.0f%%"), Value * 100.0f)
+                    : FString::Printf(TEXT("%.0f"), Value);
+            };
+            const FString Values = (FMath::Abs(Primary) > KINDA_SMALL_NUMBER ||
+                FMath::Abs(Secondary) > KINDA_SMALL_NUMBER)
+                ? FString::Printf(TEXT("VALORES DO TIER: %s  |  %s"),
+                    *FormatDirectiveValue(Primary), *FormatDirectiveValue(Secondary))
+                : TEXT("EFEITO DEFINIDO PELA DIRETIVA");
+            StrategicIconSizes[Index]->SetVisibility(ESlateVisibility::HitTestInvisible);
+            const FLinearColor IconAccent = Option.bRequiresWarriorTarget
+                ? FLinearColor(0.72f, 0.42f, 0.92f)
+                : (Option.FactionId.IsNone() ? FLinearColor(0.24f, 0.78f, 0.82f)
+                    : CouncilAccent);
+            StrategicIconFrames[Index]->SetBrush(FSlateRoundedBoxBrush(
+                FLinearColor(IconAccent.R * 0.14f, IconAccent.G * 0.14f,
+                    IconAccent.B * 0.14f, 1.0f), 7.0f, IconAccent, 1.2f));
+            StrategicIconLabels[Index]->SetText(FText::FromString(
+                Option.bRequiresWarriorTarget ? TEXT("ALVO")
+                    : (Option.FactionId.IsNone() ? TEXT("GLOBAL") : TEXT("FACCAO"))));
             StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
-                TEXT("%s\n\n%s\n\nTIER %d/%d  |  %s\n\n%s"), *Option.DisplayName,
-                *Option.Description, NextTier, Option.MaximumTier, *Scope,
+                TEXT("%s\n\n%s\n\nTIER %d/%d  |  %s\n%s\n\n%s"), *Option.DisplayName,
+                *Option.Description, NextTier, Option.MaximumTier, *Scope, *Values,
                 Option.bRequiresWarriorTarget ? TEXT("CLIQUE E ESCOLHA O ALVO") : TEXT("CLIQUE PARA CONFIRMAR"))));
             StrategicButtonTexts[Index]->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
                 FMath::RoundToInt(9.0f * Scale)));
@@ -756,11 +888,6 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
     }
     if (Phase == ENSMatchPhase::Preparation)
     {
-        return;
-    }
-#if 0 // Especializacoes removidas do prototipo atual.
-    if (Phase == ENSMatchPhase::Preparation)
-    {
         PendingSpecializationHandIndex = INDEX_NONE;
         PendingSpecializationUnit.Reset();
         PendingSpecializationIds.Reset();
@@ -833,10 +960,19 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
             const int32 Attack = FMath::RoundToInt((Spec.Modifiers.AttackMultiplier - 1.0f) * 100.0f);
             const int32 Health = FMath::RoundToInt((Spec.Modifiers.MaxHealthMultiplier - 1.0f) * 100.0f);
             const int32 Speed = FMath::RoundToInt((Spec.Modifiers.AttackSpeedMultiplier - 1.0f) * 100.0f);
+            const int32 CapAttack = FMath::RoundToInt(
+                (Spec.CapstoneModifiers.AttackMultiplier - 1.0f) * 100.0f);
+            const int32 CapHealth = FMath::RoundToInt(
+                (Spec.CapstoneModifiers.MaxHealthMultiplier - 1.0f) * 100.0f);
+            const int32 CapSpeed = FMath::RoundToInt(
+                (Spec.CapstoneModifiers.AttackSpeedMultiplier - 1.0f) * 100.0f);
             StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
-                TEXT("%s\n\n%s\n\nATAQUE %+d%%   VIDA %+d%%   VEL. ATAQUE %+d%%\n\nCAPSTONE NV5\n%s"),
+                TEXT("%s\n\n%s\n\nATAQUE %+d%%   VIDA %+d%%   VEL. ATAQUE %+d%%\nDEFESA +%.1f   ESCUDO +%.0f   ALCANCE +%.2f   CRIT +%.0f%%\n\nPODER MAXIMO NV5\n%s\nATQ %+d%%   VIDA %+d%%   VEL %+d%%   ESCUDO +%.0f"),
                 *Spec.DisplayName, *Spec.Description, Attack, Health, Speed,
-                *Spec.CapstoneDescription)));
+                Spec.Modifiers.DefenseBonus, Spec.Modifiers.ShieldBonus,
+                Spec.Modifiers.RangeBonus, Spec.Modifiers.CriticalChanceBonus * 100.0f,
+                *Spec.CapstoneDescription, CapAttack, CapHealth, CapSpeed,
+                Spec.CapstoneModifiers.ShieldBonus)));
             StrategicButtons[Index]->SetBackgroundColor(Index == 0
                 ? FLinearColor(0.30f, 0.19f, 0.07f, 1.0f)
                 : FLinearColor(0.08f, 0.22f, 0.26f, 1.0f));
@@ -856,7 +992,6 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
         StrategicButtons[2]->SetVisibility(ESlateVisibility::Visible);
         return;
     }
-#endif
 }
 
 void UNSBoardHUDWidget::HandleStrategicChoice(const int32 Index)
@@ -867,6 +1002,39 @@ void UNSBoardHUDWidget::HandleStrategicChoice(const int32 Index)
     if (State->GetMatchPhase() == ENSMatchPhase::Resolution)
     {
         if (Index == 7) bCombatSummaryExpanded = !bCombatSummaryExpanded;
+        return;
+    }
+    if (State->GetMatchPhase() == ENSMatchPhase::Preparation &&
+        PendingSpecializationInstanceId.IsValid())
+    {
+        if (bSpecializationPanelMinimized)
+        {
+            if (Index == 0) bSpecializationPanelMinimized = false;
+            return;
+        }
+        if (Index == 2)
+        {
+            bSpecializationPanelMinimized = true;
+            return;
+        }
+        if (!PendingSpecializationIds.IsValidIndex(Index)) return;
+        FString Message;
+        bool bChosen = false;
+        if (PendingSpecializationHandIndex != INDEX_NONE)
+            bChosen = Controller->GetCardActionComponent()->TryChooseHandSpecialization(
+                PendingSpecializationHandIndex, PendingSpecializationIds[Index], Message);
+        else if (PendingSpecializationUnit.IsValid())
+            bChosen = Controller->GetCardActionComponent()->TryChooseUnitSpecialization(
+                PendingSpecializationUnit.Get(), PendingSpecializationIds[Index], Message);
+        CouncilStatusMessage = Message;
+        if (bChosen)
+        {
+            PendingSpecializationInstanceId.Invalidate();
+            PendingSpecializationHandIndex = INDEX_NONE;
+            PendingSpecializationUnit.Reset();
+            PendingSpecializationIds.Reset();
+            bSpecializationPanelMinimized = false;
+        }
         return;
     }
     if (State->GetMatchPhase() != ENSMatchPhase::WarCouncil) return;
@@ -1788,9 +1956,6 @@ void UNSBoardHUDWidget::RefreshInformationRail(const FNSBoardScreenLayout& Layou
 void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
     ANSBoardPlayerController* Controller)
 {
-    NSBoardUMG::Place(BasePanel, Layout.BaseBox);
-    NSBoardUMG::Place(BaseText, Layout.BaseBox.Min + FVector2D(2.0f, Layout.BaseBox.GetSize().Y * 0.66f),
-        FVector2D(Layout.BaseBox.GetSize().X - 4.0f, Layout.BaseBox.GetSize().Y * 0.31f));
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     UNSBaseProgressionComponent* Base = Mode ? Mode->GetBaseProgression() : nullptr;
     const int32 Level = Mode ? Mode->GetPresentedBaseLevel() : (Base ? Base->GetLevel() : 1);
@@ -1810,6 +1975,20 @@ void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
     float MouseY = -1.0f;
     Controller->GetMousePosition(MouseX, MouseY);
     const bool bHovered = Layout.BaseBox.IsInside(FVector2D(MouseX, MouseY) / CurrentViewportScale);
+    const bool bConfirming = Controller->IsBaseUpgradeConfirmationPending();
+    const float TooltipWidth = FMath::Clamp(Layout.ArenaBox.GetSize().X * 0.19f,
+        190.0f * Layout.PixelScale, 286.0f * Layout.PixelScale);
+    const float TooltipHeight = 76.0f * Layout.PixelScale;
+    const FVector2D TooltipOrigin(
+        FMath::Min(Layout.BaseBox.Max.X + 8.0f * Layout.PixelScale,
+            Layout.ArenaBox.Max.X - TooltipWidth - 8.0f * Layout.PixelScale),
+        FMath::Clamp(Layout.BaseBox.Min.Y + Layout.BaseBox.GetSize().Y * 0.5f - TooltipHeight * 0.5f,
+            Layout.ArenaBox.Min.Y + 8.0f * Layout.PixelScale,
+            Layout.ArenaBox.Max.Y - TooltipHeight - 8.0f * Layout.PixelScale));
+    NSBoardUMG::Place(BasePanel, TooltipOrigin, FVector2D(TooltipWidth, TooltipHeight));
+    NSBoardUMG::Place(BaseText, TooltipOrigin + FVector2D(7.0f * Layout.PixelScale,
+        5.0f * Layout.PixelScale), FVector2D(TooltipWidth - 14.0f * Layout.PixelScale,
+        TooltipHeight - 10.0f * Layout.PixelScale));
     BasePanel->SetBrush(FSlateRoundedBoxBrush(FLinearColor(BaseAccent.R * (bHovered ? 0.24f : 0.09f),
         BaseAccent.G * (bHovered ? 0.24f : 0.09f), BaseAccent.B * (bHovered ? 0.24f : 0.09f),
         bHovered ? 0.94f : 0.88f), 6.0f, BaseAccent, bHovered ? 1.6f : 1.0f));
@@ -1826,8 +2005,9 @@ void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
         : (Cost >= 0 ? FString::Printf(TEXT("MELHORAR: %d OURO"), Cost) : TEXT("NIVEL MAXIMO"));
     const int32 SoldierCount = Base ? Base->GetSoldierCount() : 5;
     const float SoldierMultiplier = Base ? Base->GetSoldierStatMultiplier() : 1.0f;
-    BaseText->SetText(FText::FromString(FString::Printf(TEXT("%s\nBASE NV %d  |  %d SOLDADOS\n%s  |  FORCA x%.2f"),
-        *Name, Level, SoldierCount, *BaseAction, SoldierMultiplier)));
+    BaseText->SetText(FText::FromString(FString::Printf(TEXT("%s  |  BASE NV %d\n%d SOLDADOS  |  FORCA x%.2f\n%s%s"),
+        *Name, Level, SoldierCount, SoldierMultiplier, *BaseAction,
+        bConfirming ? TEXT("  |  CLIQUE PARA CONFIRMAR") : TEXT(""))));
     if (LastBaseLevel != INDEX_NONE && Level > LastBaseLevel) BasePulseRemaining = 0.85f;
     LastBaseLevel = Level;
     BasePulseRemaining = FMath::Max(0.0f, BasePulseRemaining - GetWorld()->GetDeltaSeconds());
@@ -1836,6 +2016,12 @@ void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
         (bHovered ? 1.04f : 1.0f);
     BasePanel->SetRenderScale(FVector2D(Scale, Scale));
     BasePanel->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+    // A arte da Base ja faz parte do cenario. O HUD so aparece como tooltip
+    // contextual, evitando a segunda imagem/painel permanente sobre a arena.
+    const ESlateVisibility TooltipVisibility = (bHovered || bConfirming || BasePulseRemaining > 0.0f)
+        ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
+    BasePanel->SetVisibility(TooltipVisibility);
+    BaseText->SetVisibility(TooltipVisibility);
 }
 
 void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,

@@ -9,6 +9,7 @@ class ANSBoardField;
 class UBorder;
 class UImage;
 class UProgressBar;
+class UScrollBox;
 class UTextBlock;
 
 UCLASS()
@@ -39,7 +40,11 @@ private:
     UPROPERTY(Transient) TObjectPtr<UTextBlock> Identity;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> HealthLabel;
     UPROPERTY(Transient) TObjectPtr<UProgressBar> HealthBar;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> ShieldLabel;
+    UPROPERTY(Transient) TObjectPtr<UProgressBar> ShieldBar;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> Stats;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> TempoStats;
+    UPROPERTY(Transient) TObjectPtr<UScrollBox> DetailsScroll;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> Details;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> Footer;
     FGuid InspectedInstanceId;

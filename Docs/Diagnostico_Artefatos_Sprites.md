@@ -1,5 +1,11 @@
 # Diagnóstico de artefatos de sprites
 
+## Auditoria semântica global de productization (2026-08-09)
+
+Os testes antigos detectavam recorte, fallback e duplicidade, mas não perda semântica de equipamento. A nova auditoria encontrou dois bloqueios reais apesar de todos os testes legados passarem: o escudo ausente no `Idle1` do soldado Vapor e um fragmento isolado no Estandarte de Camelot.
+
+Ambos foram reproduzidos em `Saved/SpriteAudit/Before`, corrigidos em fontes V4 versionadas e confirmados em `Saved/SpriteAudit/After`. `SpriteSemanticIntegrityTest` percorre 44 identidades/176 frames/16 Campos diretamente nos pixels carregados pelo runtime. O resultado posterior possui 0 bloqueios; quatro partículas de Excalibur continuam como achados não bloqueantes para manter revisão humana explícita.
+
 Data: 2026-08-01
 
 ## Reprodução do erro

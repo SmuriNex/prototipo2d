@@ -57,11 +57,11 @@ void UNSVisualCatalogSubsystem::Initialize(FSubsystemCollectionBase& Collection)
         bUseLegacyAtlases ? TEXT("Units_Pharaoh_Animation_V1")
             : TEXT("Units_Pharaoh_Animation_Isolated_V2"), 4, 6);
     SteamUnitAnimations = LoadAnimationAtlas(bUseLegacyAtlases ? nullptr :
-        TEXT("/Game/Art/Units/Flipbooks/Steam/Textures/T_Steam_UnitAnimation.T_Steam_UnitAnimation"),
+        TEXT("/Game/Art/Units/Flipbooks/Steam/Textures/T_Steam_UnitAnimation_StyleLocked_V4.T_Steam_UnitAnimation_StyleLocked_V4"),
         bUseLegacyAtlases ? TEXT("Art/Units/Steam/Units_Steam_Animation_V1.png")
-            : TEXT("Art/Units/Steam/Units_Steam_Animation_Isolated_V2.png"),
+            : TEXT("Art/Units/Steam/Units_Steam_Animation_StyleLocked_V4.png"),
         bUseLegacyAtlases ? TEXT("Units_Steam_Animation_V1")
-            : TEXT("Units_Steam_Animation_Isolated_V2"), 4, 6);
+            : TEXT("Units_Steam_Animation_StyleLocked_V4"), 4, 6);
     PharaohNewWarriorAnimations = LoadAnimationAtlas(
         TEXT("/Game/Art/Units/Flipbooks/Pharaoh/Textures/T_Pharaoh_NewWarriorAnimation.T_Pharaoh_NewWarriorAnimation"),
         TEXT("Art/Units/Pharaoh/Units_Pharaoh_NewWarriors_Isolated_V2.png"),
@@ -85,8 +85,8 @@ void UNSVisualCatalogSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     FieldAtlas = LoadTexture(bUseLegacyAtlases ? TEXT("Art/Fields/Fields_All.png")
         : TEXT("Art/Fields/Fields_All_Isolated_V2.png"),
         bUseLegacyAtlases ? TEXT("Fields_All") : TEXT("Fields_All_Isolated_V2"));
-    RoundTableFieldAtlas = LoadTexture(TEXT("Art/Fields/RoundTable/Fields_RoundTable_StyleLocked_V3.png"),
-        TEXT("Fields_RoundTable_StyleLocked_V3"));
+    RoundTableFieldAtlas = LoadTexture(TEXT("Art/Fields/RoundTable/Fields_RoundTable_StyleLocked_V4.png"),
+        TEXT("Fields_RoundTable_StyleLocked_V4"));
     PowerfulFamilyFieldAtlas = LoadTexture(
         TEXT("Art/Fields/PowerfulFamily/Fields_PowerfulFamily_StyleLocked_V1.png"),
         TEXT("Fields_PowerfulFamily_StyleLocked_V1"));

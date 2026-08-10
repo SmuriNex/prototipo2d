@@ -1,5 +1,27 @@
 # Como testar o protótipo
 
+## Abrir o produto pelo começo
+
+1. Execute o projeto sem informar mapa. O mapa padrão deve ser `/Game/Core/L_MainMenu`, não o tabuleiro.
+2. Confira o título **DIMENSIONAL COLLISION**, o cursor e as seis ações.
+3. Clique em **Jogar** para abrir a seleção das quatro Facções no tabuleiro.
+4. Automação: `-MainMenuFlowTest -ForceRes -ResX=1280 -ResY=720` gera `Saved/Screenshots/MainMenu.png` e o marker `MAINMENUFLOWTEST_SUCCESS`.
+
+## Evoluções ramificadas NV3/NV5
+
+1. Funda quatro cópias do mesmo Guerreiro até NV3. A escolha de dois caminhos deve abrir; você pode decidir ou minimizar e reabrir durante a Preparação.
+2. Escolha um caminho e confira a mudança real de atributos/habilidade na ficha. A carta e o Actor devem mostrar o mesmo nome de especialização.
+3. Tente fundir dois NV3 de caminhos diferentes: a ação deve ser rejeitada sem consumir carta/Ouro. Com caminhos iguais, evolua até NV5 e confirme **Poder Máximo** ativo.
+4. Testes: `-SpecializationGameplayTest`, `-SpecializationPersistenceTest`, `-SpecializationMergeRulesTest`, `-SpecializationBotTest`, `-FourFactionSpecializationTest`, `-CapstoneRuntimeTest` e `-SpecializationUXTest -TestDeck=Steam`.
+5. Evidências: [[Docs/Checkpoints/2026-08-09_Productization_DE_Specializations]].
+
+## Productização visual: sprites, ficha, Conselho e Base
+
+- `-EntityInspectionUXTest -TestDeck=Steam -ForceRes -ResX=1280 -ResY=720` captura a ficha real. Repita em 1280x800, 1920x1080 e 2560x1080.
+- `-StrategicUITest=CouncilTarget -TestDeck=Steam` captura a escolha de alvo com retrato e dados.
+- `-BaseInteractionVisualTest -TestDeck=Steam` captura o tooltip contextual e a confirmação de upgrade sem duplicar a arte da Base.
+- Evidências do Marco C: `Docs/Checkpoints/2026-08-09_Productization_C_Inspection_Council_Base.md`.
+
 ## Correções de sprite, Campos e inspeção
 
 1. Durante o Combate, observe unidades derrotadas: barras e marcas desaparecem imediatamente e o corpo dissipa sem pés, armas ou capacetes soltos.

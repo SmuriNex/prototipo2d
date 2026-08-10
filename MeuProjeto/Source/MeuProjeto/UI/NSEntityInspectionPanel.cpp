@@ -8,6 +8,7 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
 #include "Components/ProgressBar.h"
+#include "Components/ScrollBox.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
@@ -172,7 +173,9 @@ namespace
 
     FString BuffLine(const FNSBuffInstance& Buff)
     {
-        const FString Source = Buff.Source.IsNone() ? TEXT("ORIGEM DESCONHECIDA") : Buff.Source.ToString();
+        FString Source = Buff.Source.IsNone() ? TEXT("ORIGEM DESCONHECIDA") : Buff.Source.ToString();
+        Source.ReplaceInline(TEXT("_"), TEXT(" "));
+        Source = Source.ToUpper();
         FString Line = FString::Printf(TEXT("- %s  [%s / %s]"), *Buff.DisplayName,
             *Source, *PersistenceLabel(Buff.Persistence));
         if (Buff.Stacks > 1)
@@ -186,7 +189,7 @@ namespace
     {
         if (Buffs.IsEmpty()) return TEXT("Nenhum efeito ativo");
         FString Lines;
-        const int32 VisibleCount = FMath::Min(3, Buffs.Num());
+        const int32 VisibleCount = FMath::Min(6, Buffs.Num());
         for (int32 Index = 0; Index < VisibleCount; ++Index)
         {
             if (!Lines.IsEmpty()) Lines += TEXT("\n");
@@ -195,6 +198,21 @@ namespace
         if (Buffs.Num() > VisibleCount)
             Lines += FString::Printf(TEXT("\n+%d efeitos adicionais"), Buffs.Num() - VisibleCount);
         return Lines;
+    }
+
+    FString PublicName(const FName InternalName)
+    {
+        FString Value = InternalName.IsNone() ? TEXT("NENHUMA") : InternalName.ToString();
+        Value.ReplaceInline(TEXT("_"), TEXT(" "));
+        return Value.ToUpper();
+    }
+
+    const FNSSpecializationDefinition* FindSpecialization(
+        const FNSCardDefinition* Definition, const FName SpecializationId)
+    {
+        return Definition ? Definition->Specializations.FindByPredicate(
+            [SpecializationId](const FNSSpecializationDefinition& Entry)
+            { return Entry.SpecializationId == SpecializationId; }) : nullptr;
     }
 
     void ApplyPortrait(UImage* Portrait, UBorder* Frame, const UWorld* World,
@@ -236,8 +254,8 @@ void UNSEntityInspectionPanel::NativeOnInitialized()
     UHorizontalBox* HeaderRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("InspectHeaderRow"));
     HeaderBackground->SetContent(HeaderRow);
     USizeBox* PortraitSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("InspectPortraitSize"));
-    PortraitSize->SetWidthOverride(46.0f);
-    PortraitSize->SetHeightOverride(46.0f);
+    PortraitSize->SetWidthOverride(70.0f);
+    PortraitSize->SetHeightOverride(70.0f);
     PortraitFrame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("InspectPortraitFrame"));
     PortraitFrame->SetPadding(FMargin(2.0f));
     Portrait = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("InspectPortrait"));
@@ -248,28 +266,54 @@ void UNSEntityInspectionPanel::NativeOnInitialized()
     UVerticalBox* HeaderText = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("InspectHeaderText"));
     if (UHorizontalBoxSlot* HeaderSlot = HeaderRow->AddChildToHorizontalBox(HeaderText))
         HeaderSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-    Title = MakeLine(WidgetTree, HeaderText, TEXT("InspectTitle"), 12,
+    Title = MakeLine(WidgetTree, HeaderText, TEXT("InspectTitle"), 14,
         FLinearColor(1.0f, 0.83f, 0.30f));
-    Identity = MakeLine(WidgetTree, HeaderText, TEXT("InspectIdentity"), 8, QuietText,
+    Identity = MakeLine(WidgetTree, HeaderText, TEXT("InspectIdentity"), 9, QuietText,
         FMargin(0.0f, 2.0f, 0.0f, 0.0f));
 
     UBorder* VitalSection = MakeSection(WidgetTree, Root, TEXT("InspectVitals"),
         FLinearColor(0.032f, 0.062f, 0.070f, 0.98f));
     UVerticalBox* Vitals = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("InspectVitalLines"));
     VitalSection->SetContent(Vitals);
-    HealthLabel = MakeLine(WidgetTree, Vitals, TEXT("InspectHealth"), 9, LabelText);
+    HealthLabel = MakeLine(WidgetTree, Vitals, TEXT("InspectHealth"), 10, LabelText);
     HealthBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), TEXT("InspectHealthBar"));
     HealthBar->SetPercent(1.0f);
     HealthBar->SetFillColorAndOpacity(FLinearColor(0.22f, 0.83f, 0.46f));
     if (UVerticalBoxSlot* HealthBarSlot = Vitals->AddChildToVerticalBox(HealthBar))
         HealthBarSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 4.0f));
-    Stats = MakeLine(WidgetTree, Vitals, TEXT("InspectStats"), 8, BodyText);
+    ShieldLabel = MakeLine(WidgetTree, Vitals, TEXT("InspectShield"), 9,
+        FLinearColor(0.48f, 0.76f, 1.0f));
+    ShieldBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), TEXT("InspectShieldBar"));
+    ShieldBar->SetPercent(0.0f);
+    ShieldBar->SetFillColorAndOpacity(FLinearColor(0.30f, 0.66f, 0.96f));
+    if (UVerticalBoxSlot* ShieldBarSlot = Vitals->AddChildToVerticalBox(ShieldBar))
+        ShieldBarSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 5.0f));
+
+    UHorizontalBox* StatColumns = WidgetTree->ConstructWidget<UHorizontalBox>(
+        UHorizontalBox::StaticClass(), TEXT("InspectStatColumns"));
+    if (UVerticalBoxSlot* ColumnsSlot = Vitals->AddChildToVerticalBox(StatColumns))
+        ColumnsSlot->SetPadding(FMargin(0.0f, 2.0f));
+    UVerticalBox* PowerColumn = WidgetTree->ConstructWidget<UVerticalBox>(
+        UVerticalBox::StaticClass(), TEXT("InspectPowerColumn"));
+    UVerticalBox* TempoColumn = WidgetTree->ConstructWidget<UVerticalBox>(
+        UVerticalBox::StaticClass(), TEXT("InspectTempoColumn"));
+    if (UHorizontalBoxSlot* PowerSlot = StatColumns->AddChildToHorizontalBox(PowerColumn))
+        PowerSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    if (UHorizontalBoxSlot* TempoSlot = StatColumns->AddChildToHorizontalBox(TempoColumn))
+        TempoSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    Stats = MakeLine(WidgetTree, PowerColumn, TEXT("InspectStats"), 9, BodyText);
+    TempoStats = MakeLine(WidgetTree, TempoColumn, TEXT("InspectTempoStats"), 9, BodyText);
 
     UBorder* DetailsSection = MakeSection(WidgetTree, Root, TEXT("InspectDetailsSection"),
         FLinearColor(0.030f, 0.045f, 0.053f, 0.98f));
+    DetailsScroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("InspectDetailsScroll"));
+    DetailsScroll->SetScrollBarVisibility(ESlateVisibility::Visible);
+    DetailsSection->SetContent(DetailsScroll);
     UVerticalBox* DetailsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("InspectDetailLines"));
-    DetailsSection->SetContent(DetailsBox);
-    Details = MakeLine(WidgetTree, DetailsBox, TEXT("InspectDetails"), 8, QuietText);
+    DetailsScroll->AddChild(DetailsBox);
+    Details = MakeLine(WidgetTree, DetailsBox, TEXT("InspectDetails"), 9, QuietText);
+    if (UVerticalBoxSlot* DetailsSlot = Cast<UVerticalBoxSlot>(DetailsSection->Slot))
+        DetailsSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 
     Footer = MakeLine(WidgetTree, Root, TEXT("InspectFooter"), 7,
         FLinearColor(0.58f, 0.66f, 0.68f), FMargin(3.0f, 4.0f, 3.0f, 0.0f));
@@ -295,28 +339,45 @@ void UNSEntityInspectionPanel::ShowUnit(const ANSBoardUnit* Unit)
         *UnitKindLabel(Unit), *UnitRoleLabel(Unit, Definition, S.CombatRole),
         *SideLabel(Unit->GetUnitTeam()), *RarityLabel(S.Rarity),
         S.Level, *CellLabel(Unit->GetGridRow(), Unit->GetGridColumn()))));
-    HealthLabel->SetText(FText::FromString(FString::Printf(TEXT("VITAIS  %.0f / %.0f VIDA     ESCUDO %.0f"),
-        S.CurrentHealth, S.MaxHealth, S.Shield)));
+    HealthLabel->SetText(FText::FromString(FString::Printf(TEXT("VIDA  %.0f / %.0f"),
+        S.CurrentHealth, S.MaxHealth)));
     HealthBar->SetPercent(S.MaxHealth > KINDA_SMALL_NUMBER
         ? FMath::Clamp(S.CurrentHealth / S.MaxHealth, 0.0f, 1.0f) : 0.0f);
     HealthBar->SetFillColorAndOpacity(S.CurrentHealth / FMath::Max(1.0f, S.MaxHealth) > 0.50f
         ? FLinearColor(0.22f, 0.83f, 0.46f) : FLinearColor(0.96f, 0.43f, 0.22f));
+    ShieldLabel->SetText(FText::FromString(FString::Printf(TEXT("ESCUDO  %.0f"), S.Shield)));
+    ShieldBar->SetPercent(S.MaxHealth > KINDA_SMALL_NUMBER
+        ? FMath::Clamp(S.Shield / S.MaxHealth, 0.0f, 1.0f) : 0.0f);
     const float Dps = S.Attack * S.AttackSpeed;
     Stats->SetText(FText::FromString(FString::Printf(
-        TEXT("PODER\nATQ %.1f   DPS %.1f   DEF %.1f\nRITMO\nATQ/S %.2f   VEL %.2f   ALC %.2f\nCRIT %.0f%% x%.1f   VENDA %d OURO"),
-        S.Attack, Dps, S.Defense, S.AttackSpeed, S.MoveSpeed, S.Range,
-        S.CriticalChance * 100.0f, S.CriticalDamage, S.SaleValue)));
+        TEXT("PODER\nATQ  %.1f\nDPS  %.1f\nDEF  %.1f\nCRIT  %.0f%% x%.1f"),
+        S.Attack, Dps, S.Defense, S.CriticalChance * 100.0f, S.CriticalDamage)));
+    TempoStats->SetText(FText::FromString(FString::Printf(
+        TEXT("RITMO\nATQ/S  %.2f\nVEL  %.2f\nALC  %.2f\nVENDA  %d OURO"),
+        S.AttackSpeed, S.MoveSpeed, S.Range, S.SaleValue)));
 
     TArray<FNSBuffInstance> Buffs;
     Unit->GetInspectionBuffs(Buffs);
     FString DetailsText = FString::Printf(TEXT("COMBATE ATUAL\nDANO %.0f  •  RECEBIDO %.0f  •  CURA %.0f  •  ELIM. %d"),
         Unit->GetCombatDamageDealt(), Unit->GetCombatDamageReceived(), Unit->GetCombatHealingDone(),
         Unit->GetCombatEliminations());
-    DetailsText += FString::Printf(TEXT("\n\nSINERGIAS (%d)\n%s"), Unit->GetActiveSynergyCount(),
+    DetailsText += FString::Printf(TEXT("\n\nSINERGIAS ATIVAS (%d)\n%s"), Unit->GetActiveSynergyCount(),
         Unit->GetActiveSynergySources().IsEmpty() ? TEXT("Nenhuma ativa")
             : *FString::JoinBy(Unit->GetActiveSynergySources(), TEXT("  • "),
-                [](const FName Source) { return Source.ToString(); }));
+                [](const FName Source) { return PublicName(Source); }));
     DetailsText += FString::Printf(TEXT("\n\nEFEITOS (%d)\n%s"), Buffs.Num(), *LimitedBuffLines(Buffs));
+    if (Definition && Unit->HasChosenSpecialization())
+    {
+        const FNSSpecializationDefinition* Spec = FindSpecialization(Definition,
+            Unit->GetSpecializationId());
+        DetailsText += FString::Printf(TEXT("\n\nESPECIALIZACAO\n%s\n%s"),
+            Spec ? *Spec->DisplayName : *PublicName(Unit->GetSpecializationId()),
+            Spec ? *Spec->Description : TEXT("Ramo especializado ativo."));
+        if (Unit->HasActiveCapstone())
+            DetailsText += FString::Printf(TEXT("\n\nPODER MAXIMO (NV 5)\n%s"),
+                Spec && !Spec->CapstoneDescription.IsEmpty()
+                    ? *Spec->CapstoneDescription : TEXT("Capstone ativo."));
+    }
     if (Definition && !Definition->Description.IsEmpty())
         DetailsText += FString::Printf(TEXT("\n\nFUNCAO\n%s"), *Definition->Description);
     Details->SetText(FText::FromString(DetailsText));
@@ -348,12 +409,16 @@ void UNSEntityInspectionPanel::ShowField(const ANSBoardField* Field)
         ? FMath::Clamp(S.CurrentHealth / S.MaxHealth, 0.0f, 1.0f) : 0.0f);
     HealthBar->SetFillColorAndOpacity(Field->IsOffensiveMagic()
         ? FLinearColor(0.82f, 0.36f, 0.72f) : FLinearColor(0.24f, 0.72f, 0.86f));
+    ShieldLabel->SetText(FText::FromString(FString::Printf(TEXT("DEFESA  %.1f"), S.Defense)));
+    ShieldBar->SetPercent(FMath::Clamp(S.Defense / FMath::Max(1.0f, S.Defense + 20.0f), 0.0f, 1.0f));
     const float PulseDps = S.ActivationInterval > KINDA_SMALL_NUMBER
         ? S.Damage / S.ActivationInterval : S.Damage;
     Stats->SetText(FText::FromString(FString::Printf(
-        TEXT("PULSO\nDANO %.1f   DPS %.1f   INTERVALO %.2fs\nCOBERTURA\nALC %.2f   AREA %.2f   ALVOS %d\nINTENSIDADE x%.2f   VENDA %d OURO"),
-        S.Damage, PulseDps, S.ActivationInterval, S.Range, S.Area, S.AffectedTargets,
-        S.EffectIntensity, S.SaleValue)));
+        TEXT("PULSO\nDANO  %.1f\nDPS  %.1f\nINTERVALO  %.2fs\nDEF  %.1f"),
+        S.Damage, PulseDps, S.ActivationInterval, S.Defense)));
+    TempoStats->SetText(FText::FromString(FString::Printf(
+        TEXT("COBERTURA\nALC  %.2f\nAREA  %.2f\nALVOS  %d\nINTENS. x%.2f\nVENDA  %d OURO"),
+        S.Range, S.Area, S.AffectedTargets, S.EffectIntensity, S.SaleValue)));
     const TArray<FNSBuffInstance>& Buffs = Field->GetPermanentBuffs();
     FString DetailsText = FString::Printf(TEXT("COMBATE ATUAL\nATIVACOES %d  •  DANO CAUSADO %.0f"),
         Field->GetActivationCount(), Field->GetCombatDamageDealt());
@@ -373,7 +438,10 @@ void UNSEntityInspectionPanel::ClearEntity()
     if (Identity) Identity->SetText(FText::GetEmpty());
     if (HealthLabel) HealthLabel->SetText(FText::GetEmpty());
     if (HealthBar) HealthBar->SetPercent(0.0f);
+    if (ShieldLabel) ShieldLabel->SetText(FText::GetEmpty());
+    if (ShieldBar) ShieldBar->SetPercent(0.0f);
     if (Stats) Stats->SetText(FText::GetEmpty());
+    if (TempoStats) TempoStats->SetText(FText::GetEmpty());
     if (Details) Details->SetText(FText::GetEmpty());
     if (Footer) Footer->SetText(FText::GetEmpty());
     SetVisibility(ESlateVisibility::Collapsed);
@@ -391,7 +459,8 @@ FString UNSEntityInspectionPanel::GetRenderedIdentity() const
 
 FString UNSEntityInspectionPanel::GetRenderedStats() const
 {
-    return Stats ? Stats->GetText().ToString() : FString();
+    return FString::Printf(TEXT("%s\n%s"), Stats ? *Stats->GetText().ToString() : TEXT(""),
+        TempoStats ? *TempoStats->GetText().ToString() : TEXT(""));
 }
 
 FString UNSEntityInspectionPanel::GetRenderedDetails() const
@@ -402,5 +471,6 @@ FString UNSEntityInspectionPanel::GetRenderedDetails() const
 bool UNSEntityInspectionPanel::HasRichLayout() const
 {
     return Background && HeaderBackground && PortraitFrame && Portrait && Title && Identity &&
-        HealthLabel && HealthBar && Stats && Details && Footer;
+        HealthLabel && HealthBar && ShieldLabel && ShieldBar && Stats && TempoStats &&
+        DetailsScroll && Details && Footer;
 }

@@ -32,6 +32,7 @@ public:
     bool AreDeckOptionsReady() const { return bDeckOptionsReady; }
     bool IsMatchHudFactionPanelRemoved() const;
     bool IsRichInspectionVisible() const;
+    UNSBoardHUDWidget* GetVerticalSliceWidgetForTest() const { return VerticalSliceWidget; }
 
 private:
     bool EnsureVerticalSliceWidget();

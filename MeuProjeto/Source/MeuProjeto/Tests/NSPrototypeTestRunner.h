@@ -26,6 +26,8 @@ private:
     bool RunSupportDirectiveMigrationTest(FString& OutDetails) const;
     bool RunBranchEvolutionTest(FString& OutDetails) const;
     bool RunBranchMergeRulesTest(FString& OutDetails) const;
+    bool RunAllSpecializationsDataTest(FString& OutDetails) const;
+    bool RunBotSpecializationTest(FString& OutDetails) const;
     bool RunWarriorRosterValidationTest(FString& OutDetails) const;
     bool RunRecruitmentFocusTest(FString& OutDetails) const;
     bool RunWarMarketRemovalTest(FString& OutDetails) const;

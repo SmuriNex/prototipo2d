@@ -42,6 +42,7 @@ public:
     ENSDeckTheme GetSelectedDeckTheme() const { return SelectedDeckTheme; }
     bool SelectDeck(ENSDeckTheme DeckTheme);
     bool TryUpgradeBase();
+    bool IsBaseUpgradeConfirmationPending() const { return bBaseUpgradeConfirmationPending; }
     ANSBoardUnit* GetSelectedUnit() const;
     ANSBoardField* GetSelectedField() const;
     UNSBoardInteractionComponent* GetInteractionComponent() const { return InteractionComponent; }

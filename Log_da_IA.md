@@ -1,5 +1,35 @@
 # Log da IA — estado vigente
 
+## 2026-08-09 — correção da marca pública
+
+- Corrigida a autoria exibida nos Créditos de `NexStudio` para **NexPoint**. O diretório físico `D:/NexStudio/...` foi preservado intencionalmente, pois é apenas o caminho local do workspace e renomeá-lo quebraria referências e ferramentas.
+
+## 2026-08-09 — productização, Marco F em andamento: Main Menu
+
+- Criado `/Game/Core/L_MainMenu` como mapa padrão, com GameMode e widget C++ próprios. O jogo não abre mais diretamente no tabuleiro.
+- Correção de integração após teste do usuário: `EditorStartupMap` também passou de `L_Board2D` para `L_MainMenu`. Antes disso, o executável standalone abria corretamente no menu, mas abrir o projeto no Unreal continuava mostrando o tabuleiro e escondia visualmente o trabalho novo.
+- O menu mostra **DIMENSIONAL COLLISION** e as seis entradas solicitadas: Jogar, Tutorial, Estatísticas, Configurações, Créditos e Sair. Jogar abre o tabuleiro e preserva a seleção dinâmica das quatro Facções.
+- A identidade pública foi atualizada em `DefaultGame.ini` e no `.uproject`; o módulo C++ continua `MeuProjeto`.
+- Build `MeuProjetoEditor -NoUnity -NoPCH` passou. A execução sem mapa explícito abriu `/Game/Core/L_MainMenu` e terminou com `MAINMENUFLOWTEST_SUCCESS`; captura enviada no chat em `Saved/Screenshots/MainMenu.png`.
+- O Marco F permanece **em andamento**: introdução da partida, contagem e tela final persistente ainda não foram declaradas prontas. Ver [[Docs/Main_Menu_and_Match_Flow]].
+
+## 2026-08-09 — productização, Marcos D/E: evolução ramificada e IA
+
+- A evolução de Guerreiros agora exige a escolha de um entre dois caminhos no NV3. A escolha funciona na mão e no campo, pode ser adiada durante a Preparação e é persistida no tabuleiro/snapshot.
+- Fusões NV3/NV4 exigem cartas do mesmo caminho. Caminhos diferentes são rejeitados sem consumir carta ou Ouro. O NV5 ativa modificadores e parâmetros reais de Capstone; o rollback também remove corretamente qualquer bônus temporariamente aplicado.
+- As 80 especializações dos 40 Guerreiros foram validadas. Cartas e ficha mostram nomes públicos, caminho e Poder Máximo, preservando o mesmo retrato/atlas e o contrato artístico StyleLocked.
+- Bots escolhem especializações legalmente de forma determinística, carregam o ramo no estado persistente e têm sua força abreviada calculada com bônus de ramo/Capstone.
+- Build `MeuProjetoEditor Win64 Development -NoUnity -NoPCH` passou. Passaram os seis testes obrigatórios de especialização, a ficha NV5 e as regressões de evolução, bots, catálogo de quatro Facções e Conselho.
+- Evidência e comandos: [[Docs/Checkpoints/2026-08-09_Productization_DE_Specializations]].
+
+## 2026-08-09 — productização, Marco C: ficha, Conselho e Base
+
+- A ficha de entidade foi ampliada sem alterar o estilo artístico: retrato do mesmo atlas usado no card/tabuleiro, Vida e Escudo em barras separadas, atributos em duas colunas, detalhes com rolagem e nomes públicos para sinergias e fontes de efeitos. As seções de Especialização e Poder Máximo já estão preparadas para o Marco D.
+- O Conselho de Guerra ganhou cartões com categoria, Tier, escopo e valores legíveis. A escolha de alvo agora mostra o retrato real do Guerreiro, função, nível, posição, Campeão, especialização e efeitos; cartões com poucos alvos ficam centralizados em vez de preencher todo o modal.
+- A Base deixou de receber um painel permanente sobre sua arte. O hitbox continua igual, mas os dados e a confirmação de dois cliques aparecem somente em tooltip contextual no hover/confirmação/pulso de evolução.
+- O Editor foi recompilado com `-NoUnity -NoPCH`. Passaram `EntityInspectionUXTest` em 1280x720, 1280x800, 1920x1080 e 2560x1080, `CouncilPortraitTargetTest`, `BaseInteractionVisualTest`, `EntityInspectionTest`, `BaseUpgradeTest`, `WarCouncilDataTest`, `WarCouncilFlowTest` e `DataLoadTest`.
+- As capturas foram inspecionadas e enviadas no chat. O checkpoint técnico completo está em [[Docs/Checkpoints/2026-08-09_Productization_C_Inspection_Council_Base]].
+
 ## 2026-08-08 — auditoria de integração: pool, bot e interface visível
 
 - A auditoria confirmou uma diferença entre o executável Game validado e o PIE que estava aberto: o Game/stage possuía as mudanças recentes, mas o Editor carregava `UnrealEditor-MeuProjeto.dll` de **04/08**. Portanto, os painéis cinza e a lógica antiga vistos no PIE não eram prova de que a versão nova estivesse integrada naquela sessão.
@@ -491,3 +521,30 @@ O histórico das iterações antigas foi movido para `_Arquivo/2026-07-prototipo
 ### Próximo marco
 
 - Transformar as 80 especializações descritas em escolhas de gameplay integralmente funcionais, com efeitos e Capstones NV5 testados para as quatro Facções.
+# 2026-08-09 — Início da productization
+
+## Productization A/B — sprites concluídos
+
+- Gerei oito folhas `Before` e oito `After`, cobrindo 44 unidades, 176 frames e 16 Campos, além de manifestos SHA-256.
+- O novo teste Unreal reproduziu dois bloqueios: escudo ausente do soldado Vapor (`0,693`) e fragmento do Estandarte (`0,013`, 654 px).
+- Criei `Units_Steam_Animation_StyleLocked_V4.png` e `Fields_RoundTable_StyleLocked_V4.png`; nenhuma fonte aprovada foi sobrescrita.
+- Reimportei 8 atlases/176 sprites/88 flipbooks por instância Slate isolada e validei os assets.
+- Passaram os quatro testes novos de sprite e as regressões de dados, frames, integridade, estresse e VFX.
+- As partículas separadas da Pedra de Excalibur foram mantidas de propósito e continuam como achados não bloqueantes.
+- Evidências: `MeuProjeto/Saved/SpriteAudit/Before`, `After` e `Saved/Logs/ProductizationAfterSprites`.
+
+- Registrei o estado limpo no commit `be396767c77e5431654a31ca05693c13deeecab4`.
+- Compilei `MeuProjetoEditor` com `-NoUnity -NoPCH`; resultado `Succeeded`.
+- Rodei a linha de base de dados, quatro facções, sprites, estresse visual e VFX de Campos; todos os testes existentes passaram.
+- Reproduzi uma lacuna real: o atlas da Távola possui um fragmento isolado entre dois Campos, mas os testes atuais não o detectam. O teste legado de integridade também cobre somente 12 das 44 unidades.
+- Criei `Docs/Checkpoints/Antes_Productization.md` com sistemas reais, incompletos e divergências entre documentação e código.
+- Próximo passo em andamento: gerar as folhas comparativas `Before` e implementar a validação semântica sem modificar a arte atual.
+
+## 2026-08-09 — Pacote portátil Beta 1
+
+- Criada a pasta `D:\NexStudio\instalador\DimensionalCollision_Beta1` com a compilação Windows 64-bit Shipping de **DIMENSIONAL COLLISION**.
+- Identidade pública confirmada como **NexPoint**. O caminho físico histórico `D:\NexStudio` foi preservado apenas como diretório local.
+- O pacote inclui conteúdo cozido/compactado, executável, pré-requisitos do Visual C++, `INICIAR_JOGO.bat`, versão, instruções e captura de validação.
+- BuildCookRun concluído com `BUILD SUCCESSFUL` e `ExitCode=0`. O primeiro uso do Unreal Build Accelerator travou; o empacotamento foi repetido com `-NoUBA` e terminou normalmente.
+- Smoke test executado diretamente pelo binário Shipping fora do projeto com `-MainMenuFlowTest`; resultado `ExitCode=0` e captura `Validacao_MainMenu_Beta1.png`.
+- Criado `D:\NexStudio\instalador\DimensionalCollision_Beta1_Windows.zip` para distribuição. SHA-256: `56054E780C0AC40B4BCE9EBB910B3365EC520F93F8C40D135DF49D4ABED3FDB4`.

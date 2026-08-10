@@ -30,8 +30,8 @@ UNIT_ATLASES = (
     {
         "key": "Steam",
         "folder": "Steam",
-        "texture_name": "T_Steam_UnitAnimation",
-        "source_relative": ("Steam", "Units_Steam_Animation_Isolated_V2.png"),
+        "texture_name": "T_Steam_UnitAnimation_StyleLocked_V4",
+        "source_relative": ("Steam", "Units_Steam_Animation_StyleLocked_V4.png"),
         "units": (
             "unit_base_soldier_steam",
             "steam_boiler_worker",
@@ -146,6 +146,64 @@ UNIT_ATLASES = (
         ),
         "idle_fps": 2.4,
         "walk_fps": 6.5,
+    },
+)
+
+
+# Fonte única dos Campos usados pelo catálogo visual. O retângulo de origem é
+# derivado de ``columns``/``rows``; ``ids`` segue a mesma ordem do registro C++.
+FIELD_ATLASES = (
+    {
+        "key": "Pharaoh",
+        "source_relative": ("Fields_All_Isolated_V2.png",),
+        "columns": 4,
+        "rows": 2,
+        "row": 0,
+        "ids": (
+            "pharaoh_locust_plague",
+            "pharaoh_quicksand",
+            "pharaoh_hieroglyph_pillar",
+            "pharaoh_guardian_statue",
+        ),
+    },
+    {
+        "key": "Steam",
+        "source_relative": ("Fields_All_Isolated_V2.png",),
+        "columns": 4,
+        "rows": 2,
+        "row": 1,
+        "ids": (
+            "steam_tesla_tower",
+            "steam_mortar",
+            "steam_giant_electromagnet",
+            "steam_rail_cannon",
+        ),
+    },
+    {
+        "key": "RoundTable",
+        "source_relative": ("RoundTable", "Fields_RoundTable_StyleLocked_V4.png"),
+        "columns": 4,
+        "rows": 1,
+        "row": 0,
+        "ids": (
+            "round_table_camelot_banner",
+            "round_table_round_table",
+            "round_table_avalon_mist",
+            "round_table_excalibur_stone",
+        ),
+    },
+    {
+        "key": "PowerfulFamily",
+        "source_relative": ("PowerfulFamily", "Fields_PowerfulFamily_StyleLocked_V1.png"),
+        "columns": 4,
+        "rows": 1,
+        "row": 0,
+        "ids": (
+            "powerful_family_car_barricade",
+            "powerful_family_speakeasy",
+            "powerful_family_lookout_post",
+            "powerful_family_explosives_depot",
+        ),
     },
 )
 

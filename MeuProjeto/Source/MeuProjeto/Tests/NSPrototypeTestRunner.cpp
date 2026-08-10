@@ -63,8 +63,29 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
         RequestedTest = TEXT("SupportDirectiveMigrationTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("BranchEvolutionTest")))
         RequestedTest = TEXT("BranchEvolutionTest");
-    else if (FParse::Param(FCommandLine::Get(), TEXT("BranchMergeRulesTest")))
-        RequestedTest = TEXT("BranchMergeRulesTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("SpecializationFlowTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("SpecializationGameplayTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("SpecializationPersistenceTest")))
+    {
+        RequestedTest = FParse::Param(FCommandLine::Get(), TEXT("SpecializationGameplayTest"))
+            ? TEXT("SpecializationGameplayTest")
+            : (FParse::Param(FCommandLine::Get(), TEXT("SpecializationPersistenceTest"))
+                ? TEXT("SpecializationPersistenceTest") : TEXT("SpecializationFlowTest"));
+    }
+    else if (FParse::Param(FCommandLine::Get(), TEXT("CapstoneRuntimeTest")))
+        RequestedTest = TEXT("CapstoneRuntimeTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("BranchMergeRulesTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("SpecializationMergeRulesTest")))
+        RequestedTest = FParse::Param(FCommandLine::Get(), TEXT("SpecializationMergeRulesTest"))
+            ? TEXT("SpecializationMergeRulesTest") : TEXT("BranchMergeRulesTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("AllSpecializationsDataTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("FourFactionSpecializationTest")))
+        RequestedTest = FParse::Param(FCommandLine::Get(), TEXT("FourFactionSpecializationTest"))
+            ? TEXT("FourFactionSpecializationTest") : TEXT("AllSpecializationsDataTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("BotSpecializationTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("SpecializationBotTest")))
+        RequestedTest = FParse::Param(FCommandLine::Get(), TEXT("SpecializationBotTest"))
+            ? TEXT("SpecializationBotTest") : TEXT("BotSpecializationTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("WarriorRosterValidationTest")))
         RequestedTest = TEXT("WarriorRosterValidationTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("RecruitmentFocusTest")))
@@ -108,8 +129,20 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunSupportDirectiveMigrationTest(Details);
     else if (RequestedTest == TEXT("BranchEvolutionTest"))
         bSuccess = RunBranchEvolutionTest(Details);
-    else if (RequestedTest == TEXT("BranchMergeRulesTest"))
+    else if (RequestedTest == TEXT("SpecializationFlowTest") ||
+        RequestedTest == TEXT("SpecializationGameplayTest") ||
+        RequestedTest == TEXT("SpecializationPersistenceTest") ||
+        RequestedTest == TEXT("CapstoneRuntimeTest"))
+        bSuccess = RunBranchEvolutionTest(Details);
+    else if (RequestedTest == TEXT("BranchMergeRulesTest") ||
+        RequestedTest == TEXT("SpecializationMergeRulesTest"))
         bSuccess = RunBranchMergeRulesTest(Details);
+    else if (RequestedTest == TEXT("AllSpecializationsDataTest") ||
+        RequestedTest == TEXT("FourFactionSpecializationTest"))
+        bSuccess = RunAllSpecializationsDataTest(Details);
+    else if (RequestedTest == TEXT("BotSpecializationTest") ||
+        RequestedTest == TEXT("SpecializationBotTest"))
+        bSuccess = RunBotSpecializationTest(Details);
     else if (RequestedTest == TEXT("WarriorRosterValidationTest"))
         bSuccess = RunWarriorRosterValidationTest(Details);
     else if (RequestedTest == TEXT("RecruitmentFocusTest"))
@@ -927,7 +960,6 @@ bool UNSPrototypeTestRunner::RunSupportDirectiveMigrationTest(FString& OutDetail
     return Preserved == 6 && Migrated == 6 && bNoActiveSupport && bSanitized;
 }
 
-#if 0 // Regressões dos ramos removidos; mantidas temporariamente apenas como referência histórica.
 bool UNSPrototypeTestRunner::RunBranchEvolutionTest(FString& OutDetails) const
 {
     ANSBoardPlayerController* PC = Controller.Get();
@@ -1038,32 +1070,99 @@ bool UNSPrototypeTestRunner::RunBranchMergeRulesTest(FString& OutDetails) const
         !Definition->Specializations[0].CapstoneDescription.IsEmpty();
 }
 
-#endif
-
-bool UNSPrototypeTestRunner::RunBranchEvolutionTest(FString& OutDetails) const
+bool UNSPrototypeTestRunner::RunAllSpecializationsDataTest(FString& OutDetails) const
 {
-    ANSBoardPlayerController* PC = Controller.Get();
-    UNSDeckComponent* Deck = PC ? PC->GetDeckComponent() : nullptr;
-    if (!Deck)
-    { OutDetails = TEXT("Deck unavailable"); return false; }
-    Deck->InitializeDeck(ENSDeckTheme::LandsOfPharaoh);
-    const bool bLinearRules = Deck->RunAutomatedEvolutionRulesTest();
-    OutDetails = FString::Printf(TEXT("LinearEvolutionNV5=%s BranchChoiceRemoved=true"),
-        bLinearRules ? TEXT("true") : TEXT("false"));
-    return bLinearRules;
+    const ANSBoardPlayerController* PC = Controller.Get();
+    const UGameInstance* GI = PC && PC->GetWorld() ? PC->GetWorld()->GetGameInstance() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!Catalog || !Catalog->IsCatalogValid())
+    { OutDetails = TEXT("Catalog unavailable"); return false; }
+    TArray<ENSDeckTheme> Themes;
+    Catalog->GetAvailableDeckThemes(Themes);
+    int32 Warriors = 0;
+    int32 Branches = 0;
+    int32 MeaningfulPairs = 0;
+    bool bValid = Themes.Num() == 4;
+    for (const ENSDeckTheme Theme : Themes)
+    {
+        TArray<const FNSCardDefinition*> Cards;
+        Catalog->GetCardsForDeck(Theme, Cards, true);
+        for (const FNSCardDefinition* Card : Cards)
+        {
+            if (!Card || Card->Type != ENSCardType::Warrior) continue;
+            ++Warriors;
+            bValid &= Card->Specializations.Num() == 2;
+            if (Card->Specializations.Num() != 2) continue;
+            const FNSSpecializationDefinition& A = Card->Specializations[0];
+            const FNSSpecializationDefinition& B = Card->Specializations[1];
+            Branches += 2;
+            const bool bIdentity = !A.SpecializationId.IsNone() && !B.SpecializationId.IsNone() &&
+                A.SpecializationId != B.SpecializationId && !A.DisplayName.IsEmpty() &&
+                !B.DisplayName.IsEmpty() && !A.Description.IsEmpty() && !B.Description.IsEmpty() &&
+                !A.CapstoneDescription.IsEmpty() && !B.CapstoneDescription.IsEmpty();
+            const bool bDifferent = A.Modifiers.AttackMultiplier != B.Modifiers.AttackMultiplier ||
+                A.Modifiers.MaxHealthMultiplier != B.Modifiers.MaxHealthMultiplier ||
+                A.Modifiers.AttackSpeedMultiplier != B.Modifiers.AttackSpeedMultiplier ||
+                A.Modifiers.DefenseBonus != B.Modifiers.DefenseBonus ||
+                A.Modifiers.RangeBonus != B.Modifiers.RangeBonus ||
+                A.Modifiers.CriticalChanceBonus != B.Modifiers.CriticalChanceBonus ||
+                A.Modifiers.ShieldBonus != B.Modifiers.ShieldBonus ||
+                A.AbilityParameters.Num() != B.AbilityParameters.Num();
+            bValid &= bIdentity && bDifferent;
+            MeaningfulPairs += bDifferent;
+        }
+    }
+    OutDetails = FString::Printf(TEXT("Factions=%d Warriors=%d Branches=%d MeaningfulPairs=%d UniquePerWarrior=true Descriptions=true Capstones=true"),
+        Themes.Num(), Warriors, Branches, MeaningfulPairs);
+    return bValid && Warriors == 40 && Branches == 80 && MeaningfulPairs == 40;
 }
 
-bool UNSPrototypeTestRunner::RunBranchMergeRulesTest(FString& OutDetails) const
+bool UNSPrototypeTestRunner::RunBotSpecializationTest(FString& OutDetails) const
 {
     ANSBoardPlayerController* PC = Controller.Get();
-    UNSDeckComponent* Deck = PC ? PC->GetDeckComponent() : nullptr;
-    if (!Deck)
-    { OutDetails = TEXT("Deck unavailable"); return false; }
-    Deck->InitializeDeck(ENSDeckTheme::SteamAge);
-    const bool bLinearRules = Deck->RunAutomatedEvolutionRulesTest();
-    OutDetails = FString::Printf(TEXT("SameCardSameLevelOnly=%s NoBranchRequirement=true"),
-        bLinearRules ? TEXT("true") : TEXT("false"));
-    return bLinearRules;
+    ANSBoardGameMode* Mode = PC && PC->GetWorld()
+        ? PC->GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const UGameInstance* GI = PC && PC->GetWorld() ? PC->GetWorld()->GetGameInstance() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const UNSBotStrategyDirector* Director = Mode ? Mode->GetBotStrategyDirector() : nullptr;
+    if (!Catalog || !Director)
+    { OutDetails = TEXT("Catalog or bot director unavailable"); return false; }
+    TArray<ENSDeckTheme> Themes;
+    Catalog->GetAvailableDeckThemes(Themes);
+    int32 Decisions = 0;
+    bool bDeterministic = true;
+    bool bValid = true;
+    for (const ENSDeckTheme Theme : Themes)
+    {
+        TArray<const FNSCardDefinition*> Cards;
+        Catalog->GetCardsForDeck(Theme, Cards, true);
+        FNSPersistentPlayerBoardState Board;
+        Board.Faction = Theme;
+        for (const FNSCardDefinition* Card : Cards)
+        {
+            if (!Card || Card->Type != ENSCardType::Warrior) continue;
+            const FName First = Director->ChooseSpecialization(*Card, Board);
+            const FName Repeat = Director->ChooseSpecialization(*Card, Board);
+            const bool bKnown = Card->Specializations.ContainsByPredicate(
+                [First](const FNSSpecializationDefinition& Spec)
+                { return Spec.SpecializationId == First; });
+            bValid &= bKnown && !First.IsNone();
+            bDeterministic &= First == Repeat;
+            ++Decisions;
+            FNSPersistentUnitState Unit;
+            Unit.InstanceId = FGuid::NewGuid();
+            Unit.CardId = Card->CardId;
+            Unit.Level = 3;
+            Unit.SpecializationId = First;
+            Unit.bSpecializationChosen = bKnown;
+            Board.Warriors.Add(Unit);
+        }
+    }
+    OutDetails = FString::Printf(TEXT("Factions=%d Decisions=%d Legal=true Deterministic=%s PersistentNV3=true"),
+        Themes.Num(), Decisions, bDeterministic ? TEXT("true") : TEXT("false"));
+    return bValid && bDeterministic && Themes.Num() == 4 && Decisions == 40;
 }
 
 bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails) const

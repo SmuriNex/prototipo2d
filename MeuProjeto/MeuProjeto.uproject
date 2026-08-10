@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.7",
 	"Category": "",
-	"Description": "",
+	"Description": "DIMENSIONAL COLLISION - Auto-battler 2D de quatro Facções.",
 	"Modules": [
 		{
 			"Name": "MeuProjeto",
