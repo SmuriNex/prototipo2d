@@ -972,6 +972,10 @@ void ANSBoardHUD::DrawMatchStatus(const ANSMatchGameState* MatchState, const flo
         PhaseLabel = TEXT("ESCOLHA DE FACCAO");
         PhaseColor = BoardPalette::MutedText;
         break;
+    case ENSMatchPhase::Doctrine:
+        PhaseLabel = TEXT("DOUTRINA");
+        PhaseColor = FLinearColor(0.36f, 0.74f, 0.82f, 1.0f);
+        break;
     case ENSMatchPhase::Preparation:
         PhaseLabel = TEXT("PREPARAÇÃO");
         PhaseColor = BoardPalette::BaseAccent;
@@ -998,7 +1002,7 @@ void ANSBoardHUD::DrawMatchStatus(const ANSMatchGameState* MatchState, const flo
     const FString TimerLabel = FString::Printf(TEXT("%s   %02d"), *PhaseLabel,
         FMath::CeilToInt(MatchState->GetRemainingPhaseTime()));
 
-    FString RivalLabel = MatchState->IsLocalPlayerDefending() ? TEXT("DEFENDENDO") : TEXT("ATACANDO");
+    FString RivalLabel = TEXT("CONFRONTO");
     const int32 OpponentIndex = MatchState->GetCurrentOpponentIndex();
     const TArray<FNSMatchPlayerData>& Players = MatchState->GetMatchPlayers();
     if (Players.IsValidIndex(OpponentIndex))

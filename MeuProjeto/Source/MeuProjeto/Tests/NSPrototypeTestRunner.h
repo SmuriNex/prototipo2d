@@ -21,13 +21,11 @@ private:
     bool RunArchitectureSeparationTest(FString& OutDetails) const;
     bool RunRoundTableDataTest(FString& OutDetails) const;
     bool RunFourFactionDataTest(FString& OutDetails) const;
-    bool RunWarCouncilTest(FString& OutDetails) const;
-    bool RunWarCouncilDataTest(FString& OutDetails) const;
-    bool RunSupportDirectiveMigrationTest(FString& OutDetails) const;
-    bool RunBranchEvolutionTest(FString& OutDetails) const;
-    bool RunBranchMergeRulesTest(FString& OutDetails) const;
-    bool RunAllSpecializationsDataTest(FString& OutDetails) const;
-    bool RunBotSpecializationTest(FString& OutDetails) const;
+    bool RunDoctrineDataTest(FString& OutDetails) const;
+    bool RunCouncilV2DataTest(FString& OutDetails) const;
+    bool RunFusionEvolutionTest(FString& OutDetails) const;
+    bool RunFusionMergeRulesTest(FString& OutDetails) const;
+    bool RunFusionDataTest(FString& OutDetails) const;
     bool RunWarriorRosterValidationTest(FString& OutDetails) const;
     bool RunRecruitmentFocusTest(FString& OutDetails) const;
     bool RunWarMarketRemovalTest(FString& OutDetails) const;

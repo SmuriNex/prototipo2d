@@ -706,3 +706,23 @@ O histórico das iterações antigas foi movido para `_Arquivo/2026-07-prototipo
 - Testes no executável Shipping final: menu principal, `menu -> seleção de facção`, `menu -> facção -> PREPARAÇÃO` e loop automatizado completo; todos encerraram com `ExitCode=0`.
 - O pacote corrigido está em `D:\NexStudio\instalador\DimensionalCollision_Beta1` e em `DimensionalCollision_Beta1_Windows.zip`. SHA-256: `AC54295C6A48DBC047A814DE38D642F784B12CC75C98CEFDD6749C213FA5AACE`.
 - O pacote quebrado foi preservado de forma recuperável em `DimensionalCollision_Beta1_Original_20260809` e `DimensionalCollision_Beta1_Windows_Original_20260809.zip`.
+# 15/08/2026 — Auditoria para Doutrina e Conselho 2.0
+
+- Auditoria concluída no código ativo antes de iniciar a implementação.
+- Build-base `MeuProjeto Win64 Development` compilada com sucesso antes das mudanças.
+- Foram encontrados dois bloqueios antigos reais: especialização NV3 ainda impede fusão NV3→NV4/NV5, e a assimetria ataque/defesa ainda concede Momentum de Invasão e dano extra ao defensor derrotado.
+- O Conselho atual usa opções privadas, raridade/tier e não tem pool compartilhado nem ordem por Vida; ele será substituído por Conselho 2.0 configurável e limitado a dois eventos.
+- O plano técnico detalhado está em `Docs/Checkpoints/2026-08-15_Auditoria_Gameplay_Doutrina_Conselho2.md`.
+
+## 2026-08-15 — Gameplay 2.0: pacote validado
+
+- A build independente `MeuProjeto Win64 Development` foi compilada com sucesso e empacotada em `MeuProjeto/Saved/ValidationStage/20260815_GameplayEvolution/Windows`. O pacote inclui explicitamente `L_MainMenu` e `L_Board2D`.
+- Foi encontrado durante a validação um crash real no timeout de Doutrina: a escolha removia as opções pendentes e o log ainda lia a referência antiga. O identificador é agora copiado antes da operação mutável no GameMode e no HUD. O mesmo padrão defensivo foi aplicado ao timeout do Conselho.
+- Validações executadas no executável empacotado final, todas com saída 0:
+  - `DOCTRINE_DATA_TEST_SUCCESS`: 16 Doutrinas, 8 categorias, duas opções por jogador, seed determinística e escolha única.
+  - `COUNCIL_V2_DATA_TEST_SUCCESS`: 15 recompensas, 5 categorias, ordem por menor Vida, pool compartilhado, consumo exclusivo e máximo de dois Conselhos.
+  - `BOT_PARITY_TEST_SUCCESS`: sete bots usam mão de cinco cartas, Ouro, compra, fusão linear NV1→NV5, venda, limite de quatro Guerreiros e upgrades de Base pelas regras do jogador.
+  - `MATCH_FULL_LOOP_VALIDATION_SUCCESS`: oito jogadores, 13 rodadas resolvidas, Doutrina, Conselhos nas rodadas 4 e 8, resultado e reinício da partida.
+- A captura técnica `BOARD_2D_VISUAL_TEST_SUCCESS` também foi executada no pacote. O log confirma o carregamento do atlas `Units_PowerfulFamily_Rats_Animation_StyleLocked_V2` (4×16); a revisão artística humana continua obrigatória para qualquer arte nova, conforme o contrato StyleLocked.
+- O teste do botão **JOGAR** foi fortalecido: depois de viajar de `L_MainMenu` para `L_Board2D`, ele agora confirma a tela de escolha das quatro facções e encerra a instância automatizada. A cópia isolada `20260815_GameplayEvolution_R2` passou com `MAIN_MENU_PLAY_TRANSITION_TEST_SUCCESS`. Essa alteração é somente de validação e não altera a partida do jogador.
+- A regressão final da mesma cópia isolada passou com `MATCH_FULL_LOOP_VALIDATION_SUCCESS` (8 jogadores, 13 rodadas, dois Conselhos e reinício), encerrando com status 0.

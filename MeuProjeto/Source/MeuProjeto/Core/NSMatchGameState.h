@@ -4,6 +4,7 @@
 #include "GameFramework/GameStateBase.h"
 #include "Core/NSMatchTypes.h"
 #include "Cards/NSCardTypes.h"
+#include "Strategy/NSStrategicGameplayTypes.h"
 #include "NSMatchGameState.generated.h"
 
 UCLASS()
@@ -19,19 +20,29 @@ public:
     void ResetMatchRoster();
     void SetRoundNumber(int32 NewRoundNumber);
     void SetPhase(ENSMatchPhase NewPhase, float DurationSeconds);
-    void SetCurrentOpponent(int32 OpponentIndex, bool bPlayerDefending);
+    // O confronto não possui mais estado estratégico de atacante/defensor.
+    // Cada cliente recebe apenas o próximo oponente público.
+    void SetCurrentOpponent(int32 OpponentIndex);
     void SetLastRoundMessage(const FString& Message);
     int32 ApplyDamage(int32 PlayerIndex, int32 Damage);
+    int32 HealPlayer(int32 PlayerIndex, int32 Amount);
     void RegisterResolvedRound();
     void RegisterCompletedMatch();
     void RegisterMatchRestart();
     void SetSelectedDeck(ENSDeckTheme DeckTheme);
+    void SetMatchSeed(int32 NewMatchSeed);
+    void SetPlayerDoctrine(int32 PlayerIndex, FName DoctrineId, FName CategoryId,
+        const FString& DisplayName);
+    void SetPlayerCouncilReward(int32 PlayerIndex, FName RewardId);
+    void SetCouncilPublicState(const FNSCouncilPublicState& NewState);
 
     const TArray<FNSMatchPlayerData>& GetMatchPlayers() const { return MatchPlayers; }
     ENSMatchPhase GetMatchPhase() const { return MatchPhase; }
     int32 GetRoundNumber() const { return RoundNumber; }
     int32 GetCurrentOpponentIndex() const { return CurrentOpponentIndex; }
-    bool IsLocalPlayerDefending() const { return bLocalPlayerDefending; }
+    // Compatibilidade temporária para telas legadas fora do fluxo principal.
+    // Não há papel de defesa no estado da partida.
+    bool IsLocalPlayerDefending() const { return false; }
     const FString& GetLastRoundMessage() const { return LastRoundMessage; }
     float GetRemainingPhaseTime() const;
     int32 CountAlivePlayers() const;
@@ -40,6 +51,8 @@ public:
     bool IsLoopStateValid() const;
     bool IsFullMatchLoopValid() const;
     ENSDeckTheme GetSelectedDeck() const { return SelectedDeck; }
+    int32 GetMatchSeed() const { return MatchSeed; }
+    const FNSCouncilPublicState& GetCouncilPublicState() const { return CouncilPublicState; }
 
 private:
     UPROPERTY(Replicated)
@@ -52,6 +65,12 @@ private:
     ENSDeckTheme SelectedDeck = ENSDeckTheme::None;
 
     UPROPERTY(Replicated)
+    int32 MatchSeed = 0;
+
+    UPROPERTY(Replicated)
+    FNSCouncilPublicState CouncilPublicState;
+
+    UPROPERTY(Replicated)
     int32 RoundNumber = 1;
 
     UPROPERTY(Replicated)
@@ -59,9 +78,6 @@ private:
 
     UPROPERTY(Replicated)
     int32 CurrentOpponentIndex = INDEX_NONE;
-
-    UPROPERTY(Replicated)
-    bool bLocalPlayerDefending = true;
 
     UPROPERTY(Replicated)
     FString LastRoundMessage;

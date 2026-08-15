@@ -8,7 +8,6 @@
 #include "Board/NSBoardStateComponent.h"
 #include "Cards/NSCardCatalogSubsystem.h"
 #include "Cards/NSDeckComponent.h"
-#include "Cards/NSCardActionComponent.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
@@ -35,7 +34,9 @@
 #include "Visual/NSVisualEffectSubsystem.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Combat/NSCombatSummaryComponent.h"
+#include "Strategy/NSDoctrineComponent.h"
 #include "Strategy/NSWarCouncilComponent.h"
+#include "Strategy/NSWarCouncilV2Component.h"
 #include "Units/NSBoardUnit.h"
 #include "Styling/CoreStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -514,6 +515,146 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
         CouncilStatusMessage.Empty();
     }
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    // Doutrina e Conselho 2.0 dividem a mesma apresentacao: uma decisao
+    // explicita, bloqueando o tabuleiro, sem depender do painel legado de
+    // diretivas privadas por jogador.
+    const auto ShowStrategicModal = [&](const FLinearColor& Accent,
+        const FString& Title, const FString& Subtitle)
+    {
+        const float Scale = FMath::Max(0.75f, Layout.PixelScale);
+        const float Margin = 18.0f * Scale;
+        FVector2D ModalSize(
+            FMath::Clamp(Layout.ViewWidth * 0.76f, 620.0f * Scale, 1120.0f * Scale),
+            FMath::Clamp(Layout.ViewHeight * 0.64f, 330.0f * Scale, 640.0f * Scale));
+        ModalSize.X = FMath::Max(1.0f, FMath::Min(ModalSize.X, Layout.ViewWidth - Margin * 2.0f));
+        ModalSize.Y = FMath::Max(1.0f, FMath::Min(ModalSize.Y, Layout.ViewHeight - Margin * 2.0f));
+        const FVector2D ModalOrigin((Layout.ViewWidth - ModalSize.X) * 0.5f,
+            (Layout.ViewHeight - ModalSize.Y) * 0.5f);
+        StrategicBackdrop->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.003f, 0.008f, 0.015f, 0.82f), 0.0f));
+        StrategicModalPanel->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.012f, 0.024f, 0.040f, 0.99f),
+            14.0f, Accent, 1.6f));
+        NSBoardUMG::Place(StrategicBackdrop, FVector2D::ZeroVector,
+            FVector2D(Layout.ViewWidth, Layout.ViewHeight));
+        NSBoardUMG::Place(StrategicModalPanel, ModalOrigin, ModalSize);
+        NSBoardUMG::Place(StrategicTitle, ModalOrigin + FVector2D(24.0f * Scale, 18.0f * Scale),
+            FVector2D(ModalSize.X - 48.0f * Scale, 28.0f * Scale));
+        NSBoardUMG::Place(StrategicSubtitle, ModalOrigin + FVector2D(28.0f * Scale, 48.0f * Scale),
+            FVector2D(ModalSize.X - 56.0f * Scale, 46.0f * Scale));
+        StrategicBackdrop->SetVisibility(ESlateVisibility::Visible);
+        StrategicModalPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
+        StrategicTitle->SetVisibility(ESlateVisibility::HitTestInvisible);
+        StrategicSubtitle->SetVisibility(ESlateVisibility::HitTestInvisible);
+        StrategicTitle->SetText(FText::FromString(Title));
+        StrategicSubtitle->SetText(FText::FromString(Subtitle));
+        StrategicTitle->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), FMath::RoundToInt(17.0f * Scale)));
+        StrategicSubtitle->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), FMath::RoundToInt(9.0f * Scale)));
+        StrategicTitle->SetColorAndOpacity(FSlateColor(Accent));
+        StrategicSubtitle->SetColorAndOpacity(FSlateColor(FLinearColor(0.78f, 0.86f, 0.88f, 1.0f)));
+    };
+    const auto PlaceStrategicCards = [&](const int32 Count, const FLinearColor& Accent,
+        const TFunctionRef<FString(int32)>& TextForCard,
+        const TFunctionRef<bool(int32)>& IsCardEnabled)
+    {
+        if (Count <= 0) return;
+        const float Scale = FMath::Max(0.75f, Layout.PixelScale);
+        const float Margin = 18.0f * Scale;
+        const FVector2D ModalSize(
+            FMath::Max(1.0f, FMath::Min(FMath::Clamp(Layout.ViewWidth * 0.76f,
+                620.0f * Scale, 1120.0f * Scale), Layout.ViewWidth - Margin * 2.0f)),
+            FMath::Max(1.0f, FMath::Min(FMath::Clamp(Layout.ViewHeight * 0.64f,
+                330.0f * Scale, 640.0f * Scale), Layout.ViewHeight - Margin * 2.0f)));
+        const FVector2D ModalOrigin((Layout.ViewWidth - ModalSize.X) * 0.5f,
+            (Layout.ViewHeight - ModalSize.Y) * 0.5f);
+        const int32 Columns = Count <= 2 ? Count : (Count <= 6 ? 3 : 4);
+        const int32 Rows = FMath::DivideAndRoundUp(Count, Columns);
+        const float Gap = 12.0f * Scale;
+        const float Padding = 24.0f * Scale;
+        const float Top = 108.0f * Scale;
+        const float Footer = 20.0f * Scale;
+        const float Width = (ModalSize.X - Padding * 2.0f - Gap * (Columns - 1)) / Columns;
+        const float Height = (ModalSize.Y - Top - Footer - Gap * (Rows - 1)) / Rows;
+        for (int32 Index = 0; Index < Count && Index < StrategicButtons.Num(); ++Index)
+        {
+            const bool bEnabled = IsCardEnabled(Index);
+            StrategicButtonTexts[Index]->SetText(FText::FromString(TextForCard(Index)));
+            StrategicButtonTexts[Index]->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
+                FMath::RoundToInt(8.8f * Scale)));
+            StrategicButtons[Index]->SetIsEnabled(bEnabled);
+            StrategicButtons[Index]->SetBackgroundColor(bEnabled
+                ? FLinearColor(Accent.R * 0.32f, Accent.G * 0.32f, Accent.B * 0.32f, 1.0f)
+                : FLinearColor(0.055f, 0.070f, 0.080f, 0.96f));
+            NSBoardUMG::Place(StrategicButtons[Index], ModalOrigin + FVector2D(
+                Padding + (Index % Columns) * (Width + Gap),
+                Top + (Index / Columns) * (Height + Gap)), FVector2D(Width, Height));
+            StrategicButtons[Index]->SetVisibility(ESlateVisibility::Visible);
+        }
+    };
+    if (Phase == ENSMatchPhase::Doctrine)
+    {
+        UNSDoctrineComponent* Doctrine = Mode ? Mode->GetDoctrineComponent() : nullptr;
+        const int32 Seconds = FMath::Max(0, FMath::CeilToInt(MatchState->GetRemainingPhaseTime()));
+        if (!Doctrine)
+        {
+            ShowStrategicModal(FLinearColor(0.36f, 0.74f, 0.82f), TEXT("DOUTRINA DE GUERRA"),
+                TEXT("Preparando as opcoes estrategicas..."));
+            return;
+        }
+        const TArray<FNSDoctrineDefinition>& Options = Doctrine->GetPendingOptions(0);
+        const bool bCanChoose = Doctrine->HasPendingChoice(0) && Options.Num() == 2;
+        ShowStrategicModal(FLinearColor(0.36f, 0.74f, 0.82f), TEXT("DOUTRINA DE GUERRA"),
+            bCanChoose ? FString::Printf(TEXT("Escolha uma das duas variantes para toda a partida.  |  %ds"), Seconds)
+                : TEXT("Sua Doutrina foi registrada. Aguardando os outros jogadores..."));
+        if (bCanChoose)
+        {
+            PlaceStrategicCards(2, FLinearColor(0.36f, 0.74f, 0.82f),
+                [&Options](const int32 Index)
+                {
+                    const FNSDoctrineDefinition& Option = Options[Index];
+                    FString Tags;
+                    for (const FName Tag : Option.Tags)
+                        Tags += (Tags.IsEmpty() ? TEXT("") : TEXT(" | ")) + Tag.ToString().ToUpper();
+                    return FString::Printf(TEXT("%s\n\n%s\n\n%s\n\nCLIQUE PARA ADOTAR"),
+                        *Option.DisplayName, *Option.Description, *Tags);
+                }, [](const int32) { return true; });
+        }
+        return;
+    }
+    if (Phase == ENSMatchPhase::WarCouncil && Mode && Mode->GetWarCouncilV2())
+    {
+        const FNSCouncilPublicState& Public = Mode->GetWarCouncilV2()->GetPublicState();
+        const int32 Seconds = FMath::Max(0, FMath::CeilToInt(MatchState->GetRemainingPhaseTime()));
+        const int32 CurrentPlayer = Public.GetCurrentPlayerIndex();
+        FString TurnText = TEXT("Organizando a ordem de escolhas");
+        if (Public.PickPhase == ENSCouncilPickPhase::Analysis)
+            TurnText = TEXT("Analise o pool publico antes da ordem de escolha");
+        else if (Public.PickPhase == ENSCouncilPickPhase::Picking)
+            TurnText = CurrentPlayer == 0 ? TEXT("Sua vez: escolha uma recompensa disponivel")
+                : FString::Printf(TEXT("Jogador %d esta escolhendo"), CurrentPlayer + 1);
+        else if (Public.IsComplete())
+            TurnText = TEXT("Todas as recompensas foram distribuidas");
+        ShowStrategicModal(FLinearColor(0.80f, 0.66f, 0.27f),
+            FString::Printf(TEXT("CONSELHO DE GUERRA  |  RODADA %d"), Public.Round),
+            FString::Printf(TEXT("%s.  |  %ds\nOrdem: menor Vida escolhe primeiro."), *TurnText, Seconds));
+        const int32 Count = FMath::Min(8, Public.Options.Num());
+        PlaceStrategicCards(Count, FLinearColor(0.80f, 0.66f, 0.27f),
+            [&Public](const int32 Index)
+            {
+                const FNSCouncilRewardOption& Option = Public.Options[Index];
+                const FString Status = Option.bConsumed
+                    ? FString::Printf(TEXT("ESCOLHIDA PELO JOGADOR %d"), Option.ChosenByPlayerIndex + 1)
+                    : TEXT("DISPONIVEL");
+                FString Tags;
+                for (const FName Tag : Option.DoctrineSynergyTags)
+                    Tags += (Tags.IsEmpty() ? TEXT("") : TEXT(" | ")) + Tag.ToString().ToUpper();
+                return FString::Printf(TEXT("%s\n\n%s\n\n%s\n%s"), *Option.DisplayName,
+                    *Option.Description, Tags.IsEmpty() ? TEXT("RECOMPENSA ESTRATEGICA") : *Tags, *Status);
+            }, [&Public, CurrentPlayer](const int32 Index)
+            {
+                return Public.PickPhase == ENSCouncilPickPhase::Picking && CurrentPlayer == 0 &&
+                    Public.Options.IsValidIndex(Index) && !Public.Options[Index].bConsumed;
+            });
+        return;
+    }
     if (Phase == ENSMatchPhase::WarCouncil)
     {
         // O backdrop cobre toda a viewport e permanece hit-testable. Isso
@@ -632,16 +773,6 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
                     default: break;
                     }
                 }
-                FString Specialization = TEXT("SEM ESPECIALIZACAO");
-                if (Unit && Unit->bSpecializationChosen)
-                {
-                    Specialization = Unit->SpecializationId.ToString();
-                    if (Definition)
-                        if (const FNSSpecializationDefinition* Spec = Definition->Specializations.FindByPredicate(
-                            [Unit](const FNSSpecializationDefinition& Entry)
-                            { return Entry.SpecializationId == Unit->SpecializationId; }))
-                            Specialization = Spec->DisplayName;
-                }
                 StrategicIconSizes[Index]->SetVisibility(ESlateVisibility::HitTestInvisible);
                 StrategicIconFrames[Index]->SetBrush(FSlateRoundedBoxBrush(
                     FLinearColor(0.025f, 0.075f, 0.080f, 1.0f), 7.0f,
@@ -665,11 +796,11 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
                     }
                 }
                 StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
-                    TEXT("%s\n%s  |  NV %d  |  LINHA %d  POS %d\n%s  |  EFEITOS %d\n\nCONFIRMAR ALVO"),
+                    TEXT("%s\n%s  |  NV %d  |  LINHA %d  POS %d\nEFEITOS ATIVOS %d\n\nCONFIRMAR ALVO"),
                     *TargetName,
                     *Role, Unit ? Unit->Level : 1, Unit ? Unit->Row + 1 : 0,
                     Unit ? Unit->Column + 1 : 0,
-                    *Specialization, Unit ? Unit->PermanentBuffs.Num() : 0)));
+                    Unit ? Unit->PermanentBuffs.Num() : 0)));
                 StrategicButtonTexts[Index]->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
                     FMath::RoundToInt(8.5f * Scale)));
                 StrategicButtons[Index]->SetIsEnabled(true);
@@ -869,6 +1000,10 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
         StrategicButtons[7]->SetVisibility(ESlateVisibility::Visible);
         return;
     }
+    // O antigo painel de especializacao NV3 permanece excluido da compilacao
+    // enquanto os tipos serializados legados existirem. A preparacao nao pode
+    // interromper o jogador com uma escolha de ramo.
+#if 0
     if (Phase == ENSMatchPhase::Preparation)
     {
         PendingSpecializationHandIndex = INDEX_NONE;
@@ -975,6 +1110,7 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
         StrategicButtons[2]->SetVisibility(ESlateVisibility::Visible);
         return;
     }
+#endif // 0 -- specializations NV3 retired
 }
 
 void UNSBoardHUDWidget::HandleStrategicChoice(const int32 Index)
@@ -987,6 +1123,49 @@ void UNSBoardHUDWidget::HandleStrategicChoice(const int32 Index)
         if (Index == 7) bCombatSummaryExpanded = !bCombatSummaryExpanded;
         return;
     }
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (State->GetMatchPhase() == ENSMatchPhase::Doctrine)
+    {
+        UNSDoctrineComponent* Doctrine = Mode ? Mode->GetDoctrineComponent() : nullptr;
+        const TArray<FNSDoctrineDefinition>* Options = Doctrine
+            ? &Doctrine->GetPendingOptions(0) : nullptr;
+        if (!Mode || !Doctrine || !Doctrine->HasPendingChoice(0) || !Options ||
+            !Options->IsValidIndex(Index))
+        {
+            CouncilStatusMessage = TEXT("A Doutrina nao esta disponivel para escolha neste momento.");
+            return;
+        }
+        // The selection clears the component's pending array. Copy first so
+        // this UI path never relies on an element after that mutation.
+        const FName SelectedDoctrineId = (*Options)[Index].DoctrineId;
+        FString OutMessage;
+        if (!Mode->ChooseLocalDoctrine(SelectedDoctrineId, OutMessage))
+            CouncilStatusMessage = OutMessage.IsEmpty() ? TEXT("Nao foi possivel registrar a Doutrina.") : OutMessage;
+        else
+            CouncilStatusMessage = OutMessage;
+        return;
+    }
+    if (State->GetMatchPhase() == ENSMatchPhase::WarCouncil && Mode && Mode->GetWarCouncilV2())
+    {
+        const FNSCouncilPublicState& Public = Mode->GetWarCouncilV2()->GetPublicState();
+        if (Public.PickPhase != ENSCouncilPickPhase::Picking ||
+            Public.GetCurrentPlayerIndex() != 0 || !Public.Options.IsValidIndex(Index) ||
+            Public.Options[Index].bConsumed)
+        {
+            CouncilStatusMessage = TEXT("A recompensa nao esta disponivel neste turno.");
+            return;
+        }
+        FString OutMessage;
+        if (!Mode->ChooseCouncilReward(Index, OutMessage))
+            CouncilStatusMessage = OutMessage.IsEmpty() ? TEXT("Nao foi possivel registrar a recompensa.") : OutMessage;
+        else
+            CouncilStatusMessage = OutMessage;
+        return;
+    }
+    // Nao existe mais qualquer acao de escolha de especializacao durante a
+    // Preparacao. O bloco legado fica fora da compilacao por compatibilidade
+    // de historico enquanto os schemas antigos ainda sao lidos.
+#if 0
     if (State->GetMatchPhase() == ENSMatchPhase::Preparation &&
         PendingSpecializationInstanceId.IsValid())
     {
@@ -1020,9 +1199,9 @@ void UNSBoardHUDWidget::HandleStrategicChoice(const int32 Index)
         }
         return;
     }
+#endif // 0 -- specializations NV3 retired
     if (State->GetMatchPhase() != ENSMatchPhase::WarCouncil) return;
 
-    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     UNSWarCouncilComponent* Council = Mode ? Mode->GetWarCouncil() : nullptr;
     if (!Mode || !Council)
     {
@@ -1640,8 +1819,8 @@ void UNSBoardHUDWidget::RefreshTopBar(const FNSBoardScreenLayout& Layout,
             if (Player.bLocalPlayer) { LocalHealth = Player.Health; break; }
     EconomyText->SetText(FText::FromString(FString::Printf(TEXT("%d OURO\n%d VIDA"),
         PlayerState ? PlayerState->GetGold() : 0, LocalHealth)));
-    FString Rival = MatchState && MatchState->IsLocalPlayerDefending() ? TEXT("DEFENDENDO") : TEXT("ATACANDO");
-    FString RivalName = TEXT("PROXIMO DUELO");
+    FString Rival = TEXT("CONFRONTO");
+    FString RivalName = TEXT("PROXIMO OPONENTE");
     if (MatchState && MatchState->GetMatchPlayers().IsValidIndex(MatchState->GetCurrentOpponentIndex()))
         RivalName = TEXT("VS ") + MatchState->GetMatchPlayers()[MatchState->GetCurrentOpponentIndex()].DisplayName.ToString();
     OpponentText->SetText(FText::FromString(Rival + TEXT("\n") + RivalName));
@@ -1850,7 +2029,7 @@ void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     UNSBaseProgressionComponent* Base = Mode ? Mode->GetBaseProgression() : nullptr;
     const int32 Level = Mode ? Mode->GetPresentedBaseLevel() : (Base ? Base->GetLevel() : 1);
-    const int32 Cost = Mode && (Mode->IsScoutingBoard() || Mode->IsShowingLocalAttackBoard())
+    const int32 Cost = Mode && (Mode->IsScoutingBoard() || Mode->IsShowingOpponentBoardSnapshot())
         ? INDEX_NONE : (Base ? Base->GetNextUpgradeCost() : INDEX_NONE);
     const ENSDeckTheme Theme = Mode ? Mode->GetPresentedFaction()
         : Controller->GetSelectedDeckTheme();
@@ -2064,6 +2243,7 @@ FText UNSBoardHUDWidget::PhaseText(const ANSMatchGameState* MatchState)
     if (!MatchState) return NSLOCTEXT("NSVisual", "Starting", "INICIANDO");
     switch (MatchState->GetMatchPhase())
     {
+    case ENSMatchPhase::Doctrine: return NSLOCTEXT("NSVisual", "Doctrine", "DOUTRINA");
     case ENSMatchPhase::Preparation: return NSLOCTEXT("NSVisual", "Preparation", "PREPARAÇÃO");
     case ENSMatchPhase::Combat: return NSLOCTEXT("NSVisual", "Combat", "COMBATE");
     case ENSMatchPhase::Resolution: return NSLOCTEXT("NSVisual", "Resolution", "RESUMO");

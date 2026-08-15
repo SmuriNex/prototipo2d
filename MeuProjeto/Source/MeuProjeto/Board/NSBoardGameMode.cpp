@@ -1,5 +1,6 @@
 #include "Board/NSBoardGameMode.h"
 
+#include "MeuProjeto.h"
 #include "Board/NSBoardGrid.h"
 #include "Board/NSBoardHUD.h"
 #include "Board/NSBoardPlayerController.h"
@@ -8,7 +9,10 @@
 #include "Combat/NSCombatSummaryComponent.h"
 #include "Base/NSBaseProgressionComponent.h"
 #include "Match/NSMatchFlowComponent.h"
+#include "Match/NSMatchRandomComponent.h"
 #include "Strategy/NSBotStrategyDirector.h"
+#include "Strategy/NSDoctrineComponent.h"
+#include "Strategy/NSWarCouncilV2Component.h"
 #include "Strategy/NSWarCouncilComponent.h"
 #include "Strategy/NSStrategicCatalogSubsystem.h"
 #include "Telemetry/NSLocalTelemetrySubsystem.h"
@@ -92,8 +96,11 @@ ANSBoardGameMode::ANSBoardGameMode()
     CombatCoordinator = CreateDefaultSubobject<UNSCombatCoordinatorComponent>(TEXT("CombatCoordinator"));
     BaseProgression = CreateDefaultSubobject<UNSBaseProgressionComponent>(TEXT("BaseProgression"));
     MatchFlow = CreateDefaultSubobject<UNSMatchFlowComponent>(TEXT("MatchFlow"));
+    MatchRandom = CreateDefaultSubobject<UNSMatchRandomComponent>(TEXT("MatchRandom"));
+    Doctrine = CreateDefaultSubobject<UNSDoctrineComponent>(TEXT("Doctrine"));
     BotStrategyDirector = CreateDefaultSubobject<UNSBotStrategyDirector>(TEXT("BotStrategyDirector"));
     CombatSummary = CreateDefaultSubobject<UNSCombatSummaryComponent>(TEXT("CombatSummary"));
+    WarCouncilV2 = CreateDefaultSubobject<UNSWarCouncilV2Component>(TEXT("WarCouncilV2"));
     WarCouncil = CreateDefaultSubobject<UNSWarCouncilComponent>(TEXT("WarCouncil"));
 }
 
@@ -178,11 +185,6 @@ bool ANSBoardGameMode::RefreshPlayerBaseSoldiers()
     {
         Soldiers[Index]->ConfigureFormation(Index, Soldiers.Num());
         Soldiers[Index]->SetBaseStatMultiplier(BaseProgression->GetSoldierStatMultiplier());
-        if (WarCouncil)
-        {
-            SynchronizeCouncilStateFromBoard(0);
-            WarCouncil->ApplyUnitEffects(0, Soldiers[Index], false);
-        }
     }
     return Soldiers.Num() == DesiredCount;
 }
@@ -199,6 +201,8 @@ void ANSBoardGameMode::BeginPlay()
     bUnitCombatTest = FParse::Param(FCommandLine::Get(), TEXT("UnitCombatTest"));
     bBotParityTest = FParse::Param(FCommandLine::Get(), TEXT("BotParityTest"));
     bDeckSelectionScreenTest = FParse::Param(FCommandLine::Get(), TEXT("DeckSelectionScreenTest"));
+    bMainMenuPlayTransitionTest = FParse::Param(FCommandLine::Get(),
+        TEXT("MainMenuPlayTransitionTest"));
     bDataLoadTest = FParse::Param(FCommandLine::Get(), TEXT("DataLoadTest"));
     FParse::Value(FCommandLine::Get(), TEXT("StrategicUITest="), StrategicUITestMode);
     const UGameInstance* GameInstance = GetGameInstance();
@@ -267,16 +271,20 @@ void ANSBoardGameMode::BeginPlay()
         ResolutionDuration = 0.2f;
     }
 
-    MatchRandom.Initialize((bMatchLoopTest || bWarCouncilFlowTest) ? 90421
-        : static_cast<int32>(FDateTime::Now().GetTicks()));
+    const int32 ResolvedMatchSeed = MatchRandom
+        ? MatchRandom->InitializeMatch((bMatchLoopTest || bWarCouncilFlowTest) ? 90421 : 0)
+        : 1;
     if (ANSMatchGameState* MatchState = GetNSMatchGameState())
     {
         MatchState->ResetMatchRoster();
+        MatchState->SetMatchSeed(ResolvedMatchSeed);
         MatchState->SetSelectedDeck(ENSDeckTheme::None);
         MatchState->SetPhase(ENSMatchPhase::DeckSelection, 0.0f);
         TArray<ENSDeckTheme> Themes;
         if (Catalog) Catalog->GetAvailableDeckThemes(Themes);
-        UE_LOG(LogTemp, Display, TEXT("FACTION_SELECTION_READY: Options=%d MatchStarted=false"), Themes.Num());
+        UE_LOG(LogNSMatch, Display,
+            TEXT("FACTION_SELECTION_READY: Options=%d MatchStarted=false Seed=%d"),
+            Themes.Num(), ResolvedMatchSeed);
     }
 
     if (!StrategicUITestMode.IsEmpty())
@@ -284,6 +292,15 @@ void ANSBoardGameMode::BeginPlay()
         FTimerHandle StrategicStartTimer;
         GetWorldTimerManager().SetTimer(StrategicStartTimer, this,
             &ANSBoardGameMode::StartStrategicUITest, 0.8f, false);
+    }
+    else if (bMainMenuPlayTransitionTest)
+    {
+        // This flag begins on L_MainMenu and arrives here through the same
+        // public JOGAR action. Verify the real destination, then end only the
+        // automated process rather than leaving it ticking at DeckSelection.
+        FTimerHandle TransitionFinishTimer;
+        GetWorldTimerManager().SetTimer(TransitionFinishTimer, this,
+            &ANSBoardGameMode::FinishMainMenuPlayTransitionTest, 0.75f, false);
     }
     else if (bDeckSelectionScreenTest)
     {
@@ -376,8 +393,16 @@ bool ANSBoardGameMode::StartMatchWithSelectedDeck(const ENSDeckTheme DeckTheme)
         return false;
     }
 
-    BoardController->GetDeckComponent()->InitializeDeck(DeckTheme);
-    if (!BoardController->GetDeckComponent()->IsSelectedDeckValid())
+    UNSDeckComponent* LocalDeck = BoardController->GetDeckComponent();
+    if (!LocalDeck)
+    {
+        return false;
+    }
+    const int32 DeckSeed = MatchRandom ? UNSMatchRandomComponent::DeriveSeed(
+        MatchRandom->GetMatchSeed(), TEXT("player_deck"), 0, static_cast<int32>(DeckTheme)) : 1;
+    LocalDeck->SetPoolRandomSeedForTest(FMath::Max(1, DeckSeed));
+    LocalDeck->InitializeDeck(DeckTheme);
+    if (!LocalDeck->IsSelectedDeckValid())
     {
         UE_LOG(LogTemp, Error, TEXT("FACTION_SELECTION_FAILED: Invalid faction pool"));
         return false;
@@ -391,17 +416,500 @@ bool ANSBoardGameMode::StartMatchWithSelectedDeck(const ENSDeckTheme DeckTheme)
     PresentedFaction = DeckTheme;
     bMatchStarted = true;
     bWarCouncilCompletionScheduled = false;
+    CompletedCouncils = 0;
     if (WarCouncil) WarCouncil->ResetMatch();
+    if (WarCouncilV2) WarCouncilV2->ResetCouncil();
+    if (Doctrine) Doctrine->ResetMatch();
     if (UNSLocalTelemetrySubsystem* Telemetry = GetGameInstance()
         ? GetGameInstance()->GetSubsystem<UNSLocalTelemetrySubsystem>() : nullptr)
         Telemetry->StartSession(GetFactionIdForTheme(DeckTheme));
     InitializeBotBoards();
     ResetBoardUnitsForMatch();
-    StartPreparationPhase();
+    StartDoctrinePhase();
     UE_LOG(LogTemp, Display, TEXT("FACTION_SELECTION_CONFIRMED: Faction=%s Base=%s MatchStarted=true"),
         *BoardController->GetDeckComponent()->GetSelectedDeckName().ToString(),
         *BoardController->GetDeckComponent()->GetSelectedBaseName().ToString());
     return true;
+}
+
+void ANSBoardGameMode::StartDoctrinePhase()
+{
+    ANSMatchGameState* MatchState = GetNSMatchGameState();
+    if (!MatchState || !Doctrine)
+    {
+        StartPreparationPhase();
+        return;
+    }
+
+    TArray<int32> PlayerIndices;
+    for (const FNSMatchPlayerData& Player : MatchState->GetMatchPlayers())
+    {
+        if (!Player.bEliminated)
+        {
+            PlayerIndices.Add(Player.PlayerIndex);
+        }
+    }
+
+    const int32 Seed = MatchRandom ? MatchRandom->GetMatchSeed() : MatchState->GetMatchSeed();
+    if (!Doctrine->BeginSelection(PlayerIndices, FMath::Max(1, Seed)))
+    {
+        UE_LOG(LogNSDoctrine, Error,
+            TEXT("[Doctrine] CouldNotBeginSelection Seed=%d; continuing without doctrine."), Seed);
+        StartPreparationPhase();
+        return;
+    }
+
+    ResolveBotDoctrineChoices();
+    MatchState->SetLastRoundMessage(TEXT("DOUTRINA DE GUERRA — escolha uma das duas variantes"));
+    MatchState->SetPhase(ENSMatchPhase::Doctrine, DoctrineDuration);
+    UE_LOG(LogNSDoctrine, Display,
+        TEXT("[Doctrine] PhaseStarted Seed=%d Players=%d LocalPending=%s Duration=%.1f"),
+        Seed, PlayerIndices.Num(), Doctrine->HasPendingChoice(0) ? TEXT("true") : TEXT("false"),
+        DoctrineDuration);
+
+    if (!Doctrine->HasPendingChoice(0))
+    {
+        CompleteDoctrinePhase();
+        return;
+    }
+
+    const float Timeout = (bMatchLoopTest || bWarCouncilFlowTest || bBotParityTest) ? 0.02f : DoctrineDuration;
+    GetWorldTimerManager().SetTimer(PhaseTimer, this, &ANSBoardGameMode::ResolveDoctrineTimeout,
+        Timeout, false);
+}
+
+bool ANSBoardGameMode::HasPendingDoctrineChoices() const
+{
+    return Doctrine && Doctrine->HasAnyPendingChoice();
+}
+
+bool ANSBoardGameMode::ResolveDoctrineChoiceForPlayer(const int32 PlayerIndex,
+    const FName DoctrineId, const bool bAutomatic, FString& OutMessage)
+{
+    if (!Doctrine || !Doctrine->ChooseDoctrine(PlayerIndex, DoctrineId, bAutomatic, OutMessage))
+    {
+        return false;
+    }
+
+    const FNSDoctrineDefinition* Definition = Doctrine->GetSelectedDoctrine(PlayerIndex);
+    if (!Definition)
+    {
+        OutMessage = TEXT("A Doutrina escolhida nao foi encontrada no catalogo.");
+        return false;
+    }
+
+    FNSPlayerStrategicState* Strategic = nullptr;
+    if (PlayerIndex == 0)
+    {
+        Strategic = &PersistentBoards.FindOrAdd(0).StrategicState;
+    }
+    else if (FNSBotBoardState* Bot = BotBoards.Find(PlayerIndex))
+    {
+        Strategic = &Bot->Board.StrategicState;
+    }
+    else
+    {
+        Strategic = &PersistentBoards.FindOrAdd(PlayerIndex).StrategicState;
+    }
+    if (!Strategic)
+    {
+        OutMessage = TEXT("Nao foi possivel persistir a Doutrina.");
+        return false;
+    }
+
+    Strategic->DoctrineId = Definition->DoctrineId;
+    Strategic->DoctrineCategoryId = Definition->CategoryId;
+    Strategic->DoctrineTags = Definition->Tags;
+    for (const FNSStrategicEffectDefinition& Effect : Definition->Effects)
+    {
+        FNSStrategicEffectInstance& Instance = Strategic->ActiveEffects.Emplace_GetRef();
+        Instance.SourceId = Definition->DoctrineId;
+        Instance.Definition = Effect;
+        Instance.RemainingUses = Effect.Uses > 0 ? Effect.Uses
+            : (Effect.Duration == ENSStrategicEffectDuration::PermanentMatch ? 0 : 1);
+        Instance.AcquiredRound = 1;
+        ApplyStrategicEffect(PlayerIndex, Definition->DoctrineId, Effect, true);
+    }
+
+    if (ANSMatchGameState* MatchState = GetNSMatchGameState())
+    {
+        MatchState->SetPlayerDoctrine(PlayerIndex, Definition->DoctrineId,
+            Definition->CategoryId, Definition->DisplayName);
+    }
+    if (PlayerIndex > 0)
+    {
+        if (FNSBotBoardState* Bot = BotBoards.Find(PlayerIndex))
+        {
+            PersistentBoards.Add(PlayerIndex, Bot->Board);
+        }
+    }
+    UE_LOG(LogNSDoctrine, Display,
+        TEXT("[Doctrine] Applied Player=%d Doctrine=%s Automatic=%s Effects=%d"),
+        PlayerIndex + 1, *Definition->DoctrineId.ToString(),
+        bAutomatic ? TEXT("true") : TEXT("false"), Definition->Effects.Num());
+    return true;
+}
+
+void ANSBoardGameMode::ResolveBotDoctrineChoices()
+{
+    if (!Doctrine) return;
+    const ANSMatchGameState* MatchState = GetNSMatchGameState();
+    if (!MatchState) return;
+    for (const FNSMatchPlayerData& Player : MatchState->GetMatchPlayers())
+    {
+        if (Player.PlayerIndex <= 0 || Player.bEliminated || !Doctrine->HasPendingChoice(Player.PlayerIndex))
+        {
+            continue;
+        }
+        const TArray<FNSDoctrineDefinition>& Options = Doctrine->GetPendingOptions(Player.PlayerIndex);
+        const FNSDoctrineDefinition* Best = nullptr;
+        for (const FNSDoctrineDefinition& Option : Options)
+        {
+            if (!Best || Option.BotWeight > Best->BotWeight ||
+                (FMath::IsNearlyEqual(Option.BotWeight, Best->BotWeight) &&
+                    Option.DoctrineId.LexicalLess(Best->DoctrineId)))
+            {
+                Best = &Option;
+            }
+        }
+        // Selecting a doctrine consumes the pending option array. Keep the
+        // chosen id by value before invoking the mutating operation.
+        const FName BestDoctrineId = Best ? Best->DoctrineId : NAME_None;
+        FString Message;
+        if (!Best || !ResolveDoctrineChoiceForPlayer(Player.PlayerIndex, BestDoctrineId,
+            true, Message))
+        {
+            UE_LOG(LogNSDoctrine, Warning,
+                TEXT("[Doctrine] BotChoiceFailed Player=%d Reason=%s"),
+                Player.PlayerIndex + 1, *Message);
+        }
+    }
+}
+
+void ANSBoardGameMode::ResolveDoctrineTimeout()
+{
+    if (!Doctrine || !Doctrine->HasPendingChoice(0))
+    {
+        CompleteDoctrinePhase();
+        return;
+    }
+
+    const TArray<FNSDoctrineDefinition>& Options = Doctrine->GetPendingOptions(0);
+    const FNSDoctrineDefinition* Best = nullptr;
+    for (const FNSDoctrineDefinition& Option : Options)
+    {
+        if (!Best || Option.BotWeight > Best->BotWeight ||
+            (FMath::IsNearlyEqual(Option.BotWeight, Best->BotWeight) &&
+                Option.DoctrineId.LexicalLess(Best->DoctrineId)))
+        {
+            Best = &Option;
+        }
+    }
+    // Choosing clears the pending-options array. Copy the identifier before that
+    // mutation so the timeout log never reads a dangling element pointer.
+    const FName SelectedDoctrineId = Best ? Best->DoctrineId : NAME_None;
+    FString Message;
+    const bool bSelected = Best && ResolveDoctrineChoiceForPlayer(0, SelectedDoctrineId,
+        true, Message);
+    UE_LOG(LogNSDoctrine, Display,
+        TEXT("[Doctrine] TimeoutAutoPick Player=1 Doctrine=%s Success=%s"),
+        *SelectedDoctrineId.ToString(),
+        bSelected ? TEXT("true") : TEXT("false"));
+    CompleteDoctrinePhase();
+}
+
+void ANSBoardGameMode::CompleteDoctrinePhase()
+{
+    if (HasPendingDoctrineChoices()) return;
+    GetWorldTimerManager().ClearTimer(PhaseTimer);
+    if (ANSMatchGameState* MatchState = GetNSMatchGameState())
+    {
+        MatchState->SetLastRoundMessage(TEXT("DOUTRINA CONFIRMADA — preparando o primeiro confronto"));
+    }
+    StartPreparationPhase();
+}
+
+bool ANSBoardGameMode::ChooseLocalDoctrine(const FName DoctrineId, FString& OutMessage)
+{
+    ANSMatchGameState* MatchState = GetNSMatchGameState();
+    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Doctrine)
+    {
+        OutMessage = TEXT("A Doutrina so pode ser escolhida antes da primeira Preparacao.");
+        return false;
+    }
+    if (!Doctrine || !Doctrine->HasPendingChoice(0))
+    {
+        OutMessage = TEXT("A Doutrina desta partida ja foi definida.");
+        return false;
+    }
+    const bool bSelected = ResolveDoctrineChoiceForPlayer(0, DoctrineId, false, OutMessage);
+    if (bSelected && !HasPendingDoctrineChoices())
+    {
+        CompleteDoctrinePhase();
+    }
+    return bSelected;
+}
+
+void ANSBoardGameMode::ApplyStrategicEffect(const int32 PlayerIndex,
+    const FName SourceId, const FNSStrategicEffectDefinition& Effect,
+    const bool bImmediateOnly)
+{
+    if ((bImmediateOnly && Effect.Duration != ENSStrategicEffectDuration::Immediate &&
+         Effect.Duration != ENSStrategicEffectDuration::PermanentMatch) ||
+        (!bImmediateOnly && Effect.Duration != ENSStrategicEffectDuration::NextRound))
+    {
+        return;
+    }
+
+    ANSMatchGameState* MatchState = GetNSMatchGameState();
+    const int32 Amount = FMath::Max(0, FMath::RoundToInt(Effect.Magnitude));
+    FNSPlayerStrategicState* Strategic = nullptr;
+    if (PlayerIndex == 0)
+    {
+        Strategic = &PersistentBoards.FindOrAdd(0).StrategicState;
+    }
+    else if (FNSBotBoardState* Bot = BotBoards.Find(PlayerIndex))
+    {
+        Strategic = &Bot->Board.StrategicState;
+    }
+    if (Effect.EffectType == TEXT("gold"))
+    {
+        if (PlayerIndex == 0)
+        {
+            if (ANSBoardPlayerController* Controller = GetWorld()
+                ? Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr)
+            {
+                if (ANSBoardPlayerState* State = Controller->GetPlayerState<ANSBoardPlayerState>())
+                {
+                    State->AddGold(Amount);
+                    PersistentBoards.FindOrAdd(0).Gold = State->GetGold();
+                }
+            }
+        }
+        else if (FNSBotBoardState* Bot = BotBoards.Find(PlayerIndex))
+        {
+            Bot->Gold += Amount;
+            Bot->Board.Gold = Bot->Gold;
+            PersistentBoards.Add(PlayerIndex, Bot->Board);
+        }
+    }
+    else if (Effect.EffectType == TEXT("heal_player") && MatchState)
+    {
+        MatchState->HealPlayer(PlayerIndex, Amount);
+    }
+    else if (Effect.EffectType == TEXT("base_discount") && Strategic)
+    {
+        Strategic->BaseUpgradeVoucherDiscount = FMath::Max(
+            Strategic->BaseUpgradeVoucherDiscount, Amount);
+    }
+    else if (Effect.EffectType == TEXT("card_cost_discount") && Strategic)
+    {
+        Strategic->NextCardCostDiscount = FMath::Max(Strategic->NextCardCostDiscount, Amount);
+    }
+    else if (Effect.EffectType == TEXT("draw_cards") || Effect.EffectType == TEXT("grant_card"))
+    {
+        const int32 DrawCount = FMath::Max(1, Amount);
+        if (PlayerIndex == 0)
+        {
+            if (ANSBoardPlayerController* Controller = GetWorld()
+                ? Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr)
+            {
+                if (UNSDeckComponent* Deck = Controller->GetDeckComponent())
+                {
+                    Deck->DrawToHand(FMath::Min(5, Deck->GetHand().Num() + DrawCount));
+                }
+            }
+        }
+        else if (FNSBotBoardState* Bot = BotBoards.Find(PlayerIndex))
+        {
+            DrawBotToHand(*Bot, FMath::Min(5, Bot->Board.Hand.Num() + DrawCount));
+        }
+    }
+    else if (Effect.EffectType == TEXT("refresh_hand"))
+    {
+        if (PlayerIndex == 0)
+        {
+            if (ANSBoardPlayerController* Controller = GetWorld()
+                ? Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr)
+            {
+                if (UNSDeckComponent* Deck = Controller->GetDeckComponent(); Deck && !Deck->GetHand().IsEmpty())
+                {
+                    FNSCardInstance Removed;
+                    Deck->DiscardHandCardForSale(0, Removed);
+                    Deck->DrawToHand(5);
+                }
+            }
+        }
+        else if (FNSBotBoardState* Bot = BotBoards.Find(PlayerIndex); !Bot->Board.Hand.IsEmpty())
+        {
+            Bot->Board.DiscardPile.Add(Bot->Board.Hand[0]);
+            Bot->Board.Hand.RemoveAt(0);
+            DrawBotToHand(*Bot, 5);
+        }
+    }
+
+    UE_LOG(LogNSMatch, Display,
+        TEXT("[Strategic] Effect Player=%d Source=%s Type=%s Duration=%d Amount=%d"),
+        PlayerIndex + 1, *SourceId.ToString(), *Effect.EffectType.ToString(),
+        static_cast<int32>(Effect.Duration), Amount);
+}
+
+void ANSBoardGameMode::ApplyPendingRoundEffects()
+{
+    const ANSMatchGameState* MatchState = GetNSMatchGameState();
+    if (!MatchState) return;
+    const int32 Round = MatchState->GetRoundNumber();
+    auto ApplyForPlayer = [this, Round](const int32 PlayerIndex, FNSPlayerStrategicState& Strategic)
+    {
+        for (FNSStrategicEffectInstance& Instance : Strategic.ActiveEffects)
+        {
+            if (Instance.Definition.Duration != ENSStrategicEffectDuration::NextRound ||
+                Instance.RemainingUses <= 0 || Instance.LastAppliedRound == Round ||
+                Round <= Instance.AcquiredRound)
+            {
+                continue;
+            }
+            ApplyStrategicEffect(PlayerIndex, Instance.SourceId, Instance.Definition, false);
+            Instance.LastAppliedRound = Round;
+            --Instance.RemainingUses;
+        }
+        Strategic.ActiveEffects.RemoveAll([](const FNSStrategicEffectInstance& Instance)
+        {
+            return Instance.Definition.Duration == ENSStrategicEffectDuration::NextRound &&
+                Instance.RemainingUses <= 0;
+        });
+    };
+
+    ApplyForPlayer(0, PersistentBoards.FindOrAdd(0).StrategicState);
+    for (TPair<int32, FNSBotBoardState>& Entry : BotBoards)
+    {
+        ApplyForPlayer(Entry.Key, Entry.Value.Board.StrategicState);
+        PersistentBoards.Add(Entry.Key, Entry.Value.Board);
+    }
+}
+
+bool ANSBoardGameMode::DoesStrategicEffectApplyToUnit(
+    const FNSStrategicEffectDefinition& Effect, const int32 PlayerIndex,
+    const ANSBoardUnit* Unit) const
+{
+    if (!Unit || !Unit->IsUnitAlive()) return false;
+    const FString Type = Effect.EffectType.ToString();
+    const bool bSoldierOnly = Type.StartsWith(TEXT("soldier_"));
+    if (bSoldierOnly != (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier)) return false;
+    if (!bSoldierOnly && Unit->GetUnitKind() != ENSBoardUnitKind::Warrior) return false;
+
+    const FName Condition = Effect.ConditionId;
+    if (Condition.IsNone()) return true;
+    const int32 Column = Unit->GetGridColumn();
+    const bool bPlayerTeam = Unit->GetUnitTeam() == ENSBoardUnitTeam::Player;
+    if (Condition == TEXT("frontline"))
+        return bPlayerTeam ? Column >= NSBoardGrid::PlayerFrontColumn
+            : Column <= NSBoardGrid::EnemyFrontColumn;
+    if (Condition == TEXT("backline") || Condition == TEXT("protected_backline"))
+        return bPlayerTeam ? Column <= NSBoardGrid::PlayerBackColumn
+            : Column >= NSBoardGrid::EnemyEntryColumn;
+    if (Condition == TEXT("base_soldier")) return Unit->GetUnitKind() == ENSBoardUnitKind::Soldier;
+    if (Condition == TEXT("low_health"))
+    {
+        const ANSMatchGameState* MatchState = GetNSMatchGameState();
+        return MatchState && MatchState->GetMatchPlayers().IsValidIndex(PlayerIndex) &&
+            MatchState->GetMatchPlayers()[PlayerIndex].Health <= 45;
+    }
+    const FNSPersistentPlayerBoardState* Board = PlayerIndex == 0
+        ? PersistentBoards.Find(0)
+        : (BotBoards.Contains(PlayerIndex) ? &BotBoards.FindChecked(PlayerIndex).Board
+            : PersistentBoards.Find(PlayerIndex));
+    if (Condition == TEXT("elite_two_or_less")) return Board && Board->Warriors.Num() <= 2;
+    if (Condition == TEXT("elite_three_or_less")) return Board && Board->Warriors.Num() <= 3;
+    if (Condition == TEXT("base_upgraded")) return Board && Board->BaseLevel > 1;
+    // clustered/isolated sao informacoes espaciais; o coordenador fornece o
+    // conjunto vivo e a mesma leitura para previsao e execucao.
+    if ((Condition == TEXT("clustered") || Condition == TEXT("isolated")) && CombatCoordinator)
+    {
+        TArray<ANSBoardUnit*> Allies;
+        CombatCoordinator->GetAllies(Unit, Allies);
+        int32 Neighbors = 0;
+        for (const ANSBoardUnit* Other : Allies)
+        {
+            if (Other && FVector2D::Distance(FVector2D(Unit->GetVisualColumn(), Unit->GetVisualRow()),
+                FVector2D(Other->GetVisualColumn(), Other->GetVisualRow())) <= 1.25f)
+            {
+                ++Neighbors;
+            }
+        }
+        return Condition == TEXT("clustered") ? Neighbors > 0 : Neighbors == 0;
+    }
+    return true;
+}
+
+void ANSBoardGameMode::ApplyStrategicEffectsToCombatUnit(const int32 PlayerIndex,
+    ANSBoardUnit* Unit)
+{
+    if (!Unit) return;
+    const FNSPlayerStrategicState* Strategic = nullptr;
+    if (PlayerIndex == 0) Strategic = &PersistentBoards.FindOrAdd(0).StrategicState;
+    else if (const FNSBotBoardState* Bot = BotBoards.Find(PlayerIndex))
+        Strategic = &Bot->Board.StrategicState;
+    if (!Strategic) return;
+
+    for (const FNSStrategicEffectInstance& Instance : Strategic->ActiveEffects)
+    {
+        const FNSStrategicEffectDefinition& Effect = Instance.Definition;
+        if ((Effect.Duration != ENSStrategicEffectDuration::NextCombat &&
+             Effect.Duration != ENSStrategicEffectDuration::Conditional) ||
+            !DoesStrategicEffectApplyToUnit(Effect, PlayerIndex, Unit))
+        {
+            continue;
+        }
+        const float Duration = 60.0f;
+        if (Effect.EffectType == TEXT("combat_shield") ||
+            Effect.EffectType == TEXT("soldier_combat_shield"))
+        {
+            Unit->ApplyShield(Effect.Magnitude);
+        }
+        else if (Effect.EffectType == TEXT("combat_attack_speed"))
+        {
+            Unit->ApplyTemporaryBuff(1.0f,
+                1.0f / FMath::Max(0.1f, 1.0f + Effect.Magnitude), Duration);
+        }
+        else if (Effect.EffectType == TEXT("combat_move_speed") ||
+            Effect.EffectType == TEXT("soldier_combat_move_speed"))
+        {
+            Unit->ApplyTemporaryBuff(1.0f + Effect.Magnitude, 1.0f, Duration);
+        }
+        else if (Effect.EffectType == TEXT("combat_range"))
+        {
+            Unit->ApplyCombatRangeBuff(Effect.Magnitude, Duration);
+        }
+    }
+}
+
+void ANSBoardGameMode::ConsumeCombatScopedEffects()
+{
+    auto ConsumeForState = [](FNSPlayerStrategicState& Strategic)
+    {
+        for (FNSStrategicEffectInstance& Instance : Strategic.ActiveEffects)
+        {
+            if ((Instance.Definition.Duration == ENSStrategicEffectDuration::NextCombat ||
+                 Instance.Definition.Duration == ENSStrategicEffectDuration::Conditional) &&
+                Instance.RemainingUses > 0)
+            {
+                --Instance.RemainingUses;
+            }
+        }
+        Strategic.ActiveEffects.RemoveAll([](const FNSStrategicEffectInstance& Instance)
+        {
+            return (Instance.Definition.Duration == ENSStrategicEffectDuration::NextCombat ||
+                    Instance.Definition.Duration == ENSStrategicEffectDuration::Conditional) &&
+                Instance.RemainingUses <= 0;
+        });
+    };
+    ConsumeForState(PersistentBoards.FindOrAdd(0).StrategicState);
+    for (TPair<int32, FNSBotBoardState>& Entry : BotBoards)
+    {
+        ConsumeForState(Entry.Value.Board.StrategicState);
+        PersistentBoards.Add(Entry.Key, Entry.Value.Board);
+    }
 }
 
 void ANSBoardGameMode::StartPreparationPhase()
@@ -417,6 +925,7 @@ void ANSBoardGameMode::StartPreparationPhase()
     // O jogador local tambem possui estado persistente durante toda a Preparacao,
     // nao apenas quando o combate comeca. Assim existem oito campos observaveis.
     PersistentBoards.Add(0, CaptureLiveLocalBoard());
+    ApplyPendingRoundEffects();
     GrantCouncilPeriodicIncome();
     AdvanceBotBoardsForRound();
     MatchState->SetPhase(ENSMatchPhase::Preparation, PreparationDuration);
@@ -562,49 +1071,48 @@ int32 ANSBoardGameMode::GetPresentedBaseLevel() const
     if (bScoutingActive)
         if (const FNSPersistentPlayerBoardState* Board = PersistentBoards.Find(ScoutedPlayerIndex))
             return Board->BaseLevel;
-    if (bCombatSnapshotActive && ActiveCombatSnapshot.bLocalPlayerAttacking)
-        return ActiveCombatSnapshot.Defender.BaseLevel;
     return BaseProgression ? BaseProgression->GetLevel() : 1;
 }
 
-bool ANSBoardGameMode::RunAttackBoardTransitionInvariantTest(const int32 DefenderPlayerIndex)
+bool ANSBoardGameMode::RunOpponentBoardTransitionInvariantTest(const int32 OpponentPlayerIndex)
 {
-    if (!BeginAttackBoardTransitionForVisualTest(DefenderPlayerIndex)) return false;
-    const int32 ExpectedAttackers = ActiveCombatSnapshot.Attacker.BaseSoldiers.Num() +
+    if (!BeginOpponentBoardTransitionForVisualTest(OpponentPlayerIndex)) return false;
+    const int32 ExpectedLocalUnits = ActiveCombatSnapshot.Attacker.BaseSoldiers.Num() +
         ActiveCombatSnapshot.Attacker.Warriors.Num();
     const bool bValid = PresentedFaction == ActiveCombatSnapshot.Defender.Faction &&
         BoardState->CountUnits(ENSBoardUnitTeam::Player, ENSBoardUnitKind::Soldier) ==
             ActiveCombatSnapshot.Attacker.BaseSoldiers.Num() &&
         BoardState->CountUnits(ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior) ==
             ActiveCombatSnapshot.Attacker.Warriors.Num() &&
-        ExpectedAttackers > 0;
-    EndAttackBoardTransitionForVisualTest();
+        ExpectedLocalUnits > 0;
+    EndOpponentBoardTransitionForVisualTest();
     return bValid;
 }
 
-bool ANSBoardGameMode::BeginAttackBoardTransitionForVisualTest(const int32 DefenderPlayerIndex)
+bool ANSBoardGameMode::BeginOpponentBoardTransitionForVisualTest(const int32 OpponentPlayerIndex)
 {
     if (bScoutingActive) ExitBoardScouting();
-    const FNSPersistentPlayerBoardState* Defender = PersistentBoards.Find(DefenderPlayerIndex);
-    if (!Defender || DefenderPlayerIndex <= 0 || bCombatSnapshotActive) return false;
+    const FNSPersistentPlayerBoardState* OpponentBoard = PersistentBoards.Find(OpponentPlayerIndex);
+    if (!OpponentBoard || OpponentPlayerIndex <= 0 || bCombatSnapshotActive) return false;
     PersistentBoards.Add(0, CaptureLiveLocalBoard());
-    const FNSPersistentPlayerBoardState* Attacker = PersistentBoards.Find(0);
-    if (!Attacker) return false;
-    ActiveCombatSnapshot.Attacker = *Attacker;
-    ActiveCombatSnapshot.Defender = *Defender;
-    ActiveCombatSnapshot.bLocalPlayerAttacking = true;
+    const FNSPersistentPlayerBoardState* LocalBoard = PersistentBoards.Find(0);
+    if (!LocalBoard) return false;
+    // Campos legados do snapshot são usados somente como contêineres para a
+    // fixture visual; nenhum deles confere um papel estratégico.
+    ActiveCombatSnapshot.Attacker = *LocalBoard;
+    ActiveCombatSnapshot.Defender = *OpponentBoard;
     DestroyAllLiveBoardActors();
-    InstantiateBoard(*Defender, ENSBoardUnitTeam::Enemy, false);
-    InstantiateBoard(*Attacker, ENSBoardUnitTeam::Player, true);
-    PresentedFaction = Defender->Faction;
+    InstantiateBoard(*OpponentBoard, ENSBoardUnitTeam::Enemy, false);
+    InstantiateBoard(*LocalBoard, ENSBoardUnitTeam::Player, true);
+    PresentedFaction = OpponentBoard->Faction;
     bCombatSnapshotActive = true;
     UE_LOG(LogTemp, Display,
-        TEXT("ATTACK_BOARD_VISUAL_TEST_ENTER: Defender=%d AttackerUnits=%d"),
-        DefenderPlayerIndex + 1, Attacker->BaseSoldiers.Num() + Attacker->Warriors.Num());
+        TEXT("OPPONENT_BOARD_VISUAL_TEST_ENTER: Opponent=%d LocalUnits=%d"),
+        OpponentPlayerIndex + 1, LocalBoard->BaseSoldiers.Num() + LocalBoard->Warriors.Num());
     return true;
 }
 
-void ANSBoardGameMode::EndAttackBoardTransitionForVisualTest()
+void ANSBoardGameMode::EndOpponentBoardTransitionForVisualTest()
 {
     if (bCombatSnapshotActive) RestoreLocalBoardFromSnapshot();
 }
@@ -635,8 +1143,10 @@ void ANSBoardGameMode::ResolveRound()
         {
             const float PowerA = Pairing.PlayerA == 0 ? 7.0f : CalculateBotBoardPower(Pairing.PlayerA);
             const float PowerB = Pairing.PlayerB == 0 ? 7.0f : CalculateBotBoardPower(Pairing.PlayerB);
-            UnitsA = FMath::Max(0, FMath::RoundToInt(PowerA) + MatchRandom.RandRange(-1, 1));
-            UnitsB = FMath::Max(0, FMath::RoundToInt(PowerB) + MatchRandom.RandRange(-1, 1));
+            UnitsA = FMath::Max(0, FMath::RoundToInt(PowerA) +
+                (MatchRandom ? MatchRandom->RandRange(TEXT("round_resolution"), -1, 1) : 0));
+            UnitsB = FMath::Max(0, FMath::RoundToInt(PowerB) +
+                (MatchRandom ? MatchRandom->RandRange(TEXT("round_resolution"), -1, 1) : 0));
             if (!bLocalPairing)
             {
                 UE_LOG(LogTemp, Display,
@@ -665,7 +1175,7 @@ void ANSBoardGameMode::ResolveRound()
                     ++UnitsB;
                 }
             }
-            else if (MatchRandom.RandRange(0, 1) == 0)
+            else if (!MatchRandom || MatchRandom->RandRange(TEXT("round_tiebreak"), 0, 1) == 0)
             {
                 ++UnitsA;
             }
@@ -679,8 +1189,9 @@ void ANSBoardGameMode::ResolveRound()
         const int32 LoserIndex = bPlayerALost ? Pairing.PlayerA : Pairing.PlayerB;
         const int32 WinnerIndex = bPlayerALost ? Pairing.PlayerB : Pairing.PlayerA;
         const int32 UnitDifference = FMath::Abs(UnitsA - UnitsB);
-        const bool bLoserDefending = bPlayerALost ? Pairing.bPlayerADefending : !Pairing.bPlayerADefending;
-        const int32 RequestedDamage = CalculateRoundDamage(UnitDifference, bLoserDefending);
+        // O dano de rodada depende exclusivamente da vantagem de sobreviventes.
+        // A posição visual do exército na arena não altera o resultado.
+        const int32 RequestedDamage = CalculateRoundDamage(UnitDifference);
         // O teste de fluxo precisa chegar ao Conselho na rodada 3; ele mantem
         // os resultados simulados, mas protege somente a Vida local durante a
         // automacao. O jogo normal continua aplicando todo o dano proporcional.
@@ -698,9 +1209,8 @@ void ANSBoardGameMode::ResolveRound()
         }
 
         UE_LOG(LogTemp, Display,
-            TEXT("MATCH_RESULT: Round=%d Winner=P%d Loser=P%d Difference=%d Damage=%d DefenderLoss=%s"),
-            MatchState->GetRoundNumber(), WinnerIndex + 1, LoserIndex + 1, UnitDifference, AppliedDamage,
-            bLoserDefending ? TEXT("true") : TEXT("false"));
+            TEXT("MATCH_RESULT: Round=%d Winner=P%d Loser=P%d Difference=%d Damage=%d"),
+            MatchState->GetRoundNumber(), WinnerIndex + 1, LoserIndex + 1, UnitDifference, AppliedDamage);
     }
 
     MatchState->SetLastRoundMessage(LocalResult);
@@ -859,11 +1369,18 @@ void ANSBoardGameMode::SynchronizeBoardStateFromCouncil(const int32 PlayerIndex)
 }
 
 void ANSBoardGameMode::ApplyCouncilEffectsToLocalUnit(ANSBoardUnit* Unit,
-    const bool bInvading)
+    const bool /* bLegacyInvasionContext */)
 {
+    // Efeitos estrategicos novos cobrem tanto Doutrina quanto Conselho 2.0.
+    // Uma unidade criada/fundida durante Preparacao precisa recebe-los aqui,
+    // sem reativar as diretivas privadas legadas.
+    static_cast<void>(Unit);
+#if 0 // Conselho privado legado: substituido por Doutrina/Conselho 2.0 no inicio do combate.
     if (!Unit || !WarCouncil) return;
     SynchronizeCouncilStateFromBoard(0);
-    WarCouncil->ApplyUnitEffects(0, Unit, bInvading);
+    // Diretivas antigas que tinham condição de invasão são neutralizadas: o
+    // mesmo conjunto de efeitos é avaliado para todos os participantes.
+    WarCouncil->ApplyUnitEffects(0, Unit, false);
 
     // Apito da Fabrica e consumido somente quando um Guerreiro real entra ou
     // evolui pela transacao da carta. O multiplicador fica salvo no estado da
@@ -883,19 +1400,44 @@ void ANSBoardGameMode::ApplyCouncilEffectsToLocalUnit(ANSBoardUnit* Unit,
         }
         SynchronizeBoardStateFromCouncil(0);
     }
+#endif
 }
 
 void ANSBoardGameMode::ClearCouncilTargetForLocal(const FGuid& RemovedInstanceId)
 {
-    if (!RemovedInstanceId.IsValid() || !WarCouncil) return;
-    SynchronizeCouncilStateFromBoard(0);
-    WarCouncil->ClearBrokenTarget(0, RemovedInstanceId);
-    SynchronizeBoardStateFromCouncil(0);
+    // Conselho 2.0 nao tem recompensas presas a InstanceId. Mantemos a
+    // assinatura para a transacao de carta, mas ela e deliberadamente inerte.
+    static_cast<void>(RemovedInstanceId);
 }
 
 float ANSBoardGameMode::GetLocalCouncilSellRefundRatio(const float DefaultRatio) const
 {
-    return WarCouncil ? WarCouncil->GetSellRefundRatio(0, DefaultRatio) : DefaultRatio;
+    return DefaultRatio;
+}
+
+int32 ANSBoardGameMode::GetLocalNextCardCostDiscount(const int32 CardBaseCost) const
+{
+    if (const FNSPersistentPlayerBoardState* LocalBoard = PersistentBoards.Find(0))
+    {
+        return FMath::Clamp(LocalBoard->StrategicState.NextCardCostDiscount, 0,
+            FMath::Max(0, CardBaseCost));
+    }
+    return 0;
+}
+
+int32 ANSBoardGameMode::ConsumeLocalNextCardCostDiscount(const int32 CardBaseCost)
+{
+    FNSPlayerStrategicState& Strategic = PersistentBoards.FindOrAdd(0).StrategicState;
+    const int32 Discount = FMath::Clamp(Strategic.NextCardCostDiscount, 0,
+        FMath::Max(0, CardBaseCost));
+    if (Discount > 0)
+    {
+        Strategic.NextCardCostDiscount = 0;
+        UE_LOG(LogNSMatch, Display,
+            TEXT("[Strategic] CardDiscountConsumed Player=1 Discount=%d BaseCost=%d"),
+            Discount, CardBaseCost);
+    }
+    return Discount;
 }
 
 bool ANSBoardGameMode::ResolveCouncilChoiceForPlayer(const int32 PlayerIndex,
@@ -1028,6 +1570,50 @@ void ANSBoardGameMode::ResolveBotCouncilChoices()
 
 void ANSBoardGameMode::StartWarCouncilPhase()
 {
+    // Conselho 2.0: ha somente dois marcos na partida, cada qual com pool
+    // publico e escolha sequencial. O componente antigo fica abaixo apenas
+    // como caminho de compatibilidade de saves antigos, nunca como fluxo
+    // principal.
+    if (WarCouncilV2)
+    {
+        ANSMatchGameState* V2MatchState = GetNSMatchGameState();
+        if (!V2MatchState || CompletedCouncils >= 2)
+        {
+            ContinueAfterStrategicEvent();
+            return;
+        }
+        if (bScoutingActive) ExitBoardScouting();
+        PrepareBoardUnits();
+        PersistentBoards.Add(0, CaptureLiveLocalBoard());
+
+        FString Message;
+        const int32 CouncilIndex = CompletedCouncils + 1;
+        const int32 Seed = MatchRandom ? MatchRandom->GetMatchSeed() : V2MatchState->GetMatchSeed();
+        if (!WarCouncilV2->BeginCouncil(V2MatchState->GetMatchPlayers(), CouncilIndex,
+            V2MatchState->GetRoundNumber(), FMath::Max(1, Seed), Message))
+        {
+            UE_LOG(LogNSCouncil, Error,
+                TEXT("[Council] CouldNotBegin Index=%d Round=%d Reason=%s"), CouncilIndex,
+                V2MatchState->GetRoundNumber(), *Message);
+            ContinueAfterStrategicEvent();
+            return;
+        }
+
+        ++CompletedCouncils;
+        V2MatchState->SetCouncilPublicState(WarCouncilV2->GetPublicState());
+        V2MatchState->SetLastRoundMessage(TEXT("CONSELHO DE GUERRA — analisando o pool compartilhado"));
+        V2MatchState->SetPhase(ENSMatchPhase::WarCouncil, CouncilAnalysisDuration);
+        UE_LOG(LogNSCouncil, Display,
+            TEXT("[Council] Analysis Index=%d Round=%d Seed=%d Pool=%d PickOrder=%d"),
+            CouncilIndex, V2MatchState->GetRoundNumber(), Seed,
+            WarCouncilV2->GetPublicState().Options.Num(),
+            WarCouncilV2->GetPublicState().PickOrder.Num());
+        const float Analysis = (bMatchLoopTest || bWarCouncilFlowTest) ? 0.02f : CouncilAnalysisDuration;
+        GetWorldTimerManager().SetTimer(PhaseTimer, this,
+            &ANSBoardGameMode::StartCouncilV2Picking, Analysis, false);
+        return;
+    }
+
     ANSMatchGameState* MatchState = GetNSMatchGameState();
     if (!MatchState || !MatchFlow || !WarCouncil)
     {
@@ -1089,6 +1675,217 @@ void ANSBoardGameMode::StartWarCouncilPhase()
     }
 }
 
+void ANSBoardGameMode::StartCouncilV2Picking()
+{
+    ANSMatchGameState* MatchState = GetNSMatchGameState();
+    if (!WarCouncilV2 || !MatchState)
+    {
+        ContinueAfterStrategicEvent();
+        return;
+    }
+
+    FString Message;
+    if (!WarCouncilV2->BeginPicking(Message))
+    {
+        UE_LOG(LogNSCouncil, Warning, TEXT("[Council] CouldNotStartPicking: %s"), *Message);
+        ContinueAfterStrategicEvent();
+        return;
+    }
+
+    MatchState->SetCouncilPublicState(WarCouncilV2->GetPublicState());
+    MatchState->SetLastRoundMessage(TEXT("CONSELHO DE GUERRA — escolhas por Vida, menor primeiro"));
+    MatchState->SetPhase(ENSMatchPhase::WarCouncil, CouncilPickDuration);
+    ResolveBotCouncilV2Choice();
+    if (WarCouncilV2->IsComplete())
+    {
+        CompleteCouncilV2Phase();
+        return;
+    }
+
+    const float Timeout = (bMatchLoopTest || bWarCouncilFlowTest) ? 0.02f : CouncilPickDuration;
+    GetWorldTimerManager().SetTimer(PhaseTimer, this,
+        &ANSBoardGameMode::ResolveCouncilV2Timeout, Timeout, false);
+}
+
+bool ANSBoardGameMode::ResolveCouncilV2Choice(const int32 PlayerIndex,
+    const int32 OptionIndex, const bool bAutomatic, FString& OutMessage)
+{
+    if (!WarCouncilV2) return false;
+    FNSCouncilRewardDefinition Reward;
+    if (!WarCouncilV2->TryChooseReward(PlayerIndex, OptionIndex, Reward, OutMessage))
+    {
+        return false;
+    }
+
+    FNSPlayerStrategicState* Strategic = nullptr;
+    if (PlayerIndex == 0)
+    {
+        Strategic = &PersistentBoards.FindOrAdd(0).StrategicState;
+    }
+    else if (FNSBotBoardState* Bot = BotBoards.Find(PlayerIndex))
+    {
+        Strategic = &Bot->Board.StrategicState;
+    }
+    if (Strategic)
+    {
+        FNSStrategicEffectInstance& Instance = Strategic->ActiveEffects.Emplace_GetRef();
+        Instance.SourceId = Reward.RewardId;
+        Instance.Definition = Reward.Effect;
+        Instance.RemainingUses = Reward.Effect.Uses > 0 ? Reward.Effect.Uses
+            : (Reward.Effect.Duration == ENSStrategicEffectDuration::PermanentMatch ? 0 : 1);
+        Instance.AcquiredRound = WarCouncilV2->GetPublicState().Round;
+        const TArray<FNSCouncilPickRecord>& Picks = WarCouncilV2->GetPublicState().Picks;
+        if (!Picks.IsEmpty())
+        {
+            Strategic->CouncilPicks.Add(Picks.Last());
+        }
+        ApplyStrategicEffect(PlayerIndex, Reward.RewardId, Reward.Effect, true);
+    }
+    if (PlayerIndex > 0)
+    {
+        if (FNSBotBoardState* Bot = BotBoards.Find(PlayerIndex))
+            PersistentBoards.Add(PlayerIndex, Bot->Board);
+    }
+
+    if (ANSMatchGameState* MatchState = GetNSMatchGameState())
+    {
+        MatchState->SetPlayerCouncilReward(PlayerIndex, Reward.RewardId);
+        MatchState->SetCouncilPublicState(WarCouncilV2->GetPublicState());
+    }
+    UE_LOG(LogNSCouncil, Display,
+        TEXT("[Council] Applied Player=%d Reward=%s Category=%s Automatic=%s"),
+        PlayerIndex + 1, *Reward.RewardId.ToString(), *Reward.CategoryId.ToString(),
+        bAutomatic ? TEXT("true") : TEXT("false"));
+    return true;
+}
+
+void ANSBoardGameMode::ResolveBotCouncilV2Choice()
+{
+    if (!WarCouncilV2 || !WarCouncilV2->IsPicking()) return;
+    while (WarCouncilV2->IsPicking())
+    {
+        const int32 PlayerIndex = WarCouncilV2->GetCurrentPlayerIndex();
+        if (PlayerIndex <= 0) break;
+        const FNSBotBoardState* Bot = BotBoards.Find(PlayerIndex);
+        TArray<FNSCouncilRewardOption> Options;
+        WarCouncilV2->GetAvailableOptions(Options);
+        const FNSPlayerStrategicState* Strategic = Bot ? &Bot->Board.StrategicState : nullptr;
+        // A escolha do bot usa a mesma lista publica e uma regra de score
+        // estavel: peso dos dados + sinergia declarada com a sua Doutrina.
+        float BestScore = -FLT_MAX;
+        const FNSCouncilRewardOption* Best = nullptr;
+        for (const FNSCouncilRewardOption& Option : Options)
+        {
+            const FNSCouncilRewardDefinition* Definition =
+                WarCouncilV2->FindRewardForOption(Option.OptionIndex);
+            if (!Definition) continue;
+            float Score = Definition->BotWeight;
+            if (Strategic)
+                for (const FName& Tag : Definition->DoctrineSynergyTags)
+                    if (Strategic->DoctrineTags.Contains(Tag)) Score += 1.25f;
+            if (!Best || Score > BestScore ||
+                (FMath::IsNearlyEqual(Score, BestScore) && Option.RewardId.LexicalLess(Best->RewardId)))
+            {
+                Best = &Option;
+                BestScore = Score;
+            }
+        }
+        FString Message;
+        if (!Best || !ResolveCouncilV2Choice(PlayerIndex, Best->OptionIndex, true, Message))
+        {
+            UE_LOG(LogNSCouncil, Error,
+                TEXT("[Council] BotChoiceFailed Player=%d Reason=%s"), PlayerIndex + 1,
+                *Message);
+            break;
+        }
+    }
+    if (ANSMatchGameState* MatchState = GetNSMatchGameState())
+    {
+        MatchState->SetCouncilPublicState(WarCouncilV2->GetPublicState());
+    }
+}
+
+void ANSBoardGameMode::ResolveCouncilV2Timeout()
+{
+    if (!WarCouncilV2 || !WarCouncilV2->IsPicking())
+    {
+        CompleteCouncilV2Phase();
+        return;
+    }
+    const int32 CurrentPlayer = WarCouncilV2->GetCurrentPlayerIndex();
+    if (CurrentPlayer == 0)
+    {
+        TArray<FNSCouncilRewardOption> Options;
+        WarCouncilV2->GetAvailableOptions(Options);
+        const FNSCouncilRewardOption* Best = Options.IsEmpty() ? nullptr : &Options[0];
+        float BestScore = -FLT_MAX;
+        const FNSPlayerStrategicState& Strategic = PersistentBoards.FindOrAdd(0).StrategicState;
+        for (const FNSCouncilRewardOption& Option : Options)
+        {
+            const FNSCouncilRewardDefinition* Definition =
+                WarCouncilV2->FindRewardForOption(Option.OptionIndex);
+            if (!Definition) continue;
+            float Score = Definition->BotWeight;
+            for (const FName& Tag : Definition->DoctrineSynergyTags)
+                if (Strategic.DoctrineTags.Contains(Tag)) Score += 1.25f;
+            if (!Best || Score > BestScore ||
+                (FMath::IsNearlyEqual(Score, BestScore) && Option.RewardId.LexicalLess(Best->RewardId)))
+            {
+                Best = &Option;
+                BestScore = Score;
+            }
+        }
+        // ResolveCouncilV2Choice consumes the selected option. The options
+        // here are local, but a value copy also keeps this timeout path safe
+        // if the implementation later switches to a shared array.
+        const int32 SelectedOptionIndex = Best ? Best->OptionIndex : INDEX_NONE;
+        FString Message;
+        const bool bSelected = ResolveCouncilV2Choice(0, SelectedOptionIndex, true, Message);
+        UE_LOG(LogNSCouncil, Display,
+            TEXT("[Council] TimeoutAutoPick Player=1 Option=%d Success=%s"),
+            SelectedOptionIndex, bSelected ? TEXT("true") : TEXT("false"));
+    }
+    ResolveBotCouncilV2Choice();
+    if (WarCouncilV2->IsComplete()) CompleteCouncilV2Phase();
+}
+
+bool ANSBoardGameMode::ChooseCouncilReward(const int32 OptionIndex, FString& OutMessage)
+{
+    ANSMatchGameState* MatchState = GetNSMatchGameState();
+    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::WarCouncil ||
+        !WarCouncilV2 || !WarCouncilV2->IsPicking())
+    {
+        OutMessage = TEXT("A escolha do Conselho nao esta disponivel agora.");
+        return false;
+    }
+    if (WarCouncilV2->GetCurrentPlayerIndex() != 0)
+    {
+        OutMessage = TEXT("Aguarde o jogador com menor Vida concluir a escolha atual.");
+        return false;
+    }
+    const bool bChosen = ResolveCouncilV2Choice(0, OptionIndex, false, OutMessage);
+    if (bChosen)
+    {
+        ResolveBotCouncilV2Choice();
+        if (WarCouncilV2->IsComplete()) CompleteCouncilV2Phase();
+    }
+    return bChosen;
+}
+
+void ANSBoardGameMode::CompleteCouncilV2Phase()
+{
+    if (!WarCouncilV2 || !WarCouncilV2->IsComplete()) return;
+    GetWorldTimerManager().ClearTimer(PhaseTimer);
+    if (ANSMatchGameState* MatchState = GetNSMatchGameState())
+    {
+        MatchState->SetCouncilPublicState(WarCouncilV2->GetPublicState());
+        MatchState->SetLastRoundMessage(TEXT("CONSELHO CONCLUIDO — retornando a Preparacao"));
+    }
+    const float Delay = (bMatchLoopTest || bWarCouncilFlowTest) ? 0.01f : 0.65f;
+    GetWorldTimerManager().SetTimer(CouncilConfirmationTimer, this,
+        &ANSBoardGameMode::ContinueAfterStrategicEvent, Delay, false);
+}
+
 void ANSBoardGameMode::ResolveWarCouncilTimeout()
 {
     if (!WarCouncil || bWarCouncilCompletionScheduled) return;
@@ -1140,6 +1937,9 @@ void ANSBoardGameMode::CompleteWarCouncilPhase()
 
 void ANSBoardGameMode::GrantCouncilPeriodicIncome()
 {
+    // Economia recorrente do Conselho legado foi removida. Recompensas 2.0
+    // usam efeitos explicitos e data-driven no ponto comum de estrategia.
+#if 0 // Implementacao privada do Conselho antigo, mantida somente como referencia temporaria.
     ANSMatchGameState* MatchState = GetNSMatchGameState();
     if (!WarCouncil || !MatchState) return;
     const int32 Round = MatchState->GetRoundNumber();
@@ -1173,6 +1973,7 @@ void ANSBoardGameMode::GrantCouncilPeriodicIncome()
             TEXT("WAR_COUNCIL_PERIODIC_GOLD: Player=%d Round=%d Gold=%d"),
             PlayerIndex + 1, Round, BonusGold);
     }
+#endif
 }
 
 void ANSBoardGameMode::ContinueAfterStrategicEvent()
@@ -1203,7 +2004,7 @@ void ANSBoardGameMode::StartMatchEndedPhase()
         MatchState->SetLastRoundMessage(TEXT("VITÓRIA DA PARTIDA — você é o último sobrevivente"));
     }
 
-    MatchState->SetCurrentOpponent(INDEX_NONE, true);
+    MatchState->SetCurrentOpponent(INDEX_NONE);
     MatchState->RegisterCompletedMatch();
     MatchState->SetPhase(ENSMatchPhase::MatchEnded, MatchEndedDuration);
     UE_LOG(LogTemp, Display, TEXT("MATCH_PHASE: Phase=MatchEnded Rounds=%d"), MatchState->GetTotalRoundsResolved());
@@ -1216,8 +2017,15 @@ void ANSBoardGameMode::RestartMatch()
     if (ANSMatchGameState* MatchState = GetNSMatchGameState())
     {
         MatchState->ResetMatchRoster();
+        const int32 RestartSeed = MatchRandom
+            ? MatchRandom->InitializeMatch((bMatchLoopTest || bWarCouncilFlowTest) ? 90421 : 0)
+            : 1;
+        MatchState->SetMatchSeed(RestartSeed);
         bWarCouncilCompletionScheduled = false;
+        CompletedCouncils = 0;
         if (WarCouncil) WarCouncil->ResetMatch();
+        if (WarCouncilV2) WarCouncilV2->ResetCouncil();
+        if (Doctrine) Doctrine->ResetMatch();
         InitializeBotBoards();
         ResetBoardUnitsForMatch();
         if (APlayerController* LocalController = GetWorld()->GetFirstPlayerController())
@@ -1228,12 +2036,19 @@ void ANSBoardGameMode::RestartMatch()
             }
             if (ANSBoardPlayerController* BoardController = Cast<ANSBoardPlayerController>(LocalController))
             {
-                BoardController->GetDeckComponent()->InitializeDeck(MatchState->GetSelectedDeck());
+                if (UNSDeckComponent* LocalDeck = BoardController->GetDeckComponent())
+                {
+                    const int32 DeckSeed = MatchRandom ? UNSMatchRandomComponent::DeriveSeed(
+                        RestartSeed, TEXT("player_deck"), 0,
+                        static_cast<int32>(MatchState->GetSelectedDeck())) : 1;
+                    LocalDeck->SetPoolRandomSeedForTest(FMath::Max(1, DeckSeed));
+                    LocalDeck->InitializeDeck(MatchState->GetSelectedDeck());
+                }
             }
         }
         MatchState->RegisterMatchRestart();
-        StartPreparationPhase();
-        UE_LOG(LogTemp, Display, TEXT("MATCH_RESTARTED"));
+        StartDoctrinePhase();
+        UE_LOG(LogNSMatch, Display, TEXT("MATCH_RESTARTED Seed=%d"), RestartSeed);
 
         if (bMatchLoopTest && !bBoardVisualTest)
         {
@@ -1373,8 +2188,10 @@ FNSPersistentPlayerBoardState ANSBoardGameMode::CaptureLiveLocalBoard() const
         State.BuffAttackIntervalMultiplier = Unit->GetTemporaryAttackIntervalMultiplier();
         State.BuffRemaining = Unit->GetTemporaryBuffRemaining();
         State.PendingCombatAttackMultiplier = Unit->GetPendingCombatAttackMultiplier();
-        State.SpecializationId = Unit->GetSpecializationId();
-        State.bSpecializationChosen = Unit->HasChosenSpecialization();
+        // Especializa\u00e7\u00f5es foram removidas do loop.  Persistimos deliberadamente
+        // um estado neutro para tamb\u00e9m limpar partidas salvas antes do pivot.
+        State.SpecializationId = NAME_None;
+        State.bSpecializationChosen = false;
         State.PermanentBuffs = Unit->GetPermanentBuffs();
         if (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier)
             Result.BaseSoldiers.Add(State);
@@ -1399,23 +2216,25 @@ void ANSBoardGameMode::DestroyAllLiveBoardActors()
 }
 
 void ANSBoardGameMode::InstantiateBoard(const FNSPersistentPlayerBoardState& Board,
-    const ENSBoardUnitTeam Team, const bool bAsAttacker)
+    const ENSBoardUnitTeam Team, const bool bMirrorFormationToOppositeSide)
 {
-    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
-        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
-    const FNSGameplayBalance Balance = Catalog && Catalog->IsCatalogValid()
-        ? Catalog->GetBalance() : FNSGameplayBalance();
-    if (WarCouncil && Board.PlayerIndex != INDEX_NONE)
-        WarCouncil->RestorePlayerState(Board.PlayerIndex, Board.StrategicState);
     auto SpawnUnit = [&](const FNSPersistentUnitState& State)
     {
-        const int32 Column = bAsAttacker
+        const int32 Column = bMirrorFormationToOppositeSide
             ? NSFormationTransform::ToAttackerColumn(State.Column) : State.Column;
         ANSBoardUnit* Unit = GetWorld()->SpawnActor<ANSBoardUnit>();
         if (!Unit) return;
         Unit->InitializeUnit(State.Kind, Team, State.Row, Column, State.Variant,
             State.Level, 1, State.VisualId, State.Ability, State.InstanceId, State.CardId,
-            State.SpecializationId, State.bSpecializationChosen);
+            NAME_None, false);
+        if (MatchRandom)
+        {
+            const int32 Scope = State.InstanceId.IsValid()
+                ? static_cast<int32>(GetTypeHash(State.InstanceId))
+                : State.Row * 97 + State.Column * 17 + State.FormationIndex;
+            Unit->SetCombatRandomSeedForTest(UNSMatchRandomComponent::DeriveSeed(
+                MatchRandom->GetMatchSeed(), TEXT("combat_unit"), Board.PlayerIndex, Scope));
+        }
         Unit->ConfigureFormation(State.FormationIndex, State.FormationCount);
         Unit->SetBaseStatMultiplier(State.BaseStatMultiplier);
         Unit->RestorePermanentBuffs(State.PermanentBuffs);
@@ -1425,13 +2244,6 @@ void ANSBoardGameMode::InstantiateBoard(const FNSPersistentPlayerBoardState& Boa
                 State.BuffAttackIntervalMultiplier, State.BuffRemaining);
         if (State.PendingCombatAttackMultiplier > 1.0f)
             Unit->QueueNextCombatAttackMultiplier(State.PendingCombatAttackMultiplier);
-        Unit->SetAttackOrientation(bAsAttacker);
-        if (bAsAttacker)
-            Unit->ApplyInvasionMomentum(Balance.InvasionMoveMultiplier,
-                Balance.InvasionAttackSpeedMultiplier, Balance.InvasionControlResistance,
-                Balance.InvasionMomentumDuration);
-        if (WarCouncil && Board.PlayerIndex != INDEX_NONE)
-            WarCouncil->ApplyUnitEffects(Board.PlayerIndex, Unit, bAsAttacker);
         if (!BoardState || !BoardState->RegisterUnit(Unit,
             State.Kind == ENSBoardUnitKind::Soldier))
         {
@@ -1456,7 +2268,7 @@ void ANSBoardGameMode::RestoreLocalBoardFromSnapshot()
     bCombatSnapshotActive = false;
     ActiveCombatSnapshot = FNSCombatBoardSnapshot();
     UE_LOG(LogTemp, Display,
-        TEXT("ATTACK_BOARD_RETURN_SUCCESS: LocalBoardRestored=true Duplicates=0"));
+        TEXT("OPPONENT_BOARD_RETURN_SUCCESS: LocalBoardRestored=true Duplicates=0"));
 }
 
 void ANSBoardGameMode::SpawnEnemySquad()
@@ -1468,37 +2280,17 @@ void ANSBoardGameMode::SpawnEnemySquad()
     const FNSPersistentPlayerBoardState* LocalBoard = PersistentBoards.Find(0);
     if (MatchState && Bot && LocalBoard)
     {
-        const bool bLocalAttacking = !MatchState->IsLocalPlayerDefending();
-        if (bLocalAttacking)
-        {
-            ActiveCombatSnapshot.Attacker = *LocalBoard;
-            ActiveCombatSnapshot.Defender = Bot->Board;
-            ActiveCombatSnapshot.bLocalPlayerAttacking = true;
-            DestroyAllLiveBoardActors();
-            // O defensor ocupa seu territorio nativo. O atacante entra pelo lado
-            // oposto com uma copia espelhada da formacao; o tabuleiro local permanece preservado.
-            InstantiateBoard(ActiveCombatSnapshot.Defender, ENSBoardUnitTeam::Enemy, false);
-            InstantiateBoard(ActiveCombatSnapshot.Attacker, ENSBoardUnitTeam::Player, true);
-            PresentedFaction = ActiveCombatSnapshot.Defender.Faction;
-            bCombatSnapshotActive = true;
-            UE_LOG(LogTemp, Display,
-                TEXT("ATTACK_BOARD_TRANSITION_SUCCESS: From=P1 To=P%d DefenderFaction=%d FormationMirrored=true"),
-                OpponentIndex + 1, static_cast<int32>(PresentedFaction));
-        }
-        else
-        {
-            ActiveCombatSnapshot.Attacker = Bot->Board;
-            ActiveCombatSnapshot.Defender = *LocalBoard;
-            ActiveCombatSnapshot.bLocalPlayerAttacking = false;
-            InstantiateBoard(Bot->Board, ENSBoardUnitTeam::Enemy, true);
-            PresentedFaction = LocalBoard->Faction;
-        }
+        // Todo confronto usa a mesma apresentação neutra: o exército local
+        // permanece no próprio lado e o adversário é espelhado no lado oposto.
+        // Espelhar coordenadas não define atacante, defensor ou bônus.
+        ActiveCombatSnapshot = FNSCombatBoardSnapshot();
+        InstantiateBoard(Bot->Board, ENSBoardUnitTeam::Enemy, true);
+        PresentedFaction = LocalBoard->Faction;
         UE_LOG(LogTemp, Display,
-            TEXT("COMBAT_SNAPSHOT_READY: Attacker=P%d Defender=P%d Attackers=%d Defenders=%d"),
-            bLocalAttacking ? 1 : OpponentIndex + 1,
-            bLocalAttacking ? OpponentIndex + 1 : 1,
-            ActiveCombatSnapshot.Attacker.Warriors.Num() + ActiveCombatSnapshot.Attacker.BaseSoldiers.Num(),
-            ActiveCombatSnapshot.Defender.Warriors.Num() + ActiveCombatSnapshot.Defender.BaseSoldiers.Num());
+            TEXT("COMBAT_BOARDS_READY: Local=P1 Opponent=P%d LocalUnits=%d OpponentUnits=%d FormationMirrored=true"),
+            OpponentIndex + 1,
+            LocalBoard->Warriors.Num() + LocalBoard->BaseSoldiers.Num(),
+            Bot->Board.Warriors.Num() + Bot->Board.BaseSoldiers.Num());
         return;
     }
 
@@ -1508,12 +2300,10 @@ void ANSBoardGameMode::SpawnEnemySquad()
     // vez de inventar uma tropa por contadores, instancia o estado real do bot.
     if (Bot)
     {
-        const bool bBotAttacking = !MatchState || MatchState->IsLocalPlayerDefending();
-        InstantiateBoard(Bot->Board, ENSBoardUnitTeam::Enemy, bBotAttacking);
+        InstantiateBoard(Bot->Board, ENSBoardUnitTeam::Enemy, true);
         UE_LOG(LogTemp, Display,
-            TEXT("BOT_ARMY_FROM_PERSISTENCE: Player=%d Warriors=%d Soldiers=%d Role=%s"),
-            OpponentIndex + 1, Bot->Board.Warriors.Num(), Bot->Board.BaseSoldiers.Num(),
-            bBotAttacking ? TEXT("Attacker") : TEXT("Defender"));
+            TEXT("BOT_ARMY_FROM_PERSISTENCE: Player=%d Warriors=%d Soldiers=%d FormationMirrored=true"),
+            OpponentIndex + 1, Bot->Board.Warriors.Num(), Bot->Board.BaseSoldiers.Num());
         return;
     }
 
@@ -1578,15 +2368,37 @@ void ANSBoardGameMode::SpawnEnemySquad()
     }
 
     UE_LOG(LogTemp, Warning,
-        TEXT("BOT_ARMY_FALLBACK: Player=%d Theme=%d BaseLevel=%d Soldiers=%d Warriors=%d Role=%s"),
+        TEXT("BOT_ARMY_FALLBACK: Player=%d Theme=%d BaseLevel=%d Soldiers=%d Warriors=%d"),
         OpponentIndex + 1, static_cast<int32>(BotTheme), BaseLevel, SpawnedCommonSoldiers,
-        SpawnedWarriors,
-        MatchState && MatchState->IsLocalPlayerDefending() ? TEXT("Attacker") : TEXT("Defender"));
+        SpawnedWarriors);
 }
 
 void ANSBoardGameMode::BeginUnitCombat()
 {
-    if (CombatCoordinator) CombatCoordinator->StartCombat();
+    if (!CombatCoordinator) return;
+
+    // Todas as unidades ja estao registradas neste ponto. Aplicar aqui evita
+    // que uma carta implantada durante a Preparacao receba o mesmo bonus duas
+    // vezes e garante que os soldados da Base tambem participem da Doutrina.
+    TArray<ANSBoardUnit*> CombatUnits;
+    CombatCoordinator->GetUnits(CombatUnits);
+    const ANSMatchGameState* MatchState = GetNSMatchGameState();
+    const int32 OpponentPlayerIndex = MatchState &&
+        MatchState->GetCurrentOpponentIndex() != INDEX_NONE
+        ? MatchState->GetCurrentOpponentIndex() : 1;
+    for (ANSBoardUnit* Unit : CombatUnits)
+    {
+        if (!Unit || !Unit->IsUnitAlive()) continue;
+        const int32 OwnerPlayerIndex = Unit->GetUnitTeam() == ENSBoardUnitTeam::Player
+            ? 0 : OpponentPlayerIndex;
+        ApplyStrategicEffectsToCombatUnit(OwnerPlayerIndex, Unit);
+    }
+
+    CombatCoordinator->StartCombat();
+    // Os efeitos "proximo combate" foram aplicados na instanciação acima;
+    // consumi-los aqui evita que reaparecam no round seguinte.
+    // O consumo ocorre somente depois de os efeitos alcancarem os dois lados.
+    ConsumeCombatScopedEffects();
 }
 
 int32 ANSBoardGameMode::CountAliveUnits(const bool bPlayerTeam) const
@@ -1787,6 +2599,22 @@ void ANSBoardGameMode::RebuildBotPersistentBoard(const int32 PlayerIndex,
     FNSBotBoardState& Bot)
 {
     FNSPersistentPlayerBoardState& Board = Bot.Board;
+    // Compatibilidade de save: qualquer especializa\u00e7\u00e3o anterior ao pivot \u00e9
+    // descartada no primeiro rebuild do estado do bot.  A progress\u00e3o agora \u00e9
+    // uma fus\u00e3o linear, sem bifurca\u00e7\u00e3o, do NV1 ao NV5.
+    const auto ClearLegacySpecialization = [](FNSCardInstance& Card)
+    {
+        Card.SpecializationId = NAME_None;
+        Card.bSpecializationChosen = false;
+    };
+    for (FNSCardInstance& Card : Board.Hand) ClearLegacySpecialization(Card);
+    for (FNSCardInstance& Card : Board.DeployedCards) ClearLegacySpecialization(Card);
+    for (FNSCardInstance& Card : Board.DiscardPile) ClearLegacySpecialization(Card);
+    for (FNSPersistentUnitState& Warrior : Board.Warriors)
+    {
+        Warrior.SpecializationId = NAME_None;
+        Warrior.bSpecializationChosen = false;
+    }
     Board.PlayerIndex = PlayerIndex;
     Board.Faction = Bot.Theme;
     Board.Gold = Bot.Gold;
@@ -1830,7 +2658,11 @@ void ANSBoardGameMode::InitializeBotState(const int32 PlayerIndex, FNSBotBoardSt
         ? Catalog->GetBalance() : FNSGameplayBalance();
     Bot.Gold = Balance.InitialGold;
     Bot.BaseLevel = 1;
-    Bot.DeckRandom.Initialize(0xB07A000 + PlayerIndex * 7919);
+    const int32 Seed = MatchRandom
+        ? UNSMatchRandomComponent::DeriveSeed(MatchRandom->GetMatchSeed(),
+            TEXT("bot_deck"), PlayerIndex)
+        : 0xB07A000 + PlayerIndex * 7919;
+    Bot.DeckRandom.Initialize(FMath::Max(1, Seed));
     Bot.Board.PlayerIndex = PlayerIndex;
     Bot.Board.Faction = Bot.Theme;
     Bot.Board.Gold = Bot.Gold;
@@ -2092,26 +2924,20 @@ bool ANSBoardGameMode::TryBotMergeHand(FNSBotBoardState& Bot)
     {
         const FNSCardInstance Source = Bot.Board.Hand[SourceIndex];
         const FNSCardDefinition* Definition = Catalog->FindCard(Source.CardId);
+        const int32 MaxFusionLevel = Definition && Definition->Type == ENSCardType::Warrior
+            ? 5 : (Definition ? Definition->MaxLevel : 0);
         if (!Definition || !Catalog->IsCardActive(Source.CardId) ||
             Definition->Type == ENSCardType::Support ||
-            Source.Level >= Definition->MaxLevel) continue;
+            Source.Level >= MaxFusionLevel) continue;
         for (int32 TargetIndex = 0; TargetIndex < Bot.Board.Hand.Num(); ++TargetIndex)
         {
             if (TargetIndex == SourceIndex) continue;
             FNSCardInstance& Target = Bot.Board.Hand[TargetIndex];
             if (Target.CardId != Source.CardId || Target.Level != Source.Level) continue;
-            if (Source.Level >= 3 && (!Source.bSpecializationChosen ||
-                !Target.bSpecializationChosen ||
-                Source.SpecializationId != Target.SpecializationId)) continue;
             Target.Level++;
             Target.CopiesRepresented += Source.CopiesRepresented;
-            if (Definition->Type == ENSCardType::Warrior && Target.Level == 3 &&
-                !Target.bSpecializationChosen && BotStrategyDirector)
-            {
-                Target.SpecializationId = BotStrategyDirector->ChooseSpecialization(
-                    *Definition, Bot.Board);
-                Target.bSpecializationChosen = !Target.SpecializationId.IsNone();
-            }
+            Target.SpecializationId = NAME_None;
+            Target.bSpecializationChosen = false;
             const FName MergedCardId = Target.CardId;
             const int32 MergedLevel = Target.Level;
             Bot.Board.Hand.RemoveAt(SourceIndex);
@@ -2135,46 +2961,24 @@ bool ANSBoardGameMode::TryBotMergeIntoDeployed(FNSBotBoardState& Bot)
         const FNSCardInstance Source = Bot.Board.Hand[SourceIndex];
         const FNSCardDefinition* Definition = Catalog->FindCard(Source.CardId);
         if (!Definition || !Catalog->IsCardActive(Source.CardId) ||
-            Definition->Type == ENSCardType::Support ||
-            Source.Level >= Definition->MaxLevel || Bot.Gold < Definition->GoldCost) continue;
+            Definition->Type == ENSCardType::Support || Source.Level >= 5 ||
+            Bot.Gold < Definition->GoldCost) continue;
         for (FNSCardInstance& TargetCard : Bot.Board.DeployedCards)
         {
             if (TargetCard.CardId != Source.CardId || TargetCard.Level != Source.Level) continue;
-            if (Source.Level >= 3 && (!Source.bSpecializationChosen ||
-                !TargetCard.bSpecializationChosen ||
-                Source.SpecializationId != TargetCard.SpecializationId)) continue;
             if (Definition->Type != ENSCardType::Warrior) continue;
             FNSPersistentUnitState* Warrior = Bot.Board.Warriors.FindByPredicate([&TargetCard](FNSPersistentUnitState& Entry)
             { return Entry.InstanceId == TargetCard.InstanceId; });
             if (!Warrior) continue;
             TargetCard.Level++;
             TargetCard.CopiesRepresented += Source.CopiesRepresented;
-            if (Definition->Type == ENSCardType::Warrior && TargetCard.Level == 3 &&
-                !TargetCard.bSpecializationChosen && BotStrategyDirector)
-            {
-                TargetCard.SpecializationId = BotStrategyDirector->ChooseSpecialization(
-                    *Definition, Bot.Board);
-                TargetCard.bSpecializationChosen = !TargetCard.SpecializationId.IsNone();
-            }
+            TargetCard.SpecializationId = NAME_None;
+            TargetCard.bSpecializationChosen = false;
             if (Warrior) Warrior->Level = TargetCard.Level;
             if (Warrior)
             {
-                Warrior->SpecializationId = TargetCard.SpecializationId;
-                Warrior->bSpecializationChosen = TargetCard.bSpecializationChosen;
-            }
-            if (Warrior && WarCouncil)
-            {
-                WarCouncil->RestorePlayerState(Bot.Board.PlayerIndex, Bot.Board.StrategicState);
-                FNSBuffModifiers WhistleModifiers;
-                const int32 Round = GetNSMatchGameState()
-                    ? GetNSMatchGameState()->GetRoundNumber() : 1;
-                if (WarCouncil->ConsumeFactoryWhistle(Bot.Board.PlayerIndex, Round,
-                    WhistleModifiers) && WhistleModifiers.AttackMultiplier > 1.0f)
-                {
-                    Warrior->PendingCombatAttackMultiplier = FMath::Max(
-                        Warrior->PendingCombatAttackMultiplier, WhistleModifiers.AttackMultiplier);
-                }
-                Bot.Board.StrategicState = WarCouncil->GetPlayerState(Bot.Board.PlayerIndex);
+                Warrior->SpecializationId = NAME_None;
+                Warrior->bSpecializationChosen = false;
             }
             Bot.Gold -= Definition->GoldCost;
             Bot.GoldSpentThisRound += Definition->GoldCost;
@@ -2199,17 +3003,24 @@ bool ANSBoardGameMode::TryBotDeployCard(FNSBotBoardState& Bot, const int32 HandI
         ? Catalog->GetBalance() : FNSGameplayBalance();
     const FNSCardInstance Card = Bot.Board.Hand[HandIndex];
     const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(Card.CardId) : nullptr;
+    const int32 CardDiscount = FMath::Clamp(Bot.Board.StrategicState.NextCardCostDiscount,
+        0, Definition ? Definition->GoldCost : 0);
+    const int32 EffectiveCost = Definition ? FMath::Max(0, Definition->GoldCost - CardDiscount) : 0;
     if (!Definition || !Catalog->IsCardActive(Card.CardId) ||
-        Definition->Type != ENSCardType::Warrior || Bot.Gold < Definition->GoldCost ||
+        Definition->Type != ENSCardType::Warrior || Bot.Gold < EffectiveCost ||
         Bot.Board.Warriors.Num() >= Balance.MaxActiveWarriors) return false;
     int32 Row = INDEX_NONE;
     int32 Column = INDEX_NONE;
     if (!FindBotPlacementCell(Bot, *Definition, Row, Column)) return false;
 
-    Bot.Gold -= Definition->GoldCost;
-    Bot.GoldSpentThisRound += Definition->GoldCost;
+    Bot.Gold -= EffectiveCost;
+    Bot.GoldSpentThisRound += EffectiveCost;
     Bot.Board.Gold = Bot.Gold;
-    Bot.Board.DeployedCards.Add(Card);
+    if (CardDiscount > 0) Bot.Board.StrategicState.NextCardCostDiscount = 0;
+    FNSCardInstance DeployedCard = Card;
+    DeployedCard.SpecializationId = NAME_None;
+    DeployedCard.bSpecializationChosen = false;
+    Bot.Board.DeployedCards.Add(DeployedCard);
     Bot.Board.Hand.RemoveAt(HandIndex);
     {
         FNSPersistentUnitState& Warrior = Bot.Board.Warriors.Emplace_GetRef();
@@ -2223,27 +3034,14 @@ bool ANSBoardGameMode::TryBotDeployCard(FNSBotBoardState& Bot, const int32 HandI
         Warrior.Column = Column;
         Warrior.Variant = Definition->UnitVariant;
         Warrior.Level = Card.Level;
-        Warrior.SpecializationId = Card.SpecializationId;
-        Warrior.bSpecializationChosen = Card.bSpecializationChosen;
-        if (WarCouncil)
-        {
-            WarCouncil->RestorePlayerState(Bot.Board.PlayerIndex, Bot.Board.StrategicState);
-            FNSBuffModifiers WhistleModifiers;
-            const int32 Round = GetNSMatchGameState()
-                ? GetNSMatchGameState()->GetRoundNumber() : 1;
-            if (WarCouncil->ConsumeFactoryWhistle(Bot.Board.PlayerIndex, Round,
-                WhistleModifiers) && WhistleModifiers.AttackMultiplier > 1.0f)
-            {
-                Warrior.PendingCombatAttackMultiplier = WhistleModifiers.AttackMultiplier;
-            }
-            Bot.Board.StrategicState = WarCouncil->GetPlayerState(Bot.Board.PlayerIndex);
-        }
+        Warrior.SpecializationId = NAME_None;
+        Warrior.bSpecializationChosen = false;
         ++Bot.WarriorsPlacedThisRound;
     }
     UE_LOG(LogTemp, Display,
         TEXT("BOT_CARD_DEPLOYED: Card=%s Type=%d Level=%d Cost=%d Gold=%d Cell=[%d,%d]"),
         *Card.CardId.ToString(), static_cast<int32>(Definition->Type), Card.Level,
-        Definition->GoldCost, Bot.Gold, Row, Column);
+        EffectiveCost, Bot.Gold, Row, Column);
     return true;
 }
 
@@ -2271,11 +3069,6 @@ bool ANSBoardGameMode::TryBotSellDeployedCard(FNSBotBoardState& Bot,
     if (!Definition || Definition->GoldCost <= 0) return false;
     float RefundRatio = Catalog && Catalog->IsCatalogValid()
         ? Catalog->GetBalance().SellRefundRatio : 0.5f;
-    if (WarCouncil)
-    {
-        WarCouncil->RestorePlayerState(Bot.Board.PlayerIndex, Bot.Board.StrategicState);
-        RefundRatio = WarCouncil->GetSellRefundRatio(Bot.Board.PlayerIndex, RefundRatio);
-    }
     OutRefund = FMath::Max(1, FMath::FloorToInt(
         static_cast<float>(Definition->GoldCost * Card.CopiesRepresented) * RefundRatio));
     int32 EntityIndex = INDEX_NONE;
@@ -2291,11 +3084,6 @@ bool ANSBoardGameMode::TryBotSellDeployedCard(FNSBotBoardState& Bot,
     if (Definition->Type == ENSCardType::Warrior)
     {
         Bot.Board.Warriors.RemoveAt(EntityIndex);
-        if (WarCouncil)
-        {
-            WarCouncil->ClearBrokenTarget(Bot.Board.PlayerIndex, InstanceId);
-            Bot.Board.StrategicState = WarCouncil->GetPlayerState(Bot.Board.PlayerIndex);
-        }
     }
     Bot.Gold += OutRefund;
     Bot.GoldRefundedThisRound += OutRefund;
@@ -2441,17 +3229,15 @@ bool ANSBoardGameMode::ValidateBotState(const FNSBotBoardState& Bot,
         const bool bDeployed)
     {
         const FNSCardDefinition* Definition = Catalog->FindCard(Card.CardId);
+        const int32 MaxFusionLevel = Definition && Definition->Type == ENSCardType::Warrior
+            ? 5 : (Definition ? Definition->MaxLevel : 0);
         if (!Card.InstanceId.IsValid() || Card.CopiesRepresented <= 0 || Card.Level < 1 ||
             !Definition || Definition->Deck != Bot.Theme || !Catalog->IsCardActive(Card.CardId) ||
-            Definition->Type == ENSCardType::Support || Card.Level > Definition->MaxLevel)
+            Definition->Type == ENSCardType::Support || Card.Level > MaxFusionLevel)
         {
             return false;
         }
-        if (Definition->Type == ENSCardType::Warrior && Card.Level >= 3 &&
-            (!Card.bSpecializationChosen || Card.SpecializationId.IsNone() ||
-             !Definition->Specializations.ContainsByPredicate(
-                [&Card](const FNSSpecializationDefinition& Spec)
-                { return Spec.SpecializationId == Card.SpecializationId; })))
+        if (Card.bSpecializationChosen || !Card.SpecializationId.IsNone())
             return false;
         if (bDeployed)
         {
@@ -2473,17 +3259,18 @@ bool ANSBoardGameMode::ValidateBotState(const FNSBotBoardState& Bot,
     for (const FNSPersistentUnitState& Warrior : Bot.Board.Warriors)
     {
         const FNSCardDefinition* Definition = Catalog->FindCard(Warrior.CardId);
+        const FNSCardInstance* DeployedCard = Bot.Board.DeployedCards.FindByPredicate(
+            [&Warrior](const FNSCardInstance& Card)
+            { return Card.InstanceId == Warrior.InstanceId; });
         const FIntPoint Cell(Warrior.Row, Warrior.Column);
         if (!Definition || Warrior.Kind != ENSBoardUnitKind::Warrior || Warrior.Column < 0 ||
             Warrior.Column >= NSBoardGrid::PlayerColumns || Warrior.Row < 0 ||
             Warrior.Row >= NSBoardGrid::Rows || OccupiedCells.Contains(Cell) ||
-            !InstanceIds.Contains(Warrior.InstanceId)) return Fail(TEXT("WarriorPlacementInvariant"));
-        if (Warrior.Level >= 3 &&
-            (!Warrior.bSpecializationChosen || Warrior.SpecializationId.IsNone() ||
-             !Definition->Specializations.ContainsByPredicate(
-                [&Warrior](const FNSSpecializationDefinition& Spec)
-                { return Spec.SpecializationId == Warrior.SpecializationId; })))
-            return Fail(TEXT("WarriorSpecializationInvariant"));
+            !InstanceIds.Contains(Warrior.InstanceId) || !DeployedCard ||
+            Warrior.Level != DeployedCard->Level) return Fail(TEXT("WarriorPlacementInvariant"));
+        if (Warrior.Level < 1 || Warrior.Level > 5 || Warrior.bSpecializationChosen ||
+            !Warrior.SpecializationId.IsNone())
+            return Fail(TEXT("WarriorLinearFusionInvariant"));
         OccupiedCells.Add(Cell);
     }
     return true;
@@ -2554,6 +3341,41 @@ bool ANSBoardGameMode::RunBotParityRulesTest(FString& OutDetails)
         return Card;
     };
 
+    // Fixture de regressao do pivot: nenhuma fusao NV3+ pede ou preserva
+    // especializacao; uma mesma carta percorre NV1 -> NV5 de forma linear.
+    FNSBotBoardState LinearFusionProbe;
+    InitializeBotState(1, LinearFusionProbe);
+    LinearFusionProbe.Board.Hand.Reset();
+    if (WarriorDefinition)
+    {
+        LinearFusionProbe.Board.Hand.Add(MakeCard(WarriorDefinition));
+        LinearFusionProbe.Board.Hand.Add(MakeCard(WarriorDefinition));
+    }
+    bool bLinearFusionNV1ToNV5 = WarriorDefinition &&
+        TryBotMergeHand(LinearFusionProbe) &&
+        LinearFusionProbe.Board.Hand.Num() == 1 &&
+        LinearFusionProbe.Board.Hand[0].Level == 2;
+    for (int32 ExpectedLevel = 3; ExpectedLevel <= 5 && bLinearFusionNV1ToNV5;
+        ++ExpectedLevel)
+    {
+        FNSCardInstance Copy = MakeCard(WarriorDefinition);
+        Copy.Level = ExpectedLevel - 1;
+        LinearFusionProbe.Board.Hand.Add(Copy);
+        bLinearFusionNV1ToNV5 &= TryBotMergeHand(LinearFusionProbe) &&
+            LinearFusionProbe.Board.Hand.Num() == 1 &&
+            LinearFusionProbe.Board.Hand[0].Level == ExpectedLevel &&
+            LinearFusionProbe.Board.Hand[0].SpecializationId.IsNone() &&
+            !LinearFusionProbe.Board.Hand[0].bSpecializationChosen;
+    }
+    if (bLinearFusionNV1ToNV5)
+    {
+        FNSCardInstance MaxLevelCopy = MakeCard(WarriorDefinition);
+        MaxLevelCopy.Level = 5;
+        LinearFusionProbe.Board.Hand.Add(MaxLevelCopy);
+        bLinearFusionNV1ToNV5 &= !TryBotMergeHand(LinearFusionProbe) &&
+            LinearFusionProbe.Board.Hand.Num() == 2;
+    }
+
     FNSBotBoardState HandMergeProbe;
     InitializeBotState(1, HandMergeProbe);
     HandMergeProbe.Board.Hand.Reset();
@@ -2622,17 +3444,19 @@ bool ANSBoardGameMode::RunBotParityRulesTest(FString& OutDetails)
 
     const bool bSuccess = bLiveBots && bLiveValid && bInitialHandAndGold && bRoundOneEconomy && bLoopValid &&
         bBaseProgression && bSawDraw && bSawWarrior && bFreeHandFusion &&
+        bLinearFusionNV1ToNV5 && ValidateBotState(LinearFusionProbe) &&
         bPaidUnitFusion && bSecondClickPays &&
         bHandSaleZero && bDeployedSaleRefund &&
         ValidateBotState(HandMergeProbe) && ValidateBotState(UnitMergeProbe) &&
         ValidateBotState(BaseProbe) &&
         ValidateBotState(SaleProbe);
     OutDetails = FString::Printf(
-        TEXT("Players=7 LiveState=%s InitialHand=5 InitialGold=%d Round1Ledger=%s ActiveManifestOnly=true Draw=%s Warriors=%s BaseNV5=%s HandFusionFree=%s UnitFusionPays=%s HandSaleZero=%s DeployedRefund=%s BaseTwoClicks=%s Limit=4W"),
+        TEXT("Players=7 LiveState=%s InitialHand=5 InitialGold=%d Round1Ledger=%s ActiveManifestOnly=true Draw=%s Warriors=%s BaseNV5=%s LinearFusionNV1ToNV5=%s HandFusionFree=%s UnitFusionPays=%s HandSaleZero=%s DeployedRefund=%s BaseTwoClicks=%s Limit=4W"),
         bLiveValid ? TEXT("true") : TEXT("false"), Balance.InitialGold,
         bRoundOneEconomy ? TEXT("true") : TEXT("false"),
         bSawDraw ? TEXT("true") : TEXT("false"), bSawWarrior ? TEXT("true") : TEXT("false"),
         bBaseProgression ? TEXT("true") : TEXT("false"),
+        bLinearFusionNV1ToNV5 ? TEXT("true") : TEXT("false"),
         bFreeHandFusion ? TEXT("true") : TEXT("false"),
         bPaidUnitFusion ? TEXT("true") : TEXT("false"),
         bHandSaleZero ? TEXT("true") : TEXT("false"),
@@ -2659,62 +3483,87 @@ float ANSBoardGameMode::CalculateBotBoardPower(const int32 PlayerIndex) const
         const float CardPower = Definition
             ? (Definition->BaseHealth / 100.0f + Definition->BaseDamage / 14.0f)
             : 1.5f;
-        float SpecializationPower = 1.0f;
-        if (Definition && Warrior.bSpecializationChosen)
-        {
-            if (const FNSSpecializationDefinition* Spec =
-                Definition->Specializations.FindByPredicate(
-                    [&Warrior](const FNSSpecializationDefinition& Entry)
-                    { return Entry.SpecializationId == Warrior.SpecializationId; }))
-            {
-                const auto ScoreModifiers = [](const FNSBuffModifiers& M)
-                {
-                    return FMath::Max(0.0f, M.AttackMultiplier - 1.0f) * 0.34f +
-                        FMath::Max(0.0f, M.MaxHealthMultiplier - 1.0f) * 0.28f +
-                        FMath::Max(0.0f, M.AttackSpeedMultiplier - 1.0f) * 0.24f +
-                        FMath::Max(0.0f, M.CriticalDamageMultiplier - 1.0f) * 0.12f +
-                        FMath::Max(0.0f, M.DefenseBonus) * 0.22f +
-                        FMath::Max(0.0f, M.CriticalChanceBonus) * 0.16f +
-                        FMath::Max(0.0f, M.RangeBonus) * 0.08f +
-                        FMath::Max(0.0f, M.ShieldBonus) / 180.0f;
-                };
-                SpecializationPower += ScoreModifiers(Spec->Modifiers);
-                if (Warrior.Level >= 5)
-                    SpecializationPower += ScoreModifiers(Spec->CapstoneModifiers);
-            }
-        }
-        Power += CardPower * LevelMultiplier * SpecializationPower;
+        // Poder de bot usa exatamente a mesma curva de fus\u00e3o linear do
+        // jogador: carta base x multiplicador do NV1..NV5, sem ramo oculto.
+        Power += CardPower * LevelMultiplier;
     }
     // Batalhas bot-vs-bot sao resolvidas sem instanciar Actors, mas ainda
     // leem as mesmas Diretivas persistentes que seriam aplicadas em campo.
-    const UNSStrategicCatalogSubsystem* StrategicCatalog = GetGameInstance()
-        ? GetGameInstance()->GetSubsystem<UNSStrategicCatalogSubsystem>() : nullptr;
-    if (StrategicCatalog && StrategicCatalog->IsValid())
+    // Batalhas bot-vs-bot continuam abreviadas, mas agora avaliam o mesmo
+    // estado estrategico V2 usado no combate instanciado: Doutrina e picks
+    // compartilhados do Conselho. Diretivas privadas legadas nao participam.
+    const ANSMatchGameState* MatchState = GetNSMatchGameState();
+    const FNSPlayerStrategicState& Strategic = Bot->Board.StrategicState;
+    TArray<FNSPersistentUnitState> AllUnits = Bot->Board.BaseSoldiers;
+    AllUnits.Append(Bot->Board.Warriors);
+    auto IsAffected = [&](const FNSPersistentUnitState& Unit,
+        const FNSStrategicEffectDefinition& Effect)
     {
-        for (const FNSOwnedDirective& Owned : Bot->Board.StrategicState.Directives)
+        const FString Type = Effect.EffectType.ToString();
+        const bool bSoldierOnly = Type.StartsWith(TEXT("soldier_"));
+        if (bSoldierOnly != (Unit.Kind == ENSBoardUnitKind::Soldier)) return false;
+        if (!bSoldierOnly && Unit.Kind != ENSBoardUnitKind::Warrior) return false;
+
+        const FName Condition = Effect.ConditionId;
+        if (Condition.IsNone()) return true;
+        if (Condition == TEXT("frontline")) return Unit.Column >= NSBoardGrid::PlayerFrontColumn;
+        if (Condition == TEXT("backline") || Condition == TEXT("protected_backline"))
+            return Unit.Column <= NSBoardGrid::PlayerBackColumn;
+        if (Condition == TEXT("base_soldier")) return Unit.Kind == ENSBoardUnitKind::Soldier;
+        if (Condition == TEXT("base_upgraded")) return Bot->BaseLevel > 1;
+        if (Condition == TEXT("elite_two_or_less")) return Bot->Board.Warriors.Num() <= 2;
+        if (Condition == TEXT("elite_three_or_less")) return Bot->Board.Warriors.Num() <= 3;
+        if (Condition == TEXT("low_health"))
         {
-            const FNSWarCouncilDirective* Directive = StrategicCatalog->FindDirective(Owned.DirectiveId);
-            const int32 TierIndex = Owned.Tier - 1;
-            if (!Directive || !Directive->TierModifiers.IsValidIndex(TierIndex)) continue;
-            const FNSBuffModifiers& Modifier = Directive->TierModifiers[TierIndex];
-            float Scope = Directive->bRequiresWarriorTarget ? 0.0f : 1.15f;
-            if (Directive->bRequiresWarriorTarget)
-            {
-                if (const FNSPersistentUnitState* Target = Bot->Board.Warriors.FindByPredicate(
-                    [&Owned](const FNSPersistentUnitState& Unit)
-                    { return Unit.InstanceId == Owned.TargetInstanceId; }))
-                    Scope = 0.65f + static_cast<float>(Target->Level) * 0.32f;
-            }
-            else if (Directive->CompositionTags.Contains(TEXT("soldier")))
-                Scope = static_cast<float>(Bot->Board.BaseSoldiers.Num()) * 0.26f;
-            else if (Directive->CompositionTags.Contains(TEXT("warrior")))
-                Scope = FMath::Max(1.0f, static_cast<float>(Bot->Board.Warriors.Num())) * 0.46f;
-            const float DirectPower = FMath::Max(0.0f, Modifier.AttackMultiplier - 1.0f) * 3.8f +
-                FMath::Max(0.0f, Modifier.MaxHealthMultiplier - 1.0f) * 2.6f +
-                FMath::Max(0.0f, Modifier.AttackSpeedMultiplier - 1.0f) * 2.4f +
-                Modifier.DefenseBonus * 0.10f + Modifier.ShieldBonus * 0.55f;
-            Power += DirectPower * Scope;
+            const FNSMatchPlayerData* Player = MatchState
+                ? MatchState->GetMatchPlayers().FindByPredicate([PlayerIndex](const FNSMatchPlayerData& Entry)
+                    { return Entry.PlayerIndex == PlayerIndex; }) : nullptr;
+            return Player && Player->Health <= 45;
         }
+        if (Condition == TEXT("clustered") || Condition == TEXT("isolated"))
+        {
+            int32 Neighbors = 0;
+            for (const FNSPersistentUnitState& Other : AllUnits)
+            {
+                if (Other.InstanceId != Unit.InstanceId &&
+                    FVector2D::Distance(FVector2D(Unit.Column, Unit.Row),
+                        FVector2D(Other.Column, Other.Row)) <= 1.25f)
+                {
+                    ++Neighbors;
+                }
+            }
+            return Condition == TEXT("clustered") ? Neighbors > 0 : Neighbors == 0;
+        }
+        return true;
+    };
+
+    for (const FNSStrategicEffectInstance& Instance : Strategic.ActiveEffects)
+    {
+        const FNSStrategicEffectDefinition& Effect = Instance.Definition;
+        if ((Effect.Duration != ENSStrategicEffectDuration::NextCombat &&
+             Effect.Duration != ENSStrategicEffectDuration::Conditional) ||
+            Instance.RemainingUses <= 0)
+        {
+            continue;
+        }
+
+        int32 AffectedCount = 0;
+        for (const FNSPersistentUnitState& Unit : AllUnits)
+            if (IsAffected(Unit, Effect)) ++AffectedCount;
+        if (AffectedCount == 0) continue;
+
+        float PerUnitPower = 0.0f;
+        if (Effect.EffectType == TEXT("combat_shield") ||
+            Effect.EffectType == TEXT("soldier_combat_shield"))
+            PerUnitPower = FMath::Max(0.0f, Effect.Magnitude) * 0.04f;
+        else if (Effect.EffectType == TEXT("combat_attack_speed"))
+            PerUnitPower = FMath::Max(0.0f, Effect.Magnitude) * 2.5f;
+        else if (Effect.EffectType == TEXT("combat_move_speed") ||
+            Effect.EffectType == TEXT("soldier_combat_move_speed"))
+            PerUnitPower = FMath::Max(0.0f, Effect.Magnitude) * 1.5f;
+        else if (Effect.EffectType == TEXT("combat_range"))
+            PerUnitPower = FMath::Max(0.0f, Effect.Magnitude) * 0.8f;
+        Power += PerUnitPower * static_cast<float>(AffectedCount);
     }
     return FMath::Max(1.0f, Power);
 }
@@ -2748,20 +3597,19 @@ void ANSBoardGameMode::BuildRoundPairings()
         FNSRoundPairing& LocalPairing = CurrentPairings.Emplace_GetRef();
         LocalPairing.PlayerA = 0;
         LocalPairing.PlayerB = OpponentIndex;
-        LocalPairing.bPlayerADefending = MatchState->GetRoundNumber() % 2 == 1;
-        MatchState->SetCurrentOpponent(OpponentIndex, LocalPairing.bPlayerADefending);
-        UE_LOG(LogTemp, Display, TEXT("LOCAL_ROLE: Round=%d Mode=%s Opponent=P%d"),
-            MatchState->GetRoundNumber(),
-            LocalPairing.bPlayerADefending ? TEXT("DEFENSE") : TEXT("ATTACK"), OpponentIndex + 1);
+        MatchState->SetCurrentOpponent(OpponentIndex);
+        UE_LOG(LogTemp, Display, TEXT("LOCAL_MATCHUP: Round=%d Opponent=P%d"),
+            MatchState->GetRoundNumber(), OpponentIndex + 1);
     }
     else
     {
-        MatchState->SetCurrentOpponent(INDEX_NONE, true);
+        MatchState->SetCurrentOpponent(INDEX_NONE);
     }
 
     for (int32 Index = RemainingPlayers.Num() - 1; Index > 0; --Index)
     {
-        const int32 SwapIndex = MatchRandom.RandRange(0, Index);
+        const int32 SwapIndex = MatchRandom
+            ? MatchRandom->RandRange(TEXT("pairings"), 0, Index) : 0;
         RemainingPlayers.Swap(Index, SwapIndex);
     }
 
@@ -2770,14 +3618,12 @@ void ANSBoardGameMode::BuildRoundPairings()
         FNSRoundPairing& Pairing = CurrentPairings.Emplace_GetRef();
         Pairing.PlayerA = RemainingPlayers[Index];
         Pairing.PlayerB = RemainingPlayers[Index + 1];
-        Pairing.bPlayerADefending = (MatchState->GetRoundNumber() + Index) % 2 == 0;
     }
 }
 
-int32 ANSBoardGameMode::CalculateRoundDamage(const int32 SurvivingUnitDifference, const bool bLoserDefending) const
+int32 ANSBoardGameMode::CalculateRoundDamage(const int32 SurvivingUnitDifference) const
 {
-    const int32 ProportionalDamage = 4 + FMath::Max(1, SurvivingUnitDifference) * 3;
-    return bLoserDefending ? FMath::CeilToInt(static_cast<float>(ProportionalDamage) * 1.5f) : ProportionalDamage;
+    return 4 + FMath::Max(1, SurvivingUnitDifference) * 3;
 }
 
 ANSMatchGameState* ANSBoardGameMode::GetNSMatchGameState() const
@@ -2844,11 +3690,8 @@ void ANSBoardGameMode::StartStrategicUITest()
                 if (FNSPersistentUnitState* Target = LocalBoard->Warriors.FindByPredicate(
                     [](const FNSPersistentUnitState&) { return true; }))
                 {
-                    if (!Warrior->Specializations.IsEmpty())
-                    {
-                        Target->bSpecializationChosen = true;
-                        Target->SpecializationId = Warrior->Specializations[0].SpecializationId;
-                    }
+                    Target->SpecializationId = NAME_None;
+                    Target->bSpecializationChosen = false;
                     FNSBuffInstance PreviewBuff;
                     PreviewBuff.BuffId = FGuid::NewGuid();
                     PreviewBuff.Source = TEXT("Conselho de Guerra");
@@ -2957,7 +3800,7 @@ void ANSBoardGameMode::CaptureStrategicUITest()
 void ANSBoardGameMode::FinishStrategicUITest()
 {
     if (StrategicUITestMode.Equals(TEXT("CouncilTarget"), ESearchCase::IgnoreCase))
-        UE_LOG(LogTemp, Display, TEXT("COUNCILPORTRAITTARGETTEST_SUCCESS: TargetPortrait=true Name=true Level=true Role=true Specialization=true Warrior=true Buffs=true Confirmation=true"));
+        UE_LOG(LogTemp, Display, TEXT("COUNCILPORTRAITTARGETTEST_SUCCESS: TargetPortrait=true Name=true Level=true Role=true LinearFusion=true Warrior=true Buffs=true Confirmation=true"));
     UE_LOG(LogTemp, Display, TEXT("STRATEGIC_UI_TEST_SUCCESS: Mode=%s Interactive=true"),
         *StrategicUITestMode);
     FPlatformMisc::RequestExitWithStatus(false, 0);
@@ -2990,6 +3833,30 @@ void ANSBoardGameMode::CaptureDeckSelectionTest()
     FTimerHandle FinishTimer;
     GetWorldTimerManager().SetTimer(FinishTimer, this,
         &ANSBoardGameMode::FinishDeckSelectionTest, 1.0f, false);
+}
+
+void ANSBoardGameMode::FinishMainMenuPlayTransitionTest()
+{
+    const ANSMatchGameState* MatchState = GetNSMatchGameState();
+    const ANSBoardPlayerController* BoardController =
+        Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController());
+    const ANSBoardHUD* BoardHUD = BoardController ? Cast<ANSBoardHUD>(BoardController->GetHUD()) : nullptr;
+    const bool bArrivedAtDeckSelection = MatchState &&
+        MatchState->GetMatchPhase() == ENSMatchPhase::DeckSelection &&
+        MatchState->GetSelectedDeck() == ENSDeckTheme::None &&
+        !bMatchStarted && BoardController && BoardController->IsAwaitingDeckSelection() &&
+        BoardHUD && BoardHUD->AreDeckOptionsReady();
+    if (!bArrivedAtDeckSelection)
+    {
+        UE_LOG(LogTemp, Error,
+            TEXT("MAIN_MENU_PLAY_TRANSITION_TEST_FAILED: BoardDestinationOrDeckSelectionInvalid"));
+        FPlatformMisc::RequestExitWithStatus(false, 43);
+        return;
+    }
+
+    UE_LOG(LogTemp, Display,
+        TEXT("MAIN_MENU_PLAY_TRANSITION_TEST_SUCCESS: MainMenuToBoard=true DeckSelection=true FourFactions=true Mouse=true"));
+    FPlatformMisc::RequestExitWithStatus(false, 0);
 }
 
 void ANSBoardGameMode::FinishDeckSelectionTest()

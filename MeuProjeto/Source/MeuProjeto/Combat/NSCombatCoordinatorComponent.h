@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Combat/NSCombatEventTypes.h"
 #include "Units/NSBoardUnit.h"
 #include "NSCombatCoordinatorComponent.generated.h"
 
@@ -18,6 +19,19 @@ struct FNSSynergyStatus
     UPROPERTY(BlueprintReadOnly) TArray<FGuid> Contributors;
 };
 
+USTRUCT(BlueprintType)
+struct FNSPredictedTarget
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly) FGuid TargetInstanceId;
+    UPROPERTY(BlueprintReadOnly) FName TargetCardId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) FName Rule = NAME_None;
+    UPROPERTY(BlueprintReadOnly) FString Reason;
+
+    bool IsValid() const { return TargetInstanceId.IsValid(); }
+};
+
 UCLASS(ClassGroup=(Combat), meta=(BlueprintSpawnableComponent))
 class MEUPROJETO_API UNSCombatCoordinatorComponent : public UActorComponent
 {
@@ -25,8 +39,6 @@ class MEUPROJETO_API UNSCombatCoordinatorComponent : public UActorComponent
 
 public:
     UNSCombatCoordinatorComponent();
-    virtual void TickComponent(float DeltaTime, ELevelTick TickType,
-        FActorComponentTickFunction* ThisTickFunction) override;
 
     void RegisterUnit(ANSBoardUnit* Unit);
     void UnregisterUnit(ANSBoardUnit* Unit);
@@ -34,6 +46,10 @@ public:
     void StartCombat();
     void StopCombatAndPrepare();
     ANSBoardUnit* SelectTarget(const ANSBoardUnit* Requester) const;
+    /** A previsão e a seleção V2 usam exatamente a mesma regra. */
+    ANSBoardUnit* SelectCombatV2Target(const ANSBoardUnit* Requester,
+        FString* OutReason = nullptr) const;
+    FNSPredictedTarget PredictCurrentTarget(const ANSBoardUnit* Requester) const;
     void GetAllies(const ANSBoardUnit* Requester, TArray<ANSBoardUnit*>& OutAllies) const;
     void GetUnits(TArray<ANSBoardUnit*>& OutUnits) const;
     void GetEnemies(ENSBoardUnitTeam Team, TArray<ANSBoardUnit*>& OutEnemies) const;
@@ -43,12 +59,42 @@ public:
     float SumAliveCombatHealth(ENSBoardUnitTeam Team) const;
     bool HasAliveCombatPresence(ENSBoardUnitTeam Team) const;
     void RecalculateSynergies();
+    void MarkSynergiesDirty(bool bRefreshImmediately = true);
+    bool AreSynergiesDirty() const { return bSynergiesDirty; }
+    int32 GetSynergyRevision() const { return SynergyRevision; }
     const TArray<FName>& GetActiveSynergies() const { return ActiveSynergies; }
     const TArray<FNSSynergyStatus>& GetSynergyStatuses() const { return SynergyStatuses; }
 
+    void NotifyDamage(const ANSBoardUnit* Source, const ANSBoardUnit* Target,
+        float Damage, bool bDot = false);
+    void NotifyHealing(const ANSBoardUnit* Source, const ANSBoardUnit* Target,
+        float Amount);
+    void NotifyStatus(const ANSBoardUnit* Source, const ANSBoardUnit* Target,
+        FName StatusId, bool bApplied, float Intensity = 0.0f);
+    void NotifyUnitDied(const ANSBoardUnit* Unit, const ANSBoardUnit* Killer = nullptr);
+    void NotifyUnitMoved(const ANSBoardUnit* Unit);
+    void NotifyUnitMerged(const ANSBoardUnit* Unit);
+    void NotifyBoardChanged(const FString& Context = FString());
+    const TArray<FNSCombatRuntimeEvent>& GetCombatEvents() const { return CombatEvents; }
+    float GetCombatDuration() const;
+    FGuid GetFirstEliminatedUnitId() const { return FirstEliminatedUnitId; }
+    float GetFirstEliminationTime() const { return FirstEliminationTime; }
+    FNSOnCombatRuntimeEvent& OnCombatEvent() { return CombatEvent; }
+
 private:
+    void RecordEvent(ENSCombatEventType Type, const ANSBoardUnit* Source,
+        const ANSBoardUnit* Target, float Value = 0.0f, FName StatusId = NAME_None,
+        const FString& Context = FString());
+    float GetCombatTime() const;
+
     TArray<TWeakObjectPtr<ANSBoardUnit>> Units;
     TArray<FName> ActiveSynergies;
     TArray<FNSSynergyStatus> SynergyStatuses;
-    float SynergyRefreshRemaining = 0.0f;
+    bool bSynergiesDirty = true;
+    int32 SynergyRevision = 0;
+    float CombatStartedAt = 0.0f;
+    FGuid FirstEliminatedUnitId;
+    float FirstEliminationTime = -1.0f;
+    TArray<FNSCombatRuntimeEvent> CombatEvents;
+    FNSOnCombatRuntimeEvent CombatEvent;
 };

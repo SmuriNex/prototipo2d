@@ -51,7 +51,9 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
         OutMessage = FString::Printf(TEXT("Limite de Guerreiros: %d/%d"), WarriorLimit, WarriorLimit);
         return false;
     }
-    if (!State || !State->CanAfford(Definition->GoldCost))
+    const int32 CardDiscount = Mode ? Mode->GetLocalNextCardCostDiscount(Definition->GoldCost) : 0;
+    const int32 EffectiveCost = FMath::Max(0, Definition->GoldCost - CardDiscount);
+    if (!State || !State->CanAfford(EffectiveCost))
     { OutMessage = TEXT("Ouro insuficiente"); return false; }
 
     FActorSpawnParameters SpawnParameters;
@@ -62,11 +64,11 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
     if (!Unit) { OutMessage = TEXT("Falha ao criar o Guerreiro"); return false; }
     Unit->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player, Row, Column,
         Definition->UnitVariant, Card.Level, 1, Definition->VisualId, Definition->Ability,
-        Card.InstanceId, Card.CardId, Card.SpecializationId, Card.bSpecializationChosen);
+        Card.InstanceId, Card.CardId, NAME_None, false);
     if (!BoardState->RegisterUnit(Unit))
     { Unit->Destroy(); OutMessage = TEXT("O slot deixou de estar disponivel"); return false; }
     Coordinator->RegisterUnit(Unit);
-    if (!State->TrySpendGold(Definition->GoldCost))
+    if (!State->TrySpendGold(EffectiveCost))
     {
         BoardState->UnregisterUnit(Unit); Coordinator->UnregisterUnit(Unit); Unit->Destroy();
         OutMessage = TEXT("Ouro insuficiente"); return false;
@@ -74,10 +76,11 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
     FNSCardInstance Played;
     if (!Deck->MoveWarriorFromHandToBoard(HandIndex, Played))
     {
-        State->AddGold(Definition->GoldCost); BoardState->UnregisterUnit(Unit);
+        State->AddGold(EffectiveCost); BoardState->UnregisterUnit(Unit);
         Coordinator->UnregisterUnit(Unit); Unit->Destroy();
         OutMessage = TEXT("A carta nao pode sair da mao"); return false;
     }
+    if (CardDiscount > 0 && Mode) Mode->ConsumeLocalNextCardCostDiscount(Definition->GoldCost);
     if (PendingPermanentWarriorBuff.Modifiers.AttackMultiplier > 1.0f)
     {
         Unit->ApplyPermanentBuff(PendingPermanentWarriorBuff);
@@ -90,11 +93,12 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
     {
         Mode->ApplyCouncilEffectsToLocalUnit(Unit, true);
     }
-    OutMessage = FString::Printf(TEXT("%s entrou no tabuleiro | -%d Ouro"),
-        *Definition->DisplayName, Definition->GoldCost);
+    OutMessage = FString::Printf(TEXT("%s entrou no tabuleiro | -%d Ouro%s"),
+        *Definition->DisplayName, EffectiveCost,
+        CardDiscount > 0 ? *FString::Printf(TEXT(" (%d de desconto estrategico)"), CardDiscount) : TEXT(""));
     UE_LOG(LogTemp, Display,
         TEXT("CARD_DEPLOYED_SUCCESS: Card=%s VisualId=%s Row=%d Column=%d Cost=%d Hand=%d Gold=%d"),
-        *Definition->DisplayName, *Definition->VisualId.ToString(), Row, Column, Definition->GoldCost,
+        *Definition->DisplayName, *Definition->VisualId.ToString(), Row, Column, EffectiveCost,
         Deck->GetHand().Num(), State->GetGold());
     return true;
 }
@@ -116,11 +120,14 @@ bool UNSCardActionComponent::TryPlaySupport(const int32 HandIndex, ANSBoardUnit*
         (!TargetUnit || TargetUnit->GetUnitTeam() != ENSBoardUnitTeam::Player ||
             TargetUnit->GetUnitKind() != ENSBoardUnitKind::Warrior))
     { OutMessage = TEXT("Este Suporte precisa de um Guerreiro aliado"); return false; }
-    if (!State->CanAfford(Definition->GoldCost))
+    const int32 CardDiscount = Mode ? Mode->GetLocalNextCardCostDiscount(Definition->GoldCost) : 0;
+    const int32 EffectiveCost = FMath::Max(0, Definition->GoldCost - CardDiscount);
+    if (!State->CanAfford(EffectiveCost))
     { OutMessage = TEXT("Ouro insuficiente"); return false; }
     FNSCardInstance Used;
-    if (!Deck->MoveSupportFromHandToDiscard(HandIndex, Used) || !State->TrySpendGold(Definition->GoldCost))
+    if (!Deck->MoveSupportFromHandToDiscard(HandIndex, Used) || !State->TrySpendGold(EffectiveCost))
     { OutMessage = TEXT("Falha ao confirmar o Suporte; nenhum efeito aplicado"); return false; }
+    if (CardDiscount > 0 && Mode) Mode->ConsumeLocalNextCardCostDiscount(Definition->GoldCost);
     auto Parameter = [Definition](const TCHAR* Name, const float Fallback)
     {
         if (const float* Value = Definition->AbilityParameters.Find(FName(Name))) return *Value;
@@ -182,9 +189,9 @@ bool UNSCardActionComponent::TryPlaySupport(const int32 HandIndex, ANSBoardUnit*
         Effects->EmitAt(EffectType, Position, 0.9f);
     }
     OutMessage = FString::Printf(TEXT("%s usado | -%d Ouro | Suportes nao evoluem"),
-        *Definition->DisplayName, Definition->GoldCost);
+        *Definition->DisplayName, EffectiveCost);
     UE_LOG(LogTemp, Display, TEXT("SUPPORT_CARD_PLAY_SUCCESS: Card=%s Cost=%d Gold=%d Discard=%d"),
-        *Definition->CardId.ToString(), Definition->GoldCost, State->GetGold(), Deck->GetDiscardPileCount());
+        *Definition->CardId.ToString(), EffectiveCost, State->GetGold(), Deck->GetDiscardPileCount());
     return true;
 }
 
@@ -285,53 +292,21 @@ bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardU
 bool UNSCardActionComponent::TryChooseHandSpecialization(const int32 HandIndex,
     const FName SpecializationId, FString& OutMessage)
 {
-    const ANSMatchGameState* MatchState = GetWorld()
-        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
-    if (!Deck || !MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
-    { OutMessage = TEXT("Escolha a especializacao durante a PREPARACAO"); return false; }
-    FNSCardInstance Updated;
-    if (!Deck->ChooseHandSpecialization(HandIndex, SpecializationId, Updated))
-    { OutMessage = TEXT("Caminho invalido, ja escolhido ou Guerreiro abaixo do NV3"); return false; }
-    const FNSCardDefinition* Definition = Deck->GetCardDefinition(Updated);
-    const FNSSpecializationDefinition* Spec = Definition
-        ? Definition->Specializations.FindByPredicate(
-            [SpecializationId](const FNSSpecializationDefinition& Entry)
-            { return Entry.SpecializationId == SpecializationId; }) : nullptr;
-    OutMessage = FString::Printf(TEXT("%s escolheu %s | escolha permanente"),
-        Definition ? *Definition->DisplayName : *Updated.CardId.ToString(),
-        Spec ? *Spec->DisplayName : *SpecializationId.ToString());
-    UE_LOG(LogTemp, Display, TEXT("SPECIALIZATION_HAND_CHOICE_SUCCESS: Card=%s Branch=%s Level=%d"),
-        *Updated.CardId.ToString(), *SpecializationId.ToString(), Updated.Level);
-    return true;
+    // Mantido como ponto de compatibilidade para chamadas antigas. A escolha
+    // NV3 foi aposentada; todos os Guerreiros evoluem de forma linear ate NV5.
+    OutMessage = TEXT("Especializacoes foram removidas: evolua linearmente de NV1 ate NV5.");
+    UE_LOG(LogTemp, Verbose, TEXT("SPECIALIZATION_RETIRED: HandIndex=%d Requested=%s"),
+        HandIndex, *SpecializationId.ToString());
+    return false;
 }
 
 bool UNSCardActionComponent::TryChooseUnitSpecialization(ANSBoardUnit* Unit,
     const FName SpecializationId, FString& OutMessage)
 {
-    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
-    const ANSMatchGameState* MatchState = GetWorld()
-        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
-    if (!Deck || !Unit || Unit->GetUnitTeam() != ENSBoardUnitTeam::Player ||
-        !MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
-    { OutMessage = TEXT("Escolha um Guerreiro seu durante a PREPARACAO"); return false; }
-    FNSCardInstance Updated;
-    if (!Deck->ChooseDeployedSpecialization(Unit->GetSourceCardInstanceId(),
-        SpecializationId, Updated))
-    { OutMessage = TEXT("Caminho invalido, ja escolhido ou Guerreiro abaixo do NV3"); return false; }
-    if (!Unit->ChooseSpecialization(SpecializationId))
-    { OutMessage = TEXT("A unidade recusou a especializacao"); return false; }
-    if (Mode) Mode->RefreshLocalPersistentBoardState();
-    const FNSCardDefinition* Definition = Deck->GetCardDefinition(Updated);
-    const FNSSpecializationDefinition* Spec = Definition
-        ? Definition->Specializations.FindByPredicate(
-            [SpecializationId](const FNSSpecializationDefinition& Entry)
-            { return Entry.SpecializationId == SpecializationId; }) : nullptr;
-    OutMessage = FString::Printf(TEXT("%s escolheu %s | escolha permanente"),
-        Definition ? *Definition->DisplayName : *Updated.CardId.ToString(),
-        Spec ? *Spec->DisplayName : *SpecializationId.ToString());
-    UE_LOG(LogTemp, Display, TEXT("SPECIALIZATION_UNIT_CHOICE_SUCCESS: Card=%s Branch=%s Level=%d"),
-        *Updated.CardId.ToString(), *SpecializationId.ToString(), Updated.Level);
-    return true;
+    OutMessage = TEXT("Especializacoes foram removidas: evolua linearmente de NV1 ate NV5.");
+    UE_LOG(LogTemp, Verbose, TEXT("SPECIALIZATION_RETIRED: Unit=%s Requested=%s"),
+        Unit ? *Unit->GetName() : TEXT("None"), *SpecializationId.ToString());
+    return false;
 }
 
 bool UNSCardActionComponent::TryReposition(ANSBoardUnit* Unit, const int32 NewRow,

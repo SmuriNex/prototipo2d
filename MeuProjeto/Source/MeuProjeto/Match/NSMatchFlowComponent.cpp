@@ -17,8 +17,26 @@ void UNSMatchFlowComponent::Configure(const FNSGameplayBalance& Balance)
     CombatDuration = Balance.CombatDuration;
     ResolutionDuration = Balance.ResolutionDuration;
     MatchEndedDuration = Balance.MatchEndedDuration;
+    // Conselho 2.0 e um marco raro e compartilhado da partida: no maximo dois
+    // encontros. O catalogo ainda decide quais rodadas usa, mas valores
+    // antigos/duplicados nao podem reintroduzir uma sequencia infinita.
     WarCouncilDuration = FMath::Max(1.0f, Balance.WarCouncilDuration);
     WarCouncilRounds = Balance.WarCouncilRounds;
+    WarCouncilRounds.RemoveAll([](const int32 Round) { return Round <= 0; });
+    WarCouncilRounds.Sort();
+    TArray<int32> UniqueCouncilRounds;
+    for (const int32 Round : WarCouncilRounds)
+    {
+        if (!UniqueCouncilRounds.Contains(Round))
+        {
+            UniqueCouncilRounds.Add(Round);
+        }
+    }
+    WarCouncilRounds = MoveTemp(UniqueCouncilRounds);
+    if (WarCouncilRounds.Num() > 2)
+    {
+        WarCouncilRounds.SetNum(2);
+    }
     // O enum de fase permanece apenas para compatibilidade de artefatos
     // antigos. Nenhuma partida agenda Mercado.
     WarMarketRounds.Reset();

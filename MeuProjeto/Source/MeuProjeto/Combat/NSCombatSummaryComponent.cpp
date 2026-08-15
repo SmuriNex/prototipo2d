@@ -26,7 +26,8 @@ void UNSCombatSummaryComponent::BuildSummary(
         FNSCombatantPerformance& Performance = LastSummary.Units.AddDefaulted_GetRef();
         Performance.InstanceId = Unit->GetSourceCardInstanceId();
         Performance.CardId = Unit->GetCardId();
-        Performance.SpecializationId = Unit->GetSpecializationId();
+        // Campo mantido no schema de resumo por compatibilidade de leitura de
+        // telemetria antiga, mas a progressao NV3 nao existe mais.
         Performance.DamageDealt = Unit->GetCombatDamageDealt();
         Performance.DamageReceived = Unit->GetCombatDamageReceived();
         Performance.HealingDone = Unit->GetCombatHealingDone();

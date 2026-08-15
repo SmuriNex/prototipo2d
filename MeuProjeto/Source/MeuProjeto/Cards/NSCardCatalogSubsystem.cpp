@@ -446,10 +446,6 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
     if (Root->TryGetNumberField(TEXT("max_active_warriors"), Number)) Balance.MaxActiveWarriors = FMath::RoundToInt(Number); else bValid = false;
     if (Root->TryGetNumberField(TEXT("sell_refund_ratio"), Number)) Balance.SellRefundRatio = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("scouting_cost"), Number)) Balance.ScoutingCost = FMath::RoundToInt(Number); else bValid = false;
-    if (Root->TryGetNumberField(TEXT("invasion_momentum_duration"), Number)) Balance.InvasionMomentumDuration = Number; else bValid = false;
-    if (Root->TryGetNumberField(TEXT("invasion_move_multiplier"), Number)) Balance.InvasionMoveMultiplier = Number; else bValid = false;
-    if (Root->TryGetNumberField(TEXT("invasion_attack_speed_multiplier"), Number)) Balance.InvasionAttackSpeedMultiplier = Number; else bValid = false;
-    if (Root->TryGetNumberField(TEXT("invasion_control_resistance"), Number)) Balance.InvasionControlResistance = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("rarity_weight_common"), Number)) Balance.CommonRarityWeight = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("rarity_weight_uncommon"), Number)) Balance.UncommonRarityWeight = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("rarity_weight_rare"), Number)) Balance.RareRarityWeight = Number; else bValid = false;

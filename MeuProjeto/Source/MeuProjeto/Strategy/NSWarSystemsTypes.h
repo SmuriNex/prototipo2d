@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Cards/NSCardTypes.h"
+#include "Strategy/NSStrategicGameplayTypes.h"
 #include "NSWarSystemsTypes.generated.h"
 
 UENUM(BlueprintType)
@@ -95,7 +96,6 @@ struct MEUPROJETO_API FNSCombatantPerformance
     GENERATED_BODY()
     UPROPERTY(BlueprintReadOnly) FGuid InstanceId;
     UPROPERTY(BlueprintReadOnly) FName CardId = NAME_None;
-    UPROPERTY(BlueprintReadOnly) FName SpecializationId = NAME_None;
     UPROPERTY(BlueprintReadOnly) float DamageDealt = 0.0f;
     UPROPERTY(BlueprintReadOnly) float DamageReceived = 0.0f;
     UPROPERTY(BlueprintReadOnly) float HealingDone = 0.0f;
@@ -122,6 +122,18 @@ USTRUCT(BlueprintType)
 struct MEUPROJETO_API FNSPlayerStrategicState
 {
     GENERATED_BODY()
+    // Doutrina e uma identidade publica da partida. O efeito dela continua
+    // data-driven em ActiveEffects, mas o id/categoria ficam persistentes para
+    // HUD, espectador e relatorios.
+    UPROPERTY(BlueprintReadOnly) FName DoctrineId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) FName DoctrineCategoryId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) TArray<FName> DoctrineTags;
+    // Fonte unica dos efeitos estrategicos novos. Diretivas legadas abaixo
+    // permanecem apenas para carregamento seguro durante a migracao; o loop
+    // ativo usa efeitos sem tier nem raridade.
+    UPROPERTY(BlueprintReadOnly) TArray<FNSStrategicEffectInstance> ActiveEffects;
+    UPROPERTY(BlueprintReadOnly) TArray<FNSCouncilPickRecord> CouncilPicks;
+    UPROPERTY(BlueprintReadOnly) int32 NextCardCostDiscount = 0;
     UPROPERTY(BlueprintReadOnly) TArray<FNSOwnedDirective> Directives;
     UPROPERTY(BlueprintReadOnly) FNSRecruitmentFocusState RecruitmentFocus;
     UPROPERTY(BlueprintReadOnly) int32 BaseUpgradeVoucherDiscount = 0;

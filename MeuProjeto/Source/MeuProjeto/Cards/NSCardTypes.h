@@ -343,10 +343,6 @@ struct MEUPROJETO_API FNSGameplayBalance
     UPROPERTY(BlueprintReadOnly) int32 MaxActiveWarriors = 4;
     UPROPERTY(BlueprintReadOnly) float SellRefundRatio = 0.5f;
     UPROPERTY(BlueprintReadOnly) int32 ScoutingCost = 0;
-    UPROPERTY(BlueprintReadOnly) float InvasionMomentumDuration = 3.0f;
-    UPROPERTY(BlueprintReadOnly) float InvasionMoveMultiplier = 1.12f;
-    UPROPERTY(BlueprintReadOnly) float InvasionAttackSpeedMultiplier = 1.10f;
-    UPROPERTY(BlueprintReadOnly) float InvasionControlResistance = 0.35f;
     UPROPERTY(BlueprintReadOnly) float CommonRarityWeight = 55.0f;
     UPROPERTY(BlueprintReadOnly) float UncommonRarityWeight = 28.0f;
     UPROPERTY(BlueprintReadOnly) float RareRarityWeight = 13.0f;

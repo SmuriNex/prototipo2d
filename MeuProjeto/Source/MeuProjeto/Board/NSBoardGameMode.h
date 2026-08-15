@@ -16,13 +16,15 @@ class UNSMatchFlowComponent;
 class UNSBotStrategyDirector;
 class UNSCombatSummaryComponent;
 class UNSWarCouncilComponent;
+class UNSWarCouncilV2Component;
+class UNSDoctrineComponent;
+class UNSMatchRandomComponent;
 class ANSBoardUnit;
 
 struct FNSRoundPairing
 {
     int32 PlayerA = INDEX_NONE;
     int32 PlayerB = INDEX_NONE;
-    bool bPlayerADefending = true;
 };
 
 // Estado persistente de cada adversario. A IA nao recebe um exercito pronto:
@@ -74,19 +76,39 @@ public:
     UNSBotStrategyDirector* GetBotStrategyDirector() const { return BotStrategyDirector; }
     UNSCombatSummaryComponent* GetCombatSummary() const { return CombatSummary; }
     UNSWarCouncilComponent* GetWarCouncil() const { return WarCouncil; }
+    UNSWarCouncilV2Component* GetWarCouncilV2() const { return WarCouncilV2; }
+    UNSDoctrineComponent* GetDoctrineComponent() const { return Doctrine; }
+    UNSMatchRandomComponent* GetMatchRandom() const { return MatchRandom; }
 
     bool StartMatchWithSelectedDeck(ENSDeckTheme DeckTheme);
     bool TryUpgradeBase(ANSBoardPlayerState* PlayerState);
     ENSDeckTheme GetPresentedFaction() const { return PresentedFaction; }
-    bool IsShowingLocalAttackBoard() const { return bCombatSnapshotActive; }
+    bool IsShowingOpponentBoardSnapshot() const { return bCombatSnapshotActive; }
+    // Compatibilidade com chamadas de UI anteriores; o snapshot é apenas uma
+    // visão temporária de oponente e não tem papel de ataque/defesa.
+    bool IsShowingLocalAttackBoard() const { return IsShowingOpponentBoardSnapshot(); }
     bool IsScoutingBoard() const { return bScoutingActive; }
     int32 GetScoutedPlayerIndex() const { return ScoutedPlayerIndex; }
     int32 GetPresentedBaseLevel() const;
     bool EnterBoardScouting(int32 PlayerIndex);
     void ExitBoardScouting();
-    bool BeginAttackBoardTransitionForVisualTest(int32 DefenderPlayerIndex);
-    void EndAttackBoardTransitionForVisualTest();
-    bool RunAttackBoardTransitionInvariantTest(int32 DefenderPlayerIndex);
+    bool BeginOpponentBoardTransitionForVisualTest(int32 OpponentPlayerIndex);
+    void EndOpponentBoardTransitionForVisualTest();
+    bool RunOpponentBoardTransitionInvariantTest(int32 OpponentPlayerIndex);
+    // Adaptadores de compatibilidade para comandos de fixture já existentes.
+    // O fluxo principal usa exclusivamente a nomenclatura neutra acima.
+    bool BeginAttackBoardTransitionForVisualTest(int32 OpponentPlayerIndex)
+    {
+        return BeginOpponentBoardTransitionForVisualTest(OpponentPlayerIndex);
+    }
+    void EndAttackBoardTransitionForVisualTest()
+    {
+        EndOpponentBoardTransitionForVisualTest();
+    }
+    bool RunAttackBoardTransitionInvariantTest(int32 OpponentPlayerIndex)
+    {
+        return RunOpponentBoardTransitionInvariantTest(OpponentPlayerIndex);
+    }
     const TMap<int32, FNSPersistentPlayerBoardState>& GetPersistentBoards() const { return PersistentBoards; }
     const FNSBotBoardState* GetBotBoardState(int32 PlayerIndex) const
         { return BotBoards.Find(PlayerIndex); }
@@ -97,6 +119,10 @@ public:
     bool IsCombatStillContested() const;
     static bool IsCombatContested(const UNSCombatCoordinatorComponent* Coordinator);
     bool SetLocalRecruitmentFocus(FName CardId, FString& OutMessage);
+    // Escolhas estrategicas validam sempre a fase, as duas opcoes sorteadas e
+    // a autoridade do GameMode. A UI nunca escolhe ids arbitrarios.
+    bool ChooseLocalDoctrine(FName DoctrineId, FString& OutMessage);
+    bool ChooseCouncilReward(int32 OptionIndex, FString& OutMessage);
     // A interface do Conselho nunca recebe indices de actor: os efeitos
     // individuais sao vinculados ao InstanceId persistente do Guerreiro.
     TArray<FGuid> GetValidCouncilWarriorTargets(int32 PlayerIndex) const;
@@ -108,8 +134,31 @@ public:
     void ApplyCouncilEffectsToLocalUnit(ANSBoardUnit* Unit, bool bInvading = false);
     void ClearCouncilTargetForLocal(const FGuid& RemovedInstanceId);
     float GetLocalCouncilSellRefundRatio(float DefaultRatio) const;
+    int32 GetLocalNextCardCostDiscount(int32 CardBaseCost) const;
+    /** Consome o desconto estrategico da proxima carta do jogador local. */
+    int32 ConsumeLocalNextCardCostDiscount(int32 CardBaseCost);
 
 private:
+    void StartDoctrinePhase();
+    void ResolveDoctrineTimeout();
+    void CompleteDoctrinePhase();
+    bool ResolveDoctrineChoiceForPlayer(int32 PlayerIndex, FName DoctrineId,
+        bool bAutomatic, FString& OutMessage);
+    void ResolveBotDoctrineChoices();
+    bool HasPendingDoctrineChoices() const;
+    void ApplyStrategicEffect(int32 PlayerIndex, FName SourceId,
+        const FNSStrategicEffectDefinition& Effect, bool bImmediateOnly);
+    void ApplyPendingRoundEffects();
+    void ConsumeCombatScopedEffects();
+    void ApplyStrategicEffectsToCombatUnit(int32 PlayerIndex, ANSBoardUnit* Unit);
+    bool DoesStrategicEffectApplyToUnit(const FNSStrategicEffectDefinition& Effect,
+        int32 PlayerIndex, const ANSBoardUnit* Unit) const;
+    void StartCouncilV2Picking();
+    void ResolveCouncilV2Timeout();
+    bool ResolveCouncilV2Choice(int32 PlayerIndex, int32 OptionIndex,
+        bool bAutomatic, FString& OutMessage);
+    void ResolveBotCouncilV2Choice();
+    void CompleteCouncilV2Phase();
     void StartPreparationPhase();
     void StartCombatPhase();
     void ResolveRound();
@@ -163,8 +212,12 @@ private:
     void FinishBotParityTest();
     FNSPersistentPlayerBoardState CaptureLiveLocalBoard() const;
     void DestroyAllLiveBoardActors();
+    // As formações persistentes são sempre gravadas no lado de origem do
+    // participante. O espelhamento é apenas uma conversão espacial para
+    // apresentar o oponente no outro lado da mesma arena; não representa um
+    // papel de ataque/defesa e não concede regra ou bônus algum.
     void InstantiateBoard(const FNSPersistentPlayerBoardState& Board,
-        ENSBoardUnitTeam Team, bool bAsAttacker);
+        ENSBoardUnitTeam Team, bool bMirrorFormationToOppositeSide);
     void RestoreLocalBoardFromSnapshot();
     void ResetBoardUnitsForMatch();
     void PrepareBoardUnits();
@@ -175,7 +228,7 @@ private:
     float SumAliveUnitHealth(bool bPlayerTeam) const;
     bool ValidateUnitCombatActivity() const;
     bool ValidateBoardLayoutAndSoldierSquad() const;
-    int32 CalculateRoundDamage(int32 SurvivingUnitDifference, bool bLoserDefending) const;
+    int32 CalculateRoundDamage(int32 SurvivingUnitDifference) const;
     ANSMatchGameState* GetNSMatchGameState() const;
     void SetupVisualArena();
 
@@ -183,6 +236,7 @@ private:
     void CaptureCombatTest();
     void CaptureDeckSelectionTest();
     void FinishDeckSelectionTest();
+    void FinishMainMenuPlayTransitionTest();
     void FinishBoardTest();
     void StartStrategicUITest();
     void CaptureStrategicUITest();
@@ -194,7 +248,12 @@ private:
     TMap<int32, FNSBotBoardState> BotBoards;
     TMap<int32, FNSPersistentPlayerBoardState> PersistentBoards;
     FNSCombatBoardSnapshot ActiveCombatSnapshot;
-    FRandomStream MatchRandom;
+    // Seed central de todas as decisoes da partida. Streams internos de bot
+    // recebem sementes derivadas daqui em vez de valores magicos locais.
+    int32 CompletedCouncils = 0;
+    float DoctrineDuration = 20.0f;
+    float CouncilAnalysisDuration = 5.0f;
+    float CouncilPickDuration = 20.0f;
 
     float PreparationDuration = 30.0f;
     float CombatDuration = 8.0f;
@@ -210,6 +269,7 @@ private:
     bool bUnitCombatTest = false;
     bool bBotParityTest = false;
     bool bDeckSelectionScreenTest = false;
+    bool bMainMenuPlayTransitionTest = false;
     bool bDataLoadTest = false;
     FString StrategicUITestMode;
     bool bMatchStarted = false;
@@ -225,6 +285,9 @@ private:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSMatchFlowComponent> MatchFlow;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBotStrategyDirector> BotStrategyDirector;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSCombatSummaryComponent> CombatSummary;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSMatchRandomComponent> MatchRandom;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSDoctrineComponent> Doctrine;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarCouncilV2Component> WarCouncilV2;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarCouncilComponent> WarCouncil;
     UPROPERTY(Transient) TObjectPtr<ANSBoardArenaActor> VisualArena;
 };

@@ -5,6 +5,18 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 
+namespace
+{
+    // Especializacoes NV3 pertenciam ao prototipo anterior. Mantemos os
+    // campos serializados por compatibilidade com salvamentos, mas nenhum
+    // caminho de jogo deve transportar esse estado para uma partida nova.
+    void ClearRetiredSpecialization(FNSCardInstance& Card)
+    {
+        Card.SpecializationId = NAME_None;
+        Card.bSpecializationChosen = false;
+    }
+}
+
 UNSDeckComponent::UNSDeckComponent()
 {
     PrimaryComponentTick.bCanEverTick = false;
@@ -91,6 +103,7 @@ bool UNSDeckComponent::MoveWarriorFromHandToBoard(const int32 HandIndex, FNSCard
     const FNSCardDefinition* Definition = Hand.IsValidIndex(HandIndex)
         ? GetCardDefinition(Hand[HandIndex]) : nullptr;
     if (!Definition || Definition->Type != ENSCardType::Warrior) return false;
+    ClearRetiredSpecialization(Hand[HandIndex]);
     OutCard = Hand[HandIndex];
     DeployedCards.Add(OutCard);
     Hand.RemoveAt(HandIndex);
@@ -134,15 +147,9 @@ bool UNSDeckComponent::CanMergeInstances(const FNSCardInstance& Source,
     if (!Definition || Definition->Type == ENSCardType::Support ||
         Source.CardId != Target.CardId || Source.Level != Target.Level ||
         Target.Level >= Definition->MaxLevel) return false;
-    // Ao chegar ao NV3 o caminho torna-se parte da identidade da instancia.
-    // NV3 sem decisao nao avanca; caminhos diferentes nunca se fundem.
-    if (Source.Level >= 3)
-    {
-        if (!Source.bSpecializationChosen || !Target.bSpecializationChosen ||
-            Source.SpecializationId.IsNone() ||
-            Source.SpecializationId != Target.SpecializationId)
-            return false;
-    }
+    // A progressao e estritamente linear: duas copias do mesmo Guerreiro e
+    // mesmo nivel fundem de NV1 ate NV5. Campos de especializacao legados nao
+    // participam mais de nenhuma regra de validacao.
     return true;
 }
 
@@ -153,6 +160,7 @@ bool UNSDeckComponent::MergeHandCards(const int32 SourceIndex, const int32 Targe
     FNSCardInstance Upgraded = Hand[TargetIndex];
     Upgraded.Level++;
     Upgraded.CopiesRepresented += Hand[SourceIndex].CopiesRepresented;
+    ClearRetiredSpecialization(Upgraded);
     const int32 AdjustedTarget = SourceIndex < TargetIndex ? TargetIndex - 1 : TargetIndex;
     Hand.RemoveAt(SourceIndex);
     Hand[AdjustedTarget] = Upgraded;
@@ -209,6 +217,7 @@ bool UNSDeckComponent::MergeHandCardIntoDeployed(const int32 SourceIndex,
     if (!Target) return false;
     Target->Level++;
     Target->CopiesRepresented += Hand[SourceIndex].CopiesRepresented;
+    ClearRetiredSpecialization(*Target);
     OutUpgradedCard = *Target;
     Hand.RemoveAt(SourceIndex);
     const FNSCardDefinition* Definition = GetCardDefinition(*Target);
@@ -221,40 +230,31 @@ bool UNSDeckComponent::MergeHandCardIntoDeployed(const int32 SourceIndex,
 bool UNSDeckComponent::IsValidSpecialization(const FNSCardInstance& Card,
     const FName SpecializationId) const
 {
-    if (Card.Level < 3 || Card.bSpecializationChosen || SpecializationId.IsNone())
-        return false;
-    const FNSCardDefinition* Definition = GetCardDefinition(Card);
-    return Definition && Definition->Type == ENSCardType::Warrior &&
-        Definition->Specializations.Num() == 2 &&
-        Definition->Specializations.ContainsByPredicate(
-            [SpecializationId](const FNSSpecializationDefinition& Spec)
-            { return Spec.SpecializationId == SpecializationId; });
+    // API mantida somente para compatibilidade binaria com o prototipo.
+    // Especializacoes NV3 foram aposentadas: a evolucao continua linear.
+    static_cast<void>(Card);
+    static_cast<void>(SpecializationId);
+    return false;
 }
 
 bool UNSDeckComponent::ChooseHandSpecialization(const int32 HandIndex,
     const FName SpecializationId, FNSCardInstance& OutCard)
 {
     OutCard = FNSCardInstance();
-    if (!Hand.IsValidIndex(HandIndex) ||
-        !IsValidSpecialization(Hand[HandIndex], SpecializationId)) return false;
-    Hand[HandIndex].SpecializationId = SpecializationId;
-    Hand[HandIndex].bSpecializationChosen = true;
-    OutCard = Hand[HandIndex];
-    return true;
+    UE_LOG(LogTemp, Verbose,
+        TEXT("SPECIALIZATION_RETIRED: HandIndex=%d Requested=%s"),
+        HandIndex, *SpecializationId.ToString());
+    return false;
 }
 
 bool UNSDeckComponent::ChooseDeployedSpecialization(const FGuid& InstanceId,
     const FName SpecializationId, FNSCardInstance& OutCard)
 {
     OutCard = FNSCardInstance();
-    FNSCardInstance* Card = DeployedCards.FindByPredicate(
-        [InstanceId](const FNSCardInstance& Entry)
-        { return Entry.InstanceId == InstanceId; });
-    if (!Card || !IsValidSpecialization(*Card, SpecializationId)) return false;
-    Card->SpecializationId = SpecializationId;
-    Card->bSpecializationChosen = true;
-    OutCard = *Card;
-    return true;
+    UE_LOG(LogTemp, Verbose,
+        TEXT("SPECIALIZATION_RETIRED: Instance=%s Requested=%s"),
+        *InstanceId.ToString(EGuidFormats::Digits), *SpecializationId.ToString());
+    return false;
 }
 
 bool UNSDeckComponent::RemoveDeployedCardForSale(const FGuid& InstanceId,
@@ -731,15 +731,8 @@ bool UNSDeckComponent::RunAutomatedEvolutionRulesTest()
     };
     BuildCopies(WarriorCopy, 16);
     bool bWarrior = MergeLevel(1) && MergeLevel(2);
-    const FNSCardDefinition* WarriorDefinition = GetCardDefinition(WarriorCopy);
-    const FName TestBranch = WarriorDefinition && !WarriorDefinition->Specializations.IsEmpty()
-        ? WarriorDefinition->Specializations[0].SpecializationId : NAME_None;
-    for (int32 Index = 0; bWarrior && Index < Hand.Num(); ++Index)
-    {
-        FNSCardInstance Chosen;
-        bWarrior &= Hand[Index].Level == 3 &&
-            ChooseHandSpecialization(Index, TestBranch, Chosen);
-    }
+    // NV3 e somente mais um degrau da progressao linear. O teste garante
+    // explicitamente que nao existe uma escolha obrigatoria entre NV3 e NV4.
     bWarrior &= MergeLevel(3) && MergeLevel(4);
     bWarrior &= Hand.Num() == 1 && Hand[0].Level == 5 && Hand[0].CopiesRepresented == 16;
     bool bSupport = true;

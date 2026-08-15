@@ -80,9 +80,12 @@ public:
     void ApplyTargetMark(float DamageTakenMultiplier, float Duration);
     void ApplyRoot(float Duration);
     void ApplyForcedMovement(const FVector2D& Direction, float Distance, float Duration);
+    // API legada preservada para carregamento de partidas antigas. O confronto
+    // nao possui mais bonus por ser atacante/defensor, portanto esta chamada
+    // nao altera atributos nem controle da unidade.
     void ApplyInvasionMomentum(float MoveMultiplier, float AttackSpeedMultiplier,
         float ControlDurationResistance, float Duration);
-    void SetAttackOrientation(bool bAttackingFromRight) { bInvasionAttacker = bAttackingFromRight; }
+    void SetAttackOrientation(bool /*bAttackingFromRight*/) {}
     void ResetSynergyModifiers();
     void AddSynergyModifier(FName Source, float DamageMultiplier = 1.0f,
         float DamageTakenMultiplier = 1.0f, float AttackIntervalMultiplier = 1.0f,
@@ -125,13 +128,15 @@ public:
     float GetBaseStatMultiplier() const { return BaseStatMultiplier; }
     float GetTemporaryMoveMultiplier() const { return TemporaryMoveMultiplier; }
     float GetTemporaryAttackIntervalMultiplier() const { return TemporaryAttackIntervalMultiplier; }
-    FName GetSpecializationId() const { return SpecializationId; }
-    bool HasChosenSpecialization() const { return bSpecializationChosen; }
-    bool HasActiveCapstone() const { return bSpecializationChosen && UnitLevel >= 5; }
-    bool IsInvasionAttacker() const { return bInvasionAttacker; }
+    // Estado legado preservado apenas para desserializar partidas antigas. A
+    // progressao atual e linear e nunca expoe especializacoes/capstones.
+    FName GetSpecializationId() const { return NAME_None; }
+    bool HasChosenSpecialization() const { return false; }
+    bool HasActiveCapstone() const { return false; }
+    bool IsInvasionAttacker() const { return false; }
     bool WasRecentlyPulled() const { return RecentlyPulledRemaining > 0.0f; }
     int32 GetActiveSynergyCount() const { return ActiveSynergySources.Num(); }
-    bool HasInvasionMomentum() const { return ControlResistanceRemaining > 0.0f && bInvasionAttacker; }
+    bool HasInvasionMomentum() const { return false; }
     bool IsTargetMarked() const { return TargetMarkRemaining > 0.0f; }
     float GetTargetMarkDamageTakenMultiplier() const { return TargetMarkDamageTakenMultiplier; }
     const TArray<FName>& GetActiveSynergySources() const { return ActiveSynergySources; }
@@ -275,7 +280,6 @@ private:
     float PermanentCritChanceBonus = 0.0f;
     float PermanentCritDamageMultiplier = 1.0f;
     float PermanentShieldBonus = 0.0f;
-    bool bInvasionAttacker = false;
     TArray<FName> ActiveSynergySources;
     FVector2D ForcedMovementDirection = FVector2D::ZeroVector;
     float ForcedMovementSpeed = 0.0f;

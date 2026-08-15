@@ -7,6 +7,7 @@ UENUM(BlueprintType)
 enum class ENSMatchPhase : uint8
 {
     DeckSelection UMETA(DisplayName = "Escolha de Faccao"),
+    Doctrine UMETA(DisplayName = "Doutrina"),
     Preparation UMETA(DisplayName = "Preparação"),
     Combat UMETA(DisplayName = "Combate"),
     Resolution UMETA(DisplayName = "Resultado"),
@@ -37,4 +38,19 @@ struct MEUPROJETO_API FNSMatchPlayerData
 
     UPROPERTY(BlueprintReadOnly, Category = "Partida")
     FColor PortraitColor = FColor::White;
+
+    // Escolha publica e persistente desde antes da primeira Preparacao.
+    // O efeito mecanico fica no estado estrategico da propria board; estes
+    // campos existem para rede, scouting e leitura de partida.
+    UPROPERTY(BlueprintReadOnly, Category = "Estrategia")
+    FName DoctrineId = NAME_None;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Estrategia")
+    FName DoctrineCategoryId = NAME_None;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Estrategia")
+    FString DoctrineDisplayName;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Estrategia")
+    FName LastCouncilRewardId = NAME_None;
 };

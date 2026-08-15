@@ -153,7 +153,7 @@ void UNSUnitVisualWidget::SetSelected(const bool bNewSelected)
 }
 
 void UNSUnitVisualWidget::SetStatuses(const bool bRooted, const bool bSlowed, const bool bBuffed,
-    const int32 SynergyCount, const bool bInvasionMomentum)
+    const int32 SynergyCount)
 {
     FString Label;
     if (bRooted) Label += TEXT("◈ PRESO  ");
@@ -161,8 +161,7 @@ void UNSUnitVisualWidget::SetStatuses(const bool bRooted, const bool bSlowed, co
     if (bBuffed) Label += TEXT("▲ BUFF");
     const int32 ExistingStatusCount = static_cast<int32>(bRooted) +
         static_cast<int32>(bSlowed) + static_cast<int32>(bBuffed);
-    if (ExistingStatusCount < 3 && bInvasionMomentum) Label += TEXT(" MOMENTO ");
-    if (ExistingStatusCount + static_cast<int32>(bInvasionMomentum) < 3 && SynergyCount > 0)
+    if (ExistingStatusCount < 3 && SynergyCount > 0)
         Label += FString::Printf(TEXT(" SINERGIA x%d"), SynergyCount);
     if (StatusText)
     {

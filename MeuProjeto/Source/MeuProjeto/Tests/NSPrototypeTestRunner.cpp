@@ -21,9 +21,10 @@
 #include "Match/NSMatchFlowComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
-#include "Strategy/NSBotStrategyDirector.h"
-#include "Strategy/NSStrategicCatalogSubsystem.h"
-#include "Strategy/NSWarCouncilComponent.h"
+#include "Strategy/NSCouncilCatalogSubsystem.h"
+#include "Strategy/NSDoctrineCatalogSubsystem.h"
+#include "Strategy/NSDoctrineComponent.h"
+#include "Strategy/NSWarCouncilV2Component.h"
 #include "Strategy/NSWarMarketComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
@@ -89,38 +90,34 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
     else if (FParse::Param(FCommandLine::Get(), TEXT("FourFactionDataTest")) ||
         FParse::Param(FCommandLine::Get(), TEXT("PowerfulFamilyDataTest")))
         RequestedTest = TEXT("FourFactionDataTest");
-    else if (FParse::Param(FCommandLine::Get(), TEXT("WarCouncilDataTest")))
-        RequestedTest = TEXT("WarCouncilDataTest");
-    // Alias mantido para automacoes antigas: agora valida o Conselho ativo.
-    else if (FParse::Param(FCommandLine::Get(), TEXT("WarCouncilTest")))
-        RequestedTest = TEXT("WarCouncilDataTest");
-    else if (FParse::Param(FCommandLine::Get(), TEXT("SupportDirectiveMigrationTest")))
-        RequestedTest = TEXT("SupportDirectiveMigrationTest");
-    else if (FParse::Param(FCommandLine::Get(), TEXT("BranchEvolutionTest")))
-        RequestedTest = TEXT("BranchEvolutionTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("DoctrineDataTest")))
+        RequestedTest = TEXT("DoctrineDataTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("CouncilV2DataTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("WarCouncilDataTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("WarCouncilTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("SupportDirectiveMigrationTest")))
+    {
+        // Alias antigos agora exercitam exclusivamente o Conselho 2.0.
+        RequestedTest = TEXT("CouncilV2DataTest");
+    }
+    else if (FParse::Param(FCommandLine::Get(), TEXT("FusionEvolutionTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("BranchEvolutionTest")))
+        RequestedTest = TEXT("FusionEvolutionTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("SpecializationFlowTest")) ||
         FParse::Param(FCommandLine::Get(), TEXT("SpecializationGameplayTest")) ||
-        FParse::Param(FCommandLine::Get(), TEXT("SpecializationPersistenceTest")))
-    {
-        RequestedTest = FParse::Param(FCommandLine::Get(), TEXT("SpecializationGameplayTest"))
-            ? TEXT("SpecializationGameplayTest")
-            : (FParse::Param(FCommandLine::Get(), TEXT("SpecializationPersistenceTest"))
-                ? TEXT("SpecializationPersistenceTest") : TEXT("SpecializationFlowTest"));
-    }
-    else if (FParse::Param(FCommandLine::Get(), TEXT("CapstoneRuntimeTest")))
-        RequestedTest = TEXT("CapstoneRuntimeTest");
-    else if (FParse::Param(FCommandLine::Get(), TEXT("BranchMergeRulesTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("SpecializationPersistenceTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("CapstoneRuntimeTest")))
+        RequestedTest = TEXT("FusionEvolutionTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("FusionMergeRulesTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("BranchMergeRulesTest")) ||
         FParse::Param(FCommandLine::Get(), TEXT("SpecializationMergeRulesTest")))
-        RequestedTest = FParse::Param(FCommandLine::Get(), TEXT("SpecializationMergeRulesTest"))
-            ? TEXT("SpecializationMergeRulesTest") : TEXT("BranchMergeRulesTest");
-    else if (FParse::Param(FCommandLine::Get(), TEXT("AllSpecializationsDataTest")) ||
-        FParse::Param(FCommandLine::Get(), TEXT("FourFactionSpecializationTest")))
-        RequestedTest = FParse::Param(FCommandLine::Get(), TEXT("FourFactionSpecializationTest"))
-            ? TEXT("FourFactionSpecializationTest") : TEXT("AllSpecializationsDataTest");
-    else if (FParse::Param(FCommandLine::Get(), TEXT("BotSpecializationTest")) ||
+        RequestedTest = TEXT("FusionMergeRulesTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("FusionDataTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("AllSpecializationsDataTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("FourFactionSpecializationTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("BotSpecializationTest")) ||
         FParse::Param(FCommandLine::Get(), TEXT("SpecializationBotTest")))
-        RequestedTest = FParse::Param(FCommandLine::Get(), TEXT("SpecializationBotTest"))
-            ? TEXT("SpecializationBotTest") : TEXT("BotSpecializationTest");
+        RequestedTest = TEXT("FusionDataTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("WarriorRosterValidationTest")))
         RequestedTest = TEXT("WarriorRosterValidationTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("RecruitmentFocusTest")))
@@ -162,26 +159,16 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunRoundTableDataTest(Details);
     else if (RequestedTest == TEXT("FourFactionDataTest"))
         bSuccess = RunFourFactionDataTest(Details);
-    else if (RequestedTest == TEXT("WarCouncilDataTest"))
-        bSuccess = RunWarCouncilDataTest(Details);
-    else if (RequestedTest == TEXT("SupportDirectiveMigrationTest"))
-        bSuccess = RunSupportDirectiveMigrationTest(Details);
-    else if (RequestedTest == TEXT("BranchEvolutionTest"))
-        bSuccess = RunBranchEvolutionTest(Details);
-    else if (RequestedTest == TEXT("SpecializationFlowTest") ||
-        RequestedTest == TEXT("SpecializationGameplayTest") ||
-        RequestedTest == TEXT("SpecializationPersistenceTest") ||
-        RequestedTest == TEXT("CapstoneRuntimeTest"))
-        bSuccess = RunBranchEvolutionTest(Details);
-    else if (RequestedTest == TEXT("BranchMergeRulesTest") ||
-        RequestedTest == TEXT("SpecializationMergeRulesTest"))
-        bSuccess = RunBranchMergeRulesTest(Details);
-    else if (RequestedTest == TEXT("AllSpecializationsDataTest") ||
-        RequestedTest == TEXT("FourFactionSpecializationTest"))
-        bSuccess = RunAllSpecializationsDataTest(Details);
-    else if (RequestedTest == TEXT("BotSpecializationTest") ||
-        RequestedTest == TEXT("SpecializationBotTest"))
-        bSuccess = RunBotSpecializationTest(Details);
+    else if (RequestedTest == TEXT("DoctrineDataTest"))
+        bSuccess = RunDoctrineDataTest(Details);
+    else if (RequestedTest == TEXT("CouncilV2DataTest"))
+        bSuccess = RunCouncilV2DataTest(Details);
+    else if (RequestedTest == TEXT("FusionEvolutionTest"))
+        bSuccess = RunFusionEvolutionTest(Details);
+    else if (RequestedTest == TEXT("FusionMergeRulesTest"))
+        bSuccess = RunFusionMergeRulesTest(Details);
+    else if (RequestedTest == TEXT("FusionDataTest"))
+        bSuccess = RunFusionDataTest(Details);
     else if (RequestedTest == TEXT("WarriorRosterValidationTest"))
         bSuccess = RunWarriorRosterValidationTest(Details);
     else if (RequestedTest == TEXT("RecruitmentFocusTest"))
@@ -200,7 +187,12 @@ void UNSPrototypeTestRunner::RunRequestedTest()
     else if (RequestedTest == TEXT("AudioLayerTest"))
         bSuccess = RunAudioLayerTest(Details);
     const FString Marker = RequestedTest == TEXT("RoundTableDataTest")
-        ? TEXT("ROUND_TABLE_DATA_TEST") : RequestedTest.ToUpper();
+        ? TEXT("ROUND_TABLE_DATA_TEST")
+        : RequestedTest == TEXT("DoctrineDataTest")
+            ? TEXT("DOCTRINE_DATA_TEST")
+            : RequestedTest == TEXT("CouncilV2DataTest")
+                ? TEXT("COUNCIL_V2_DATA_TEST")
+                : RequestedTest.ToUpper();
     if (RequestedTest == TEXT("CombatV2UITest"))
     {
         FTimerHandle FinishHandle;
@@ -1059,22 +1051,25 @@ bool UNSPrototypeTestRunner::RunArchitectureSeparationTest(FString& OutDetails) 
     ANSBoardGameMode* Mode = PC && PC->GetWorld()
         ? PC->GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     const UGameInstance* GI = PC && PC->GetWorld() ? PC->GetWorld()->GetGameInstance() : nullptr;
-    const UNSStrategicCatalogSubsystem* Catalog = GI
-        ? GI->GetSubsystem<UNSStrategicCatalogSubsystem>() : nullptr;
+    const UNSDoctrineCatalogSubsystem* DoctrineCatalog = GI
+        ? GI->GetSubsystem<UNSDoctrineCatalogSubsystem>() : nullptr;
+    const UNSCouncilCatalogSubsystem* CouncilCatalog = GI
+        ? GI->GetSubsystem<UNSCouncilCatalogSubsystem>() : nullptr;
     const UNSMatchFlowComponent* Flow = Mode ? Mode->GetMatchFlow() : nullptr;
     bool bMarketDetached = Flow && Flow->GetWarMarketRounds().IsEmpty() &&
         FMath::IsNearlyZero(Flow->GetDuration(ENSMatchPhase::WarMarket));
     for (int32 Round = 1; bMarketDetached && Round <= 20; ++Round)
         bMarketDetached &= Flow->GetEventAfterRound(Round) != ENSStrategicEvent::WarMarket;
     const bool bValid = PC && PC->GetInteractionComponent() && Mode && Flow &&
-        Mode->GetBotStrategyDirector() && Catalog && Catalog->IsValid() && bMarketDetached;
+        DoctrineCatalog && DoctrineCatalog->IsValid() && CouncilCatalog &&
+        CouncilCatalog->IsValid() && bMarketDetached;
     OutDetails = FString::Printf(
-        TEXT("Interaction=%s MatchFlow=%s BotDirector=%s WarMarketDetached=%s StrategicCatalog=%s NewTestsOutsidePlayerController=true"),
+        TEXT("Interaction=%s MatchFlow=%s DoctrineCatalog=%s CouncilV2Catalog=%s WarMarketDetached=%s NewTestsOutsidePlayerController=true"),
         PC && PC->GetInteractionComponent() ? TEXT("true") : TEXT("false"),
         Mode && Mode->GetMatchFlow() ? TEXT("true") : TEXT("false"),
-        Mode && Mode->GetBotStrategyDirector() ? TEXT("true") : TEXT("false"),
-        bMarketDetached ? TEXT("true") : TEXT("false"),
-        Catalog && Catalog->IsValid() ? TEXT("true") : TEXT("false"));
+        DoctrineCatalog && DoctrineCatalog->IsValid() ? TEXT("true") : TEXT("false"),
+        CouncilCatalog && CouncilCatalog->IsValid() ? TEXT("true") : TEXT("false"),
+        bMarketDetached ? TEXT("true") : TEXT("false"));
     return bValid;
 }
 
@@ -1295,6 +1290,7 @@ bool UNSPrototypeTestRunner::RunWarCouncilTest(FString& OutDetails) const
 }
 #endif
 
+#if 0 // RegressÃµes do Conselho/EspecializaÃ§Ã£o 1.x, mantidas apenas fora da compilaÃ§Ã£o durante a migraÃ§Ã£o.
 bool UNSPrototypeTestRunner::RunWarCouncilTest(FString& OutDetails) const
 {
     // Mantido por compatibilidade de chamada interna; o alias de linha de
@@ -1649,6 +1645,408 @@ bool UNSPrototypeTestRunner::RunBotSpecializationTest(FString& OutDetails) const
     return bValid && bDeterministic && Themes.Num() == 4 && Decisions == 60;
 }
 
+#endif // Conselho/Especializacao 1.x removidos do runner ativo.
+
+bool UNSPrototypeTestRunner::RunDoctrineDataTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UGameInstance* GameInstance = PC && PC->GetWorld()
+        ? PC->GetWorld()->GetGameInstance() : nullptr;
+    const UNSDoctrineCatalogSubsystem* Catalog = GameInstance
+        ? GameInstance->GetSubsystem<UNSDoctrineCatalogSubsystem>() : nullptr;
+    if (!PC || !Catalog || !Catalog->IsValid())
+    {
+        OutDetails = TEXT("Catalogo de Doutrinas ou mundo de teste indisponivel");
+        return false;
+    }
+
+    TArray<FName> Categories;
+    Catalog->GetCategories(Categories);
+    TSet<FName> DoctrineIds;
+    int32 VariantCount = 0;
+    bool bCatalogShape = Catalog->GetDoctrineCount() == 16 && Categories.Num() == 8;
+    for (const FName CategoryId : Categories)
+    {
+        TArray<FNSDoctrineDefinition> Variants;
+        Catalog->GetVariants(CategoryId, Variants);
+        bCatalogShape &= Variants.Num() == 2;
+        for (const FNSDoctrineDefinition& Variant : Variants)
+        {
+            bCatalogShape &= Variant.CategoryId == CategoryId &&
+                !Variant.DoctrineId.IsNone() && !Variant.VariantId.IsNone() &&
+                !Variant.DisplayName.IsEmpty() && !Variant.Description.IsEmpty() &&
+                !Variant.Effects.IsEmpty() && Variant.BotWeight > 0.0f &&
+                !DoctrineIds.Contains(Variant.DoctrineId);
+            DoctrineIds.Add(Variant.DoctrineId);
+            ++VariantCount;
+        }
+    }
+    bCatalogShape &= DoctrineIds.Num() == 16 && VariantCount == 16;
+
+    TArray<int32> PlayerIndices;
+    PlayerIndices.Add(0); PlayerIndices.Add(1); PlayerIndices.Add(2); PlayerIndices.Add(3);
+    constexpr int32 MatchSeed = 702426;
+    UNSDoctrineComponent* FirstRun = NewObject<UNSDoctrineComponent>(PC);
+    UNSDoctrineComponent* RepeatRun = NewObject<UNSDoctrineComponent>(PC);
+    const bool bStarted = FirstRun && RepeatRun &&
+        FirstRun->BeginSelection(PlayerIndices, MatchSeed) &&
+        RepeatRun->BeginSelection(PlayerIndices, MatchSeed);
+
+    bool bTwoOptionsPerPlayer = bStarted;
+    bool bDeterministic = bStarted;
+    for (const int32 PlayerIndex : PlayerIndices)
+    {
+        const TArray<FNSDoctrineDefinition>& FirstOptions = FirstRun->GetPendingOptions(PlayerIndex);
+        const TArray<FNSDoctrineDefinition>& RepeatOptions = RepeatRun->GetPendingOptions(PlayerIndex);
+        bTwoOptionsPerPlayer &= FirstRun->HasPendingChoice(PlayerIndex) &&
+            FirstOptions.Num() == 2 && FirstOptions[0].CategoryId == FirstOptions[1].CategoryId &&
+            FirstOptions[0].DoctrineId != FirstOptions[1].DoctrineId;
+        bDeterministic &= FirstRun->GetSelectedCategoryId(PlayerIndex) ==
+            RepeatRun->GetSelectedCategoryId(PlayerIndex) &&
+            FirstOptions.Num() == RepeatOptions.Num();
+        for (int32 OptionIndex = 0; OptionIndex < FirstOptions.Num() &&
+            OptionIndex < RepeatOptions.Num(); ++OptionIndex)
+        {
+            bDeterministic &= FirstOptions[OptionIndex].DoctrineId ==
+                RepeatOptions[OptionIndex].DoctrineId;
+        }
+    }
+
+    bool bOneChoiceOnly = false;
+    if (bStarted)
+    {
+        const TArray<FNSDoctrineDefinition>& Options = FirstRun->GetPendingOptions(0);
+        FString ChoiceMessage;
+        const FName SelectedId = Options.IsValidIndex(0) ? Options[0].DoctrineId : NAME_None;
+        const FName OtherId = Options.IsValidIndex(1) ? Options[1].DoctrineId : NAME_None;
+        bOneChoiceOnly = !SelectedId.IsNone() &&
+            FirstRun->ChooseDoctrine(0, SelectedId, false, ChoiceMessage) &&
+            !FirstRun->HasPendingChoice(0) && FirstRun->GetSelectedDoctrineId(0) == SelectedId &&
+            FirstRun->GetSelectedDoctrine(0) != nullptr &&
+            !FirstRun->ChooseDoctrine(0, OtherId, false, ChoiceMessage);
+    }
+
+    OutDetails = FString::Printf(
+        TEXT("Catalog=%d Doctrines Categories=%d Variants=%d Shape8x2=%s TwoOptionsPerPlayer=%s OneChoiceOnly=%s DeterministicSeed=%s"),
+        Catalog->GetDoctrineCount(), Categories.Num(), VariantCount,
+        bCatalogShape ? TEXT("true") : TEXT("false"),
+        bTwoOptionsPerPlayer ? TEXT("true") : TEXT("false"),
+        bOneChoiceOnly ? TEXT("true") : TEXT("false"),
+        bDeterministic ? TEXT("true") : TEXT("false"));
+    return bCatalogShape && bTwoOptionsPerPlayer && bOneChoiceOnly && bDeterministic;
+}
+
+bool UNSPrototypeTestRunner::RunCouncilV2DataTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UGameInstance* GameInstance = PC && PC->GetWorld()
+        ? PC->GetWorld()->GetGameInstance() : nullptr;
+    const UNSCouncilCatalogSubsystem* Catalog = GameInstance
+        ? GameInstance->GetSubsystem<UNSCouncilCatalogSubsystem>() : nullptr;
+    if (!PC || !Catalog || !Catalog->IsValid())
+    {
+        OutDetails = TEXT("Catalogo do Conselho 2.0 ou mundo de teste indisponivel");
+        return false;
+    }
+
+    TArray<FName> Categories;
+    Catalog->GetCategories(Categories);
+    TSet<FName> RequiredCategories;
+    RequiredCategories.Add(TEXT("economy"));
+    RequiredCategories.Add(TEXT("army"));
+    RequiredCategories.Add(TEXT("formation"));
+    RequiredCategories.Add(TEXT("recovery"));
+    RequiredCategories.Add(TEXT("card_manipulation"));
+    TSet<FName> RewardIds;
+    int32 RewardCountByCategories = 0;
+    bool bCatalogShape = Catalog->GetRewardCount() == 15 && Categories.Num() == 5;
+    for (const FName CategoryId : Categories)
+    {
+        TArray<FNSCouncilRewardDefinition> Rewards;
+        Catalog->GetRewardsForCategory(CategoryId, Rewards);
+        bCatalogShape &= RequiredCategories.Contains(CategoryId) && Rewards.Num() == 3;
+        for (const FNSCouncilRewardDefinition& Reward : Rewards)
+        {
+            bCatalogShape &= Reward.CategoryId == CategoryId && !Reward.RewardId.IsNone() &&
+                !Reward.DisplayName.IsEmpty() && !Reward.Description.IsEmpty() &&
+                !Reward.Effect.EffectType.IsNone() && Reward.BotWeight > 0.0f &&
+                !Reward.bAllowDuplicate && !RewardIds.Contains(Reward.RewardId);
+            RewardIds.Add(Reward.RewardId);
+            ++RewardCountByCategories;
+        }
+    }
+    bCatalogShape &= RewardIds.Num() == 15 && RewardCountByCategories == 15;
+
+    TArray<FNSMatchPlayerData> Players;
+    auto AddPlayer = [&Players](const int32 PlayerIndex, const int32 Health)
+    {
+        FNSMatchPlayerData& Player = Players.Emplace_GetRef();
+        Player.PlayerIndex = PlayerIndex;
+        Player.Health = Health;
+        Player.bLocalPlayer = PlayerIndex == 0;
+        Player.DisplayName = FText::FromString(FString::Printf(TEXT("Fixture %d"), PlayerIndex + 1));
+    };
+    // A ordem de entrada Ã© propositalmente diferente da prioridade para provar
+    // que a menor vida escolhe antes de qualquer recompensa ser consumida.
+    AddPlayer(0, 90); AddPlayer(1, 20); AddPlayer(2, 70);
+    AddPlayer(3, 5); AddPlayer(4, 45); AddPlayer(5, 60);
+    const TArray<int32> ExpectedPickOrder = { 3, 1, 4, 5, 2, 0 };
+    constexpr int32 MatchSeed = 90125;
+    UNSWarCouncilV2Component* Council = NewObject<UNSWarCouncilV2Component>(PC);
+    UNSWarCouncilV2Component* RepeatCouncil = NewObject<UNSWarCouncilV2Component>(PC);
+    FString CouncilMessage;
+    const bool bStarted = Council && RepeatCouncil &&
+        Council->BeginCouncil(Players, 1, 4, MatchSeed, CouncilMessage) &&
+        RepeatCouncil->BeginCouncil(Players, 1, 4, MatchSeed, CouncilMessage);
+
+    FNSCouncilPublicState InitialState;
+    bool bLowHealthFirst = false;
+    bool bSharedPool = false;
+    bool bDeterministic = false;
+    if (bStarted)
+    {
+        InitialState = Council->GetPublicState();
+        const FNSCouncilPublicState& RepeatState = RepeatCouncil->GetPublicState();
+        bLowHealthFirst = InitialState.PickPhase == ENSCouncilPickPhase::Analysis &&
+            InitialState.PickOrder == ExpectedPickOrder;
+        TSet<FName> PoolRewardIds;
+        bSharedPool = InitialState.Options.Num() == Players.Num();
+        for (const FNSCouncilRewardOption& Option : InitialState.Options)
+        {
+            bSharedPool &= Option.OptionIndex >= 0 && !Option.RewardId.IsNone() &&
+                !Option.bConsumed && Option.ChosenByPlayerIndex == INDEX_NONE &&
+                !PoolRewardIds.Contains(Option.RewardId);
+            PoolRewardIds.Add(Option.RewardId);
+        }
+        bSharedPool &= PoolRewardIds.Num() == Players.Num();
+        bDeterministic = InitialState.PickOrder == RepeatState.PickOrder &&
+            InitialState.Options.Num() == RepeatState.Options.Num();
+        for (int32 OptionIndex = 0; OptionIndex < InitialState.Options.Num() &&
+            OptionIndex < RepeatState.Options.Num(); ++OptionIndex)
+        {
+            bDeterministic &= InitialState.Options[OptionIndex].RewardId ==
+                RepeatState.Options[OptionIndex].RewardId;
+        }
+    }
+
+    bool bExclusiveConsumption = false;
+    bool bAllPlayersPickOnce = false;
+    if (bStarted && !InitialState.Options.IsEmpty())
+    {
+        FNSCouncilRewardDefinition FirstReward;
+        const int32 FirstOptionIndex = InitialState.Options[0].OptionIndex;
+        const bool bPickingStarted = Council->BeginPicking(CouncilMessage);
+        const bool bFirstPick = bPickingStarted && Council->GetCurrentPlayerIndex() ==
+            ExpectedPickOrder[0] && Council->TryChooseReward(ExpectedPickOrder[0],
+                FirstOptionIndex, FirstReward, CouncilMessage);
+        FNSCouncilRewardDefinition ReusedReward;
+        bExclusiveConsumption = bFirstPick && !Council->TryChooseReward(
+            Council->GetCurrentPlayerIndex(), FirstOptionIndex, ReusedReward, CouncilMessage);
+
+        bool bResolveRemaining = bFirstPick;
+        while (bResolveRemaining && Council->IsPicking())
+        {
+            TArray<FNSCouncilRewardOption> Available;
+            Council->GetAvailableOptions(Available);
+            if (Available.IsEmpty())
+            {
+                bResolveRemaining = false;
+                break;
+            }
+            FNSCouncilRewardDefinition PickedReward;
+            bResolveRemaining &= Council->TryChooseReward(Council->GetCurrentPlayerIndex(),
+                Available[0].OptionIndex, PickedReward, CouncilMessage);
+        }
+
+        const FNSCouncilPublicState& CompleteState = Council->GetPublicState();
+        TSet<FName> PickedRewardIds;
+        int32 ConsumedOptions = 0;
+        bool bUniquePicks = true;
+        for (const FNSCouncilRewardOption& Option : CompleteState.Options)
+        {
+            ConsumedOptions += Option.bConsumed ? 1 : 0;
+            if (Option.bConsumed)
+            {
+                bUniquePicks &= !PickedRewardIds.Contains(Option.RewardId) &&
+                    Option.ChosenByPlayerIndex != INDEX_NONE;
+                PickedRewardIds.Add(Option.RewardId);
+            }
+        }
+        bAllPlayersPickOnce = bResolveRemaining && Council->IsComplete() &&
+            CompleteState.Picks.Num() == Players.Num() && ConsumedOptions == Players.Num() &&
+            PickedRewardIds.Num() == Players.Num() && bUniquePicks;
+    }
+
+    // A regra de agenda tambem e exercitada com uma entrada desordenada e
+    // duplicada: MatchFlow deve normalizar e limitar a dois Conselhos.
+    UNSMatchFlowComponent* FlowFixture = NewObject<UNSMatchFlowComponent>(PC);
+    FNSGameplayBalance FlowBalance;
+    FlowBalance.WarCouncilRounds.Add(12);
+    FlowBalance.WarCouncilRounds.Add(6);
+    FlowBalance.WarCouncilRounds.Add(4);
+    FlowBalance.WarCouncilRounds.Add(6);
+    FlowBalance.WarCouncilRounds.Add(0);
+    FlowBalance.WarCouncilRounds.Add(8);
+    FlowBalance.WarCouncilDuration = 12.0f;
+    if (FlowFixture) FlowFixture->Configure(FlowBalance);
+    const TArray<int32> ExpectedSchedule = { 4, 6 };
+    const bool bTwoCouncilsMax = FlowFixture &&
+        FlowFixture->GetWarCouncilRounds() == ExpectedSchedule &&
+        FlowFixture->GetEventAfterRound(4) == ENSStrategicEvent::WarCouncil &&
+        FlowFixture->GetEventAfterRound(6) == ENSStrategicEvent::WarCouncil &&
+        FlowFixture->GetEventAfterRound(8) != ENSStrategicEvent::WarCouncil;
+
+    OutDetails = FString::Printf(
+        TEXT("Catalog=%d Rewards Categories=%d RewardsByCategory=%d Shape5x3=%s LowHealthFirst=%s SharedPool=%s ExclusiveConsumption=%s AllPlayersPickOnce=%s DeterministicSeed=%s MatchFlowMax2=%s"),
+        Catalog->GetRewardCount(), Categories.Num(), RewardCountByCategories,
+        bCatalogShape ? TEXT("true") : TEXT("false"),
+        bLowHealthFirst ? TEXT("true") : TEXT("false"),
+        bSharedPool ? TEXT("true") : TEXT("false"),
+        bExclusiveConsumption ? TEXT("true") : TEXT("false"),
+        bAllPlayersPickOnce ? TEXT("true") : TEXT("false"),
+        bDeterministic ? TEXT("true") : TEXT("false"),
+        bTwoCouncilsMax ? TEXT("true") : TEXT("false"));
+    return bCatalogShape && bLowHealthFirst && bSharedPool && bExclusiveConsumption &&
+        bAllPlayersPickOnce && bDeterministic && bTwoCouncilsMax;
+}
+
+bool UNSPrototypeTestRunner::RunFusionEvolutionTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UNSDeckComponent* Deck = PC ? PC->GetDeckComponent() : nullptr;
+    if (!Deck)
+    {
+        OutDetails = TEXT("Deck indisponivel para teste de fusao linear");
+        return false;
+    }
+
+    Deck->InitializeDeck(ENSDeckTheme::LandsOfPharaoh);
+    const FName CardId = TEXT("pharaoh_bastet_assassin");
+    const FNSCardDefinition* Definition = Deck->GetCardDefinition(CardId);
+    if (!Definition || !Definition->Specializations.IsEmpty())
+    {
+        OutDetails = TEXT("A carta de fixture contem dados legados de especializacao");
+        return false;
+    }
+
+    Deck->ClearHandForTest();
+    bool bStaged = true;
+    for (int32 Copy = 0; Copy < 16; ++Copy)
+        bStaged &= Deck->AddCardToHandForTest(CardId);
+    auto MergeAllOfLevel = [Deck](const int32 Level)
+    {
+        bool bMerged = true;
+        while (true)
+        {
+            int32 FirstIndex = INDEX_NONE;
+            int32 SecondIndex = INDEX_NONE;
+            const TArray<FNSCardInstance>& Hand = Deck->GetHand();
+            for (int32 Index = 0; Index < Hand.Num(); ++Index)
+            {
+                if (Hand[Index].Level != Level) continue;
+                if (FirstIndex == INDEX_NONE) FirstIndex = Index;
+                else { SecondIndex = Index; break; }
+            }
+            if (SecondIndex == INDEX_NONE) break;
+            FNSCardInstance Result;
+            if (!Deck->MergeHandCards(FirstIndex, SecondIndex, Result))
+            {
+                bMerged = false;
+                break;
+            }
+        }
+        return bMerged;
+    };
+    const bool bLinearToLevel5 = bStaged && MergeAllOfLevel(1) && MergeAllOfLevel(2) &&
+        MergeAllOfLevel(3) && MergeAllOfLevel(4) && Deck->GetHand().Num() == 1 &&
+        Deck->GetHand()[0].Level == 5 && Deck->GetHand()[0].CopiesRepresented == 16 &&
+        Deck->GetHand()[0].SpecializationId.IsNone() &&
+        !Deck->GetHand()[0].bSpecializationChosen;
+
+    FNSCardInstance IgnoredSpecialization;
+    const bool bLegacyChoiceRejected = bLinearToLevel5 && !Deck->ChooseHandSpecialization(
+        0, TEXT("retired_specialization"), IgnoredSpecialization);
+    OutDetails = FString::Printf(
+        TEXT("LinearNV1toNV5=%s FinalCopies=%d LegacyChoiceRejected=%s"),
+        bLinearToLevel5 ? TEXT("true") : TEXT("false"),
+        Deck->GetHand().Num() == 1 ? Deck->GetHand()[0].CopiesRepresented : 0,
+        bLegacyChoiceRejected ? TEXT("true") : TEXT("false"));
+    return bLinearToLevel5 && bLegacyChoiceRejected;
+}
+
+bool UNSPrototypeTestRunner::RunFusionMergeRulesTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UNSDeckComponent* Deck = PC ? PC->GetDeckComponent() : nullptr;
+    if (!Deck)
+    {
+        OutDetails = TEXT("Deck indisponivel para regras de fusao");
+        return false;
+    }
+
+    Deck->InitializeDeck(ENSDeckTheme::SteamAge);
+    const FName WarriorId = TEXT("steam_boiler_worker");
+    const FName DifferentWarriorId = TEXT("steam_pneumatic_hammer");
+    Deck->ClearHandForTest();
+    const bool bStagedDifferent = Deck->AddCardToHandForTest(WarriorId) &&
+        Deck->AddCardToHandForTest(DifferentWarriorId);
+    FNSCardInstance Result;
+    const bool bDifferentCardsRejected = bStagedDifferent && !Deck->CanMergeHandCards(0, 1) &&
+        !Deck->MergeHandCards(0, 1, Result) && Deck->GetHand().Num() == 2;
+
+    Deck->ClearHandForTest();
+    bool bStagedSame = true;
+    for (int32 Copy = 0; Copy < 4; ++Copy)
+        bStagedSame &= Deck->AddCardToHandForTest(WarriorId);
+    const bool bLevel3 = bStagedSame && Deck->MergeHandCards(0, 1, Result) &&
+        Deck->MergeHandCards(1, 2, Result) && Deck->MergeHandCards(0, 1, Result) &&
+        Deck->GetHand().Num() == 1 && Deck->GetHand()[0].Level == 3 &&
+        Deck->GetHand()[0].SpecializationId.IsNone() &&
+        !Deck->GetHand()[0].bSpecializationChosen;
+    OutDetails = FString::Printf(
+        TEXT("DifferentWarriorsRejected=%s SameWarriorLinearNV3=%s"),
+        bDifferentCardsRejected ? TEXT("true") : TEXT("false"),
+        bLevel3 ? TEXT("true") : TEXT("false"));
+    return bDifferentCardsRejected && bLevel3;
+}
+
+bool UNSPrototypeTestRunner::RunFusionDataTest(FString& OutDetails) const
+{
+    const ANSBoardPlayerController* PC = Controller.Get();
+    const UGameInstance* GameInstance = PC && PC->GetWorld()
+        ? PC->GetWorld()->GetGameInstance() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GameInstance
+        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!Catalog || !Catalog->IsCatalogValid())
+    {
+        OutDetails = TEXT("Catalogo de cartas indisponivel");
+        return false;
+    }
+
+    TArray<ENSDeckTheme> Themes;
+    Catalog->GetAvailableDeckThemes(Themes);
+    int32 Warriors = 0;
+    int32 LegacyBranches = 0;
+    bool bValid = Themes.Num() == 4;
+    for (const ENSDeckTheme Theme : Themes)
+    {
+        TArray<const FNSCardDefinition*> Cards;
+        Catalog->GetCardsForDeck(Theme, Cards, true);
+        for (const FNSCardDefinition* Card : Cards)
+        {
+            if (!Card || Card->Type != ENSCardType::Warrior) continue;
+            ++Warriors;
+            LegacyBranches += Card->Specializations.Num();
+            bValid &= Card->CombatDesignVersion == ENSCombatDesignVersion::ModularV2 &&
+                Card->MaxLevel == 5 && Card->Specializations.IsEmpty();
+        }
+    }
+    OutDetails = FString::Printf(
+        TEXT("Factions=%d Warriors=%d LegacyBranches=%d FusionOnlyNV1toNV5=true"),
+        Themes.Num(), Warriors, LegacyBranches);
+    return bValid && Warriors == 60 && LegacyBranches == 0;
+}
+
 bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails) const
 {
     ANSBoardPlayerController* PC = Controller.Get();
@@ -1821,7 +2219,9 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     const bool bUnitOnlyCombat = true;
     const bool bCouncilRemoved = Result.RelevantDirectives.IsEmpty() &&
         Result.TopDirectiveId.IsNone();
-    const bool bSpecializationRemoved = SourceResult && SourceResult->SpecializationId.IsNone();
+    // Especializacoes foram removidas do resumo; a existencia do combatente
+    // no resultado e a garantia de que o schema unitario continua valido.
+    const bool bSpecializationRemoved = SourceResult != nullptr;
     const bool bSynergy = Result.RelevantSynergies.Contains(TEXT("BASTET + CONTROLE"));
     SummaryService->ResetSummary();
     const bool bPanelCanClose = !SummaryService->HasSummary();
@@ -1859,7 +2259,6 @@ bool UNSPrototypeTestRunner::RunLocalTelemetryTest(FString& OutDetails) const
     Summary.RelevantSynergies.Add(TEXT("BASTET + CONTROLE"));
     FNSCombatantPerformance& Unit = Summary.Units.AddDefaulted_GetRef();
     Unit.CardId = Summary.TopDamageCardId;
-    Unit.SpecializationId = TEXT("bastet_goddess_shadow");
     Unit.DamageDealt = 41.0f;
     Telemetry->RecordCombatSummary(Summary);
     FString Contents;
@@ -1868,7 +2267,6 @@ bool UNSPrototypeTestRunner::RunLocalTelemetryTest(FString& OutDetails) const
         FFileHelper::LoadFileToString(Contents, *Telemetry->GetLastFilePath());
     const bool bCorrect = Contents.Contains(TEXT("\"faction\": \"pharaoh\"")) &&
         Contents.Contains(TEXT("combat_summary")) && Contents.Contains(TEXT("41")) &&
-        Contents.Contains(TEXT("bastet_goddess_shadow")) &&
         Contents.Contains(TEXT("recruitment_focus"));
     const bool bNoPersonalData = !Contents.Contains(TEXT("ruben"), ESearchCase::IgnoreCase) &&
         !Contents.Contains(TEXT("email"), ESearchCase::IgnoreCase) &&

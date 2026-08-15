@@ -49,8 +49,6 @@ void UNSLocalTelemetrySubsystem::RecordCombatSummary(const FNSCombatSummary& Sum
     Fields.Add(TEXT("directive"), Summary.TopDirectiveId.ToString());
     Fields.Add(TEXT("synergies"), FString::JoinBy(Summary.RelevantSynergies, TEXT(","),
         [](const FName Id) { return Id.ToString(); }));
-    Fields.Add(TEXT("specializations"), FString::JoinBy(Summary.Units, TEXT(","),
-        [](const FNSCombatantPerformance& Unit) { return Unit.SpecializationId.ToString(); }));
     Fields.Add(TEXT("warrior_damage"), FString::JoinBy(Summary.Units, TEXT(","),
         [](const FNSCombatantPerformance& Unit)
         { return FString::Printf(TEXT("%s:%.1f"), *Unit.CardId.ToString(), Unit.DamageDealt); }));

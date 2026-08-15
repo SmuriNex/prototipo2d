@@ -32,8 +32,9 @@ public:
     bool IsVisualTreeReady() const { return RootCanvas != nullptr && ArenaImage != nullptr; }
     bool IsMatchHudFactionPanelRemoved() const;
     bool IsRichInspectionVisible() const;
-    bool IsSpecializationChoiceVisible() const
-    { return PendingSpecializationInstanceId.IsValid(); }
+    // Compatibilidade com testes/UI antigos: especializacoes NV3 nao possuem
+    // mais painel ou estado interativo.
+    bool IsSpecializationChoiceVisible() const { return false; }
     void PrepareCouncilTargetPreviewForTest(FName DirectiveId)
     { PendingCouncilDirectiveId = DirectiveId; }
 
@@ -151,9 +152,4 @@ private:
     FName PendingCouncilDirectiveId = NAME_None;
     TArray<FGuid> PendingCouncilTargets;
     FString CouncilStatusMessage;
-    int32 PendingSpecializationHandIndex = INDEX_NONE;
-    TWeakObjectPtr<ANSBoardUnit> PendingSpecializationUnit;
-    TArray<FName> PendingSpecializationIds;
-    FGuid PendingSpecializationInstanceId;
-    bool bSpecializationPanelMinimized = false;
 };

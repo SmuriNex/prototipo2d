@@ -23,7 +23,14 @@ public:
         float PhaseOffset = 0.0f);
     void SetVitals(float HealthRatio, float ShieldRatio);
     void SetStatuses(bool bRooted, bool bSlowed, bool bBuffed,
-        int32 SynergyCount, bool bInvasionMomentum);
+        int32 SynergyCount);
+    // Adaptador temporário para fixtures visuais legados. O último argumento
+    // já não tem qualquer efeito de gameplay ou apresentação.
+    void SetStatuses(bool bRooted, bool bSlowed, bool bBuffed,
+        int32 SynergyCount, bool /* bLegacyMomentum */)
+    {
+        SetStatuses(bRooted, bSlowed, bBuffed, SynergyCount);
+    }
     void SetFacingRight(bool bFacingRight);
     void SetSelected(bool bNewSelected);
     void SetAnimation(ENSVisualAnimation Animation, float DeltaSeconds);

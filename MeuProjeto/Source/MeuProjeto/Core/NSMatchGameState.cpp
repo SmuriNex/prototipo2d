@@ -13,10 +13,11 @@ void ANSMatchGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
     DOREPLIFETIME(ANSMatchGameState, MatchPlayers);
     DOREPLIFETIME(ANSMatchGameState, MatchPhase);
     DOREPLIFETIME(ANSMatchGameState, SelectedDeck);
+    DOREPLIFETIME(ANSMatchGameState, MatchSeed);
+    DOREPLIFETIME(ANSMatchGameState, CouncilPublicState);
     DOREPLIFETIME(ANSMatchGameState, RoundNumber);
     DOREPLIFETIME(ANSMatchGameState, PhaseEndServerTime);
     DOREPLIFETIME(ANSMatchGameState, CurrentOpponentIndex);
-    DOREPLIFETIME(ANSMatchGameState, bLocalPlayerDefending);
     DOREPLIFETIME(ANSMatchGameState, LastRoundMessage);
     DOREPLIFETIME(ANSMatchGameState, TotalRoundsResolved);
     DOREPLIFETIME(ANSMatchGameState, bAnyDamageApplied);
@@ -47,16 +48,46 @@ void ANSMatchGameState::ResetMatchRoster()
     }
 
     MatchPhase = ENSMatchPhase::DeckSelection;
+    MatchSeed = 0;
+    CouncilPublicState = FNSCouncilPublicState();
     RoundNumber = 1;
     PhaseEndServerTime = 0.0f;
     CurrentOpponentIndex = INDEX_NONE;
-    bLocalPlayerDefending = true;
     LastRoundMessage = TEXT("A partida começou");
 }
 
 void ANSMatchGameState::SetSelectedDeck(const ENSDeckTheme DeckTheme)
 {
     SelectedDeck = DeckTheme;
+}
+
+void ANSMatchGameState::SetMatchSeed(const int32 NewMatchSeed)
+{
+    MatchSeed = FMath::Max(1, NewMatchSeed);
+}
+
+void ANSMatchGameState::SetPlayerDoctrine(const int32 PlayerIndex,
+    const FName DoctrineId, const FName CategoryId, const FString& DisplayName)
+{
+    if (!MatchPlayers.IsValidIndex(PlayerIndex)) return;
+    FNSMatchPlayerData& Player = MatchPlayers[PlayerIndex];
+    Player.DoctrineId = DoctrineId;
+    Player.DoctrineCategoryId = CategoryId;
+    Player.DoctrineDisplayName = DisplayName;
+}
+
+void ANSMatchGameState::SetPlayerCouncilReward(const int32 PlayerIndex,
+    const FName RewardId)
+{
+    if (MatchPlayers.IsValidIndex(PlayerIndex))
+    {
+        MatchPlayers[PlayerIndex].LastCouncilRewardId = RewardId;
+    }
+}
+
+void ANSMatchGameState::SetCouncilPublicState(const FNSCouncilPublicState& NewState)
+{
+    CouncilPublicState = NewState;
 }
 
 void ANSMatchGameState::SetRoundNumber(const int32 NewRoundNumber)
@@ -70,10 +101,9 @@ void ANSMatchGameState::SetPhase(const ENSMatchPhase NewPhase, const float Durat
     PhaseEndServerTime = GetServerWorldTimeSeconds() + FMath::Max(0.0f, DurationSeconds);
 }
 
-void ANSMatchGameState::SetCurrentOpponent(const int32 OpponentIndex, const bool bPlayerDefending)
+void ANSMatchGameState::SetCurrentOpponent(const int32 OpponentIndex)
 {
     CurrentOpponentIndex = OpponentIndex;
-    bLocalPlayerDefending = bPlayerDefending;
 }
 
 void ANSMatchGameState::SetLastRoundMessage(const FString& Message)
@@ -95,6 +125,19 @@ int32 ANSMatchGameState::ApplyDamage(const int32 PlayerIndex, const int32 Damage
     const int32 AppliedDamage = PreviousHealth - Player.Health;
     bAnyDamageApplied |= AppliedDamage > 0;
     return AppliedDamage;
+}
+
+int32 ANSMatchGameState::HealPlayer(const int32 PlayerIndex, const int32 Amount)
+{
+    if (!MatchPlayers.IsValidIndex(PlayerIndex) || Amount <= 0 ||
+        MatchPlayers[PlayerIndex].bEliminated)
+    {
+        return 0;
+    }
+    FNSMatchPlayerData& Player = MatchPlayers[PlayerIndex];
+    const int32 PreviousHealth = Player.Health;
+    Player.Health = FMath::Clamp(Player.Health + Amount, 0, 100);
+    return Player.Health - PreviousHealth;
 }
 
 void ANSMatchGameState::RegisterResolvedRound()

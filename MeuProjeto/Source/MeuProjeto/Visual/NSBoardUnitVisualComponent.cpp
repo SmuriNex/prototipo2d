@@ -60,8 +60,7 @@ void UNSBoardUnitVisualComponent::TickComponent(const float DeltaTime, const ELe
         ? Unit->GetShield() / Unit->GetMaxHealth() : 0.0f;
     UnitWidget->SetVitals(HealthRatio, ShieldRatio);
     UnitWidget->SetStatuses(Unit->IsRooted(), Unit->IsSlowed(),
-        Unit->GetTemporaryBuffRemaining() > 0.0f, Unit->GetActiveSynergyCount(),
-        Unit->HasInvasionMomentum());
+        Unit->GetTemporaryBuffRemaining() > 0.0f, Unit->GetActiveSynergyCount());
 
     const ANSMatchGameState* MatchState = GetWorld()->GetGameState<ANSMatchGameState>();
     const bool bCombatPhase = MatchState &&

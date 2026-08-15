@@ -1,0 +1,158 @@
+{
+  "rewards": [
+    {
+      "reward_id": "council.economy.war_chest",
+      "category_id": "economy",
+      "display_name": "Cofre de Guerra",
+      "description": "Receba 4 de Ouro imediatamente.",
+      "tags": ["economy", "gold.immediate"],
+      "doctrine_synergy_tags": ["Doctrine.Economy"],
+      "bot_weight": 1.0,
+      "effect": {"effect_type": "gold", "duration": "Immediate", "magnitude": 4, "tags": ["gold.immediate"]}
+    },
+    {
+      "reward_id": "council.economy.reserve",
+      "category_id": "economy",
+      "display_name": "Reserva Programada",
+      "description": "Receba 3 de Ouro no inicio da proxima rodada.",
+      "tags": ["economy", "gold.delayed"],
+      "doctrine_synergy_tags": ["Doctrine.Economy"],
+      "bot_weight": 0.9,
+      "effect": {"effect_type": "gold", "duration": "NextRound", "magnitude": 3, "uses": 1, "tags": ["gold.delayed"]}
+    },
+    {
+      "reward_id": "council.economy.blueprint",
+      "category_id": "economy",
+      "display_name": "Projeto Economico",
+      "description": "O proximo aprimoramento da Base custa 2 de Ouro a menos.",
+      "tags": ["economy", "base.discount"],
+      "doctrine_synergy_tags": ["Doctrine.Base"],
+      "bot_weight": 0.8,
+      "effect": {"effect_type": "base_discount", "duration": "PermanentMatch", "magnitude": 2, "uses": 1, "tags": ["base.discount"]}
+    },
+
+    {
+      "reward_id": "council.army.recruitment",
+      "category_id": "army",
+      "display_name": "Recrutamento Dirigido",
+      "description": "Adicione um Guerreiro a mao.",
+      "tags": ["army", "card.warrior"],
+      "doctrine_synergy_tags": ["Doctrine.Swarm", "Doctrine.Elite"],
+      "bot_weight": 1.0,
+      "effect": {"effect_type": "grant_card", "duration": "Immediate", "magnitude": 1, "condition": "warrior", "tags": ["card.warrior"]}
+    },
+    {
+      "reward_id": "council.army.garrison",
+      "category_id": "army",
+      "display_name": "Guarnicao Reforcada",
+      "description": "Soldados da Base comecam o proximo combate com escudo.",
+      "tags": ["army", "soldiers", "shield"],
+      "doctrine_synergy_tags": ["Doctrine.Swarm", "Doctrine.Base"],
+      "bot_weight": 0.95,
+      "effect": {"effect_type": "soldier_combat_shield", "duration": "NextCombat", "magnitude": 12, "condition": "base_soldier", "tags": ["soldiers"]}
+    },
+    {
+      "reward_id": "council.army.drill",
+      "category_id": "army",
+      "display_name": "Treino de Cadencia",
+      "description": "Guerreiros ganham velocidade de ataque no proximo combate.",
+      "tags": ["army", "attack_speed"],
+      "doctrine_synergy_tags": ["Doctrine.Legion", "Doctrine.Elite"],
+      "bot_weight": 0.9,
+      "effect": {"effect_type": "combat_attack_speed", "duration": "NextCombat", "magnitude": 0.12, "secondary_magnitude": 4, "tags": ["warrior"]}
+    },
+
+    {
+      "reward_id": "council.formation.frontline",
+      "category_id": "formation",
+      "display_name": "Linha de Escudos",
+      "description": "A linha frontal recebe escudo no proximo combate.",
+      "tags": ["formation", "frontline", "shield"],
+      "doctrine_synergy_tags": ["Doctrine.Vanguard"],
+      "bot_weight": 1.0,
+      "effect": {"effect_type": "combat_shield", "duration": "NextCombat", "magnitude": 15, "condition": "frontline", "tags": ["position.front"]}
+    },
+    {
+      "reward_id": "council.formation.rearguard",
+      "category_id": "formation",
+      "display_name": "Mira de Retaguarda",
+      "description": "A retaguarda recebe alcance no proximo combate.",
+      "tags": ["formation", "backline", "range"],
+      "doctrine_synergy_tags": ["Doctrine.Rearguard"],
+      "bot_weight": 0.85,
+      "effect": {"effect_type": "combat_range", "duration": "NextCombat", "magnitude": 0.45, "condition": "backline", "tags": ["position.back"]}
+    },
+    {
+      "reward_id": "council.formation.flank",
+      "category_id": "formation",
+      "display_name": "Ala Movel",
+      "description": "Unidades isoladas ganham movimento no proximo combate.",
+      "tags": ["formation", "isolated", "movement"],
+      "doctrine_synergy_tags": ["Doctrine.Dispersion"],
+      "bot_weight": 0.8,
+      "effect": {"effect_type": "combat_move_speed", "duration": "NextCombat", "magnitude": 0.15, "secondary_magnitude": 4, "condition": "isolated", "tags": ["formation.isolated"]}
+    },
+
+    {
+      "reward_id": "council.recovery.repair",
+      "category_id": "recovery",
+      "display_name": "Reparos de Emergencia",
+      "description": "Restaure 12 de Vida do jogador agora.",
+      "tags": ["recovery", "health.immediate"],
+      "doctrine_synergy_tags": ["Doctrine.Base"],
+      "bot_weight": 1.0,
+      "effect": {"effect_type": "heal_player", "duration": "Immediate", "magnitude": 12, "tags": ["health.immediate"]}
+    },
+    {
+      "reward_id": "council.recovery.last_stand",
+      "category_id": "recovery",
+      "display_name": "Ultima Resistência",
+      "description": "Com Vida baixa, Guerreiros recebem escudo no proximo combate.",
+      "tags": ["recovery", "low_health", "shield"],
+      "doctrine_synergy_tags": ["Doctrine.Vanguard", "Doctrine.Rearguard"],
+      "bot_weight": 0.95,
+      "effect": {"effect_type": "combat_shield", "duration": "Conditional", "magnitude": 18, "condition": "low_health", "tags": ["recovery.low_health"]}
+    },
+    {
+      "reward_id": "council.recovery.rations",
+      "category_id": "recovery",
+      "display_name": "Racoes de Campo",
+      "description": "Restaure 6 de Vida no inicio das duas proximas rodadas.",
+      "tags": ["recovery", "health.delayed"],
+      "doctrine_synergy_tags": ["Doctrine.Swarm"],
+      "bot_weight": 0.85,
+      "effect": {"effect_type": "heal_player", "duration": "NextRound", "magnitude": 6, "uses": 2, "tags": ["health.delayed"]}
+    },
+
+    {
+      "reward_id": "council.cards.draw",
+      "category_id": "card_manipulation",
+      "display_name": "Mao Preparada",
+      "description": "Compre duas cartas imediatamente.",
+      "tags": ["cards", "draw"],
+      "doctrine_synergy_tags": ["Doctrine.Economy"],
+      "bot_weight": 1.0,
+      "effect": {"effect_type": "draw_cards", "duration": "Immediate", "magnitude": 2, "tags": ["cards.draw"]}
+    },
+    {
+      "reward_id": "council.cards.discount",
+      "category_id": "card_manipulation",
+      "display_name": "Fornecimento Prioritario",
+      "description": "A proxima carta jogada custa 2 de Ouro a menos.",
+      "tags": ["cards", "discount"],
+      "doctrine_synergy_tags": ["Doctrine.Economy", "Doctrine.Base"],
+      "bot_weight": 0.9,
+      "effect": {"effect_type": "card_cost_discount", "duration": "NextRound", "magnitude": 2, "uses": 1, "tags": ["cards.discount"]}
+    },
+    {
+      "reward_id": "council.cards.refresh",
+      "category_id": "card_manipulation",
+      "display_name": "Nova Mao",
+      "description": "Substitua uma carta da mao por uma nova carta.",
+      "tags": ["cards", "refresh"],
+      "doctrine_synergy_tags": ["Doctrine.Dispersion", "Doctrine.Elite"],
+      "bot_weight": 0.8,
+      "effect": {"effect_type": "refresh_hand", "duration": "Immediate", "magnitude": 1, "tags": ["cards.refresh"]}
+    }
+  ]
+}

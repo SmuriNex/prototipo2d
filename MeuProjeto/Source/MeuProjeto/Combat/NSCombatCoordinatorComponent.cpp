@@ -1,20 +1,14 @@
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Cards/NSCardCatalogSubsystem.h"
+#include "Combat/NSStatusEffectComponent.h"
+#include "MeuProjeto.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Visual/NSVisualEffectSubsystem.h"
 
 UNSCombatCoordinatorComponent::UNSCombatCoordinatorComponent()
 {
-    PrimaryComponentTick.bCanEverTick = true;
-    PrimaryComponentTick.TickInterval = 0.20f;
-}
-
-void UNSCombatCoordinatorComponent::TickComponent(const float DeltaTime,
-    const ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
-{
-    Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-    RecalculateSynergies();
+    PrimaryComponentTick.bCanEverTick = false;
 }
 
 void UNSCombatCoordinatorComponent::RegisterUnit(ANSBoardUnit* Unit)
@@ -23,6 +17,8 @@ void UNSCombatCoordinatorComponent::RegisterUnit(ANSBoardUnit* Unit)
     if (!Units.ContainsByPredicate([Unit](const TWeakObjectPtr<ANSBoardUnit>& Entry)
         { return Entry.Get() == Unit; })) Units.Add(Unit);
     Unit->SetCombatCoordinator(this);
+    MarkSynergiesDirty();
+    RecordEvent(ENSCombatEventType::UnitSpawned, Unit, nullptr);
 }
 
 void UNSCombatCoordinatorComponent::UnregisterUnit(ANSBoardUnit* Unit)
@@ -31,13 +27,25 @@ void UNSCombatCoordinatorComponent::UnregisterUnit(ANSBoardUnit* Unit)
     {
         return !Entry.IsValid() || Entry.Get() == Unit;
     });
+    MarkSynergiesDirty();
+    NotifyBoardChanged(TEXT("unit_unregistered"));
 }
 
-void UNSCombatCoordinatorComponent::ResetUnits() { Units.Reset(); }
+void UNSCombatCoordinatorComponent::ResetUnits()
+{
+    Units.Reset();
+    MarkSynergiesDirty(false);
+    NotifyBoardChanged(TEXT("board_reset"));
+}
 
 void UNSCombatCoordinatorComponent::StartCombat()
 {
-    RecalculateSynergies();
+    CombatStartedAt = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+    FirstEliminatedUnitId.Invalidate();
+    FirstEliminationTime = -1.0f;
+    CombatEvents.Reset();
+    MarkSynergiesDirty();
+    RecordEvent(ENSCombatEventType::CombatStarted, nullptr, nullptr);
     for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
         if (ANSBoardUnit* Unit = Entry.Get()) Unit->BeginAutoCombat();
 }
@@ -46,7 +54,8 @@ void UNSCombatCoordinatorComponent::StopCombatAndPrepare()
 {
     for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
         if (ANSBoardUnit* Unit = Entry.Get()) Unit->ResetForPreparation();
-    RecalculateSynergies();
+    RecordEvent(ENSCombatEventType::CombatEnded, nullptr, nullptr);
+    MarkSynergiesDirty();
 }
 
 void UNSCombatCoordinatorComponent::GetEnemies(const ENSBoardUnitTeam Team,
@@ -145,6 +154,16 @@ void UNSCombatCoordinatorComponent::RecalculateSynergies()
             { return Existing.Id == Status.Id; });
         SynergyStatuses.Add(MoveTemp(Status));
     }
+    bSynergiesDirty = false;
+    ++SynergyRevision;
+    UE_LOG(LogNSCombat, Verbose, TEXT("[Combat] SynergyRecalculated Revision=%d Active=%d"),
+        SynergyRevision, ActiveSynergies.Num());
+}
+
+void UNSCombatCoordinatorComponent::MarkSynergiesDirty(const bool bRefreshImmediately)
+{
+    bSynergiesDirty = true;
+    if (bRefreshImmediately) RecalculateSynergies();
 }
 
 ANSBoardUnit* UNSCombatCoordinatorComponent::SelectTarget(const ANSBoardUnit* Requester) const
@@ -207,6 +226,266 @@ ANSBoardUnit* UNSCombatCoordinatorComponent::SelectTarget(const ANSBoardUnit* Re
         if (Score < BestScore) { BestScore = Score; Result = Candidate; }
     }
     return Result;
+}
+
+ANSBoardUnit* UNSCombatCoordinatorComponent::SelectCombatV2Target(
+    const ANSBoardUnit* Requester, FString* OutReason) const
+{
+    if (OutReason) OutReason->Reset();
+    if (!Requester) return nullptr;
+    const FNSWarriorActionDefinition& Action = Requester->GetActionDefinitionV2();
+    if (Action.TargetType == ENSCombatTargetType::Self)
+    {
+        if (OutReason) *OutReason = TEXT("Self");
+        return const_cast<ANSBoardUnit*>(Requester);
+    }
+
+    if (Action.TargetType == ENSCombatTargetType::Enemy)
+    {
+        if (const UNSStatusEffectComponent* Status = Requester->GetStatusEffectComponent())
+        {
+            ANSBoardUnit* Taunt = Cast<ANSBoardUnit>(Status->GetValidTauntSource());
+            if (Taunt && Taunt->GetUnitTeam() != Requester->GetUnitTeam())
+            {
+                if (OutReason) *OutReason = TEXT("Taunt");
+                return Taunt;
+            }
+        }
+    }
+
+    TArray<ANSBoardUnit*> Candidates;
+    if (Action.TargetType == ENSCombatTargetType::Enemy)
+        GetEnemies(Requester->GetUnitTeam(), Candidates);
+    else
+    {
+        GetAllies(Requester, Candidates);
+        Candidates.AddUnique(const_cast<ANSBoardUnit*>(Requester));
+    }
+    Candidates.RemoveAll([](const ANSBoardUnit* Unit)
+    {
+        return !Unit || !Unit->IsUnitAlive();
+    });
+    if (Candidates.IsEmpty()) return nullptr;
+
+    const FVector2D Position(Requester->GetVisualColumn(), Requester->GetVisualRow());
+    auto DistanceSquared = [&Position](const ANSBoardUnit* Unit)
+    {
+        return FVector2D::DistSquared(Position,
+            FVector2D(Unit->GetVisualColumn(), Unit->GetVisualRow()));
+    };
+    auto StableTie = [](const ANSBoardUnit* A, const ANSBoardUnit* B)
+    {
+        return A->GetSourceCardInstanceId().ToString(EGuidFormats::Digits) <
+            B->GetSourceCardInstanceId().ToString(EGuidFormats::Digits);
+    };
+    auto NeighborCount = [this](const ANSBoardUnit* Source)
+    {
+        TArray<ANSBoardUnit*> Allies;
+        GetAllies(Source, Allies);
+        int32 Count = 0;
+        for (const ANSBoardUnit* Other : Allies)
+        {
+            if (Other && Other != Source && Other->IsUnitAlive() &&
+                FVector2D::Distance(FVector2D(Source->GetVisualColumn(), Source->GetVisualRow()),
+                    FVector2D(Other->GetVisualColumn(), Other->GetVisualRow())) <= 1.25f)
+            {
+                ++Count;
+            }
+        }
+        return Count;
+    };
+
+    ANSBoardUnit* Best = nullptr;
+    for (ANSBoardUnit* Candidate : Candidates)
+    {
+        if (!Best) { Best = Candidate; continue; }
+        bool bPrefer = false;
+        switch (Action.TargetPriority)
+        {
+        case ENSCombatTargetPriority::LowestHealthAlly:
+        case ENSCombatTargetPriority::LowestHealthEnemy:
+        {
+            const float CandidateRatio = Candidate->GetHealth() /
+                FMath::Max(1.0f, Candidate->GetMaxHealth());
+            const float BestRatio = Best->GetHealth() / FMath::Max(1.0f, Best->GetMaxHealth());
+            bPrefer = CandidateRatio < BestRatio ||
+                (FMath::IsNearlyEqual(CandidateRatio, BestRatio) && StableTie(Candidate, Best));
+            break;
+        }
+        case ENSCombatTargetPriority::HighestHealthEnemy:
+            bPrefer = Candidate->GetHealth() > Best->GetHealth() ||
+                (FMath::IsNearlyEqual(Candidate->GetHealth(), Best->GetHealth()) && StableTie(Candidate, Best));
+            break;
+        case ENSCombatTargetPriority::HighestAttackAlly:
+        {
+            const float CandidateAttack = Candidate->GetResolvedStats().Attack;
+            const float BestAttack = Best->GetResolvedStats().Attack;
+            bPrefer = CandidateAttack > BestAttack ||
+                (FMath::IsNearlyEqual(CandidateAttack, BestAttack) && StableTie(Candidate, Best));
+            break;
+        }
+        case ENSCombatTargetPriority::HighestAttackSpeedEnemy:
+        {
+            const float CandidateSpeed = Candidate->GetResolvedStats().AttackSpeed;
+            const float BestSpeed = Best->GetResolvedStats().AttackSpeed;
+            bPrefer = CandidateSpeed > BestSpeed ||
+                (FMath::IsNearlyEqual(CandidateSpeed, BestSpeed) && StableTie(Candidate, Best));
+            break;
+        }
+        case ENSCombatTargetPriority::FarthestEnemy:
+            bPrefer = DistanceSquared(Candidate) > DistanceSquared(Best) ||
+                (FMath::IsNearlyEqual(DistanceSquared(Candidate), DistanceSquared(Best)) && StableTie(Candidate, Best));
+            break;
+        case ENSCombatTargetPriority::BacklineEnemy:
+        {
+            const bool bCandidateFurtherBack = Requester->GetUnitTeam() == ENSBoardUnitTeam::Player
+                ? Candidate->GetVisualColumn() > Best->GetVisualColumn()
+                : Candidate->GetVisualColumn() < Best->GetVisualColumn();
+            bPrefer = bCandidateFurtherBack ||
+                (FMath::IsNearlyEqual(Candidate->GetVisualColumn(), Best->GetVisualColumn()) && StableTie(Candidate, Best));
+            break;
+        }
+        case ENSCombatTargetPriority::IsolatedEnemy:
+        {
+            const int32 CandidateCount = NeighborCount(Candidate);
+            const int32 BestCount = NeighborCount(Best);
+            bPrefer = CandidateCount < BestCount ||
+                (CandidateCount == BestCount && StableTie(Candidate, Best));
+            break;
+        }
+        case ENSCombatTargetPriority::MarkedEnemy:
+        {
+            const bool bCandidateMarked = Candidate->GetStatusEffectComponent() &&
+                Candidate->GetStatusEffectComponent()->IsMarked();
+            const bool bBestMarked = Best->GetStatusEffectComponent() &&
+                Best->GetStatusEffectComponent()->IsMarked();
+            bPrefer = (bCandidateMarked && !bBestMarked) ||
+                (bCandidateMarked == bBestMarked &&
+                    (DistanceSquared(Candidate) < DistanceSquared(Best) ||
+                        (FMath::IsNearlyEqual(DistanceSquared(Candidate), DistanceSquared(Best)) &&
+                            StableTie(Candidate, Best))));
+            break;
+        }
+        default:
+            bPrefer = DistanceSquared(Candidate) < DistanceSquared(Best) ||
+                (FMath::IsNearlyEqual(DistanceSquared(Candidate), DistanceSquared(Best)) && StableTie(Candidate, Best));
+            break;
+        }
+        if (bPrefer) Best = Candidate;
+    }
+
+    if (OutReason)
+    {
+        const UEnum* PriorityEnum = StaticEnum<ENSCombatTargetPriority>();
+        *OutReason = PriorityEnum ? PriorityEnum->GetNameStringByValue(
+            static_cast<int64>(Action.TargetPriority)) : TEXT("Priority");
+    }
+    return Best;
+}
+
+FNSPredictedTarget UNSCombatCoordinatorComponent::PredictCurrentTarget(
+    const ANSBoardUnit* Requester) const
+{
+    FNSPredictedTarget Result;
+    if (!Requester) return Result;
+    FString Reason;
+    ANSBoardUnit* Target = Requester->GetCombatDesignVersion() == ENSCombatDesignVersion::ModularV2
+        ? SelectCombatV2Target(Requester, &Reason) : SelectTarget(Requester);
+    if (Target)
+    {
+        Result.TargetInstanceId = Target->GetSourceCardInstanceId();
+        Result.TargetCardId = Target->GetCardId();
+        Result.Reason = Reason.IsEmpty() ? TEXT("RoleTargeting") : Reason;
+        Result.Rule = FName(Result.Reason);
+    }
+    return Result;
+}
+
+float UNSCombatCoordinatorComponent::GetCombatTime() const
+{
+    if (CombatStartedAt <= 0.0f || !GetWorld()) return 0.0f;
+    return FMath::Max(0.0f, GetWorld()->GetTimeSeconds() - CombatStartedAt);
+}
+
+float UNSCombatCoordinatorComponent::GetCombatDuration() const
+{
+    return GetCombatTime();
+}
+
+void UNSCombatCoordinatorComponent::RecordEvent(const ENSCombatEventType Type,
+    const ANSBoardUnit* Source, const ANSBoardUnit* Target, const float Value,
+    const FName StatusId, const FString& Context)
+{
+    FNSCombatRuntimeEvent Event;
+    Event.Type = Type;
+    Event.CombatTime = GetCombatTime();
+    Event.SourceInstanceId = Source ? Source->GetSourceCardInstanceId() : FGuid();
+    Event.TargetInstanceId = Target ? Target->GetSourceCardInstanceId() : FGuid();
+    Event.SourceCardId = Source ? Source->GetCardId() : NAME_None;
+    Event.StatusId = StatusId;
+    Event.Value = Value;
+    Event.Context = Context;
+    constexpr int32 MaxStoredEvents = 512;
+    if (CombatEvents.Num() >= MaxStoredEvents) CombatEvents.RemoveAt(0);
+    CombatEvents.Add(Event);
+    CombatEvent.Broadcast(Event);
+}
+
+void UNSCombatCoordinatorComponent::NotifyDamage(const ANSBoardUnit* Source,
+    const ANSBoardUnit* Target, const float Damage, const bool bDot)
+{
+    if (Damage > 0.0f)
+        RecordEvent(ENSCombatEventType::DamageApplied, Source, Target, Damage, NAME_None,
+            bDot ? TEXT("dot") : TEXT("direct"));
+}
+
+void UNSCombatCoordinatorComponent::NotifyHealing(const ANSBoardUnit* Source,
+    const ANSBoardUnit* Target, const float Amount)
+{
+    if (Amount > 0.0f)
+        RecordEvent(ENSCombatEventType::HealingApplied, Source, Target, Amount);
+}
+
+void UNSCombatCoordinatorComponent::NotifyStatus(const ANSBoardUnit* Source,
+    const ANSBoardUnit* Target, const FName StatusId, const bool bApplied,
+    const float Intensity)
+{
+    RecordEvent(bApplied ? ENSCombatEventType::StatusApplied : ENSCombatEventType::StatusRemoved,
+        Source, Target, Intensity, StatusId);
+}
+
+void UNSCombatCoordinatorComponent::NotifyUnitDied(const ANSBoardUnit* Unit,
+    const ANSBoardUnit* Killer)
+{
+    if (!Unit) return;
+    RecordEvent(ENSCombatEventType::UnitDied, Killer, Unit);
+    if (!FirstEliminatedUnitId.IsValid())
+    {
+        FirstEliminatedUnitId = Unit->GetSourceCardInstanceId();
+        FirstEliminationTime = GetCombatTime();
+    }
+    MarkSynergiesDirty();
+}
+
+void UNSCombatCoordinatorComponent::NotifyUnitMoved(const ANSBoardUnit* Unit)
+{
+    if (!Unit) return;
+    RecordEvent(ENSCombatEventType::UnitMoved, Unit, nullptr);
+    // A primeira mudanca espacial relevante de cada unidade marca a
+    // formacao como suja; nao ha Tick de sinergia nem reavaliacao periodica.
+    MarkSynergiesDirty();
+}
+
+void UNSCombatCoordinatorComponent::NotifyUnitMerged(const ANSBoardUnit* Unit)
+{
+    if (Unit) RecordEvent(ENSCombatEventType::UnitMerged, Unit, nullptr);
+    MarkSynergiesDirty();
+}
+
+void UNSCombatCoordinatorComponent::NotifyBoardChanged(const FString& Context)
+{
+    RecordEvent(ENSCombatEventType::BoardChanged, nullptr, nullptr, 0.0f, NAME_None, Context);
+    MarkSynergiesDirty();
 }
 
 void UNSCombatCoordinatorComponent::GetAllies(const ANSBoardUnit* Requester,
