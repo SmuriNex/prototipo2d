@@ -6,7 +6,6 @@
 
 class ANSBoardPlayerController;
 class ANSBoardUnit;
-class ANSBoardField;
 class UNSCardActionComponent;
 
 UCLASS(ClassGroup=(Interaction), meta=(BlueprintSpawnableComponent))
@@ -19,15 +18,12 @@ public:
         const FVector2D& ScreenPosition);
     void ClearSelection();
     void SetSelectedUnit(ANSBoardUnit* Unit);
-    void SetSelectedField(ANSBoardField* Field);
     void HandleSellInput(ANSBoardPlayerController* Controller,
         UNSCardActionComponent* CardActions, FString& OutMessage,
         bool bRequireConfirmation = true);
     ANSBoardUnit* GetSelectedUnit() const { return SelectedUnit.Get(); }
-    ANSBoardField* GetSelectedField() const { return SelectedField.Get(); }
 
 private:
     TWeakObjectPtr<ANSBoardUnit> SelectedUnit;
-    TWeakObjectPtr<ANSBoardField> SelectedField;
     FGuid PendingSaleInstanceId;
 };

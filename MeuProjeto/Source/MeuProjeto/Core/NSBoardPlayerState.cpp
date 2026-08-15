@@ -13,8 +13,6 @@ void ANSBoardPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(ANSBoardPlayerState, Gold);
-    DOREPLIFETIME(ANSBoardPlayerState, bChampionTokenAvailable);
-    DOREPLIFETIME(ANSBoardPlayerState, ChampionInstanceId);
 }
 
 bool ANSBoardPlayerState::TrySpendGold(const int32 Cost)
@@ -38,21 +36,4 @@ void ANSBoardPlayerState::ResetEconomy()
     const UNSCardCatalogSubsystem* Catalog = GameInstance
         ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
     Gold = Catalog && Catalog->IsCatalogValid() ? Catalog->GetBalance().InitialGold : 10;
-    bChampionTokenAvailable = true;
-    ChampionInstanceId.Invalidate();
-}
-
-bool ANSBoardPlayerState::TryConsumeChampionToken(const FGuid& UnitInstanceId)
-{
-    if (!bChampionTokenAvailable || !UnitInstanceId.IsValid()) return false;
-    bChampionTokenAvailable = false;
-    ChampionInstanceId = UnitInstanceId;
-    return true;
-}
-
-void ANSBoardPlayerState::ReturnChampionToken(const FGuid& UnitInstanceId)
-{
-    if (ChampionInstanceId != UnitInstanceId) return;
-    ChampionInstanceId.Invalidate();
-    bChampionTokenAvailable = true;
 }

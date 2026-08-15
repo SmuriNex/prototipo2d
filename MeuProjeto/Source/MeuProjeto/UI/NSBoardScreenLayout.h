@@ -15,7 +15,6 @@ struct FNSBoardScreenLayout
     FBox2D BaseBox;
     FBox2D DeckPileBox;
     FBox2D InfoRailBox;
-    FBox2D ChampionTokenBox;
     FBox2D SynergyBox;
     FBox2D InspectionBox;
     FVector2D GridOrigin = FVector2D::ZeroVector;
@@ -102,12 +101,7 @@ struct FNSBoardScreenLayout
         const float RailWidth = ArenaWidth * 0.255f;
         Result.InfoRailBox = FBox2D(FVector2D(RailX, HandTop + 6.0f * Result.PixelScale),
             FVector2D(RailX + RailWidth, HandTop + HandHeight - 6.0f * Result.PixelScale));
-        const float TokenWidth = RailWidth * 0.28f;
-        Result.ChampionTokenBox = FBox2D(Result.InfoRailBox.Min,
-            FVector2D(Result.InfoRailBox.Min.X + TokenWidth, Result.InfoRailBox.Max.Y));
-        Result.SynergyBox = FBox2D(
-            FVector2D(Result.InfoRailBox.Min.X + TokenWidth + 6.0f * Result.PixelScale,
-                Result.InfoRailBox.Min.Y), Result.InfoRailBox.Max);
+        Result.SynergyBox = Result.InfoRailBox;
         // A inspecao e uma ficha de leitura, nao uma faixa vazia sobre a arena.
         // Em telas pequenas ela recebe largura minima legivel; em telas maiores
         // permanece ancorada a direita para nao esconder o centro do combate.
@@ -126,10 +120,9 @@ struct FNSBoardScreenLayout
 
     // A selecao de faccao nao tem quantidade fixa. O catalogo pode expor tres
     // opcoes hoje e quatro (ou mais) em uma atualizacao sem espalhar novos
-    // retangulos nomeados pelo HUD. Ate quatro opcoes recebem uma faixa
-    // horizontal inteira, preservando a leitura das artes. Se o catalogo
-    // crescer alem disso, as linhas seguintes mantem o mesmo tamanho e a
-    // ultima linha fica centralizada.
+    // retangulos nomeados pelo HUD. Tres ou quatro opcoes usam uma grade 2x2:
+    // quatro miniaturas numa unica faixa comprimem texto e cortam o painel em
+    // 16:9. Linhas adicionais preservam o mesmo tamanho e centralizam a ultima.
     static TArray<FBox2D> CalculateDeckOptionBoxes(const float Width, const float Height,
         const int32 OptionCount)
     {
@@ -144,7 +137,7 @@ struct FNSBoardScreenLayout
         const float PanelBottom = ViewHeight * 0.94f;
         const float AvailableWidth = FMath::Max(1.0f, ViewWidth - Margin * 2.0f);
         const float AvailableHeight = FMath::Max(1.0f, PanelBottom - PanelTop);
-        constexpr int32 MaxVisibleColumns = 4;
+        constexpr int32 MaxVisibleColumns = 2;
         const int32 Columns = FMath::Min(OptionCount, MaxVisibleColumns);
         const int32 Rows = FMath::DivideAndRoundUp(OptionCount, Columns);
         const float RowHeight = FMath::Max(1.0f, (AvailableHeight - Gap * (Rows - 1)) / Rows);

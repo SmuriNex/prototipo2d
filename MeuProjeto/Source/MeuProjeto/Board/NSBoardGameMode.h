@@ -17,7 +17,6 @@ class UNSBotStrategyDirector;
 class UNSCombatSummaryComponent;
 class UNSWarCouncilComponent;
 class ANSBoardUnit;
-class ANSBoardField;
 
 struct FNSRoundPairing
 {
@@ -43,7 +42,6 @@ struct FNSBotBoardState
     int32 GoldSpentThisRound = 0;
     int32 GoldRefundedThisRound = 0;
     int32 WarriorsPlacedThisRound = 0;
-    int32 FieldsPlacedThisRound = 0;
     int32 HandMergesThisRound = 0;
     int32 DeployedMergesThisRound = 0;
     int32 BaseUpgradeClicksThisRound = 0;
@@ -53,7 +51,6 @@ struct FNSBotBoardState
     float LastRareRarityWeight = 13.0f;
     float LastEpicRarityWeight = 4.0f;
     bool bBaseUpgradeArmed = false;
-    bool bChampionTokenAvailable = true;
     FRandomStream DeckRandom;
     FNSPersistentPlayerBoardState Board;
 };
@@ -109,7 +106,6 @@ public:
     // Pontos de integracao das transacoes de carta. Eles mantem a Diretiva
     // no componente estrategico e o tabuleiro persistente como fonte de verdade.
     void ApplyCouncilEffectsToLocalUnit(ANSBoardUnit* Unit, bool bInvading = false);
-    void ApplyCouncilEffectsToLocalField(ANSBoardField* Field);
     void ClearCouncilTargetForLocal(const FGuid& RemovedInstanceId);
     float GetLocalCouncilSellRefundRatio(float DefaultRatio) const;
 
@@ -156,8 +152,7 @@ private:
         int32& OutRefund);
     bool FindBotPlacementCell(const FNSBotBoardState& Bot, const FNSCardDefinition& Card,
         int32& OutRow, int32& OutColumn) const;
-    bool IsBotCellFree(const FNSBotBoardState& Bot, int32 Row, int32 Column,
-        bool bField) const;
+    bool IsBotCellFree(const FNSBotBoardState& Bot, int32 Row, int32 Column) const;
     bool IsBotOwnedWarrior(const FNSBotBoardState& Bot, FName CardId) const;
     float GetBotEffectiveDrawWeight(const FNSBotBoardState& Bot,
         const FNSCardDefinition& Card) const;
@@ -169,7 +164,7 @@ private:
     FNSPersistentPlayerBoardState CaptureLiveLocalBoard() const;
     void DestroyAllLiveBoardActors();
     void InstantiateBoard(const FNSPersistentPlayerBoardState& Board,
-        ENSBoardUnitTeam Team, bool bAsAttacker, bool bIncludeFields);
+        ENSBoardUnitTeam Team, bool bAsAttacker);
     void RestoreLocalBoardFromSnapshot();
     void ResetBoardUnitsForMatch();
     void PrepareBoardUnits();
@@ -211,7 +206,6 @@ private:
     bool bWarCouncilFlowTest = false;
     bool bBoardVisualTest = false;
     bool bDragPreviewTest = false;
-    bool bFieldVisualTest = false;
     bool bCardDragTest = false;
     bool bUnitCombatTest = false;
     bool bBotParityTest = false;

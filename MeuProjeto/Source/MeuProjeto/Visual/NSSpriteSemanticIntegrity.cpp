@@ -16,7 +16,6 @@ namespace NSSpriteSemantic
     constexpr uint8 AlphaThreshold = 16;
     constexpr float BroadAreaRatio = 0.65f;
     constexpr float SameAnimationEquipmentRatio = 0.80f;
-    constexpr float IsolatedComponentRatio = 0.010f;
 
     struct FSourcePixels
     {
@@ -287,35 +286,11 @@ FNSSpriteSemanticIntegrityResult FNSSpriteSemanticIntegrity::Run(
             }
         }
 
-        for (const FNSCardDefinition* Definition : Cards)
-        {
-            if (!Definition || Definition->Type != ENSCardType::Field) continue;
-            ++Result.Fields;
-            const FNSVisualRegion& Region = VisualCatalog->GetFieldVisual(Definition->VisualId);
-            const FSourcePixels* Source = SourceFor(Region.Texture);
-            const FFrameMetrics Frame = Source ? Analyze(*Source, Region) : FFrameMetrics();
-            RuntimeEntries.Add(MakeShared<FJsonValueObject>(MetricsJson(
-                Definition->VisualId.ToString(), TEXT("field"), Frame)));
-            if (Frame.Components.Num() > 1 && Frame.Components[0] > 0)
-            {
-                for (int32 Index = 1; Index < Frame.Components.Num(); ++Index)
-                {
-                    const float Ratio = static_cast<float>(Frame.Components[Index]) /
-                        Frame.Components[0];
-                    if (Ratio >= IsolatedComponentRatio)
-                        AddFinding(Result, FString::Printf(
-                            TEXT("%s componente isolado: ratio=%.3f area=%d"),
-                            *Definition->VisualId.ToString(), Ratio, Frame.Components[Index]),
-                            Definition->VisualId == TEXT("round_table_camelot_banner"));
-                }
-            }
-        }
     }
 
     TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
     Root->SetNumberField(TEXT("unit_identities"), Result.UnitIdentities);
     Root->SetNumberField(TEXT("unit_frames"), Result.UnitFrames);
-    Root->SetNumberField(TEXT("fields"), Result.Fields);
     Root->SetNumberField(TEXT("findings"), Result.Findings);
     Root->SetNumberField(TEXT("blocking_findings"), Result.BlockingFindings);
     Root->SetArrayField(TEXT("runtime_entries"), RuntimeEntries);

@@ -2,9 +2,9 @@
 
 ## Estado vigente após quatro facções
 
-O catálogo ativo possui 44 identidades (40 Guerreiros + 4 soldados-base), 176 PaperSprites, 88 PaperFlipbooks e 16 Campos. Números antigos de 22/88/44 abaixo são históricos.
+O catálogo ativo possui 64 identidades de unidade (60 Guerreiros + 4 soldados-base). Números e atlas de sistemas removidos são históricos e não entram na validação vigente.
 
-O soldado-base Vapor usa `Units_Steam_Animation_StyleLocked_V4.png`, que preserva escudo e chave nos dois frames de Idle e Walk. Os Campos da Távola usam `Fields_RoundTable_StyleLocked_V4.png`; o Estandarte é contínuo e os brilhos separados da Pedra de Excalibur permanecem intencionais.
+O soldado-base Vapor usa `Units_Steam_Animation_StyleLocked_V4.png`, que preserva escudo e chave nos dois frames de Idle e Walk. Todas as novas unidades reutilizam o mesmo contrato de contorno, padding e leitura de silhueta.
 
 A auditoria compara área alfa, bounding box, centroide, componentes, histograma e silhueta espacial, registra SHA-256 e confirma no runtime a cadeia PNG → UTexture2D → FNSVisualRegion → UNSUnitVisualWidget.
 
@@ -31,9 +31,9 @@ Estados: `Idle`, `Walk`, `Attack`, `Hit` e `Death`.
 - Death aplica pose de queda e dissipação.
 - No Combate, a direção segue alvo e depois movimento, com zona morta de 0,015.
 - Ao terminar o Combate, as unidades do jogador voltam obrigatoriamente a olhar para a direita.
-- Somente `CharacterImage` espelha; barras, Campeão, nível e status nunca são invertidos.
+- Somente `CharacterImage` espelha; barras, nível e status nunca são invertidos.
 - Os atlas usam endereçamento `Clamp`, `NoTile` e recorte interno de meio texel para impedir vazamento de pés, armas ou capacetes de células vizinhas.
-- Death não rotaciona mais a imagem para fora do widget: barras, status, Campeão e seleção somem imediatamente; o corpo dissipa por completo em 0,7 s e a UI é restaurada na Preparação.
+- Death não rotaciona mais a imagem para fora do widget: barras, status e seleção somem imediatamente; o corpo dissipa por completo em 0,7 s e a UI é restaurada na Preparação.
 
 ## Assets Paper2D persistentes
 

@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "factions": [
+    {
+      "faction_id": "powerful_family",
+      "required_species": "anthropomorphic_rat",
+      "strict": true,
+      "required_visual_ids": [
+        "unit_powerful_family_base_soldier"
+      ],
+      "design_reference": "A Poderosa Familia e uma faccao de ratos antropomorficos; roupas e armas podem comunicar mafia, mas a silhueta deve continuar inequivocamente murina."
+    }
+  ],
+  "sources": [
+    {
+      "source_id": "powerful_family_rat_roster_stylelocked_v2",
+      "faction_id": "powerful_family",
+      "declared_species": "anthropomorphic_rat",
+      "texture_names": [
+        "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2"
+      ],
+      "visual_ids": [
+        "unit_powerful_family_base_soldier",
+        "powerful_family_don",
+        "powerful_family_bodyguard",
+        "powerful_family_giant",
+        "powerful_family_caporegime",
+        "powerful_family_executor",
+        "powerful_family_alley_brawler",
+        "powerful_family_infiltrator",
+        "powerful_family_shadow_rat",
+        "powerful_family_professional_killer",
+        "powerful_family_medic",
+        "powerful_family_loan_shark",
+        "powerful_family_consigliere",
+        "powerful_family_gunslinger",
+        "powerful_family_shotgunner",
+        "powerful_family_dock_gunner"
+      ]
+    }
+  ]
+}

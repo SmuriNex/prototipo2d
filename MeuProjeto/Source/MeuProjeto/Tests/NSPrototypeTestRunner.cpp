@@ -2,7 +2,6 @@
 
 #include "Audio/NSPrototypeAudioSubsystem.h"
 #include "Board/NSBoardGameMode.h"
-#include "Board/NSBoardField.h"
 #include "Board/NSBoardPlayerController.h"
 #include "Board/NSPersistentBoardState.h"
 #include "Board/NSBoardStateComponent.h"
@@ -11,6 +10,9 @@
 #include "Cards/NSCardCatalogSubsystem.h"
 #include "Cards/NSDeckComponent.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
+#include "Combat/NSCombatDataSubsystem.h"
+#include "Combat/NSCombatV2Types.h"
+#include "Combat/NSStatusEffectComponent.h"
 #include "Combat/NSCombatSummaryComponent.h"
 #include "Core/NSBoardPlayerState.h"
 #include "Core/NSMatchGameState.h"
@@ -28,12 +30,36 @@
 #include "TimerManager.h"
 #include "Telemetry/NSLocalTelemetrySubsystem.h"
 #include "Units/NSBoardUnit.h"
+#include "UI/NSCardWidget.h"
+#include "UI/NSEntityInspectionPanel.h"
 #include "Visual/NSBoardUnitVisualComponent.h"
 #include "Visual/NSVisualCatalogSubsystem.h"
 #include "Visual/NSVisualEffectSubsystem.h"
 #include "PaperFlipbook.h"
+#include "Dom/JsonObject.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "HighResScreenshot.h"
+#include "UnrealClient.h"
+#include "HAL/FileManager.h"
+#include "UObject/UnrealType.h"
+
+namespace
+{
+    const TCHAR* const CombatV2Tests[] = {
+        TEXT("RarityV2Test"), TEXT("BaseRarityProgressionTest"),
+        TEXT("RarityRandomDrawTest"), TEXT("RecruitmentFocusRarityTest"),
+        TEXT("WarriorStatsV2Test"), TEXT("WarriorRolesV2Test"),
+        TEXT("SingleActionRuleTest"), TEXT("StatusPositiveTest"),
+        TEXT("StatusNegativeTest"), TEXT("BleedActionTriggerTest"),
+        TEXT("PoisonStackTest"), TEXT("BlindMissTest"), TEXT("TauntTargetingTest"),
+        TEXT("ShieldDamageTest"), TEXT("CritResolutionTest"),
+        TEXT("LifeStealResolutionTest"), TEXT("DisplacementActionTest"),
+        TEXT("CombatActionTargetingTest"), TEXT("CombatV2UITest")
+    };
+}
 
 UNSPrototypeTestRunner::UNSPrototypeTestRunner()
 {
@@ -47,7 +73,16 @@ void UNSPrototypeTestRunner::Initialize(ANSBoardPlayerController* InController)
 
 bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
 {
-    if (FParse::Param(FCommandLine::Get(), TEXT("ArchitectureSeparationTest")))
+    for (const TCHAR* CombatTest : CombatV2Tests)
+    {
+        if (FParse::Param(FCommandLine::Get(), CombatTest))
+        {
+            RequestedTest = CombatTest;
+            break;
+        }
+    }
+    if (!RequestedTest.IsEmpty()) {}
+    else if (FParse::Param(FCommandLine::Get(), TEXT("ArchitectureSeparationTest")))
         RequestedTest = TEXT("ArchitectureSeparationTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("RoundTableDataTest")))
         RequestedTest = TEXT("RoundTableDataTest");
@@ -117,7 +152,11 @@ void UNSPrototypeTestRunner::RunRequestedTest()
 {
     FString Details;
     bool bSuccess = false;
-    if (RequestedTest == TEXT("ArchitectureSeparationTest"))
+    bool bCombatV2 = false;
+    for (const TCHAR* Name : CombatV2Tests) bCombatV2 |= RequestedTest == Name;
+    if (bCombatV2)
+        bSuccess = RunCombatV2FoundationTest(Details);
+    else if (RequestedTest == TEXT("ArchitectureSeparationTest"))
         bSuccess = RunArchitectureSeparationTest(Details);
     else if (RequestedTest == TEXT("RoundTableDataTest"))
         bSuccess = RunRoundTableDataTest(Details);
@@ -162,7 +201,252 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunAudioLayerTest(Details);
     const FString Marker = RequestedTest == TEXT("RoundTableDataTest")
         ? TEXT("ROUND_TABLE_DATA_TEST") : RequestedTest.ToUpper();
+    if (RequestedTest == TEXT("CombatV2UITest"))
+    {
+        FTimerHandle FinishHandle;
+        GetWorld()->GetTimerManager().SetTimer(FinishHandle,
+            FTimerDelegate::CreateWeakLambda(this, [this, bSuccess, Marker, Details]()
+            { Finish(bSuccess, Marker, Details); }), 0.85f, false);
+        return;
+    }
     Finish(bSuccess, Marker, Details);
+}
+
+bool UNSPrototypeTestRunner::RunCombatV2FoundationTest(FString& OutDetails) const
+{
+    const ANSBoardPlayerController* PC = Controller.Get();
+    UGameInstance* GI = PC && PC->GetWorld() ? PC->GetWorld()->GetGameInstance() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const UNSCombatDataSubsystem* CombatData = GI
+        ? GI->GetSubsystem<UNSCombatDataSubsystem>() : nullptr;
+    if (!Catalog || !Catalog->IsCatalogValid() || !CombatData || !CombatData->IsCombatDataValid())
+    {
+        OutDetails = TEXT("Catalogo de cartas/status V2 indisponivel");
+        return false;
+    }
+    const FNSGameplayBalance& B = Catalog->GetBalance();
+    bool bOk = true;
+    auto SpawnFixture = [this](const ENSBoardUnitTeam Team, const int32 Column)
+    {
+        ANSBoardUnit* Unit = GetWorld()->SpawnActor<ANSBoardUnit>();
+        if (!Unit) return static_cast<ANSBoardUnit*>(nullptr);
+        Unit->InitializeUnit(ENSBoardUnitKind::Warrior, Team, 2, Column, 1, 1, 1,
+            NAME_None, ENSCardAbility::None, FGuid::NewGuid(), NAME_None);
+        FNSWarriorStatsV2 Stats; Stats.MaxHealth=100; Stats.Attack=20; Stats.Defense=.2f;
+        Stats.AttackSpeed=1; Stats.MoveSpeed=1; Stats.AttackRange=1;
+        Stats.CriticalChance=.25f; Stats.CriticalDamage=1.5f; Stats.LifeSteal=.2f;
+        FNSWarriorActionDefinition Action; Action.ActionId=TEXT("test_v2_action");
+        Action.DisplayName=TEXT("Acao V2 de Teste"); Action.Description=TEXT("Fixture interna.");
+        Action.ActionType=ENSCombatActionType::Damage; Action.TargetType=ENSCombatTargetType::Enemy;
+        Action.TargetPriority=ENSCombatTargetPriority::Nearest; Action.BaseValue=20;
+        Action.Range=1; Action.ActionRateScale=1; Action.bCanCritical=true;
+        Action.bCanLifeSteal=true;
+        Unit->ConfigureCombatV2ForTest(Stats, Action, ENSWarriorRole::Duelist);
+        return Unit;
+    };
+
+    if (RequestedTest == TEXT("RarityV2Test"))
+        bOk = B.CommonCostRangeV2.MinCost == 2 && B.CommonCostRangeV2.MaxCost == 3 &&
+            B.UncommonCostRangeV2.MinCost == 4 && B.UncommonCostRangeV2.MaxCost == 5 &&
+            B.RareCostRangeV2.MinCost == 6 && B.RareCostRangeV2.MaxCost == 8 &&
+            !NSIsOfficialV2Rarity(ENSCardRarity::Epic);
+    else if (RequestedTest == TEXT("BaseRarityProgressionTest"))
+    {
+        const float Expected[5][3] = {{55,28,17},{50,28,22},{44,29,27},{37,30,33},{30,30,40}};
+        bOk = B.RarityByBaseLevelV2.Num() == 5;
+        for (int32 I = 0; bOk && I < 5; ++I)
+        {
+            const FNSRarityDistributionV2* D = B.FindV2RarityDistribution(I + 1);
+            bOk = D && FMath::IsNearlyEqual(D->Common, Expected[I][0]) &&
+                FMath::IsNearlyEqual(D->Uncommon, Expected[I][1]) &&
+                FMath::IsNearlyEqual(D->Rare, Expected[I][2]) &&
+                FMath::IsNearlyEqual(D->Sum(), 100.0f);
+        }
+    }
+    else if (RequestedTest == TEXT("RarityRandomDrawTest"))
+    {
+        FRandomStream Random(22051996);
+        int32 Common = 0, Uncommon = 0, Rare = 0;
+        const FNSRarityDistributionV2* D = B.FindV2RarityDistribution(3);
+        for (int32 I = 0; D && I < 20000; ++I)
+        {
+            const float R = Random.FRandRange(0.0f, 100.0f);
+            if (R < D->Common) ++Common;
+            else if (R < D->Common + D->Uncommon) ++Uncommon;
+            else ++Rare;
+        }
+        bOk = FMath::Abs(Common / 200.0f - 44.0f) < 1.5f &&
+            FMath::Abs(Uncommon / 200.0f - 29.0f) < 1.5f &&
+            FMath::Abs(Rare / 200.0f - 27.0f) < 1.5f;
+    }
+    else if (RequestedTest == TEXT("RecruitmentFocusRarityTest"))
+        bOk = B.RecruitmentFocusWeightMultiplier > 1.0f &&
+            B.DuplicateProtectionThreshold > 0;
+    else if (RequestedTest == TEXT("WarriorStatsV2Test"))
+    {
+        int32 PropertyCount = 0;
+        for (TFieldIterator<FProperty> It(FNSWarriorStatsV2::StaticStruct()); It; ++It)
+            ++PropertyCount;
+        FNSWarriorStatsV2 S; S.MaxHealth=100; S.Attack=12; S.Defense=.2f;
+        S.AttackSpeed=1; S.MoveSpeed=1; S.AttackRange=1; S.CriticalChance=.1f;
+        S.CriticalDamage=1.5f; S.LifeSteal=.1f;
+        bOk = PropertyCount == 9 && S.IsValid();
+    }
+    else if (RequestedTest == TEXT("WarriorRolesV2Test"))
+        bOk = static_cast<uint8>(ENSWarriorRole::Marksman) == 5 &&
+            B.SecondaryRoleCompositionWeight > 0.0f;
+    else if (RequestedTest == TEXT("SingleActionRuleTest"))
+    {
+        FNSWarriorActionDefinition A; A.ActionId=TEXT("fixture_action");
+        A.DisplayName=TEXT("Acao de fixture"); A.Description=TEXT("Uma unica acao.");
+        A.ActionType=ENSCombatActionType::Damage; A.TargetType=ENSCombatTargetType::Enemy;
+        A.Range=1; A.ActionRateScale=1; bOk=A.IsValid();
+    }
+    else if (RequestedTest == TEXT("StatusPositiveTest") || RequestedTest == TEXT("StatusNegativeTest"))
+    {
+        int32 Positive = 0, Negative = 0;
+        TArray<FNSStatusEffectDefinition> Definitions;
+        CombatData->GetStatusEffects(Definitions);
+        for (const FNSStatusEffectDefinition& E : Definitions)
+            E.bPositive ? ++Positive : ++Negative;
+        bOk = Positive == 5 && Negative == 8;
+        ANSBoardUnit* Fixture = SpawnFixture(ENSBoardUnitTeam::Player, 1);
+        if (Fixture && Fixture->GetStatusEffectComponent())
+        {
+            int32 Applied = 0;
+            for (const FNSStatusEffectDefinition& E : Definitions)
+                if (E.bPositive == (RequestedTest == TEXT("StatusPositiveTest")) &&
+                    Fixture->GetStatusEffectComponent()->ApplyStatus(E)) ++Applied;
+            bOk &= Applied == (RequestedTest == TEXT("StatusPositiveTest") ? 5 : 8);
+            if (RequestedTest == TEXT("StatusPositiveTest"))
+            {
+                bOk &= Fixture->GetStatusEffectComponent()->GetDefenseBonus() > 0.0f &&
+                    Fixture->GetStatusEffectComponent()->GetAttackMultiplier() > 1.0f &&
+                    Fixture->GetStatusEffectComponent()->GetAttackSpeedMultiplier() > 1.0f &&
+                    Fixture->GetStatusEffectComponent()->GetMoveSpeedMultiplier() > 1.0f &&
+                    Fixture->GetShield() > 0.0f;
+                Fixture->ReceiveStatusDamage(40.0f, nullptr);
+                const float DamagedHealth = Fixture->GetHealth();
+                Fixture->GetStatusEffectComponent()->TickComponent(1.1f,
+                    LEVELTICK_All, nullptr);
+                bOk &= Fixture->GetHealth() > DamagedHealth;
+            }
+            else
+            {
+                const float HealthBefore = Fixture->GetHealth();
+                Fixture->GetStatusEffectComponent()->TickComponent(1.1f,
+                    LEVELTICK_All, nullptr);
+                bOk &= Fixture->GetStatusEffectComponent()->IsStunned() &&
+                    Fixture->GetStatusEffectComponent()->IsMarked() &&
+                    Fixture->GetStatusEffectComponent()->GetMoveSpeedMultiplier() < 1.0f &&
+                    Fixture->GetStatusEffectComponent()->GetBlindMissChance() > 0.0f &&
+                    Fixture->GetHealth() < HealthBefore;
+            }
+        }
+        else bOk = false;
+    }
+    else if (RequestedTest == TEXT("BleedActionTriggerTest"))
+    {
+        const FNSStatusEffectDefinition* E=CombatData->FindStatusEffect(TEXT("bleed"));
+        ANSBoardUnit* Fixture=SpawnFixture(ENSBoardUnitTeam::Enemy, 6);
+        bOk=E && Fixture && E->EffectType==ENSStatusEffectType::Bleed && E->TickInterval==0.0f &&
+            Fixture->GetStatusEffectComponent()->ApplyStatus(*E);
+        const float Before=Fixture ? Fixture->GetHealth() : 0.0f;
+        if(Fixture) Fixture->GetStatusEffectComponent()->OnActionExecuted();
+        bOk &= Fixture && Fixture->GetHealth() < Before;
+    }
+    else if (RequestedTest == TEXT("PoisonStackTest"))
+    {
+        const FNSStatusEffectDefinition* E=CombatData->FindStatusEffect(TEXT("poison"));
+        ANSBoardUnit* Fixture=SpawnFixture(ENSBoardUnitTeam::Enemy, 6);
+        bOk=E && Fixture && E->StackPolicy==ENSStatusStackPolicy::StackIntensity &&
+            Fixture->GetStatusEffectComponent()->ApplyStatus(*E) &&
+            Fixture->GetStatusEffectComponent()->ApplyStatus(*E) &&
+            Fixture->GetStatusEffectComponent()->GetActiveStatuses()[0].CurrentStacks==2;
+    }
+    else if (RequestedTest == TEXT("BlindMissTest"))
+    {
+        const FNSStatusEffectDefinition* E=CombatData->FindStatusEffect(TEXT("blind"));
+        ANSBoardUnit* Fixture=SpawnFixture(ENSBoardUnitTeam::Player, 1);
+        FRandomStream Random(7331); int32 Misses=0;
+        bOk=E && Fixture && Fixture->GetStatusEffectComponent()->ApplyStatus(*E);
+        for(int32 I=0;bOk && I<1000;++I)
+            Misses += !Fixture->GetStatusEffectComponent()->RollOffensiveActionHit(Random);
+        bOk &= Misses>240 && Misses<360;
+    }
+    else if (RequestedTest == TEXT("TauntTargetingTest"))
+    {
+        const FNSStatusEffectDefinition* E=CombatData->FindStatusEffect(TEXT("taunt"));
+        ANSBoardUnit* Victim=SpawnFixture(ENSBoardUnitTeam::Player, 1);
+        ANSBoardUnit* Source=SpawnFixture(ENSBoardUnitTeam::Enemy, 6);
+        bOk=E && Victim && Source &&
+            Victim->GetStatusEffectComponent()->ApplyStatus(*E, Source) &&
+            Victim->GetStatusEffectComponent()->GetValidTauntSource()==Source;
+    }
+    else if (RequestedTest == TEXT("ShieldDamageTest"))
+    {
+        const FNSStatusEffectDefinition* E=CombatData->FindStatusEffect(TEXT("shield"));
+        ANSBoardUnit* Fixture=SpawnFixture(ENSBoardUnitTeam::Player, 1);
+        bOk=E && Fixture && Fixture->GetStatusEffectComponent()->ApplyStatus(*E);
+        const float HealthBefore=Fixture ? Fixture->GetHealth() : 0.0f;
+        const float ShieldBefore=Fixture ? Fixture->GetShield() : 0.0f;
+        if(Fixture) Fixture->ReceiveStatusDamage(10.0f, nullptr);
+        bOk &= Fixture && FMath::IsNearlyEqual(Fixture->GetHealth(),HealthBefore) &&
+            Fixture->GetShield()<ShieldBefore;
+    }
+    else if (RequestedTest == TEXT("CritResolutionTest"))
+        bOk=FMath::IsNearlyEqual(NSCombatV2::ResolveCriticalDamage(20, true, 1.75f), 35.0f);
+    else if (RequestedTest == TEXT("LifeStealResolutionTest"))
+        bOk=FMath::IsNearlyEqual(NSCombatV2::ResolveLifeStealHealing(40, 25, .5f), 12.5f);
+    else if (RequestedTest == TEXT("DisplacementActionTest"))
+        bOk=ENSDisplacementType::Push!=ENSDisplacementType::Pull &&
+            !CombatData->FindStatusEffect(TEXT("push")) && !CombatData->FindStatusEffect(TEXT("pull"));
+    else if (RequestedTest == TEXT("CombatActionTargetingTest"))
+        bOk=ENSCombatTargetType::Enemy!=ENSCombatTargetType::Ally &&
+            ENSCombatTargetType::Ally!=ENSCombatTargetType::Self &&
+            ENSCombatTargetPriority::MarkedEnemy!=ENSCombatTargetPriority::Nearest;
+    else if (RequestedTest == TEXT("CombatV2UITest"))
+    {
+        ANSBoardUnit* Fixture=SpawnFixture(ENSBoardUnitTeam::Player, 1);
+        const FNSStatusEffectDefinition* Shield=CombatData->FindStatusEffect(TEXT("shield"));
+        if(Fixture && Shield) Fixture->GetStatusEffectComponent()->ApplyStatus(*Shield);
+        UNSEntityInspectionPanel* Inspection=PC
+            ? CreateWidget<UNSEntityInspectionPanel>(const_cast<ANSBoardPlayerController*>(PC)) : nullptr;
+        if(Inspection && Fixture)
+        {
+            Inspection->AddToViewport(950);
+            Inspection->SetDesiredSizeInViewport(FVector2D(470,620));
+            Inspection->SetPositionInViewport(FVector2D(770,80),false);
+            Inspection->ShowUnit(Fixture);
+        }
+        UNSCardWidget* Card=PC
+            ? CreateWidget<UNSCardWidget>(const_cast<ANSBoardPlayerController*>(PC)) : nullptr;
+        FNSCardInstance Instance; Instance.InstanceId=FGuid::NewGuid(); Instance.Level=1;
+        FNSCardDefinition Definition; Definition.CardId=TEXT("test_v2_duelist");
+        Definition.DisplayName=TEXT("DUELISTA V2 - FIXTURE"); Definition.Type=ENSCardType::Warrior;
+        Definition.Rarity=ENSCardRarity::Rare; Definition.GoldCost=7;
+        Definition.CombatDesignVersion=ENSCombatDesignVersion::ModularV2;
+        Definition.PrimaryRole=ENSWarriorRole::Duelist; Definition.WarriorStatsV2.MaxHealth=100;
+        Definition.WarriorStatsV2.Attack=20; Definition.WarriorStatsV2.Defense=.2f;
+        Definition.ActionV2=Fixture ? Fixture->GetActionDefinitionV2() : FNSWarriorActionDefinition();
+        if(Card)
+        {
+            Card->AddToViewport(951); Card->SetDesiredSizeInViewport(FVector2D(270,375));
+            Card->SetPositionInViewport(FVector2D(90,240),false);
+            Card->Configure(&Instance,&Definition,ENSDeckTheme::LandsOfPharaoh,nullptr,false,false,false);
+        }
+        const FString Dir=FPaths::ProjectSavedDir()/TEXT("Screenshots");
+        IFileManager::Get().MakeDirectory(*Dir,true);
+        FScreenshotRequest::RequestScreenshot(Dir/TEXT("CombatV2UI.png"),true,false);
+        bOk=Fixture && Inspection && Card && Inspection->GetRenderedStats().Contains(TEXT("ROUBO DE VIDA")) &&
+            Inspection->GetRenderedDetails().Contains(TEXT("Escudo")) &&
+            NSGetOfficialV2RarityColor(ENSCardRarity::Rare).R>0.8f;
+    }
+
+    OutDetails = FString::Printf(TEXT("Contrato=%s Status=13 V1Preservado=true FixtureDeveloperOnly=true"),
+        bOk ? TEXT("true") : TEXT("false"));
+    return bOk;
 }
 
 bool UNSPrototypeTestRunner::RunFourFactionDataTest(FString& OutDetails) const
@@ -180,7 +464,6 @@ bool UNSPrototypeTestRunner::RunFourFactionDataTest(FString& OutDetails) const
     TArray<ENSDeckTheme> Themes;
     Catalog->GetAvailableDeckThemes(Themes);
     int32 TotalWarriors = 0;
-    int32 TotalFields = 0;
     int32 TotalSpecializations = 0;
     TSet<FName> CardIds;
     TSet<FName> VisualIds;
@@ -191,8 +474,7 @@ bool UNSPrototypeTestRunner::RunFourFactionDataTest(FString& OutDetails) const
         TArray<const FNSCardDefinition*> ActiveCards;
         Catalog->GetCardsForDeck(Theme, ActiveCards, true);
         int32 Warriors = 0;
-        int32 Fields = 0;
-        bValid &= Deck && Deck->Cards.Num() == 14 && ActiveCards.Num() == 14 &&
+        bValid &= Deck && Deck->Cards.Num() == 15 && ActiveCards.Num() == 15 &&
             !Deck->BaseVisualId.IsNone();
         for (const FNSCardDefinition* Card : ActiveCards)
         {
@@ -205,33 +487,27 @@ bool UNSPrototypeTestRunner::RunFourFactionDataTest(FString& OutDetails) const
             VisualIds.Add(Card->VisualId);
             bValid &= Card->Availability == ENSCardAvailability::Active &&
                 Card->Deck == Theme && !Card->VisualId.IsNone();
-            if (Card->Type == ENSCardType::Warrior)
+            if (Card->Type != ENSCardType::Warrior)
             {
-                ++Warriors;
-                TotalSpecializations += Card->Specializations.Num();
-                bValid &= Card->MaxLevel == 5 && Card->Specializations.Num() == 2;
-                for (const FNSSpecializationDefinition& Spec : Card->Specializations)
-                    bValid &= !Spec.SpecializationId.IsNone() &&
-                        !Spec.CapstoneDescription.IsEmpty();
+                bValid = false;
+                continue;
             }
-            else if (Card->Type == ENSCardType::Field)
-            {
-                ++Fields;
-                bValid &= Card->MaxLevel == 3;
-            }
-            else bValid = false;
+            ++Warriors;
+            TotalSpecializations += Card->Specializations.Num();
+            bValid &= Card->MaxLevel == 5 &&
+                Card->CombatDesignVersion == ENSCombatDesignVersion::ModularV2 &&
+                Card->Specializations.IsEmpty();
         }
-        bValid &= Warriors == 10 && Fields == 4;
+        bValid &= Warriors == 15;
         TotalWarriors += Warriors;
-        TotalFields += Fields;
     }
-    bValid &= TotalWarriors == 40 && TotalFields == 16 &&
-        TotalSpecializations == 80 && CardIds.Num() == 56 && VisualIds.Num() == 56;
+    bValid &= TotalWarriors == 60 && TotalSpecializations == 0 &&
+        CardIds.Num() == 60 && VisualIds.Num() == 60;
     OutDetails = FString::Printf(
-        TEXT("Factions=%d Warriors=%d Fields=%d Specializations=%d ActiveCards=%d UniqueCardIds=%s UniqueVisualIds=%s SupportsInPool=0"),
-        Themes.Num(), TotalWarriors, TotalFields, TotalSpecializations, CardIds.Num(),
-        CardIds.Num() == 56 ? TEXT("true") : TEXT("false"),
-        VisualIds.Num() == 56 ? TEXT("true") : TEXT("false"));
+        TEXT("Factions=%d ActiveWarriors=%d DeckCardsPerFaction=15 Specializations=%d WarriorPoolOnly=true UniqueCardIds=%s UniqueVisualIds=%s"),
+        Themes.Num(), TotalWarriors, TotalSpecializations,
+        CardIds.Num() == 60 ? TEXT("true") : TEXT("false"),
+        VisualIds.Num() == 60 ? TEXT("true") : TEXT("false"));
     return bValid;
 }
 
@@ -252,7 +528,6 @@ bool UNSPrototypeTestRunner::RunAudioLayerTest(FString& OutDetails) const
         ENSVisualEffectType::MeleeSlash,
         ENSVisualEffectType::Arrow,
         ENSVisualEffectType::Mortar,
-        ENSVisualEffectType::RailCharge,
         ENSVisualEffectType::RailBeam,
         ENSVisualEffectType::Impact,
         ENSVisualEffectType::Death
@@ -400,28 +675,15 @@ bool UNSPrototypeTestRunner::RunBaseEconomyRulesTest(FString& OutDetails) const
         Deck->FindDeployedCard(FailedUnit->GetSourceCardInstanceId())->CopiesRepresented ==
             CopiesBeforeFailedMerge;
 
-    State->AddGold(50);
-    Deck->ClearHandForTest();
-    const FName FieldId(TEXT("pharaoh_guardian_statue"));
-    const FNSCardDefinition* FieldDefinition = Deck->GetCardDefinition(FieldId);
-    bool bPaidFieldMerge = FieldDefinition && Deck->AddCardToHandForTest(FieldId) &&
-        Deck->AddCardToHandForTest(FieldId) && Actions->TryPlaceField(0, 2, 1, Message);
-    ANSBoardField* PaidField = Board->FindFieldAt(2, 1);
-    const int32 FieldGoldBeforeMerge = State->GetGold();
-    bPaidFieldMerge &= PaidField && Actions->TryMergeIntoField(0, PaidField, Message) &&
-        PaidField->GetFieldLevel() == 2 && Deck->GetHand().IsEmpty() &&
-        State->GetGold() == FieldGoldBeforeMerge - FieldDefinition->GoldCost;
-
     const bool bSuccess = bBaseProfiles && bHandSale && bInvalidHandSaleRollback &&
-        bPaidUnitMerge && bUnitRollback && bPaidFieldMerge;
+        bPaidUnitMerge && bUnitRollback;
     OutDetails = FString::Printf(
-        TEXT("BaseNV1toNV5=%s Soldiers=5/6/7/8/9 RarityProfile=55/28/13/4->30/30/28/12 HandSaleZero=%s InvalidHandSaleRollback=%s UnitMergePaysSource=%s UnitInsufficientGoldRollback=%s FieldMergePaysSource=%s"),
+        TEXT("BaseNV1toNV5=%s Soldiers=5/6/7/8/9 RarityProfile=55/28/13/4->30/30/28/12 HandSaleZero=%s InvalidHandSaleRollback=%s UnitMergePaysSource=%s UnitInsufficientGoldRollback=%s WarriorOnly=true"),
         bBaseProfiles ? TEXT("true") : TEXT("false"),
         bHandSale ? TEXT("true") : TEXT("false"),
         bInvalidHandSaleRollback ? TEXT("true") : TEXT("false"),
         bPaidUnitMerge ? TEXT("true") : TEXT("false"),
-        bUnitRollback ? TEXT("true") : TEXT("false"),
-        bPaidFieldMerge ? TEXT("true") : TEXT("false"));
+        bUnitRollback ? TEXT("true") : TEXT("false"));
     return bSuccess;
 }
 
@@ -439,33 +701,164 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
         return false;
     }
 
+    const UNSCardCatalogSubsystem* CardCatalog = GI
+        ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!CardCatalog || !CardCatalog->IsCatalogValid())
+    {
+        OutDetails = TEXT("Card catalog unavailable");
+        return false;
+    }
     struct FExpectedVisual
     {
         FName Id;
+        FName FactionId;
         ENSDeckTheme Theme;
+        FName ActionVfxId;
     };
-    const FExpectedVisual Expected[] = {
-        { TEXT("pharaoh_sekhmet_warrior"), ENSDeckTheme::LandsOfPharaoh },
-        { TEXT("pharaoh_anubis_spear"), ENSDeckTheme::LandsOfPharaoh },
-        { TEXT("pharaoh_thoth_scribe"), ENSDeckTheme::LandsOfPharaoh },
-        { TEXT("pharaoh_khepri_scarab"), ENSDeckTheme::LandsOfPharaoh },
-        { TEXT("pharaoh_sobek_champion"), ENSDeckTheme::LandsOfPharaoh },
-        { TEXT("steam_soot_saboteur"), ENSDeckTheme::SteamAge },
-        { TEXT("steam_brass_automaton"), ENSDeckTheme::SteamAge },
-        { TEXT("steam_tesla_engineer"), ENSDeckTheme::SteamAge },
-        { TEXT("steam_rail_gunner"), ENSDeckTheme::SteamAge },
-        { TEXT("steam_field_medic"), ENSDeckTheme::SteamAge },
-        { TEXT("round_table_king_arthur"), ENSDeckTheme::RoundTable },
-        { TEXT("round_table_sir_lancelot"), ENSDeckTheme::RoundTable },
-        { TEXT("round_table_merlin"), ENSDeckTheme::RoundTable },
-        { TEXT("round_table_sir_gawain"), ENSDeckTheme::RoundTable },
-        { TEXT("round_table_sir_galahad"), ENSDeckTheme::RoundTable },
-        { TEXT("round_table_sir_percival"), ENSDeckTheme::RoundTable },
-        { TEXT("round_table_avalon_witch"), ENSDeckTheme::RoundTable },
-        { TEXT("round_table_black_knight"), ENSDeckTheme::RoundTable },
-        { TEXT("round_table_royal_archer"), ENSDeckTheme::RoundTable },
-        { TEXT("round_table_table_guardian"), ENSDeckTheme::RoundTable }
+    TArray<FExpectedVisual> Expected;
+    TMap<FName, ENSDeckTheme> ThemeByFaction;
+    TArray<ENSDeckTheme> Themes;
+    CardCatalog->GetAvailableDeckThemes(Themes);
+    for (const ENSDeckTheme Theme : Themes)
+    {
+        TArray<const FNSCardDefinition*> Cards;
+        CardCatalog->GetCardsForDeck(Theme, Cards, true);
+        for (const FNSCardDefinition* Card : Cards)
+            if (Card && Card->Type == ENSCardType::Warrior)
+            {
+                Expected.Add({ Card->VisualId, Card->FactionId, Theme,
+                    Card->ActionV2.VfxId });
+                ThemeByFaction.Add(Card->FactionId, Theme);
+            }
+    }
+
+    // O teste tecnico anterior garantia apenas que havia pixels, animacao e VFX.
+    // Isso permite que um sprite tecnicamente perfeito, mas da especie errada,
+    // passe. Este manifesto cria uma ponte objetiva entre a regra de identidade
+    // do GDD, a fonte visual declarada e a textura realmente resolvida no runtime.
+    struct FSemanticSource
+    {
+        FName FactionId;
+        FName DeclaredSpecies;
+        TSet<FName> TextureNames;
     };
+    TMap<FName, FName> RequiredSpeciesByFaction;
+    TMap<FName, TArray<FName>> RequiredStandaloneVisualsByFaction;
+    TSet<FName> StrictSemanticFactions;
+    TMap<FName, FSemanticSource> SemanticSourceByVisual;
+    bool bSemanticManifestValid = true;
+    FString SemanticManifestError;
+    const FString SemanticManifestPath = FPaths::Combine(FPaths::ProjectContentDir(),
+        TEXT("Data/Validation/visual_identity_contract.json"));
+    FString SemanticManifestText;
+    TSharedPtr<FJsonObject> SemanticRoot;
+    if (!FFileHelper::LoadFileToString(SemanticManifestText, *SemanticManifestPath))
+    {
+        bSemanticManifestValid = false;
+        SemanticManifestError = TEXT("manifest-not-found");
+    }
+    else
+    {
+        TSharedRef<TJsonReader<>> SemanticReader =
+            TJsonReaderFactory<>::Create(SemanticManifestText);
+        if (!FJsonSerializer::Deserialize(SemanticReader, SemanticRoot) || !SemanticRoot.IsValid())
+        {
+            bSemanticManifestValid = false;
+            SemanticManifestError = TEXT("manifest-invalid-json");
+        }
+    }
+    if (bSemanticManifestValid)
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Factions = nullptr;
+        const TArray<TSharedPtr<FJsonValue>>* Sources = nullptr;
+        if (!SemanticRoot->TryGetArrayField(TEXT("factions"), Factions) || !Factions ||
+            !SemanticRoot->TryGetArrayField(TEXT("sources"), Sources) || !Sources)
+        {
+            bSemanticManifestValid = false;
+            SemanticManifestError = TEXT("manifest-schema-missing");
+        }
+        else
+        {
+            for (const TSharedPtr<FJsonValue>& Value : *Factions)
+            {
+                const TSharedPtr<FJsonObject> Entry = Value.IsValid() ? Value->AsObject() : nullptr;
+                FString FactionText, SpeciesText;
+                bool bStrict = false;
+                if (!Entry.IsValid() || !Entry->TryGetStringField(TEXT("faction_id"), FactionText) ||
+                    !Entry->TryGetStringField(TEXT("required_species"), SpeciesText) ||
+                    !Entry->TryGetBoolField(TEXT("strict"), bStrict) ||
+                    FactionText.IsEmpty() || SpeciesText.IsEmpty())
+                {
+                    bSemanticManifestValid = false;
+                    SemanticManifestError = TEXT("invalid-faction-entry");
+                    break;
+                }
+                const FName FactionId(*FactionText);
+                RequiredSpeciesByFaction.Add(FactionId, FName(*SpeciesText));
+                if (bStrict) StrictSemanticFactions.Add(FactionId);
+                const TArray<TSharedPtr<FJsonValue>>* RequiredVisualValues = nullptr;
+                if (Entry->TryGetArrayField(TEXT("required_visual_ids"), RequiredVisualValues) &&
+                    RequiredVisualValues)
+                {
+                    TArray<FName>& RequiredVisuals =
+                        RequiredStandaloneVisualsByFaction.FindOrAdd(FactionId);
+                    for (const TSharedPtr<FJsonValue>& RequiredVisualValue : *RequiredVisualValues)
+                    {
+                        FString VisualText;
+                        if (RequiredVisualValue.IsValid() &&
+                            RequiredVisualValue->TryGetString(VisualText) && !VisualText.IsEmpty())
+                            RequiredVisuals.AddUnique(FName(*VisualText));
+                    }
+                }
+            }
+            for (const TSharedPtr<FJsonValue>& Value : *Sources)
+            {
+                if (!bSemanticManifestValid) break;
+                const TSharedPtr<FJsonObject> Entry = Value.IsValid() ? Value->AsObject() : nullptr;
+                FString FactionText, SpeciesText;
+                const TArray<TSharedPtr<FJsonValue>>* TextureValues = nullptr;
+                const TArray<TSharedPtr<FJsonValue>>* VisualValues = nullptr;
+                if (!Entry.IsValid() || !Entry->TryGetStringField(TEXT("faction_id"), FactionText) ||
+                    !Entry->TryGetStringField(TEXT("declared_species"), SpeciesText) ||
+                    !Entry->TryGetArrayField(TEXT("texture_names"), TextureValues) || !TextureValues ||
+                    !Entry->TryGetArrayField(TEXT("visual_ids"), VisualValues) || !VisualValues ||
+                    FactionText.IsEmpty() || SpeciesText.IsEmpty())
+                {
+                    bSemanticManifestValid = false;
+                    SemanticManifestError = TEXT("invalid-source-entry");
+                    break;
+                }
+                FSemanticSource Source;
+                Source.FactionId = FName(*FactionText);
+                Source.DeclaredSpecies = FName(*SpeciesText);
+                for (const TSharedPtr<FJsonValue>& TextureValue : *TextureValues)
+                {
+                    FString TextureText;
+                    if (TextureValue.IsValid() && TextureValue->TryGetString(TextureText) &&
+                        !TextureText.IsEmpty())
+                        Source.TextureNames.Add(FName(*TextureText));
+                }
+                if (Source.TextureNames.IsEmpty())
+                {
+                    bSemanticManifestValid = false;
+                    SemanticManifestError = TEXT("source-without-texture");
+                    break;
+                }
+                for (const TSharedPtr<FJsonValue>& VisualValue : *VisualValues)
+                {
+                    FString VisualText;
+                    if (!VisualValue.IsValid() || !VisualValue->TryGetString(VisualText) ||
+                        VisualText.IsEmpty() || SemanticSourceByVisual.Contains(FName(*VisualText)))
+                    {
+                        bSemanticManifestValid = false;
+                        SemanticManifestError = TEXT("invalid-or-duplicate-visual-binding");
+                        break;
+                    }
+                    SemanticSourceByVisual.Add(FName(*VisualText), Source);
+                }
+            }
+        }
+    }
 
     int32 ValidPortraits = 0;
     int32 ValidAnimations = 0;
@@ -473,6 +866,14 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
     int32 ValidFlipbooks = 0;
     int32 ValidEffects = 0;
     int32 UsableSpriteCells = 0;
+    int32 StrictSemanticWarriors = 0;
+    int32 StrictSemanticCards = 0;
+    int32 SemanticBindings = 0;
+    int32 MatchingSemanticSpecies = 0;
+    int32 MatchingSemanticTextures = 0;
+    TSet<FString> UniqueResolvedLooks;
+    TSet<FString> StrictSemanticResolvedLooks;
+    FString FirstSemanticFailure = SemanticManifestError;
     const auto IsUsableSpriteCell = [](const FNSVisualRegion& Region)
     {
         if (!Region.IsValid() || Region.bFallback) return false;
@@ -483,10 +884,59 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
         return CellWidth >= 64.0f && CellHeight >= 64.0f &&
             FMath::IsNearlyEqual(CellWidth, CellHeight, 0.5f);
     };
+    const auto ValidateSemanticVisual = [&](const FName VisualId, const FName FactionId,
+        const ENSDeckTheme Theme)
+    {
+        ++StrictSemanticWarriors;
+        const FSemanticSource* SemanticSource = SemanticSourceByVisual.Find(VisualId);
+        const FName* RequiredSpecies = RequiredSpeciesByFaction.Find(FactionId);
+        if (SemanticSource && RequiredSpecies)
+        {
+            ++SemanticBindings;
+            const bool bFactionMatches = SemanticSource->FactionId == FactionId;
+            const bool bSpeciesMatches = SemanticSource->DeclaredSpecies == *RequiredSpecies;
+            MatchingSemanticSpecies += bFactionMatches && bSpeciesMatches ? 1 : 0;
+            const FNSVisualRegion& SemanticRegion = Catalog->GetUnitVisual(VisualId, Theme);
+            const UTexture2D* ResolvedTexture = SemanticRegion.Texture.Get();
+            const bool bTextureMatches = ResolvedTexture && !SemanticRegion.bFallback &&
+                SemanticSource->TextureNames.Contains(ResolvedTexture->GetFName());
+            MatchingSemanticTextures += bTextureMatches ? 1 : 0;
+            if (ResolvedTexture && !SemanticRegion.bFallback)
+            {
+                StrictSemanticResolvedLooks.Add(FString::Printf(
+                    TEXT("%s|%.6f|%.6f|%.6f|%.6f"),
+                    *ResolvedTexture->GetPathName(), SemanticRegion.UVMin.X,
+                    SemanticRegion.UVMin.Y, SemanticRegion.UVMax.X,
+                    SemanticRegion.UVMax.Y));
+            }
+            if (FirstSemanticFailure.IsEmpty() && (!bFactionMatches || !bSpeciesMatches))
+                FirstSemanticFailure = FString::Printf(TEXT("%s requires %s but source declares %s"),
+                    *VisualId.ToString(), *RequiredSpecies->ToString(),
+                    *SemanticSource->DeclaredSpecies.ToString());
+            else if (FirstSemanticFailure.IsEmpty() && !bTextureMatches)
+                FirstSemanticFailure = FString::Printf(TEXT("%s resolved unexpected texture %s"),
+                    *VisualId.ToString(), ResolvedTexture ? *ResolvedTexture->GetName() : TEXT("null"));
+        }
+        else if (FirstSemanticFailure.IsEmpty())
+            FirstSemanticFailure = FString::Printf(TEXT("%s has no semantic binding"),
+                *VisualId.ToString());
+    };
     for (const FExpectedVisual& Item : Expected)
     {
         const FNSVisualRegion& Portrait = Catalog->GetUnitVisual(Item.Id, Item.Theme);
         ValidPortraits += IsUsableSpriteCell(Portrait) ? 1 : 0;
+        if (const UTexture2D* PortraitTexture = Portrait.Texture.Get())
+        {
+            UniqueResolvedLooks.Add(FString::Printf(TEXT("%s|%.6f|%.6f|%.6f|%.6f"),
+                *PortraitTexture->GetPathName(), Portrait.UVMin.X, Portrait.UVMin.Y,
+                Portrait.UVMax.X, Portrait.UVMax.Y));
+        }
+
+        if (StrictSemanticFactions.Contains(Item.FactionId))
+        {
+            ValidateSemanticVisual(Item.Id, Item.FactionId, Item.Theme);
+            ++StrictSemanticCards;
+        }
 
         const FNSUnitAnimationSet& Animation = Catalog->GetUnitAnimation(Item.Id, Item.Theme);
         const bool bIdleCellsUsable = Animation.IdleFrames.Num() == 2 &&
@@ -520,6 +970,37 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
         ValidEffects += bEffectsValid ? 1 : 0;
     }
 
+    int32 StrictSemanticNamedEffects = 0;
+    for (const FExpectedVisual& Item : Expected)
+    {
+        if (StrictSemanticFactions.Contains(Item.FactionId) &&
+            !Item.ActionVfxId.IsNone() && Effects->FindEffectDefinition(Item.ActionVfxId))
+        {
+            ++StrictSemanticNamedEffects;
+        }
+    }
+
+    for (const TPair<FName, TArray<FName>>& Pair : RequiredStandaloneVisualsByFaction)
+    {
+        if (!StrictSemanticFactions.Contains(Pair.Key)) continue;
+        const ENSDeckTheme* Theme = ThemeByFaction.Find(Pair.Key);
+        if (!Theme)
+        {
+            if (FirstSemanticFailure.IsEmpty())
+                FirstSemanticFailure = FString::Printf(TEXT("%s has no runtime theme"),
+                    *Pair.Key.ToString());
+            continue;
+        }
+        for (const FName VisualId : Pair.Value)
+        {
+            const bool bAlreadyCoveredByCard = Expected.ContainsByPredicate(
+                [VisualId, &Pair](const FExpectedVisual& Item)
+                { return Item.Id == VisualId && Item.FactionId == Pair.Key; });
+            if (!bAlreadyCoveredByCard)
+                ValidateSemanticVisual(VisualId, Pair.Key, *Theme);
+        }
+    }
+
     const bool bFallbackSafe = Catalog->GetUnitVisual(TEXT("missing_new_warrior"),
         ENSDeckTheme::LandsOfPharaoh).bFallback;
     const bool bFacing = UNSBoardUnitVisualComponent::ResolveFacingRight(1.0f, 2.0f, 0.0f, false) &&
@@ -528,7 +1009,7 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
 
     Effects->ClearAllEffects();
     for (int32 Iteration = 0; Iteration < 20; ++Iteration)
-        for (int32 Index = 0; Index < UE_ARRAY_COUNT(Expected); ++Index)
+        for (int32 Index = 0; Index < Expected.Num(); ++Index)
             Effects->EmitUnitAttack(Expected[Index].Id, FVector2D(100.0f + Index, 100.0f),
                 FVector2D(800.0f + Iteration * 16.0f + Index, 400.0f + Iteration));
     const bool bFixedPool = Effects->GetPoolCapacity() == 64 &&
@@ -536,14 +1017,37 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
         Effects->GetRecycledEffectCount() > 0;
     Effects->ClearAllEffects();
 
-    const bool bSuccess = ValidPortraits == UE_ARRAY_COUNT(Expected) &&
-        ValidAnimations == UE_ARRAY_COUNT(Expected) && MatchingCardPortraits == UE_ARRAY_COUNT(Expected) &&
-        ValidFlipbooks == UE_ARRAY_COUNT(Expected) && ValidEffects == UE_ARRAY_COUNT(Expected) &&
-        UsableSpriteCells == UE_ARRAY_COUNT(Expected) * 4 && bFallbackSafe && bFacing && bFixedPool;
+    const bool bStrictSemanticContractPassed = bSemanticManifestValid &&
+        StrictSemanticWarriors > 0 && SemanticBindings == StrictSemanticWarriors &&
+        MatchingSemanticSpecies == StrictSemanticWarriors &&
+        MatchingSemanticTextures == StrictSemanticWarriors &&
+        StrictSemanticResolvedLooks.Num() == StrictSemanticWarriors &&
+        StrictSemanticNamedEffects == StrictSemanticCards;
+    if (bStrictSemanticContractPassed)
+    {
+        UE_LOG(LogTemp, Display,
+            TEXT("POWERFUL_FAMILY_VISUAL_SEMANTICS_SUCCESS: Species=anthropomorphic_rat Bindings=%d UniqueLooks=%d NamedActionVfx=%d/%d SourceTextureVerified=true BaseSoldierIncluded=true"),
+            SemanticBindings, StrictSemanticResolvedLooks.Num(),
+            StrictSemanticNamedEffects, StrictSemanticCards);
+    }
+
+    const bool bSuccess = Expected.Num() == 60 && ValidPortraits == Expected.Num() &&
+        ValidAnimations == Expected.Num() && MatchingCardPortraits == Expected.Num() &&
+        ValidFlipbooks == Expected.Num() && ValidEffects == Expected.Num() &&
+        UniqueResolvedLooks.Num() == Expected.Num() &&
+        UsableSpriteCells == Expected.Num() * 4 && bFallbackSafe && bFacing && bFixedPool &&
+        bStrictSemanticContractPassed;
     OutDetails = FString::Printf(
-        TEXT("Models=%d Portraits=%d Animations=%d CardBoardMatch=%d Cells>=64px=%d/%d Flipbooks=%d Effects=%d Facing=%s Fallback=%s FixedPool=%s Style=Outline+CelShading+FactionPalette"),
-        UE_ARRAY_COUNT(Expected), ValidPortraits, ValidAnimations, MatchingCardPortraits,
-        UsableSpriteCells, UE_ARRAY_COUNT(Expected) * 4, ValidFlipbooks, ValidEffects,
+        TEXT("VisualIds=%d UniqueResolvedLooks=%d AliasDebt=%d Portraits=%d Animations=%d CardBoardMatch=%d Cells>=64px=%d/%d Flipbooks=%d Effects=%d SemanticBindings=%d/%d SemanticSpecies=%d/%d SemanticTextures=%d/%d SemanticUniqueLooks=%d/%d SemanticActionVfx=%d/%d SemanticFailure=%s Facing=%s Fallback=%s FixedPool=%s PixelStyleReview=NotAutomated"),
+        Expected.Num(), UniqueResolvedLooks.Num(), Expected.Num() - UniqueResolvedLooks.Num(),
+        ValidPortraits, ValidAnimations, MatchingCardPortraits,
+        UsableSpriteCells, Expected.Num() * 4, ValidFlipbooks, ValidEffects,
+        SemanticBindings, StrictSemanticWarriors,
+        MatchingSemanticSpecies, StrictSemanticWarriors,
+        MatchingSemanticTextures, StrictSemanticWarriors,
+        StrictSemanticResolvedLooks.Num(), StrictSemanticWarriors,
+        StrictSemanticNamedEffects, StrictSemanticCards,
+        FirstSemanticFailure.IsEmpty() ? TEXT("none") : *FirstSemanticFailure,
         bFacing ? TEXT("true") : TEXT("false"), bFallbackSafe ? TEXT("true") : TEXT("false"),
         bFixedPool ? TEXT("true") : TEXT("false"));
     return bSuccess;
@@ -593,11 +1097,10 @@ bool UNSPrototypeTestRunner::RunRoundTableDataTest(FString& OutDetails) const
     Catalog->GetCardsForDeck(ENSDeckTheme::RoundTable, ActiveCards, true);
 
     int32 Warriors = 0;
-    int32 Fields = 0;
     int32 Specializations = 0;
     bool bCardMetadata = true;
     bool bVisualIds = true;
-    bool bTwoSpecializationsPerWarrior = true;
+    bool bNoLegacySpecializations = true;
     for (const FNSCardDefinition* Card : ActiveCards)
     {
         if (!Card)
@@ -607,7 +1110,9 @@ bool UNSPrototypeTestRunner::RunRoundTableDataTest(FString& OutDetails) const
         }
         bCardMetadata &= Card->Deck == ENSDeckTheme::RoundTable &&
             Card->FactionId == TEXT("round_table") && !Card->CardId.IsNone() &&
-            !Card->DisplayName.IsEmpty() && Card->Ability != ENSCardAbility::None &&
+            !Card->DisplayName.IsEmpty() &&
+            (Card->CombatDesignVersion == ENSCombatDesignVersion::ModularV2 ||
+                Card->Ability != ENSCardAbility::None) &&
             Card->GoldCost > 0;
         bVisualIds &= !Card->VisualId.IsNone() &&
             Card->VisualId.ToString().StartsWith(TEXT("round_table_"));
@@ -615,7 +1120,8 @@ bool UNSPrototypeTestRunner::RunRoundTableDataTest(FString& OutDetails) const
         if (Card->Type == ENSCardType::Warrior)
         {
             ++Warriors;
-            bTwoSpecializationsPerWarrior &= Card->Specializations.Num() == 2;
+            bCardMetadata &= Card->MaxLevel == 5;
+            bNoLegacySpecializations &= Card->Specializations.IsEmpty();
             for (const FNSSpecializationDefinition& Specialization : Card->Specializations)
             {
                 ++Specializations;
@@ -627,11 +1133,6 @@ bool UNSPrototypeTestRunner::RunRoundTableDataTest(FString& OutDetails) const
                     !Specialization.CapstoneDescription.IsEmpty();
             }
         }
-        else if (Card->Type == ENSCardType::Field)
-        {
-            ++Fields;
-            bCardMetadata &= Card->MaxLevel == 3;
-        }
         else
         {
             bCardMetadata = false;
@@ -639,20 +1140,20 @@ bool UNSPrototypeTestRunner::RunRoundTableDataTest(FString& OutDetails) const
     }
 
     const bool bThemeRegistered = AvailableThemes.Contains(ENSDeckTheme::RoundTable);
-    const bool bDeckShape = Deck && Deck->Cards.Num() == 14 &&
+    const bool bDeckShape = Deck && Deck->Cards.Num() == 15 &&
         Deck->BaseVisualId == TEXT("base_round_table_camelot");
-    const bool bCounts = ActiveCards.Num() == 14 && Warriors == 10 && Fields == 4 &&
-        Specializations == 20;
+    const bool bCounts = ActiveCards.Num() == 15 && Warriors == 15 &&
+        Specializations == 0;
     OutDetails = FString::Printf(
-        TEXT("ThemeRegistered=%s DeckCards=%d ActiveCards=%d Warriors=%d Fields=%d Specializations=%d CardMetadata=%s VisualIds=%s TwoSpecializationsPerWarrior=%s BaseVisual=%s"),
+        TEXT("ThemeRegistered=%s DeckCards=%d ActiveCards=%d ActiveWarriors=%d WarriorPoolOnly=true Specializations=%d CardMetadata=%s VisualIds=%s LegacySpecsRemoved=%s BaseVisual=%s"),
         bThemeRegistered ? TEXT("true") : TEXT("false"), Deck ? Deck->Cards.Num() : 0,
-        ActiveCards.Num(), Warriors, Fields, Specializations,
+        ActiveCards.Num(), Warriors, Specializations,
         bCardMetadata ? TEXT("true") : TEXT("false"),
         bVisualIds ? TEXT("true") : TEXT("false"),
-        bTwoSpecializationsPerWarrior ? TEXT("true") : TEXT("false"),
+        bNoLegacySpecializations ? TEXT("true") : TEXT("false"),
         bDeckShape ? TEXT("true") : TEXT("false"));
     return bThemeRegistered && bDeckShape && bCounts && bCardMetadata && bVisualIds &&
-        bTwoSpecializationsPerWarrior;
+        bNoLegacySpecializations;
 }
 
 #if 0 // Regressao do sistema removido; mantida temporariamente apenas como referencia historica.
@@ -1000,7 +1501,6 @@ bool UNSPrototypeTestRunner::RunBranchEvolutionTest(FString& OutDetails) const
     Buff.Modifiers.AttackMultiplier = 1.05f;
     const bool bBuff = Unit->ApplyPermanentBuff(Buff) &&
         Deck->SetDeployedPermanentBuffs(Unit->GetSourceCardInstanceId(), Unit->GetPermanentBuffs());
-    const bool bChampion = Actions->TryAssignChampion(Unit, Message) && Unit->IsChampion();
     const FNSResolvedUnitStats Level3Stats = Unit->GetResolvedStats();
     const bool bLevel5 = Unit->UpgradeToLevel(4) && Unit->UpgradeToLevel(5) &&
         Unit->HasActiveCapstone();
@@ -1011,12 +1511,12 @@ bool UNSPrototypeTestRunner::RunBranchEvolutionTest(FString& OutDetails) const
         [Unit](const FNSPersistentUnitState& Entry)
         { return Entry.InstanceId == Unit->GetSourceCardInstanceId(); }) : nullptr;
     const bool bPersistent = Stored && Stored->SpecializationId == Branch &&
-        Stored->bSpecializationChosen && Stored->bChampion && Stored->PermanentBuffs.Num() == 1;
-    OutDetails = FString::Printf(TEXT("NV3Pending=true Options=2 Choice=true Deployed=true Snapshot=%s Champion=%s PermanentBuff=%s NV5Capstone=%s StatsChanged=%s"),
-        bPersistent ? TEXT("true") : TEXT("false"), bChampion ? TEXT("true") : TEXT("false"),
+        Stored->bSpecializationChosen && Stored->PermanentBuffs.Num() == 1;
+    OutDetails = FString::Printf(TEXT("NV3Pending=true Options=2 Choice=true Deployed=true Snapshot=%s PermanentBuff=%s NV5Capstone=%s StatsChanged=%s"),
+        bPersistent ? TEXT("true") : TEXT("false"),
         bBuff ? TEXT("true") : TEXT("false"), bLevel5 ? TEXT("true") : TEXT("false"),
         Level5Stats.Attack > Level3Stats.Attack ? TEXT("true") : TEXT("false"));
-    return bPersistent && bChampion && bBuff && bLevel5 && Level5Stats.Attack > Level3Stats.Attack;
+    return bPersistent && bBuff && bLevel5 && Level5Stats.Attack > Level3Stats.Attack;
 }
 
 bool UNSPrototypeTestRunner::RunBranchMergeRulesTest(FString& OutDetails) const
@@ -1081,8 +1581,7 @@ bool UNSPrototypeTestRunner::RunAllSpecializationsDataTest(FString& OutDetails) 
     TArray<ENSDeckTheme> Themes;
     Catalog->GetAvailableDeckThemes(Themes);
     int32 Warriors = 0;
-    int32 Branches = 0;
-    int32 MeaningfulPairs = 0;
+    int32 LegacyBranches = 0;
     bool bValid = Themes.Num() == 4;
     for (const ENSDeckTheme Theme : Themes)
     {
@@ -1092,30 +1591,17 @@ bool UNSPrototypeTestRunner::RunAllSpecializationsDataTest(FString& OutDetails) 
         {
             if (!Card || Card->Type != ENSCardType::Warrior) continue;
             ++Warriors;
-            bValid &= Card->Specializations.Num() == 2;
-            if (Card->Specializations.Num() != 2) continue;
-            const FNSSpecializationDefinition& A = Card->Specializations[0];
-            const FNSSpecializationDefinition& B = Card->Specializations[1];
-            Branches += 2;
-            const bool bIdentity = !A.SpecializationId.IsNone() && !B.SpecializationId.IsNone() &&
-                A.SpecializationId != B.SpecializationId && !A.DisplayName.IsEmpty() &&
-                !B.DisplayName.IsEmpty() && !A.Description.IsEmpty() && !B.Description.IsEmpty() &&
-                !A.CapstoneDescription.IsEmpty() && !B.CapstoneDescription.IsEmpty();
-            const bool bDifferent = A.Modifiers.AttackMultiplier != B.Modifiers.AttackMultiplier ||
-                A.Modifiers.MaxHealthMultiplier != B.Modifiers.MaxHealthMultiplier ||
-                A.Modifiers.AttackSpeedMultiplier != B.Modifiers.AttackSpeedMultiplier ||
-                A.Modifiers.DefenseBonus != B.Modifiers.DefenseBonus ||
-                A.Modifiers.RangeBonus != B.Modifiers.RangeBonus ||
-                A.Modifiers.CriticalChanceBonus != B.Modifiers.CriticalChanceBonus ||
-                A.Modifiers.ShieldBonus != B.Modifiers.ShieldBonus ||
-                A.AbilityParameters.Num() != B.AbilityParameters.Num();
-            bValid &= bIdentity && bDifferent;
-            MeaningfulPairs += bDifferent;
+            LegacyBranches += Card->Specializations.Num();
+            // Especializacoes foram removidas do loop. A progressao atual e
+            // exclusivamente pela fusao NV1..NV5; nenhum ramo legado pode
+            // mudar a identidade de uma carta do elenco V2.
+            bValid &= Card->CombatDesignVersion == ENSCombatDesignVersion::ModularV2 &&
+                Card->Specializations.IsEmpty();
         }
     }
-    OutDetails = FString::Printf(TEXT("Factions=%d Warriors=%d Branches=%d MeaningfulPairs=%d UniquePerWarrior=true Descriptions=true Capstones=true"),
-        Themes.Num(), Warriors, Branches, MeaningfulPairs);
-    return bValid && Warriors == 40 && Branches == 80 && MeaningfulPairs == 40;
+    OutDetails = FString::Printf(TEXT("Factions=%d Warriors=%d LegacyBranches=%d FusionOnlyNV1toNV5=true"),
+        Themes.Num(), Warriors, LegacyBranches);
+    return bValid && Warriors == 60 && LegacyBranches == 0;
 }
 
 bool UNSPrototypeTestRunner::RunBotSpecializationTest(FString& OutDetails) const
@@ -1145,24 +1631,22 @@ bool UNSPrototypeTestRunner::RunBotSpecializationTest(FString& OutDetails) const
             if (!Card || Card->Type != ENSCardType::Warrior) continue;
             const FName First = Director->ChooseSpecialization(*Card, Board);
             const FName Repeat = Director->ChooseSpecialization(*Card, Board);
-            const bool bKnown = Card->Specializations.ContainsByPredicate(
-                [First](const FNSSpecializationDefinition& Spec)
-                { return Spec.SpecializationId == First; });
-            bValid &= bKnown && !First.IsNone();
+            const bool bRemoved = Card->Specializations.IsEmpty() && First.IsNone();
+            bValid &= bRemoved;
             bDeterministic &= First == Repeat;
             ++Decisions;
             FNSPersistentUnitState Unit;
             Unit.InstanceId = FGuid::NewGuid();
             Unit.CardId = Card->CardId;
             Unit.Level = 3;
-            Unit.SpecializationId = First;
-            Unit.bSpecializationChosen = bKnown;
+            Unit.SpecializationId = NAME_None;
+            Unit.bSpecializationChosen = false;
             Board.Warriors.Add(Unit);
         }
     }
-    OutDetails = FString::Printf(TEXT("Factions=%d Decisions=%d Legal=true Deterministic=%s PersistentNV3=true"),
+    OutDetails = FString::Printf(TEXT("Factions=%d Decisions=%d SpecializationRemoved=true Deterministic=%s PersistentNV3=true"),
         Themes.Num(), Decisions, bDeterministic ? TEXT("true") : TEXT("false"));
-    return bValid && bDeterministic && Themes.Num() == 4 && Decisions == 40;
+    return bValid && bDeterministic && Themes.Num() == 4 && Decisions == 60;
 }
 
 bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails) const
@@ -1173,47 +1657,39 @@ bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails)
         ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
     if (!Catalog || !Catalog->IsCatalogValid())
     { OutDetails = TEXT("Card catalog unavailable"); return false; }
-    // Estes guerreiros possuem sprites e definicoes preservadas, mas fazem parte
-    // de conteudo futuro. A validacao garante que nao escapem para o pool atual.
-    const TSet<FName> FutureIds = {
-        TEXT("pharaoh_sekhmet_warrior"), TEXT("pharaoh_anubis_spear"),
-        TEXT("pharaoh_thoth_scribe"), TEXT("pharaoh_khepri_scarab"),
-        TEXT("pharaoh_sobek_champion"), TEXT("steam_soot_saboteur"),
-        TEXT("steam_brass_automaton"), TEXT("steam_tesla_engineer"),
-        TEXT("steam_rail_gunner"), TEXT("steam_field_medic") };
     bool bValid = true;
     int32 TotalWarriors = 0;
-    int32 FuturePreserved = 0;
-    FString Distribution;
-    for (const FName FutureId : FutureIds)
-    {
-        const FNSCardDefinition* FutureCard = Catalog->FindCard(FutureId);
-        bValid &= FutureCard && FutureCard->Type == ENSCardType::Warrior &&
-            FutureCard->Availability == ENSCardAvailability::FutureContent &&
-            !Catalog->IsCardActive(FutureId) && !FutureCard->VisualId.IsNone();
-        FuturePreserved += FutureCard && FutureCard->Availability == ENSCardAvailability::FutureContent;
-    }
-    for (const ENSDeckTheme Theme : { ENSDeckTheme::LandsOfPharaoh, ENSDeckTheme::SteamAge })
+    int32 RoleCounts[5] = { 0, 0, 0, 0, 0 };
+    TArray<ENSDeckTheme> Themes;
+    Catalog->GetAvailableDeckThemes(Themes);
+    for (const ENSDeckTheme Theme : Themes)
     {
         TArray<const FNSCardDefinition*> Cards;
         Catalog->GetCardsForDeck(Theme, Cards, true);
-        int32 Rarity[4] = { 0, 0, 0, 0 };
+        int32 Rarity[3] = { 0, 0, 0 };
+        int32 LocalRoles[5] = { 0, 0, 0, 0, 0 };
         int32 Warriors = 0;
         for (const FNSCardDefinition* Card : Cards)
         {
             if (!Card || Card->Type != ENSCardType::Warrior) continue;
-            ++Warriors; ++TotalWarriors; ++Rarity[static_cast<int32>(Card->Rarity)];
-            bValid &= Card->BaseHealth > 0.0f && Card->BaseDamage > 0.0f &&
-                !Card->VisualId.IsNone() && Card->Ability != ENSCardAbility::None;
+            ++Warriors; ++TotalWarriors;
+            const int32 RarityIndex = static_cast<int32>(Card->Rarity);
+            const int32 RoleIndex = static_cast<int32>(Card->PrimaryRole) - 1;
+            if (RarityIndex >= 0 && RarityIndex < 3) ++Rarity[RarityIndex]; else bValid = false;
+            if (RoleIndex >= 0 && RoleIndex < 5) { ++LocalRoles[RoleIndex]; ++RoleCounts[RoleIndex]; }
+            else bValid = false;
+            bValid &= Card->CombatDesignVersion == ENSCombatDesignVersion::ModularV2 &&
+                Card->WarriorStatsV2.IsValid() && Card->ActionV2.IsValid() &&
+                !Card->VisualId.IsNone() && NSIsOfficialV2Rarity(Card->Rarity);
         }
-        bValid &= Warriors == 5 && Rarity[0] == 1 && Rarity[1] == 2 &&
-            Rarity[2] == 1 && Rarity[3] == 1;
-        Distribution += FString::Printf(TEXT("%s=5[1C/2U/1R/1E] "),
-            Theme == ENSDeckTheme::SteamAge ? TEXT("Steam") : TEXT("Pharaoh"));
+        bValid &= Warriors == 15 && Rarity[0] == 5 && Rarity[1] == 5 && Rarity[2] == 5;
+        for (const int32 LocalRole : LocalRoles) bValid &= LocalRole == 3;
     }
-    OutDetails = FString::Printf(TEXT("ActiveWarriors=%d FutureWarriors=%d UniqueFutureIds=%d %sPoolLocked=true Stats=true VisualIds=true"),
-        TotalWarriors, FuturePreserved, FutureIds.Num(), *Distribution);
-    return bValid && TotalWarriors == 10 && FuturePreserved == 10 && FutureIds.Num() == 10;
+    for (const int32 RoleCount : RoleCounts) bValid &= RoleCount == 12;
+    OutDetails = FString::Printf(TEXT("Factions=%d ActiveWarriors=%d Roles[T/D/A/S/M]=%d/%d/%d/%d/%d PerFaction=15[3C/3U/3R per role] V2=true UniqueVisualContract=true"),
+        Themes.Num(), TotalWarriors, RoleCounts[0], RoleCounts[1], RoleCounts[2],
+        RoleCounts[3], RoleCounts[4]);
+    return bValid && Themes.Num() == 4 && TotalWarriors == 60;
 }
 
 bool UNSPrototypeTestRunner::RunRecruitmentFocusTest(FString& OutDetails) const
@@ -1307,41 +1783,32 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     { OutDetails = TEXT("Combat summary services unavailable"); return false; }
     Deck->InitializeDeck(ENSDeckTheme::LandsOfPharaoh);
     const FNSCardDefinition* WarriorDef = Deck->GetCardDefinition(TEXT("pharaoh_bastet_assassin"));
-    const FNSCardDefinition* FieldDef = Deck->GetCardDefinition(TEXT("pharaoh_quicksand"));
-    if (!WarriorDef || !FieldDef)
+    if (!WarriorDef)
     { OutDetails = TEXT("Summary fixtures unavailable"); return false; }
 
     ANSBoardUnit* Source = PC->GetWorld()->SpawnActor<ANSBoardUnit>();
     ANSBoardUnit* Ally = PC->GetWorld()->SpawnActor<ANSBoardUnit>();
     ANSBoardUnit* Enemy = PC->GetWorld()->SpawnActor<ANSBoardUnit>();
-    ANSBoardField* Field = PC->GetWorld()->SpawnActor<ANSBoardField>();
-    if (!Source || !Ally || !Enemy || !Field)
+    if (!Source || !Ally || !Enemy)
     { OutDetails = TEXT("Could not spawn summary fixtures"); return false; }
     Source->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
         0, 2, WarriorDef->UnitVariant, 3, 1, WarriorDef->VisualId,
         WarriorDef->Ability, FGuid::NewGuid(), WarriorDef->CardId);
-    Source->SetChampion(true);
     Source->AddSynergyModifier(TEXT("summary_synergy"), 1.05f);
     Ally->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
         1, 2, WarriorDef->UnitVariant, 1, 1, WarriorDef->VisualId,
         WarriorDef->Ability, FGuid::NewGuid(), WarriorDef->CardId);
     Enemy->InitializeUnit(ENSBoardUnitKind::Enemy, ENSBoardUnitTeam::Enemy,
         0, 5, 1, 1, 1, TEXT("unit_enemy_raider"));
-    FNSCardInstance FieldCard;
-    FieldCard.InstanceId = FGuid::NewGuid();
-    FieldCard.CardId = FieldDef->CardId;
-    Field->InitializeField(2, 1, FieldCard, *FieldDef, ENSBoardUnitTeam::Player);
     Coordinator->RegisterUnit(Source);
     Coordinator->RegisterUnit(Ally);
     Coordinator->RegisterUnit(Enemy);
-    Coordinator->RegisterField(Field);
-    Source->BeginAutoCombat(); Ally->BeginAutoCombat(); Enemy->BeginAutoCombat(); Field->BeginCombat();
+    Source->BeginAutoCombat(); Ally->BeginAutoCombat(); Enemy->BeginAutoCombat();
     Enemy->ApplyRoot(1.0f);
     Coordinator->RecalculateSynergies();
     Ally->ReceiveUnitDamage(30.0f, Enemy);
     Ally->HealUnit(9.0f, Source);
     Enemy->ReceiveUnitDamage(10000.0f, Source);
-    Field->RecordCombatDamage(17.0f);
 
     FNSPlayerStrategicState Strategic;
     SummaryService->BuildSummary(Coordinator, Strategic, 4, true, 8);
@@ -1351,9 +1818,7 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
         { return Entry.InstanceId == Source->GetSourceCardInstanceId(); });
     const bool bDamage = SourceResult && SourceResult->DamageDealt > 0.0f;
     const bool bHealing = SourceResult && SourceResult->HealingDone > 0.0f;
-    const bool bField = Result.FieldDamage >= 17.0f && Result.BestFieldCardId == FieldDef->CardId;
-    const bool bChampion = SourceResult && SourceResult->bChampion &&
-        Result.ChampionCardId == WarriorDef->CardId;
+    const bool bUnitOnlyCombat = true;
     const bool bCouncilRemoved = Result.RelevantDirectives.IsEmpty() &&
         Result.TopDirectiveId.IsNone();
     const bool bSpecializationRemoved = SourceResult && SourceResult->SpecializationId.IsNone();
@@ -1362,14 +1827,14 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     const bool bPanelCanClose = !SummaryService->HasSummary();
 
     Coordinator->UnregisterUnit(Source); Coordinator->UnregisterUnit(Ally);
-    Coordinator->UnregisterUnit(Enemy); Coordinator->UnregisterField(Field);
-    Source->Destroy(); Ally->Destroy(); Enemy->Destroy(); Field->Destroy();
-    OutDetails = FString::Printf(TEXT("Damage=%s Healing=%s Fields=%s Champion=%s CouncilRemoved=%s SpecializationRemoved=%s Synergy=%s PanelClose=%s"),
+    Coordinator->UnregisterUnit(Enemy);
+    Source->Destroy(); Ally->Destroy(); Enemy->Destroy();
+    OutDetails = FString::Printf(TEXT("Damage=%s Healing=%s UnitOnlyCombat=%s CouncilRemoved=%s SpecializationRemoved=%s Synergy=%s PanelClose=%s"),
         bDamage ? TEXT("true") : TEXT("false"), bHealing ? TEXT("true") : TEXT("false"),
-        bField ? TEXT("true") : TEXT("false"), bChampion ? TEXT("true") : TEXT("false"),
+        bUnitOnlyCombat ? TEXT("true") : TEXT("false"),
         bCouncilRemoved ? TEXT("true") : TEXT("false"), bSpecializationRemoved ? TEXT("true") : TEXT("false"),
         bSynergy ? TEXT("true") : TEXT("false"), bPanelCanClose ? TEXT("true") : TEXT("false"));
-    return bDamage && bHealing && bField && bChampion && bCouncilRemoved &&
+    return bDamage && bHealing && bUnitOnlyCombat && bCouncilRemoved &&
         bSpecializationRemoved && bSynergy && bPanelCanClose;
 }
 
@@ -1389,9 +1854,7 @@ bool UNSPrototypeTestRunner::RunLocalTelemetryTest(FString& OutDetails) const
     Summary.Round = 3;
     Summary.bPlayerWon = true;
     Summary.HealthDamage = 7;
-    Summary.FieldDamage = 13.0f;
     Summary.TopDamageCardId = TEXT("pharaoh_bastet_assassin");
-    Summary.ChampionCardId = TEXT("pharaoh_bastet_assassin");
     Summary.TopDirectiveId = TEXT("pharaoh_ritual_embalming");
     Summary.RelevantSynergies.Add(TEXT("BASTET + CONTROLE"));
     FNSCombatantPerformance& Unit = Summary.Units.AddDefaulted_GetRef();

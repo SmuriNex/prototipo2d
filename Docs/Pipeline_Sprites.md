@@ -2,14 +2,14 @@
 
 ## Pipeline vigente de productization (2026-08-09)
 
-O manifesto canônico é `MeuProjeto/Scripts/paper2d_unit_manifest.py`: 8 atlases, 44 identidades, 176 sprites e 88 flipbooks. Alterações aprovadas criam um novo nome `StyleLocked_VN`; nunca sobrescrevem o PNG anterior.
+O manifesto canônico é `MeuProjeto/Scripts/paper2d_unit_manifest.py`. Ele descreve somente os atlas de unidades e seus frames. Alterações aprovadas criam um novo nome `StyleLocked_VN`; nunca sobrescrevem o PNG anterior.
 
 1. Gere folhas e métricas sem alterar arte: `python MeuProjeto/Scripts/audit_sprite_semantics.py --phase Before`.
 2. Revise área alfa, bounding box, centroide, componentes conexos, histograma e silhueta espacial.
 3. Corrija somente achados aprovados em uma versão nova. Partículas intencionais permanecem sob revisão humana.
 4. Rode `UnrealEditor.exe MeuProjeto.uproject -ExecutePythonScript=MeuProjeto/Scripts/run_paper2d_generation_editor.py -RenderOffscreen -unattended`.
 5. Valide com `run_paper2d_validation_editor.py` e gere `--phase After`.
-6. Execute os testes Semantic, RuntimeConsistency, FieldSemantic, ContactSheet, FrameValidation e ArtifactStress.
+6. Execute os testes Semantic, RuntimeConsistency, ContactSheet, FrameValidation e ArtifactStress.
 
 Não use o PythonScriptCommandlet para importar PNG no frame zero do UE 5.7; o Interchange exige uma aplicação Slate válida. O wrapper fecha somente sua própria instância isolada.
 
@@ -21,8 +21,8 @@ Nenhum pixel opaco de uma pose pode cruzar a margem segura de sua célula. `Clam
 
 1. Preserve o atlas-fonte; não sobrescreva.
 2. Rode `python MeuProjeto/Scripts/repack_unit_atlases.py`.
-3. O script exige 24 componentes grandes por atlas de unidades e 8 no atlas de Campos.
-4. Saída: unidades 320×320; Campos 416×512; padding mínimo 24 px.
+3. O script exige a quantidade de componentes grandes definida pelo manifesto de unidades.
+4. Saída: células de unidade 320×320 e padding mínimo de 24 px.
 5. Importe atualizando os assets no lugar:
 
 ```powershell
@@ -56,8 +56,8 @@ UnrealEditor-Cmd.exe MeuProjeto.uproject -ExecutePythonScript=MeuProjeto/Scripts
 
 Critérios: nenhum frame vazio/duplicado, margem mínima, recortes dentro do atlas, 48 sprites, 24 flipbooks, dois frames por estado, FPS positivo, pivot e texturas normalizadas.
 
-O executável também possui `-SpriteFrameValidationTest`. Ele percorre todos os 22 `VisualId`, 88 regiões de Idle/Walk e os 8 Campos carregados pelo catálogo, registrando textura, tamanho, UV, pivot lógico, filtro, mip, address, streaming, duração, duplicidade e fallback. Atlas importado inválido (por exemplo 32×32) é rejeitado em favor do PNG-fonte com células 320×320. A auditoria de assets verifica adicionalmente padding físico, material e geometria editorial Paper2D.
+O executável também possui `-SpriteFrameValidationTest`. Ele percorre todos os `VisualId` ativos de unidade e suas regiões de Idle/Walk, registrando textura, tamanho, UV, pivot lógico, filtro, mip, address, streaming, duração, duplicidade e fallback. Atlas importado inválido (por exemplo 32×32) é rejeitado em favor do PNG-fonte com células 320×320. A auditoria de assets verifica adicionalmente padding físico, material e geometria editorial Paper2D.
 
-Finalize com `SpriteArtifactReproductionTest`, `SpriteFacingTest`, `WalkAnimationTest`, `AttackVisualTest`, `FieldVfxTest` e `SpriteArtifactStressTest`.
+Finalize com `SpriteArtifactReproductionTest`, `SpriteFacingTest`, `WalkAnimationTest`, `AttackVisualTest` e `SpriteArtifactStressTest`.
 
 Para os atlas V2 dos dez Guerreiros adicionais, rode também `python MeuProjeto/Scripts/normalize_new_warrior_atlases.py` antes da importação e finalize com `-NewWarriorVisualIntegrityTest`. O critério adicional é 10/10 retratos, animações, flipbooks e perfis de VFX sem fallback, com o pool visual permanecendo fixo em 64 entradas.

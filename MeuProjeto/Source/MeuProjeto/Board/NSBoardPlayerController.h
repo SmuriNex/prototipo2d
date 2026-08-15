@@ -7,7 +7,6 @@
 
 class UNSDeckComponent;
 class ANSBoardUnit;
-class ANSBoardField;
 class UNSCardActionComponent;
 class UNSBoardInteractionComponent;
 class UNSPrototypeTestRunner;
@@ -24,8 +23,6 @@ public:
     UNSCardActionComponent* GetCardActionComponent() const { return CardActions; }
     bool IsDraggingCard() const { return bDraggingCard; }
     bool IsDraggingUnit() const { return bDraggingUnit; }
-    bool IsDraggingField() const { return bDraggingField; }
-    bool IsDraggingChampionToken() const { return bDraggingChampionToken; }
     int32 GetDraggedHandIndex() const { return DraggedHandIndex; }
     bool HasValidHoveredCell() const { return bHoveredCellValid; }
     int32 GetHoveredRow() const { return HoveredRow; }
@@ -37,14 +34,12 @@ public:
     const FString& GetInteractionMessage() const { return InteractionMessage; }
     bool TryDeployWarriorCard(int32 HandIndex, int32 Row, int32 Column);
     bool TryPlaySupportCard(int32 HandIndex, ANSBoardUnit* TargetUnit);
-    bool TryPlaceFieldCard(int32 HandIndex, int32 Row, int32 Column);
     bool IsAwaitingDeckSelection() const { return bAwaitingDeckSelection; }
     ENSDeckTheme GetSelectedDeckTheme() const { return SelectedDeckTheme; }
     bool SelectDeck(ENSDeckTheme DeckTheme);
     bool TryUpgradeBase();
     bool IsBaseUpgradeConfirmationPending() const { return bBaseUpgradeConfirmationPending; }
     ANSBoardUnit* GetSelectedUnit() const;
-    ANSBoardField* GetSelectedField() const;
     UNSBoardInteractionComponent* GetInteractionComponent() const { return InteractionComponent; }
     void ClearEntitySelection();
     bool IsSpriteArtifactDebugEnabled() const { return bSpriteArtifactDebug; }
@@ -79,24 +74,17 @@ private:
     bool EndDragAtScreenPosition(const FVector2D& ScreenPosition);
     bool BeginUnitDragAtScreenPosition(const FVector2D& ScreenPosition);
     bool EndUnitDragAtScreenPosition(const FVector2D& ScreenPosition);
-    bool BeginFieldDragAtScreenPosition(const FVector2D& ScreenPosition);
-    bool EndFieldDragAtScreenPosition(const FVector2D& ScreenPosition);
-    bool BeginChampionDragAtScreenPosition(const FVector2D& ScreenPosition);
-    bool EndChampionDragAtScreenPosition(const FVector2D& ScreenPosition);
     bool SelectEntityAtScreenPosition(const FVector2D& ScreenPosition);
     void UpdateUnitDragFromMouse();
     bool TryRepositionUnit(ANSBoardUnit* Unit, int32 NewRow, int32 NewColumn);
     ANSBoardUnit* FindPlayerUnitAtCell(int32 Row, int32 Column) const;
     bool TryMergeHandCards(int32 SourceIndex, int32 TargetIndex);
     bool TryMergeWarriorIntoUnit(int32 SourceIndex, ANSBoardUnit* TargetUnit);
-    bool TryMergeCardIntoField(int32 SourceIndex, ANSBoardField* TargetField);
     void RunAutomatedCardDragTest();
     void RunAutomatedDragPreviewTest();
-    void RunAutomatedFieldVisualTest();
     void RunAutomatedDeckSelectionTest();
     void RunAutomatedEvolutionTest();
     void RunAutomatedCardActionTest();
-    void RunAutomatedFieldEffectsTest();
     void RunAutomatedUnitRepositionTest();
     void RunAutomatedCombatRolesTest();
     void RunAutomatedBaseUpgradeTest();
@@ -126,9 +114,6 @@ private:
     TWeakObjectPtr<ANSBoardUnit> DraggedUnit;
     int32 UnitDragOriginalRow = INDEX_NONE;
     int32 UnitDragOriginalColumn = INDEX_NONE;
-    bool bDraggingField = false;
-    TWeakObjectPtr<ANSBoardField> DraggedField;
-    bool bDraggingChampionToken = false;
     FString InteractionMessage;
     bool bAwaitingDeckSelection = true;
     ENSDeckTheme SelectedDeckTheme = ENSDeckTheme::None;

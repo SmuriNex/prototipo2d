@@ -8,7 +8,7 @@ Todo efeito permanente pertence à instância alvo, identificada por `FGuid Inst
 
 ## Estatística resolvida
 
-Interface e combate consultam `FNSResolvedUnitStats` ou `FNSResolvedFieldStats`. Esses valores já incluem nível, Campeão, buffs permanentes, efeitos temporários e sinergias aplicáveis. A UI não recalcula regras.
+Interface e combate consultam `FNSResolvedUnitStats` ou `FNSResolvedFieldStats`. Esses valores já incluem nível, buffs permanentes, efeitos temporários e sinergias aplicáveis. A UI não recalcula regras.
 
 Fluxo: carta de Suporte cria o buff com `SourceInstanceId` → alvo aplica → registro implantado sincroniza → snapshot copia → Actor reconstruído restaura → evolução e nova Preparação preservam.
 
@@ -20,4 +20,3 @@ Venda ou destruição definitiva da instância remove seu registro e, portanto, 
 - Informar nome, descrição, origem e tooltip para inspeção.
 - Emitir evento visual; não iniciar VFX dentro da regra de atributo.
 - Definir explicitamente persistência e regra de acúmulo.
-

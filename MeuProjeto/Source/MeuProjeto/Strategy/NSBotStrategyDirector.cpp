@@ -2,6 +2,7 @@
 
 #include "Board/NSBoardGrid.h"
 #include "Board/NSPersistentBoardState.h"
+#include "Cards/NSCardCatalogSubsystem.h"
 
 UNSBotStrategyDirector::UNSBotStrategyDirector()
 {
@@ -18,7 +19,6 @@ FName UNSBotStrategyDirector::ChooseDirective(const TArray<FNSWarCouncilDirectiv
         float Score = Option.DrawWeight;
         if (Option.FactionId.IsNone()) Score += 1.0f;
         if (Option.CompositionTags.Contains(TEXT("soldier"))) Score += Board.BaseSoldiers.Num() * 0.35f;
-        if (Option.CompositionTags.Contains(TEXT("field"))) Score += Board.Fields.Num() * 0.8f;
         if (Option.CompositionTags.Contains(TEXT("economy"))) Score += Gold < 6 ? 2.5f : 0.4f;
         if (Option.bRequiresWarriorTarget && Board.Warriors.IsEmpty()) Score -= 100.0f;
         if (Score > BestScore || (FMath::IsNearlyEqual(Score, BestScore) &&
@@ -44,12 +44,9 @@ FGuid UNSBotStrategyDirector::ChooseDirectiveTarget(const FNSWarCouncilDirective
             continue;
         }
 
-        if (!Best ||
-            (Warrior.bChampion && !Best->bChampion) ||
-            (Warrior.bChampion == Best->bChampion && Warrior.Level > Best->Level) ||
-            (Warrior.bChampion == Best->bChampion && Warrior.Level == Best->Level &&
-                Warrior.InstanceId.ToString(EGuidFormats::Digits)
-                    < Best->InstanceId.ToString(EGuidFormats::Digits)))
+        if (!Best || Warrior.Level > Best->Level ||
+            (Warrior.Level == Best->Level && Warrior.InstanceId.ToString(EGuidFormats::Digits)
+                < Best->InstanceId.ToString(EGuidFormats::Digits)))
         {
             Best = &Warrior;
         }
@@ -109,7 +106,6 @@ int32 UNSBotStrategyDirector::ChooseMarketOffer(const TArray<FNSWarMarketOffer>&
             Score = Board.Warriors.ContainsByPredicate([&Offer](const FNSPersistentUnitState& Unit)
                 { return Unit.CardId == Offer.CardId; }) ? 8.0f : 4.0f;
             break;
-        case ENSWarMarketOfferType::Field: Score = Board.Fields.Num() < 2 ? 4.5f : 0.5f; break;
         case ENSWarMarketOfferType::Gold: Score = Gold < 6 ? 7.0f : 2.0f; break;
         case ENSWarMarketOfferType::BaseVoucher: Score = Board.BaseLevel < 5 ? 5.0f : 0.0f; break;
         case ENSWarMarketOfferType::CouncilSeal: Score = 0.0f; break;
@@ -124,9 +120,48 @@ FName UNSBotStrategyDirector::ChooseRecruitmentFocus(
 {
     const FNSPersistentUnitState* Best = nullptr;
     for (const FNSPersistentUnitState& Unit : Board.Warriors)
-        if (!Best || Unit.Level > Best->Level ||
-            (Unit.bChampion && !Best->bChampion)) Best = &Unit;
+        if (!Best || Unit.Level > Best->Level) Best = &Unit;
     return Best ? Best->CardId : NAME_None;
+}
+
+float UNSBotStrategyDirector::GetCombatV2CompositionWeight(
+    const FNSCardDefinition& Candidate, const FNSPersistentPlayerBoardState& Board,
+    const UNSCardCatalogSubsystem* Catalog) const
+{
+    if (!Catalog || Candidate.CombatDesignVersion != ENSCombatDesignVersion::ModularV2)
+        return 1.0f;
+    const float SecondaryWeight = Catalog->GetBalance().SecondaryRoleCompositionWeight;
+    TMap<ENSWarriorRole, float> Roles;
+    int32 PureSupports = 0;
+    for (const FNSPersistentUnitState& Unit : Board.Warriors)
+    {
+        const FNSCardDefinition* Owned = Catalog->FindCard(Unit.CardId);
+        if (!Owned || Owned->CombatDesignVersion != ENSCombatDesignVersion::ModularV2) continue;
+        Roles.FindOrAdd(Owned->PrimaryRole) += 1.0f;
+        if (Owned->SecondaryRole != ENSWarriorRole::None)
+            Roles.FindOrAdd(Owned->SecondaryRole) += SecondaryWeight;
+        if (Owned->PrimaryRole == ENSWarriorRole::Support &&
+            Owned->SecondaryRole == ENSWarriorRole::None) ++PureSupports;
+    }
+    if (Candidate.PrimaryRole == ENSWarriorRole::Support &&
+        Candidate.SecondaryRole == ENSWarriorRole::None &&
+        PureSupports >= Catalog->GetBalance().MaxPureSupportsForBots)
+        return 0.05f;
+
+    const auto Count = [&Roles](const ENSWarriorRole Role)
+        { return Roles.FindRef(Role); };
+    float Weight = 1.0f;
+    if (Candidate.PrimaryRole == ENSWarriorRole::Tank && Count(ENSWarriorRole::Tank) < 1.0f)
+        Weight += 1.8f;
+    const bool bDamageRole = Candidate.PrimaryRole == ENSWarriorRole::Duelist ||
+        Candidate.PrimaryRole == ENSWarriorRole::Assassin ||
+        Candidate.PrimaryRole == ENSWarriorRole::Marksman;
+    const float DamageCount = Count(ENSWarriorRole::Duelist) + Count(ENSWarriorRole::Assassin) +
+        Count(ENSWarriorRole::Marksman);
+    if (bDamageRole && DamageCount < 2.0f) Weight += 1.25f;
+    if (Candidate.PrimaryRole == ENSWarriorRole::Support && Count(ENSWarriorRole::Support) < 1.0f)
+        Weight += 0.65f;
+    return Weight;
 }
 
 bool UNSBotStrategyDirector::ShouldUpgradeBase(
@@ -149,20 +184,23 @@ void UNSBotStrategyDirector::GetPlacementPreference(const FNSCardDefinition& Car
     OutCells.Reset();
     const int32 Center = NSBoardGrid::CenterRow;
     const int32 Rows[] = { Center, Center - 1, Center + 1, 0, NSBoardGrid::Rows - 1 };
-    const bool bOffensiveField = Card.Type == ENSCardType::Field &&
-        NSIsOffensiveFieldMagic(Card.Ability);
-
-    if (bOffensiveField)
-    {
-        for (const int32 Column : { NSBoardGrid::EnemyFrontColumn,
-            NSBoardGrid::EnemyFrontColumn + 1, NSBoardGrid::EnemyFrontColumn + 2,
-            NSBoardGrid::EnemyEntryColumn })
-            for (const int32 Row : Rows) OutCells.Emplace(Row, Column);
-        return;
-    }
-
     TArray<int32> Columns;
-    switch (Card.CombatRole)
+    if (Card.CombatDesignVersion == ENSCombatDesignVersion::ModularV2)
+    {
+        switch (Card.PrimaryRole)
+        {
+        case ENSWarriorRole::Tank:
+        case ENSWarriorRole::Duelist:
+            Columns = { NSBoardGrid::PlayerFrontColumn, NSBoardGrid::PlayerFrontColumn - 1,
+                NSBoardGrid::PlayerBackColumn + 1, NSBoardGrid::PlayerBackColumn };
+            break;
+        default:
+            Columns = { NSBoardGrid::PlayerBackColumn, NSBoardGrid::PlayerBackColumn + 1,
+                NSBoardGrid::PlayerFrontColumn - 1, NSBoardGrid::PlayerFrontColumn };
+            break;
+        }
+    }
+    else switch (Card.CombatRole)
     {
     case ENSCombatRole::Tank:
     case ENSCombatRole::Bruiser:

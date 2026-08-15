@@ -4,21 +4,11 @@
 
 ## Guerreiros — pool infinito
 
-| Carta | Ouro | Papel |
-|---|---:|---|
-| Assassina de Bastet | 3 | velocidade e crítico |
-| Guarda Medjay | 2 | linha de frente e defesa perto da Base |
-| Sacerdote de Rá | 4 | ataque à distância e cura em área |
-| Carruagem do Deserto | 5 | investida e empurrão |
-| Arqueiro do Nilo | 3 | longo alcance e dano adicional |
+O pool ativo possui 15 Guerreiros: Nakhtu-Aa, Escama de Sobek, Sentinela da Necrópole, Guerreiro Medjay, Mestre de Tahtib, Campeão do Deserto, Assassina de Bastet, Caçador de Anúbis, Lâmina de Anúbis, Seguidor de Amon, Sacerdote de Heka, Embalsamador, Arqueiro de Rá, Olho de Hórus e Sacerdotisa do Sol.
 
 ## Suportes — conteúdo futuro, sem evolução
 
 Vento do Deserto, Ritual de Embalsamamento e Riquezas do Nilo.
-
-## Campos — pool infinito, máximo NV3
-
-Praga de Gafanhotos, Areia Movediça, Pilar de Hieróglifos e Estátua Guardiã.
 
 Direção visual: ouro, arenito, turquesa, tecidos claros e magia solar. Chave da Base: `base_pharaoh_incomplete_pyramid`.
 

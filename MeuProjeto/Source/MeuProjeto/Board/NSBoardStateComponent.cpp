@@ -1,7 +1,6 @@
 #include "Board/NSBoardStateComponent.h"
 
 #include "Board/NSBoardGrid.h"
-#include "Board/NSBoardField.h"
 
 UNSBoardStateComponent::UNSBoardStateComponent()
 {
@@ -27,68 +26,12 @@ bool UNSBoardStateComponent::IsEnemyCell(const int32 Row, const int32 Column) co
 bool UNSBoardStateComponent::IsCellFree(const int32 Row, const int32 Column) const
 {
     if (!IsValidCell(Row, Column)) return false;
-    if (FindFieldAt(Row, Column)) return false;
     for (const TWeakObjectPtr<ANSBoardUnit>& Entry : RegisteredUnits)
     {
         const ANSBoardUnit* Unit = Entry.Get();
         if (Unit && Unit->GetGridRow() == Row && Unit->GetGridColumn() == Column)
             return false;
     }
-    return true;
-}
-
-bool UNSBoardStateComponent::RegisterField(ANSBoardField* Field, const bool bCombatSnapshot)
-{
-    if (!IsValid(Field) || !IsValidCell(Field->GetGridRow(), Field->GetGridColumn()) ||
-        !IsCellFree(Field->GetGridRow(), Field->GetGridColumn())) return false;
-    const bool bPlayerOwned = Field->GetOwningTeam() == ENSBoardUnitTeam::Player;
-    const bool bExpectedPlayerSide = Field->IsOffensiveMagic() ? !bPlayerOwned : bPlayerOwned;
-    if (!bCombatSnapshot &&
-        IsPlayerCell(Field->GetGridRow(), Field->GetGridColumn()) != bExpectedPlayerSide)
-        return false;
-    RegisteredFields.Add(Field);
-    return true;
-}
-
-void UNSBoardStateComponent::UnregisterField(ANSBoardField* Field)
-{
-    RegisteredFields.RemoveAll([Field](const TWeakObjectPtr<ANSBoardField>& Entry)
-    { return !Entry.IsValid() || Entry.Get() == Field; });
-}
-
-ANSBoardField* UNSBoardStateComponent::FindFieldAt(const int32 Row, const int32 Column) const
-{
-    for (const TWeakObjectPtr<ANSBoardField>& Entry : RegisteredFields)
-        if (ANSBoardField* Field = Entry.Get(); Field && Field->GetGridRow() == Row && Field->GetGridColumn() == Column)
-            return Field;
-    return nullptr;
-}
-
-void UNSBoardStateComponent::GetFields(TArray<ANSBoardField*>& OutFields) const
-{
-    OutFields.Reset();
-    for (const TWeakObjectPtr<ANSBoardField>& Entry : RegisteredFields)
-        if (ANSBoardField* Field = Entry.Get()) OutFields.Add(Field);
-}
-
-int32 UNSBoardStateComponent::CountFieldsOwnedBy(const ENSBoardUnitTeam Team) const
-{
-    int32 Count = 0;
-    for (const TWeakObjectPtr<ANSBoardField>& Entry : RegisteredFields)
-        if (const ANSBoardField* Field = Entry.Get(); Field && Field->GetOwningTeam() == Team)
-            ++Count;
-    return Count;
-}
-
-bool UNSBoardStateComponent::MoveField(ANSBoardField* Field, const int32 NewRow,
-    const int32 NewColumn)
-{
-    if (!IsValid(Field) || !IsPlayerCell(NewRow, NewColumn) ||
-        !IsCellFree(NewRow, NewColumn) ||
-        !RegisteredFields.ContainsByPredicate([Field](const TWeakObjectPtr<ANSBoardField>& Entry)
-        { return Entry.Get() == Field; }))
-        return false;
-    Field->SetGridCell(NewRow, NewColumn);
     return true;
 }
 
@@ -170,7 +113,6 @@ int32 UNSBoardStateComponent::CountUnits(const ENSBoardUnitTeam Team,
 void UNSBoardStateComponent::ResetState()
 {
     RegisteredUnits.Reset();
-    RegisteredFields.Reset();
 }
 
 void UNSBoardStateComponent::CompactInvalidUnits()

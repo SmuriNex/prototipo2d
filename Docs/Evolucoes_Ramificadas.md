@@ -3,9 +3,9 @@
 ## Regra ativa
 
 - Duas cópias da mesma carta e do mesmo nível formam o próximo nível.
-- A fusão funciona na mão ou ao arrastar uma carta compatível sobre uma unidade/Campo implantado.
-- Guerreiro evolui de NV1 até NV5; Campo evolui de NV1 até NV3; Suporte não está no pool e não evolui.
-- A fusão na mão não custa Ouro. A fusão sobre um Actor implantado cobra a cópia arrastada e preserva `InstanceId`, Campeão e buffs permanentes do destino.
+- A fusão funciona na mão ou ao arrastar uma carta compatível sobre um Guerreiro implantado.
+- Guerreiro evolui de NV1 até NV5; Suporte não está no pool e não evolui.
+- A fusão na mão não custa Ouro. A fusão sobre um Actor implantado cobra a cópia arrastada e preserva `InstanceId` e buffs permanentes do destino.
 
 ## Escolha no NV3
 

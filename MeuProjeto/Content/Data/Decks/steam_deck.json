@@ -4,19 +4,10 @@
   "base_name": "Casa de Máquinas",
   "base_visual_id": "base_steam_machine_house",
   "cards": [
-    {"card_id":"steam_boiler_worker","copies":16},
-    {"card_id":"steam_pressure_rifleman","copies":16},
-    {"card_id":"steam_armored_welder","copies":16},
-    {"card_id":"steam_key_guard","copies":16},
-    {"card_id":"steam_coal_colossus","copies":16},
-    {"card_id":"steam_soot_saboteur","copies":16},
-    {"card_id":"steam_brass_automaton","copies":16},
-    {"card_id":"steam_tesla_engineer","copies":16},
-    {"card_id":"steam_rail_gunner","copies":16},
-    {"card_id":"steam_field_medic","copies":16},
-    {"card_id":"steam_tesla_tower","copies":4},
-    {"card_id":"steam_mortar","copies":4},
-    {"card_id":"steam_giant_electromagnet","copies":4},
-    {"card_id":"steam_rail_cannon","copies":4}
+    {"card_id":"steam_armored_guard","copies":16},{"card_id":"steam_bastion_automaton","copies":16},{"card_id":"steam_coal_colossus","copies":16},
+    {"card_id":"steam_boiler_worker","copies":16},{"card_id":"steam_pneumatic_hammer","copies":16},{"card_id":"steam_gear_duelist","copies":16},
+    {"card_id":"steam_soot_saboteur","copies":16},{"card_id":"steam_pneumatic_agent","copies":16},{"card_id":"steam_coil_hunter","copies":16},
+    {"card_id":"steam_tesla_engineer","copies":16},{"card_id":"steam_field_medic","copies":16},{"card_id":"steam_field_mechanic","copies":16},
+    {"card_id":"steam_pressure_rifleman","copies":16},{"card_id":"steam_rail_gunner","copies":16},{"card_id":"steam_tesla_conductor","copies":16}
   ]
 }

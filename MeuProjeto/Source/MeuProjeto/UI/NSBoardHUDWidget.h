@@ -17,9 +17,7 @@ class UTextBlock;
 class UNSCardWidget;
 class UNSDeckOptionWidget;
 class UNSUnitVisualWidget;
-class UNSFieldVisualWidget;
 class ANSBoardUnit;
-class ANSBoardField;
 class UNSEntityInspectionPanel;
 class UNSSynergyPanelWidget;
 
@@ -102,8 +100,6 @@ private:
     UPROPERTY(Transient) TArray<TObjectPtr<UNSCardWidget>> CardWidgets;
     UPROPERTY(Transient) TObjectPtr<UBorder> DeckPile;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> DeckPileText;
-    UPROPERTY(Transient) TObjectPtr<UBorder> ChampionToken;
-    UPROPERTY(Transient) TObjectPtr<UTextBlock> ChampionTokenText;
     UPROPERTY(Transient) TObjectPtr<UNSSynergyPanelWidget> SynergyPanel;
     UPROPERTY(Transient) TObjectPtr<UNSEntityInspectionPanel> InspectionPanel;
     UPROPERTY(Transient) TObjectPtr<UBorder> BasePanel;
@@ -117,7 +113,6 @@ private:
     UPROPERTY(Transient) TObjectPtr<UImage> DragGhost;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> DragGhostText;
     TMap<TWeakObjectPtr<ANSBoardUnit>, TObjectPtr<UNSUnitVisualWidget>> UnitPresentations;
-    TMap<TWeakObjectPtr<ANSBoardField>, TObjectPtr<UNSFieldVisualWidget>> FieldPresentations;
     UPROPERTY(Transient) TArray<TObjectPtr<UBorder>> EffectLines;
     UPROPERTY(Transient) TArray<TObjectPtr<UBorder>> EffectBursts;
     UPROPERTY(Transient) TArray<TObjectPtr<UTextBlock>> EffectLabels;

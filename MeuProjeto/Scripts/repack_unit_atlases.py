@@ -90,41 +90,6 @@ def repack(source: Path):
         print("POSE_AUDIT row=%d col=%d old=(%d,%d)-(%d,%d) crossedX=%s crossedY=%s" % item)
 
 
-def repack_fields():
-    source = ROOT / "Content/Art/Fields/Fields_All.png"
-    image = Image.open(source).convert("RGBA")
-    components = connected_components(image)
-    if len(components) != 8:
-        raise RuntimeError(f"{source.name}: esperado 8 campos, encontrado {len(components)}")
-    cell_w, cell_h = 416, 512
-    source_w, source_h = 384, 512
-    output = Image.new("RGBA", (cell_w * 4, cell_h * 2), (0, 0, 0, 0))
-    occupied = set()
-    for points in components:
-        min_x, max_x = min(x for x, _ in points), max(x for x, _ in points) + 1
-        min_y, max_y = min(y for _, y in points), max(y for _, y in points) + 1
-        column = max(0, min(3, int(((min_x + max_x) * 0.5) // source_w)))
-        row = max(0, min(1, int(((min_y + max_y) * 0.5) // source_h)))
-        if (column, row) in occupied:
-            raise RuntimeError(f"campo duplicado em {column},{row}")
-        occupied.add((column, row))
-        width, height = max_x - min_x, max_y - min_y
-        if width > cell_w - 48 or height > cell_h - 48:
-            raise RuntimeError(f"campo {column},{row} excede area segura: {width}x{height}")
-        crop = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-        src, dst = image.load(), crop.load()
-        for px, py in points:
-            dst[px - min_x, py - min_y] = src[px, py]
-        dx = column * cell_w + (cell_w - width) // 2
-        dy = row * cell_h + (cell_h - height) // 2
-        output.alpha_composite(crop, (dx, dy))
-        print(f"FIELD_AUDIT row={row} col={column} old=({min_x},{min_y})-({max_x},{max_y})")
-    destination = source.with_name("Fields_All_Isolated_V2.png")
-    output.save(destination, optimize=True)
-    print(f"REPACK_SUCCESS {source.name} -> {destination.name} components=8 cell={cell_w}x{cell_h} padding>=24")
-
-
 if __name__ == "__main__":
     for source_path in SOURCES:
         repack(source_path)
-    repack_fields()

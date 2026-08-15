@@ -2,9 +2,9 @@
 
 ## Contrato já criado
 
-`FNSVisualAssetSlots` aceita referências suaves para sprite, flipbooks Idle/Walk/Attack/Hit/Death, ícones, materiais de ataque/impacto, aura e marca de Campeão. A ausência de um asset usa o fallback atual sem quebrar gameplay.
+`FNSVisualAssetSlots` aceita referências suaves para sprite, flipbooks Idle/Walk/Attack/Hit/Death, ícones, materiais de ataque/impacto e aura. A ausência de um asset usa o fallback atual sem quebrar gameplay.
 
-`FNSVisualGameplayEvent` cobre orientação, movimento, ataque, dano, cura, morte, evolução, buffs, sinergias, Campeão, reposicionamento, área e seleção. Regras emitem eventos; apresentação decide como mostrá-los.
+`FNSVisualGameplayEvent` cobre orientação, movimento, ataque, dano, cura, morte, evolução, buffs, sinergias, reposicionamento, área e seleção. Regras emitem eventos; apresentação decide como mostrá-los.
 
 ## Direção de arte
 
@@ -15,4 +15,3 @@ Personagens futuros devem manter silhueta simples e separação modular de cabe�
 ## Próximo passo recomendado
 
 Importar um único Guerreiro piloto com cinco flipbooks e validar pivô, escala, direção automática e eventos antes de produzir o restante da Facção. Nenhuma regra de gameplay precisa mudar para essa troca.
-

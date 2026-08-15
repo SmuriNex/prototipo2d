@@ -18,7 +18,7 @@ catálogo visual nem substitui um asset aprovado.
 
 1. **Contorno:** silhuetas e elementos importantes usam contorno escuro,
    consistente e claramente mais escuro que o preenchimento. O traço deve ter
-   espessura visual próxima entre unidades, estruturas, campos e cartas.
+   espessura visual próxima entre unidades, Bases e cartas.
 2. **Cor chapada:** cada elemento usa poucos tons locais (base, sombra simples,
    luz simples e, quando necessário, um acento). Gradientes suaves, ruído,
    pintura realista, reflexos fotográficos e texturas muito detalhadas não são
@@ -60,16 +60,14 @@ catálogo visual nem substitui um asset aprovado.
 - Pedra, areia, metal e madeira são sugeridos por formas largas e 2–4 marcas
   gráficas, nunca por fotografia, ruído de alta frequência ou textura realista.
 - Uma arena pode ter fundo opaco, desde que ele seja uma composição cartoon
-  plausível. Atlas de unidades/campos precisam de alpha real.
+  plausível. Atlas de unidades precisam de alpha real.
 - O cenário não usa personagens, textos ou VFX que possam ser confundidos com
   peças de jogo.
 
-### Cartas, campos e estruturas
+### Cartas e unidades
 
 - Carta é UI limpa: moldura, ícone/silhueta, nome e informações legíveis. O
-  ícone deve repetir a linguagem de contorno e paleta do ator em campo.
-- Campo/estrutura deve comunicar o papel por forma e cor: defesa robusta,
-  dano apontado, buff luminoso controlado, debuff com cor contrastante.
+  ícone deve repetir a linguagem de contorno e paleta do Guerreiro no tabuleiro.
 - Não criar uma ilustração detalhada na mão e outro boneco de linguagem
   diferente no tabuleiro. `VisualId` e atlas aprovados são a fonte visual dos
   dois locais.
@@ -92,14 +90,13 @@ catálogo visual nem substitui um asset aprovado.
   e sombra difusa realista.
 - Contorno claro/inexistente em uma peça quando os demais atores usam contorno
   escuro.
-- Ícones ou sprites sem alpha quando forem destinados a atlas de unidades ou
-  campos.
+- Ícones ou sprites sem alpha quando forem destinados a atlas de unidades.
 - Alterar arte aprovada no mesmo arquivo sem revisão. Criar uma versão nova
   (`*_StyleLocked_V<N>.png`) e atualizar o catálogo depois da aprovação.
 
 ## Trava de estilo e revisão obrigatória
 
-1. Use a referência aprovada mais próxima da família (unidade, arena, campo ou
+1. Use a referência aprovada mais próxima da família (unidade, Base, arena ou
    carta) antes de desenhar/gerar qualquer asset novo.
 2. Nomeie a arte aprovada com `StyleLocked`, por exemplo
    `Units_RoundTable_Animation_StyleLocked_V3.png`, **ou** registre-a em um
@@ -109,8 +106,7 @@ catálogo visual nem substitui um asset aprovado.
    ```powershell
    python MeuProjeto/Scripts/validate_art_style_contract.py `
      --unit-atlas MeuProjeto/Content/Art/Units/RoundTable/Units_RoundTable_Animation_StyleLocked_V3.png `
-     --unit-atlas MeuProjeto/Content/Art/Units/RoundTable/Units_RoundTable_NewWarriors_StyleLocked_V3.png `
-     --field-atlas MeuProjeto/Content/Art/Fields/RoundTable/Fields_RoundTable_StyleLocked_V3.png
+     --unit-atlas MeuProjeto/Content/Art/Units/RoundTable/Units_RoundTable_NewWarriors_StyleLocked_V3.png
    ```
 
 4. Faça revisão humana em tamanho de carta e em tamanho de célula do tabuleiro.
@@ -135,6 +131,6 @@ essa revisão não é aprovação artística.
 Uma implementação nova só é aceita quando:
 
 - passa na validação técnica sem erro;
-- mantém a leitura dos bonecos e campos em screenshot de jogo;
+- mantém a leitura dos bonecos e Bases em screenshot de jogo;
 - é aprovada visualmente contra o contrato por comparação direta;
 - não quebra atlas, padding, animação, `VisualId` nem fallback de runtime.

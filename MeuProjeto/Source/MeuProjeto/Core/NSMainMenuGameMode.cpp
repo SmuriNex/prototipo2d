@@ -29,11 +29,25 @@ void ANSMainMenuGameMode::BeginPlay()
     Controller->bShowMouseCursor = true;
     Controller->SetInputMode(FInputModeUIOnly());
 
-    if (FParse::Param(FCommandLine::Get(), TEXT("MainMenuFlowTest")))
+    if (FParse::Param(FCommandLine::Get(), TEXT("MainMenuPlayTransitionTest")))
+    {
+        FTimerHandle Timer;
+        GetWorldTimerManager().SetTimer(Timer, this,
+            &ANSMainMenuGameMode::StartAutomatedPlayTransition, 0.35f, false);
+    }
+    else if (FParse::Param(FCommandLine::Get(), TEXT("MainMenuFlowTest")))
     {
         FTimerHandle Timer;
         GetWorldTimerManager().SetTimer(Timer, this,
             &ANSMainMenuGameMode::FinishAutomatedMenuTest, 1.25f, false);
+    }
+}
+
+void ANSMainMenuGameMode::StartAutomatedPlayTransition()
+{
+    if (!MenuWidget || !MenuWidget->TriggerPlayForAutomation())
+    {
+        FPlatformMisc::RequestExitWithStatus(false, 42);
     }
 }
 

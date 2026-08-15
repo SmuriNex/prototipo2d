@@ -54,12 +54,8 @@ bool UNSPrototypeAudioSubsystem::HasProfileForEffect(const ENSVisualEffectType E
     case ENSVisualEffectType::Lightning:
     case ENSVisualEffectType::Mortar:
     case ENSVisualEffectType::Area:
-    case ENSVisualEffectType::Locust:
     case ENSVisualEffectType::Sand:
     case ENSVisualEffectType::PillarWave:
-    case ENSVisualEffectType::GuardianAura:
-    case ENSVisualEffectType::MagnetPull:
-    case ENSVisualEffectType::RailCharge:
     case ENSVisualEffectType::RailBeam:
     case ENSVisualEffectType::Shield:
     case ENSVisualEffectType::Steam:
@@ -103,18 +99,13 @@ void UNSPrototypeAudioSubsystem::PlayEffect(const ENSVisualEffectType EffectType
     case ENSVisualEffectType::Mortar:
         StartFrequency = 130.0f; EndFrequency = 46.0f; Duration = 0.26f; Volume = 0.28f;
         Noise = 0.48f; Decay = 1.6f; Cooldown = 0.13f; break;
-    case ENSVisualEffectType::Locust:
     case ENSVisualEffectType::Sand:
     case ENSVisualEffectType::Area:
         StartFrequency = 180.0f; EndFrequency = 95.0f; Duration = 0.18f; Volume = 0.06f;
         Noise = 0.48f; Cooldown = 0.42f; break;
     case ENSVisualEffectType::PillarWave:
-    case ENSVisualEffectType::MagnetPull:
         StartFrequency = 150.0f; EndFrequency = 230.0f; Duration = 0.18f; Volume = 0.12f;
         Noise = 0.25f; Cooldown = 0.22f; break;
-    case ENSVisualEffectType::RailCharge:
-        StartFrequency = 100.0f; EndFrequency = 720.0f; Duration = 0.18f; Volume = 0.18f;
-        Noise = 0.08f; break;
     case ENSVisualEffectType::RailBeam:
         StartFrequency = 760.0f; EndFrequency = 120.0f; Duration = 0.20f; Volume = 0.25f;
         Noise = 0.18f; Cooldown = 0.14f; break;
@@ -126,7 +117,6 @@ void UNSPrototypeAudioSubsystem::PlayEffect(const ENSVisualEffectType EffectType
         Noise = 0.03f; break;
     case ENSVisualEffectType::Heal:
     case ENSVisualEffectType::Buff:
-    case ENSVisualEffectType::GuardianAura:
         StartFrequency = 430.0f; EndFrequency = 720.0f; Duration = 0.20f; Volume = 0.12f;
         Noise = 0.02f; break;
     case ENSVisualEffectType::Death:
@@ -153,7 +143,6 @@ void UNSPrototypeAudioSubsystem::PlayGameplayEvent(const ENSVisualGameplayEventT
             0.07f, 0.08f * FMath::Clamp(Intensity, 0.5f, 1.3f), 0.01f, 2.0f, 0.06f);
         break;
     case ENSVisualGameplayEventType::Evolved:
-    case ENSVisualGameplayEventType::ChampionAssigned:
         PlayTone(MakeEffectKey(TEXT("UI"), static_cast<int32>(EventType)), 440.0f, 880.0f,
             0.28f, 0.20f, 0.02f, 1.4f, 0.12f, true);
         break;

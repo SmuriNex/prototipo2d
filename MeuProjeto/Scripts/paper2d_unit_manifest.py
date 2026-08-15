@@ -113,100 +113,33 @@ UNIT_ATLASES = (
     {
         "key": "PowerfulFamily",
         "folder": "PowerfulFamily",
-        "texture_name": "T_PowerfulFamily_UnitAnimation_StyleLocked_V1",
+        "texture_name": "T_PowerfulFamily_Rats_Animation_StyleLocked_V2",
         "source_relative": (
             "PowerfulFamily",
-            "Units_PowerfulFamily_Animation_StyleLocked_V1.png",
+            "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png",
         ),
         "units": (
             "unit_powerful_family_base_soldier",
             "powerful_family_don",
+            "powerful_family_bodyguard",
+            "powerful_family_giant",
             "powerful_family_caporegime",
+            "powerful_family_executor",
+            "powerful_family_alley_brawler",
+            "powerful_family_infiltrator",
+            "powerful_family_shadow_rat",
+            "powerful_family_professional_killer",
+            "powerful_family_medic",
+            "powerful_family_loan_shark",
             "powerful_family_consigliere",
             "powerful_family_gunslinger",
-            "powerful_family_bodyguard",
-        ),
-        "idle_fps": 2.4,
-        "walk_fps": 6.5,
-    },
-    {
-        "key": "PowerfulFamilyNew",
-        "folder": "PowerfulFamily",
-        "texture_name": "T_PowerfulFamily_NewWarriorAnimation_StyleLocked_V1",
-        "source_relative": (
-            "PowerfulFamily",
-            "Units_PowerfulFamily_NewWarriors_StyleLocked_V1.png",
-        ),
-        "units": (
             "powerful_family_shotgunner",
-            "powerful_family_infiltrator",
-            "powerful_family_demolitionist",
-            "powerful_family_underground_medic",
-            "powerful_family_smuggler",
+            "powerful_family_dock_gunner",
         ),
         "idle_fps": 2.4,
         "walk_fps": 6.5,
     },
 )
-
-
-# Fonte única dos Campos usados pelo catálogo visual. O retângulo de origem é
-# derivado de ``columns``/``rows``; ``ids`` segue a mesma ordem do registro C++.
-FIELD_ATLASES = (
-    {
-        "key": "Pharaoh",
-        "source_relative": ("Fields_All_Isolated_V2.png",),
-        "columns": 4,
-        "rows": 2,
-        "row": 0,
-        "ids": (
-            "pharaoh_locust_plague",
-            "pharaoh_quicksand",
-            "pharaoh_hieroglyph_pillar",
-            "pharaoh_guardian_statue",
-        ),
-    },
-    {
-        "key": "Steam",
-        "source_relative": ("Fields_All_Isolated_V2.png",),
-        "columns": 4,
-        "rows": 2,
-        "row": 1,
-        "ids": (
-            "steam_tesla_tower",
-            "steam_mortar",
-            "steam_giant_electromagnet",
-            "steam_rail_cannon",
-        ),
-    },
-    {
-        "key": "RoundTable",
-        "source_relative": ("RoundTable", "Fields_RoundTable_StyleLocked_V4.png"),
-        "columns": 4,
-        "rows": 1,
-        "row": 0,
-        "ids": (
-            "round_table_camelot_banner",
-            "round_table_round_table",
-            "round_table_avalon_mist",
-            "round_table_excalibur_stone",
-        ),
-    },
-    {
-        "key": "PowerfulFamily",
-        "source_relative": ("PowerfulFamily", "Fields_PowerfulFamily_StyleLocked_V1.png"),
-        "columns": 4,
-        "rows": 1,
-        "row": 0,
-        "ids": (
-            "powerful_family_car_barricade",
-            "powerful_family_speakeasy",
-            "powerful_family_lookout_post",
-            "powerful_family_explosives_depot",
-        ),
-    },
-)
-
 
 def iter_unit_ids():
     """Itera `folder, unit_id` exatamente como os slots C++ os referenciam."""

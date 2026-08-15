@@ -24,7 +24,6 @@ public:
     void SetVitals(float HealthRatio, float ShieldRatio);
     void SetStatuses(bool bRooted, bool bSlowed, bool bBuffed,
         int32 SynergyCount, bool bInvasionMomentum);
-    void SetChampion(bool bChampion);
     void SetFacingRight(bool bFacingRight);
     void SetSelected(bool bNewSelected);
     void SetAnimation(ENSVisualAnimation Animation, float DeltaSeconds);
@@ -52,7 +51,6 @@ private:
     UPROPERTY(Transient) TObjectPtr<UTextBlock> LevelRoleText;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> StatusText;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> FloatingText;
-    UPROPERTY(Transient) TObjectPtr<UTextBlock> ChampionText;
     UPROPERTY(Transient) TObjectPtr<UBorder> TargetRing;
 
     ENSVisualAnimation CurrentAnimation = ENSVisualAnimation::Idle;
@@ -61,7 +59,6 @@ private:
     float FloatingTime = 0.0f;
     bool bIsEnemy = false;
     bool bIsSoldier = false;
-    bool bChampionVisible = false;
     bool bStatusVisible = false;
     bool bSelected = false;
     bool bFacingRight = true;

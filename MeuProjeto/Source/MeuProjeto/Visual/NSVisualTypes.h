@@ -33,11 +33,14 @@ enum class ENSVisualGameplayEventType : uint8
     SynergyActivated,
     SynergyLevelUp,
     SynergyDeactivated,
-    ChampionAssigned,
-    ChampionReturned,
-    FieldRepositioned,
     AreaUpdated,
-    EntitySelected
+    EntitySelected,
+    StatusApplied,
+    StatusRemoved,
+    StatusStackChanged,
+    DisplacementPush,
+    DisplacementPull,
+    ActionMissed
 };
 
 USTRUCT(BlueprintType)
@@ -69,7 +72,6 @@ struct FNSVisualAssetSlots
     UPROPERTY(EditAnywhere, BlueprintReadOnly) TSoftObjectPtr<UMaterialInterface> AttackEffect;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) TSoftObjectPtr<UMaterialInterface> ImpactEffect;
     UPROPERTY(EditAnywhere, BlueprintReadOnly) TSoftObjectPtr<UMaterialInterface> Aura;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly) TSoftObjectPtr<UTexture2D> ChampionMark;
 };
 
 USTRUCT(BlueprintType)

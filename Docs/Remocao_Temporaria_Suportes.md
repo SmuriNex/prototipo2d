@@ -8,7 +8,7 @@ As seis cartas abaixo continuam definidas, com os mesmos IDs, enums, habilidades
 - Era do Vapor: Sobrecarga de Pressão, Engrenagens Lubrificadas e Apito da Fábrica.
 
 Elas não aparecem na abertura, compra, reroll ou proteção de mão e não são apresentadas como opção ativa.
-O resumo da seleção de Facção mostra apenas o pool ativo `78% Guerreiros / 22% Campos`; o antigo contador de três Suportes foi removido.
+O resumo da seleção de Facção mostra somente Guerreiros ativos; o antigo contador de três Suportes foi removido.
 
 ## Compatibilidade
 
@@ -16,10 +16,4 @@ O resumo da seleção de Facção mostra apenas o pool ativo `78% Guerreiros / 2
 
 ## Pool ativo
 
-- Guerreiro: peso 78.
-- Campo: peso 22.
-- Com dois Campos implantados, o peso de Campo é multiplicado por 0,72, sem bloqueio absoluto.
-
-O teste final mediu aproximadamente 16,8% de Campos quando dois já estavam ativos, confirmando a redução sem impedir cartas usadas para fusão ou substituição.
-
-Depois, raridade e `draw_weight` continuam orientados pelos JSONs. Todos os valores ficam em `gameplay_balance.json`.
+O sorteio usa somente Guerreiros liberados pelo manifesto da Facção. Raridade e `draw_weight` continuam orientados pelos JSONs; todos os valores ficam em `gameplay_balance.json`.

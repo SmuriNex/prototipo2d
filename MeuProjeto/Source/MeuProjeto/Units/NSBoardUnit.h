@@ -7,8 +7,8 @@
 
 class UNSCombatCoordinatorComponent;
 class UNSBoardUnitVisualComponent;
+class UNSStatusEffectComponent;
 class USceneComponent;
-class ANSBoardField;
 enum class ENSVisualGameplayEventType : uint8;
 
 UENUM(BlueprintType)
@@ -56,7 +56,9 @@ public:
     void BeginAutoCombat();
     void ResetForPreparation();
     void ReceiveUnitDamage(float Damage, ANSBoardUnit* DamageSource, bool bCritical = false);
-    void ReceiveFieldDamage(float Damage, class ANSBoardField* DamageSource = nullptr);
+    void ReceiveStatusDamage(float Damage, AActor* StatusSource = nullptr);
+    float ReceiveV2ActionDamage(float RawDamage, ANSBoardUnit* DamageSource,
+        bool bCritical, float MaxDefenseReduction);
     void HealUnit(float Amount, ANSBoardUnit* HealingSource = nullptr);
     void ApplyShield(float Amount);
     void ApplyTemporaryBuff(float MoveMultiplier, float AttackIntervalMultiplier,
@@ -64,16 +66,13 @@ public:
     void ApplyPermanentAttackMultiplier(float Multiplier);
     void QueueNextCombatAttackMultiplier(float Multiplier);
     void SetNonLethalCombatDrain(float MaxHealthRatioPerSecond);
-    void SetStrategicDamageMultipliers(float FieldMultiplier,
-        float EnemyChampionMultiplier);
     bool ApplyPermanentBuff(const FNSBuffInstance& Buff);
     void RestorePermanentBuffs(const TArray<FNSBuffInstance>& Buffs);
     void ClearPermanentBuffs();
     FNSResolvedUnitStats GetResolvedStats() const;
     void GetInspectionBuffs(TArray<FNSBuffInstance>& OutBuffs) const;
     void ApplyCombatDebuff(float MoveMultiplier, float AttackIntervalMultiplier, float Duration);
-    // Debuff territorial separado de velocidade/ataque. A Névoa de Avalon o
-    // usa para reduzir o alcance efetivo sem alterar permanentemente a carta.
+    // Modificadores temporários de alcance permanecem separados de velocidade e ataque.
     void ApplyCombatRangeDebuff(float RangeMultiplier, float Duration);
     void ApplyCombatRangeBuff(float RangeBonus, float Duration);
     // Marca de alvo temporária usada por leitura de foco da Poderosa Família.
@@ -83,7 +82,6 @@ public:
     void ApplyForcedMovement(const FVector2D& Direction, float Distance, float Duration);
     void ApplyInvasionMomentum(float MoveMultiplier, float AttackSpeedMultiplier,
         float ControlDurationResistance, float Duration);
-    void SetChampion(bool bNewChampion, float BasicAttackMultiplier = 1.20f);
     void SetAttackOrientation(bool bAttackingFromRight) { bInvasionAttacker = bAttackingFromRight; }
     void ResetSynergyModifiers();
     void AddSynergyModifier(FName Source, float DamageMultiplier = 1.0f,
@@ -127,7 +125,6 @@ public:
     float GetBaseStatMultiplier() const { return BaseStatMultiplier; }
     float GetTemporaryMoveMultiplier() const { return TemporaryMoveMultiplier; }
     float GetTemporaryAttackIntervalMultiplier() const { return TemporaryAttackIntervalMultiplier; }
-    bool IsChampion() const { return bChampion; }
     FName GetSpecializationId() const { return SpecializationId; }
     bool HasChosenSpecialization() const { return bSpecializationChosen; }
     bool HasActiveCapstone() const { return bSpecializationChosen && UnitLevel >= 5; }
@@ -149,11 +146,22 @@ public:
     float GetFacingTargetColumn() const;
     const TArray<FNSBuffInstance>& GetPermanentBuffs() const { return PermanentBuffs; }
     UNSBoardUnitVisualComponent* GetVisualComponent() const { return VisualComponent; }
+    UNSStatusEffectComponent* GetStatusEffectComponent() const { return StatusEffectComponent; }
+    ENSCombatDesignVersion GetCombatDesignVersion() const { return CombatDesignVersion; }
+    ENSWarriorRole GetPrimaryRoleV2() const { return PrimaryRoleV2; }
+    ENSWarriorRole GetSecondaryRoleV2() const { return SecondaryRoleV2; }
+    const FNSWarriorActionDefinition& GetActionDefinitionV2() const { return ActionV2; }
+    bool ConfigureCombatV2ForTest(const FNSWarriorStatsV2& Stats,
+        const FNSWarriorActionDefinition& Action, ENSWarriorRole PrimaryRole,
+        ENSWarriorRole SecondaryRole = ENSWarriorRole::None);
+    void SetCombatRandomSeedForTest(int32 Seed) { CombatRandomSeed = FMath::Max(1, Seed); }
 
 private:
     friend class UNSPrototypeTestRunner;
     ANSBoardUnit* FindNearestEnemy() const;
-    ANSBoardField* FindNearestEnemyField() const;
+    ANSBoardUnit* FindCombatV2Target() const;
+    void TickCombatV2(float DeltaSeconds);
+    void ExecuteCombatV2Action(ANSBoardUnit* Target);
     void ConfigureStats();
     float GetAbilityParameter(FName Parameter, float Fallback) const;
 
@@ -245,7 +253,6 @@ private:
     float RootRemaining = 0.0f;
     float ControlResistanceRemaining = 0.0f;
     float ControlDurationMultiplier = 1.0f;
-    float ChampionAttackMultiplier = 1.0f;
     float SynergyDamageMultiplier = 1.0f;
     float SynergyDamageTakenMultiplier = 1.0f;
     float SynergyAttackIntervalMultiplier = 1.0f;
@@ -268,9 +275,6 @@ private:
     float PermanentCritChanceBonus = 0.0f;
     float PermanentCritDamageMultiplier = 1.0f;
     float PermanentShieldBonus = 0.0f;
-    float PermanentFieldDamageMultiplier = 1.0f;
-    float EnemyChampionDamageMultiplier = 1.0f;
-    bool bChampion = false;
     bool bInvasionAttacker = false;
     TArray<FName> ActiveSynergySources;
     FVector2D ForcedMovementDirection = FVector2D::ZeroVector;
@@ -287,10 +291,18 @@ private:
     float CombatHealingDone = 0.0f;
     int32 CombatEliminations = 0;
     TWeakObjectPtr<ANSBoardUnit> CurrentTarget;
-    TWeakObjectPtr<ANSBoardField> CurrentFieldTarget;
     TWeakObjectPtr<UNSCombatCoordinatorComponent> CombatCoordinator;
     FRandomStream CombatRandom;
     int32 CombatRandomSeed = 1;
+    ENSCombatDesignVersion CombatDesignVersion = ENSCombatDesignVersion::LegacyV1;
+    ENSWarriorRole PrimaryRoleV2 = ENSWarriorRole::None;
+    ENSWarriorRole SecondaryRoleV2 = ENSWarriorRole::None;
+    FNSWarriorStatsV2 BaseStatsV2;
+    FNSWarriorActionDefinition ActionV2;
+    float DefenseV2 = 0.0f;
+    float CriticalChanceV2 = 0.0f;
+    float CriticalDamageV2 = 1.5f;
+    float LifeStealV2 = 0.0f;
 
     UPROPERTY(VisibleAnywhere, Category = "Visual")
     TObjectPtr<USceneComponent> SceneRoot;
@@ -298,7 +310,10 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Visual")
     TObjectPtr<UNSBoardUnitVisualComponent> VisualComponent;
 
-    void ApplyDamageInternal(float Damage);
+    UPROPERTY(VisibleAnywhere, Category = "Combat V2")
+    TObjectPtr<UNSStatusEffectComponent> StatusEffectComponent;
+
+    void ApplyDamageInternal(float Damage, bool bApplyLegacyDefense = true);
     FVector2D GetFormationOffset() const;
     void RebuildPermanentModifiers();
     void EmitVisualGameplayEvent(ENSVisualGameplayEventType Type, float Value = 0.0f,

@@ -62,7 +62,6 @@ void UNSBoardUnitVisualComponent::TickComponent(const float DeltaTime, const ELe
     UnitWidget->SetStatuses(Unit->IsRooted(), Unit->IsSlowed(),
         Unit->GetTemporaryBuffRemaining() > 0.0f, Unit->GetActiveSynergyCount(),
         Unit->HasInvasionMomentum());
-    UnitWidget->SetChampion(Unit->IsChampion());
 
     const ANSMatchGameState* MatchState = GetWorld()->GetGameState<ANSMatchGameState>();
     const bool bCombatPhase = MatchState &&

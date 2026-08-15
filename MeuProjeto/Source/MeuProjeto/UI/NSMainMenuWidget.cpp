@@ -114,10 +114,17 @@ void UNSMainMenuWidget::ShowInformation(const FText& Heading, const FText& Body)
 }
 
 void UNSMainMenuWidget::HandlePlay()
-{ UGameplayStatics::OpenLevel(this, TEXT("L_Board2D")); }
+{ UGameplayStatics::OpenLevel(this, TEXT("/Game/Core/L_Board2D")); }
 
 void UNSMainMenuWidget::HandleTutorial()
-{ UGameplayStatics::OpenLevel(this, TEXT("L_Board2D"), true, TEXT("Tutorial=1")); }
+{ UGameplayStatics::OpenLevel(this, TEXT("/Game/Core/L_Board2D"), true, TEXT("Tutorial=1")); }
+
+bool UNSMainMenuWidget::TriggerPlayForAutomation()
+{
+    if (!IsProductMenuReady()) return false;
+    HandlePlay();
+    return true;
+}
 
 void UNSMainMenuWidget::HandleStatistics()
 { ShowInformation(FText::FromString(TEXT("ESTATÍSTICAS")), FText::FromString(TEXT("Histórico local de partidas e desempenho. Esta área será conectada à telemetria no Marco M."))); }

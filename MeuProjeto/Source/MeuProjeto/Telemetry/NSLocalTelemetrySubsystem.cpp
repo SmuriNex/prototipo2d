@@ -44,10 +44,8 @@ void UNSLocalTelemetrySubsystem::RecordCombatSummary(const FNSCombatSummary& Sum
     Fields.Add(TEXT("round"), FString::FromInt(Summary.Round));
     Fields.Add(TEXT("result"), Summary.bPlayerWon ? TEXT("victory") : TEXT("defeat"));
     Fields.Add(TEXT("health_damage"), FString::FromInt(Summary.HealthDamage));
-    Fields.Add(TEXT("field_damage"), FString::SanitizeFloat(Summary.FieldDamage));
     Fields.Add(TEXT("surviving_warriors"), FString::FromInt(Summary.Units.Num()));
     Fields.Add(TEXT("top_damage_card"), Summary.TopDamageCardId.ToString());
-    Fields.Add(TEXT("champion"), Summary.ChampionCardId.ToString());
     Fields.Add(TEXT("directive"), Summary.TopDirectiveId.ToString());
     Fields.Add(TEXT("synergies"), FString::JoinBy(Summary.RelevantSynergies, TEXT(","),
         [](const FName Id) { return Id.ToString(); }));
@@ -56,7 +54,7 @@ void UNSLocalTelemetrySubsystem::RecordCombatSummary(const FNSCombatSummary& Sum
     Fields.Add(TEXT("warrior_damage"), FString::JoinBy(Summary.Units, TEXT(","),
         [](const FNSCombatantPerformance& Unit)
         { return FString::Printf(TEXT("%s:%.1f"), *Unit.CardId.ToString(), Unit.DamageDealt); }));
-    float TotalDamage = Summary.FieldDamage;
+    float TotalDamage = 0.0f;
     for (const FNSCombatantPerformance& Unit : Summary.Units) TotalDamage += Unit.DamageDealt;
     Fields.Add(TEXT("total_damage"), FString::SanitizeFloat(TotalDamage));
     RecordEvent(TEXT("combat_summary"), Fields);

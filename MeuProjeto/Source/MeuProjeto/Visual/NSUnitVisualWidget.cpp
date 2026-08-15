@@ -81,14 +81,6 @@ void UNSUnitVisualWidget::NativeOnInitialized()
     FloatingText->SetShadowColorAndOpacity(FLinearColor::Black);
     FloatingText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 12));
 
-    ChampionText = NSUnitWidget::AddToCanvas<UTextBlock>(WidgetTree, RootCanvas, TEXT("Champion"),
-        FVector2D(60.0f, 14.0f), FVector2D(40.0f, 28.0f), 8);
-    ChampionText->SetText(FText::FromString(TEXT("★")));
-    ChampionText->SetJustification(ETextJustify::Center);
-    ChampionText->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.76f, 0.12f)));
-    ChampionText->SetShadowOffset(FVector2D(1.0f, 1.0f));
-    ChampionText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 15));
-    ChampionText->SetVisibility(ESlateVisibility::Collapsed);
 }
 
 void UNSUnitVisualWidget::Configure(const FNSVisualRegion& Region,
@@ -144,12 +136,6 @@ void UNSUnitVisualWidget::SetVitals(const float HealthRatio, const float ShieldR
     {
         ShieldBar->SetPercent(LastShieldRatio);
     }
-    RefreshOverlayVisibility();
-}
-
-void UNSUnitVisualWidget::SetChampion(const bool bChampion)
-{
-    bChampionVisible = bChampion;
     RefreshOverlayVisibility();
 }
 
@@ -319,7 +305,6 @@ void UNSUnitVisualWidget::SetSpriteArtifactDebugVisibility(const bool bBody,
     }
     if (!bIcons)
     {
-        if (ChampionText) ChampionText->SetVisibility(ESlateVisibility::Collapsed);
         if (StatusText) StatusText->SetVisibility(ESlateVisibility::Collapsed);
         if (LevelRoleText) LevelRoleText->SetVisibility(ESlateVisibility::Collapsed);
     }
@@ -349,7 +334,7 @@ bool UNSUnitVisualWidget::AreOverlayTransformsUnmirrored() const
         return Widget && Widget->GetRenderTransform().Scale.X >= 0.0f;
     };
     return IsUnmirrored(HealthBar) && IsUnmirrored(ShieldBar) &&
-        IsUnmirrored(ChampionText) && IsUnmirrored(StatusText);
+        IsUnmirrored(StatusText);
 }
 
 void UNSUnitVisualWidget::RefreshOverlayVisibility()
@@ -363,8 +348,6 @@ void UNSUnitVisualWidget::RefreshOverlayVisibility()
         ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
     if (StatusText) StatusText->SetVisibility(!bDead && bStatusVisible
         ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
-    if (ChampionText) ChampionText->SetVisibility(!bDead && bChampionVisible
-        ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
     if (TargetRing) TargetRing->SetVisibility(!bDead && bSelected
         ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 }
@@ -377,7 +360,7 @@ bool UNSUnitVisualWidget::AreDeathOverlaysHidden() const
         return Widget && Widget->GetVisibility() == ESlateVisibility::Collapsed;
     };
     return Hidden(HealthBar) && Hidden(ShieldBar) && Hidden(LevelRoleText) &&
-        Hidden(StatusText) && Hidden(ChampionText) && Hidden(TargetRing);
+        Hidden(StatusText) && Hidden(TargetRing);
 }
 
 bool UNSUnitVisualWidget::IsDeathSpriteFullyFaded() const

@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "description": "Somente entradas em assets pertencem ao conjunto de referencias tecnicamente aprovadas. review_assets e rejected_assets nunca aprovam um arquivo para runtime ou como StyleLocked.",
+  "assets": [
+    {
+      "path": "Content/Art/References/Pharaoh/Pharaoh_Roster_Concept_StyleLocked_V1.png",
+      "reference": "CombatV2 unified chibi 2D roster; approved only as a pre-production silhouette sheet.",
+      "size": "1451x1084"
+    },
+    {
+      "path": "Content/Art/References/Steam/Steam_Roster_Concept_StyleLocked_V1.png",
+      "reference": "CombatV2 unified chibi 2D roster; approved only as a pre-production silhouette sheet.",
+      "size": "1475x1067"
+    },
+    {
+      "path": "Content/Art/References/RoundTable/RoundTable_Roster_Concept_StyleLocked_V1.png",
+      "reference": "CombatV2 unified chibi 2D roster; approved only as a pre-production silhouette sheet.",
+      "size": "1474x1067"
+    }
+  ],
+  "review_assets": [
+    {
+      "path": "Content/Art/References/PowerfulFamily/PowerfulFamily_Rat_Roster_Concept_Review_V3.png",
+      "status": "review",
+      "faction_id": "powerful_family",
+      "declared_species": "anthropomorphic_rat",
+      "style_locked": false,
+      "runtime_ready": false,
+      "reference": "Review-only concept with base soldier plus 15 anthropomorphic rats. It still requires human style approval and conversion to four-pose production atlases before runtime use.",
+      "size": "1254x1254"
+    }
+  ],
+  "rejected_assets": [
+    {
+      "path": "Content/Art/References/PowerfulFamily/PowerfulFamily_Roster_Concept_StyleLocked_V1.png",
+      "status": "rejected",
+      "faction_id": "powerful_family",
+      "declared_species": "human",
+      "style_locked": false,
+      "runtime_ready": false,
+      "reason": "Wrong species: the Poderosa Familia contract requires anthropomorphic rats, but this sheet depicts humans.",
+      "size": "1473x1068"
+    }
+  ]
+}

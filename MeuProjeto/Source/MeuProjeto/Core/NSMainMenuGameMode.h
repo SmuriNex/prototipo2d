@@ -16,8 +16,8 @@ public:
     virtual void BeginPlay() override;
 
 private:
+    void StartAutomatedPlayTransition();
     void FinishAutomatedMenuTest();
 
     UPROPERTY(Transient) TObjectPtr<UNSMainMenuWidget> MenuWidget;
 };
-

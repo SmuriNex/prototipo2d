@@ -27,8 +27,6 @@ public:
     bool HitTestBase(const FVector2D& ScreenPosition) const;
     bool GetBaseCenter(FVector2D& OutCenter) const;
     bool HitTestStandingRow(const FVector2D& ScreenPosition, int32& OutPlayerIndex) const;
-    bool HitTestChampionToken(const FVector2D& ScreenPosition) const;
-    bool GetChampionTokenCenter(FVector2D& OutCenter) const;
     bool AreDeckOptionsReady() const { return bDeckOptionsReady; }
     bool IsMatchHudFactionPanelRemoved() const;
     bool IsRichInspectionVisible() const;
@@ -60,7 +58,6 @@ private:
     bool bDeckOptionsReady = false;
     FBox2D BaseHitBox;
     TArray<FBox2D> StandingHitBoxes;
-    FBox2D ChampionTokenHitBox;
 
     UPROPERTY(Transient)
     TObjectPtr<UNSBoardHUDWidget> VerticalSliceWidget;

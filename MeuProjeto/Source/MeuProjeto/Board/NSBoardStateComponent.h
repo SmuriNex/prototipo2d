@@ -5,7 +5,6 @@
 #include "Units/NSBoardUnit.h"
 #include "NSBoardStateComponent.generated.h"
 
-class ANSBoardField;
 
 UCLASS(ClassGroup=(Board), meta=(BlueprintSpawnableComponent))
 class MEUPROJETO_API UNSBoardStateComponent : public UActorComponent
@@ -26,16 +25,9 @@ public:
     void GetUnitsAt(int32 Row, int32 Column, TArray<ANSBoardUnit*>& OutUnits) const;
     void GetAllUnits(TArray<ANSBoardUnit*>& OutUnits) const;
     int32 CountUnits(ENSBoardUnitTeam Team, ENSBoardUnitKind Kind) const;
-    bool RegisterField(ANSBoardField* Field, bool bCombatSnapshot = false);
-    void UnregisterField(ANSBoardField* Field);
-    ANSBoardField* FindFieldAt(int32 Row, int32 Column) const;
-    void GetFields(TArray<ANSBoardField*>& OutFields) const;
-    int32 CountFieldsOwnedBy(ENSBoardUnitTeam Team) const;
-    bool MoveField(ANSBoardField* Field, int32 NewRow, int32 NewColumn);
     void ResetState();
 
 private:
     void CompactInvalidUnits();
     TArray<TWeakObjectPtr<ANSBoardUnit>> RegisteredUnits;
-    TArray<TWeakObjectPtr<ANSBoardField>> RegisteredFields;
 };

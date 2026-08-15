@@ -4,21 +4,11 @@
 
 ## Guerreiros — pool infinito
 
-| Carta | Ouro | Papel |
-|---|---:|---|
-| Operário das Caldeiras | 2 | combatente resistente e barato |
-| Fuzileiro de Pressão | 3 | longo alcance |
-| Soldador Blindado | 3 | dano contínuo a curta distância |
-| Guarda-Chaves | 3 | tanque e proteção de retaguarda |
-| Colosso a Carvão | 6 | unidade pesada de alto impacto |
+O pool ativo possui 15 Guerreiros: Guarda Blindado, Autômato Bastião, Colosso a Carvão, Operário da Caldeira, Martelo Pneumático, Duelista de Engrenagens, Sabotador de Fuligem, Agente Pneumático, Caçador de Bobinas, Engenheira Tesla, Médica de Campanha, Mecânico de Campo, Fuzileiro de Pressão, Artilheiro de Trilhos e Condutor Tesla.
 
 ## Suportes — conteúdo futuro, sem evolução
 
 Sobrecarga de Pressão, Engrenagens Lubrificadas e Apito da Fábrica.
-
-## Campos — pool infinito, máximo NV3
-
-Torre de Tesla, Morteiro a Vapor, Eletroímã Gigante e Canhão Ferroviário.
 
 Direção visual: cobre, ferro escuro, madeira queimada, luzes ciano, fumaça e vapor. Chave da Base: `base_steam_machine_house`.
 

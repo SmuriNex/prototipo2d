@@ -17,6 +17,7 @@ class MEUPROJETO_API UNSMainMenuWidget : public UUserWidget
 public:
     bool IsProductMenuReady() const;
     int32 GetPrimaryActionCount() const { return MenuButtons.Num(); }
+    bool TriggerPlayForAutomation();
 
 protected:
     virtual void NativeOnInitialized() override;
@@ -36,4 +37,3 @@ private:
     UPROPERTY(Transient) TObjectPtr<UTextBlock> PageBody;
     UPROPERTY(Transient) TArray<TObjectPtr<UButton>> MenuButtons;
 };
-

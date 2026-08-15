@@ -2,7 +2,7 @@
 
 ## Regra oficial
 
-“Deck” é apenas um nome legado interno em algumas classes. Na interface e no GDD, o jogador escolhe uma **Facção**. Ela oferece um pool infinito: comprar nunca reduz estoque. O **manifesto da Facção** é a fonte de verdade de mão, compras e bots: hoje ele libera 5 Guerreiros e 4 Campos por Facção. Suportes e Guerreiros `FutureContent` continuam preservados no catálogo, mas não podem aparecer em uma partida.
+“Deck” é apenas um nome legado interno em algumas classes. Na interface e no GDD, o jogador escolhe uma **Facção**. Ela oferece um pool infinito: comprar nunca reduz estoque. O **manifesto da Facção** é a fonte de verdade de mão, compras e bots: hoje ele libera 15 Guerreiros por Facção. Suportes e Guerreiros `FutureContent` continuam preservados no catálogo, mas não podem aparecer em uma partida.
 
 ## Algoritmo de compra
 
@@ -11,7 +11,7 @@
 3. Sortear uma delas proporcionalmente a `draw_weight`.
 4. Criar uma nova `FNSCardInstance` com identidade própria.
 
-Não existe Lendária. A abertura não força 3 Guerreiros, 1 Suporte e 1 Campo, nem um par. A única proteção é refazer uma compra se a mão inicial terminaria somente com Suportes. O perfil da Base afeta todo o recrutamento normal da mão; o Mercado de Guerra não participa da partida atual.
+Não existe Lendária. A abertura não força uma composição específica nem um par. Como o pool ativo é exclusivamente de Guerreiros, a mão inicial é preenchida diretamente pelas regras de raridade e peso. O perfil da Base afeta todo o recrutamento normal da mão; o Mercado de Guerra não participa da partida atual.
 
 ## Raridade não é custo
 

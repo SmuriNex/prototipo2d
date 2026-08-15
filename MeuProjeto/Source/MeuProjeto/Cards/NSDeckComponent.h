@@ -22,7 +22,6 @@ public:
     void DrawToHand(int32 TargetHandSize = 5);
     bool MoveWarriorFromHandToBoard(int32 HandIndex, FNSCardInstance& OutCard);
     bool MoveSupportFromHandToDiscard(int32 HandIndex, FNSCardInstance& OutCard);
-    bool MoveFieldFromHandToBoard(int32 HandIndex, FNSCardInstance& OutCard);
     // Descarte voluntario da mao. A carta vai para o descarte e nunca concede Ouro.
     bool DiscardHandCardForSale(int32 HandIndex, FNSCardInstance& OutCard);
     bool CanMergeHandCards(int32 SourceIndex, int32 TargetIndex) const;
@@ -53,6 +52,8 @@ public:
         { return RecruitmentFocus; }
     float GetEffectiveDrawWeightForTest(FName CardId) const;
     float GetRarityWeightForTest(ENSCardRarity Rarity) const { return GetRarityWeight(Rarity); }
+    float GetV2RarityWeightForTest(ENSCardRarity Rarity) const { return GetV2RarityWeight(Rarity); }
+    void SetPoolRandomSeedForTest(int32 Seed) { PoolRandom.Initialize(Seed); }
     void SetBaseLevelForDraws(int32 NewBaseLevel);
     int32 GetBaseLevelForDraws() const { return BaseLevelForDraws; }
     int32 SanitizeUnavailableCards(bool bRefillToPreviousSize = true);
@@ -77,6 +78,8 @@ private:
     UNSCardCatalogSubsystem* GetCatalog() const;
     bool BuildDeckFromCatalog(ENSDeckTheme DeckTheme);
     const FNSCardDefinition* ChooseWeightedCard(bool bRequireBoardPlayable);
+    const FNSCardDefinition* ChooseWeightedCardV2(
+        TArray<const FNSCardDefinition*> Cards);
     const FNSCardDefinition* ChooseOwnedDuplicate(
         const TArray<const FNSCardDefinition*>& Cards);
     bool IsWarriorOwned(FName CardId) const;
@@ -85,6 +88,7 @@ private:
         bool bWasOwnedBeforeDraw);
     ENSCardType ChooseActiveCardType(const TArray<const FNSCardDefinition*>& Cards);
     float GetRarityWeight(ENSCardRarity Rarity) const;
+    float GetV2RarityWeight(ENSCardRarity Rarity) const;
     void EnsureUsableHand();
 
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") TArray<FNSCardInstance> DrawPile;
@@ -93,7 +97,6 @@ private:
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") TArray<FNSCardInstance> DeployedCards;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 InitialWarriorCount = 0;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 InitialSupportCount = 0;
-    UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 InitialFieldCount = 0;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") ENSDeckTheme SelectedDeckTheme = ENSDeckTheme::None;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") FNSRecruitmentFocusState RecruitmentFocus;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") TSet<FName> DiscoveredWarriors;

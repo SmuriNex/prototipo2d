@@ -18,7 +18,6 @@ public:
         int32 Variant = 1) const;
     const FNSUnitAnimationSet& GetUnitAnimation(FName VisualId, ENSDeckTheme Theme,
         int32 Variant = 1) const;
-    const FNSVisualRegion& GetFieldVisual(FName VisualId) const;
     const FNSVisualRegion& GetCardVisual(FName VisualId, ENSCardType Type,
         ENSDeckTheme Theme, int32 Variant = 1) const;
     const FNSVisualRegion& GetBaseVisual(ENSDeckTheme Theme) const;
@@ -39,9 +38,6 @@ private:
     void AddAnimatedUnit(FName Id, UTexture2D* Texture, int32 Row,
         const FLinearColor& Accent, int32 TotalRows = 6);
     void AddFlipbookSlots(FName Id, const TCHAR* FactionFolder);
-    void AddField(FName Id, int32 Column, int32 Row, const FLinearColor& Accent);
-    void AddField(FName Id, UTexture2D* Texture, int32 Column, int32 Row,
-        int32 Columns, int32 Rows, const FLinearColor& Accent);
     static FNSVisualRegion MakeRegion(UTexture2D* Texture, int32 Column, int32 Row,
         int32 Columns, int32 Rows, const FLinearColor& Accent, bool bFallback = false);
 
@@ -82,19 +78,7 @@ private:
     TObjectPtr<UTexture2D> RoundTableNewWarriorAnimations;
 
     UPROPERTY(Transient)
-    TObjectPtr<UTexture2D> PowerfulFamilyUnitAnimations;
-
-    UPROPERTY(Transient)
-    TObjectPtr<UTexture2D> PowerfulFamilyNewWarriorAnimations;
-
-    UPROPERTY(Transient)
-    TObjectPtr<UTexture2D> FieldAtlas;
-
-    UPROPERTY(Transient)
-    TObjectPtr<UTexture2D> RoundTableFieldAtlas;
-
-    UPROPERTY(Transient)
-    TObjectPtr<UTexture2D> PowerfulFamilyFieldAtlas;
+    TObjectPtr<UTexture2D> PowerfulFamilyRatAnimations;
 
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> FallbackTexture;
@@ -104,9 +88,6 @@ private:
 
     UPROPERTY(Transient)
     TMap<FName, FNSUnitAnimationSet> UnitAnimations;
-
-    UPROPERTY(Transient)
-    TMap<FName, FNSVisualRegion> FieldVisuals;
 
     UPROPERTY(Transient)
     TMap<FName, FNSVisualAssetSlots> AssetSlots;

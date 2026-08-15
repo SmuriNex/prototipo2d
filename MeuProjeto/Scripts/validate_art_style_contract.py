@@ -21,7 +21,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 WORKSPACE_ROOT = PROJECT_ROOT.parent
 UNIT_CELL = 320
 UNIT_COLUMNS = 4
-FIELD_SIZE = (1664, 512)
 ARENA_ASPECT = 16 / 9
 ARENA_ASPECT_TOLERANCE = 0.08
 
@@ -157,8 +156,6 @@ def expected_size_for(kind: str, size: tuple[int, int], explicit: tuple[int, int
     if kind == "unit":
         valid = width == UNIT_COLUMNS * UNIT_CELL and height >= UNIT_CELL and height % UNIT_CELL == 0
         return valid, f"unit-grid={UNIT_COLUMNS * UNIT_CELL}x(N*{UNIT_CELL})"
-    if kind == "field":
-        return size == FIELD_SIZE, f"field-grid={FIELD_SIZE[0]}x{FIELD_SIZE[1]}"
     aspect = width / height if height else 0
     valid = width >= 960 and height >= 540 and abs(aspect - ARENA_ASPECT) <= ARENA_ASPECT_TOLERANCE
     return valid, f"arena=landscape-16:9±{ARENA_ASPECT_TOLERANCE:.2f}, min=960x540"
@@ -206,7 +203,7 @@ def validate_asset(request: AssetRequest, explicit_sizes: dict[str, tuple[int, i
     if metrics["chroma_ratio"] > 0.20:
         errors.append(f"CHROMA_KEY_DOMINANT path={path.name} ratio={metrics['chroma_ratio']:.3f}")
 
-    if request.kind in {"unit", "field"}:
+    if request.kind == "unit":
         if mode != "RGBA":
             errors.append(f"RGBA_REQUIRED kind={request.kind} mode={mode}")
         if metrics["transparent_ratio"] <= 0.005:
@@ -237,7 +234,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("paths", nargs="*", help="Assets com tipo detectado pelo caminho/nome.")
     parser.add_argument("--unit-atlas", action="append", default=[], metavar="PNG")
-    parser.add_argument("--field-atlas", action="append", default=[], metavar="PNG")
     parser.add_argument("--arena", action="append", default=[], metavar="PNG")
     parser.add_argument(
         "--reference-manifest",
@@ -256,8 +252,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 def infer_kind(raw_path: str) -> str:
     lowered = raw_path.casefold().replace("\\", "/")
-    if "/fields/" in lowered or "field" in lowered:
-        return "field"
     if "/board/" in lowered or "arena" in lowered:
         return "arena"
     return "unit"
@@ -267,11 +261,10 @@ def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
     requests = [AssetRequest("unit", path) for path in args.unit_atlas]
-    requests += [AssetRequest("field", path) for path in args.field_atlas]
     requests += [AssetRequest("arena", path) for path in args.arena]
     requests += [AssetRequest(infer_kind(path), path) for path in args.paths]
     if not requests:
-        parser.error("Informe ao menos um --unit-atlas, --field-atlas, --arena ou caminho.")
+        parser.error("Informe ao menos um --unit-atlas, --arena ou caminho.")
 
     try:
         manifest = load_manifest(args.reference_manifest)

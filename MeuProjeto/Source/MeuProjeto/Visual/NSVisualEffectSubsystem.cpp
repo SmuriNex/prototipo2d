@@ -23,15 +23,6 @@ void UNSVisualEffectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     Add(TEXT("melee_slash"), ENSVisualEffectType::MeleeSlash, 0.30f, 2);
     Add(TEXT("arrow"), ENSVisualEffectType::Arrow, 0.46f, 3);
     Add(TEXT("fire_arrow"), ENSVisualEffectType::FireArrow, 0.48f, 4);
-    Add(TEXT("tesla_chain"), ENSVisualEffectType::Lightning, 0.52f, 7);
-    Add(TEXT("steam_mortar"), ENSVisualEffectType::Mortar, 1.05f, 3);
-    Add(TEXT("locust_swarm"), ENSVisualEffectType::Locust, 0.82f, 6);
-    Add(TEXT("quicksand_swirl"), ENSVisualEffectType::Sand, 1.05f, 5);
-    Add(TEXT("pillar_wave"), ENSVisualEffectType::PillarWave, 0.72f, 1);
-    Add(TEXT("guardian_aura"), ENSVisualEffectType::GuardianAura, 0.92f, 1);
-    Add(TEXT("magnet_pull"), ENSVisualEffectType::MagnetPull, 0.78f, 5);
-    Add(TEXT("rail_charge"), ENSVisualEffectType::RailCharge, 0.34f, 1);
-    Add(TEXT("rail_beam"), ENSVisualEffectType::RailBeam, 0.72f, 3);
     Add(TEXT("heal"), ENSVisualEffectType::Heal, 0.58f, 2);
     Add(TEXT("shield"), ENSVisualEffectType::Shield, 0.62f, 1);
     Add(TEXT("critical"), ENSVisualEffectType::Critical, 0.48f, 2);
@@ -68,14 +59,6 @@ void UNSVisualEffectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
         FLinearColor(1.0f, 0.70f, 0.16f), 7.0f);
     Add(TEXT("camelot_table_guard"), ENSVisualEffectType::Shield, 0.68f, 3,
         FLinearColor(0.30f, 0.70f, 1.0f), 7.0f);
-    Add(TEXT("camelot_banner_aura"), ENSVisualEffectType::Buff, 0.84f, 3,
-        FLinearColor(0.92f, 0.26f, 0.22f), 7.0f);
-    Add(TEXT("camelot_avalon_mist"), ENSVisualEffectType::Steam, 0.80f, 5,
-        FLinearColor(0.66f, 0.48f, 0.96f), 7.0f);
-    Add(TEXT("camelot_round_table_aura"), ENSVisualEffectType::GuardianAura, 0.86f, 3,
-        FLinearColor(0.32f, 0.66f, 1.0f), 7.0f);
-    Add(TEXT("camelot_excalibur_stone_pulse"), ENSVisualEffectType::PillarWave, 0.68f, 4,
-        FLinearColor(1.0f, 0.80f, 0.24f), 8.0f);
     // Poderosa Familia: vinho, dourado envelhecido e verde escuro. A paleta
     // segue os mesmos contornos e a mesma intensidade visual das demais faccoes.
     Add(TEXT("family_target_mark"), ENSVisualEffectType::Critical, 0.52f, 3,
@@ -84,14 +67,6 @@ void UNSVisualEffectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
         FLinearColor(0.72f, 0.12f, 0.18f), 7.0f);
     Add(TEXT("family_bodyguard_cover"), ENSVisualEffectType::Shield, 0.58f, 3,
         FLinearColor(0.20f, 0.34f, 0.24f), 8.0f);
-    Add(TEXT("family_barricade_cover"), ENSVisualEffectType::GuardianAura, 0.72f, 3,
-        FLinearColor(0.30f, 0.34f, 0.22f), 7.0f);
-    Add(TEXT("family_speakeasy_morale"), ENSVisualEffectType::Heal, 0.78f, 4,
-        FLinearColor(0.82f, 0.58f, 0.20f), 6.0f);
-    Add(TEXT("family_lookout_mark"), ENSVisualEffectType::Critical, 0.66f, 3,
-        FLinearColor(1.0f, 0.78f, 0.24f), 5.0f);
-    Add(TEXT("family_explosives_depot"), ENSVisualEffectType::Mortar, 1.0f, 5,
-        FLinearColor(0.96f, 0.28f, 0.08f), 8.0f);
 
     // Perfis visuais são dados de apresentação. Não participam do cálculo de dano.
     auto AddAttack = [this, &Add](const TCHAR* VisualId, const TCHAR* AttackId,
@@ -239,40 +214,61 @@ void UNSVisualEffectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     AddAttackAlias(TEXT("round_table_sir_gawain"), TEXT("round_table_gawain"));
     AddAttackAlias(TEXT("round_table_sir_galahad"), TEXT("round_table_galahad"));
     AddAttackAlias(TEXT("round_table_sir_percival"), TEXT("round_table_percival"));
-    AddAttack(TEXT("powerful_family_don"), TEXT("family_don_cane_strike"),
+    AddAttack(TEXT("powerful_family_don"), TEXT("family_don_order"),
         ENSVisualEffectType::MeleeSlash, TEXT("family_don_impact"),
         FLinearColor(0.76f, 0.14f, 0.20f), 8.0f, 7.0f,
         TEXT("family_don_command"), ENSVisualEffectType::Shield);
-    AddAttack(TEXT("powerful_family_caporegime"), TEXT("family_capo_club_swing"),
-        ENSVisualEffectType::MeleeSlash, TEXT("family_capo_impact"),
-        FLinearColor(0.40f, 0.50f, 0.24f), 9.0f, 8.0f);
-    AddAttack(TEXT("powerful_family_consigliere"), TEXT("family_scheme_mark"),
-        ENSVisualEffectType::Arrow, TEXT("family_scheme_impact"),
-        FLinearColor(0.84f, 0.66f, 0.28f), 9.0f, 5.0f,
-        TEXT("family_target_mark"), ENSVisualEffectType::Critical);
-    AddAttack(TEXT("powerful_family_gunslinger"), TEXT("family_pistol_tracer"),
-        ENSVisualEffectType::Arrow, TEXT("family_pistol_impact"),
-        FLinearColor(1.0f, 0.70f, 0.24f), 14.0f, 4.0f);
-    AddAttack(TEXT("powerful_family_bodyguard"), TEXT("family_guard_punch"),
+    AddAttack(TEXT("powerful_family_bodyguard"), TEXT("family_private_protection"),
         ENSVisualEffectType::MeleeSlash, TEXT("family_guard_impact"),
         FLinearColor(0.24f, 0.38f, 0.28f), 7.0f, 10.0f,
         TEXT("family_bodyguard_cover"), ENSVisualEffectType::Shield);
-    AddAttack(TEXT("powerful_family_shotgunner"), TEXT("family_shotgun_blast"),
-        ENSVisualEffectType::FireArrow, TEXT("family_shotgun_impact"),
-        FLinearColor(1.0f, 0.46f, 0.12f), 12.0f, 10.0f);
-    AddAttack(TEXT("powerful_family_infiltrator"), TEXT("family_knife_dash"),
+    AddAttack(TEXT("powerful_family_giant"), TEXT("family_brutality"),
+        ENSVisualEffectType::MeleeSlash, TEXT("family_giant_impact"),
+        FLinearColor(0.46f, 0.32f, 0.22f), 6.5f, 12.0f,
+        TEXT("family_giant_guard"), ENSVisualEffectType::Shield);
+    AddAttack(TEXT("powerful_family_caporegime"), TEXT("family_alley_command"),
+        ENSVisualEffectType::MeleeSlash, TEXT("family_capo_impact"),
+        FLinearColor(0.40f, 0.50f, 0.24f), 9.0f, 8.0f);
+    AddAttack(TEXT("powerful_family_executor"), TEXT("family_execution"),
+        ENSVisualEffectType::MeleeSlash, TEXT("family_execution_impact"),
+        FLinearColor(0.62f, 0.12f, 0.18f), 12.0f, 6.0f,
+        TEXT("family_execution_critical"), ENSVisualEffectType::Critical);
+    AddAttack(TEXT("powerful_family_alley_brawler"), TEXT("family_street_fight"),
+        ENSVisualEffectType::MeleeSlash, TEXT("family_street_impact"),
+        FLinearColor(0.66f, 0.40f, 0.20f), 8.0f, 9.0f);
+    AddAttack(TEXT("powerful_family_infiltrator"), TEXT("family_backstab"),
         ENSVisualEffectType::MeleeSlash, TEXT("family_knife_impact"),
         FLinearColor(0.18f, 0.46f, 0.30f), 14.0f, 5.0f);
-    AddAttack(TEXT("powerful_family_demolitionist"), TEXT("family_grenade_arc"),
-        ENSVisualEffectType::Mortar, TEXT("family_grenade_impact"),
-        FLinearColor(1.0f, 0.30f, 0.08f), 8.0f, 8.0f);
-    AddAttack(TEXT("powerful_family_underground_medic"), TEXT("family_medic_dart"),
+    AddAttack(TEXT("powerful_family_shadow_rat"), TEXT("family_alley_escape"),
+        ENSVisualEffectType::MeleeSlash, TEXT("family_shadow_impact"),
+        FLinearColor(0.22f, 0.30f, 0.34f), 15.0f, 4.5f,
+        TEXT("family_shadow_guard"), ENSVisualEffectType::Shield);
+    AddAttack(TEXT("powerful_family_professional_killer"), TEXT("family_contract"),
+        ENSVisualEffectType::Arrow, TEXT("family_contract_impact"),
+        FLinearColor(0.72f, 0.12f, 0.18f), 15.0f, 4.0f,
+        TEXT("family_contract_critical"), ENSVisualEffectType::Critical);
+    AddAttack(TEXT("powerful_family_medic"), TEXT("family_private_treatment"),
         ENSVisualEffectType::Arrow, TEXT("family_medic_impact"),
         FLinearColor(0.30f, 0.86f, 0.48f), 9.0f, 5.0f,
         TEXT("family_medic_pulse"), ENSVisualEffectType::Heal);
-    AddAttack(TEXT("powerful_family_smuggler"), TEXT("family_smuggler_tracer"),
-        ENSVisualEffectType::Arrow, TEXT("family_smuggler_impact"),
-        FLinearColor(0.78f, 0.58f, 0.28f), 12.0f, 5.0f);
+    AddAttack(TEXT("powerful_family_loan_shark"), TEXT("family_collection"),
+        ENSVisualEffectType::Arrow, TEXT("family_collection_impact"),
+        FLinearColor(0.86f, 0.66f, 0.22f), 11.0f, 5.0f,
+        TEXT("family_collection_mark"), ENSVisualEffectType::Critical);
+    AddAttack(TEXT("powerful_family_consigliere"), TEXT("family_debt_mark"),
+        ENSVisualEffectType::Arrow, TEXT("family_scheme_impact"),
+        FLinearColor(0.84f, 0.66f, 0.28f), 9.0f, 5.0f,
+        TEXT("family_target_mark"), ENSVisualEffectType::Critical);
+    AddAttack(TEXT("powerful_family_gunslinger"), TEXT("family_precise_fire"),
+        ENSVisualEffectType::Arrow, TEXT("family_pistol_impact"),
+        FLinearColor(1.0f, 0.70f, 0.24f), 14.0f, 4.0f);
+    AddAttack(TEXT("powerful_family_shotgunner"), TEXT("family_shotgun_blast"),
+        ENSVisualEffectType::FireArrow, TEXT("family_shotgun_impact"),
+        FLinearColor(1.0f, 0.46f, 0.12f), 12.0f, 10.0f);
+    AddAttack(TEXT("powerful_family_dock_gunner"), TEXT("family_dock_barrage"),
+        ENSVisualEffectType::FireArrow, TEXT("family_dock_impact"),
+        FLinearColor(0.94f, 0.50f, 0.16f), 16.0f, 5.5f,
+        TEXT("family_dock_sparks"), ENSVisualEffectType::Critical);
     AddAttack(TEXT("unit_base_soldier"), TEXT("soldier_short_thrust"),
         ENSVisualEffectType::MeleeSlash, TEXT("soldier_impact"),
         FLinearColor(0.94f, 0.88f, 0.56f), 10.0f, 4.0f);

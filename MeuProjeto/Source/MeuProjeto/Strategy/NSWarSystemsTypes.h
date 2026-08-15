@@ -25,7 +25,6 @@ UENUM(BlueprintType)
 enum class ENSWarMarketOfferType : uint8
 {
     Warrior,
-    Field,
     Gold,
     BaseVoucher,
     CouncilSeal
@@ -101,7 +100,6 @@ struct MEUPROJETO_API FNSCombatantPerformance
     UPROPERTY(BlueprintReadOnly) float DamageReceived = 0.0f;
     UPROPERTY(BlueprintReadOnly) float HealingDone = 0.0f;
     UPROPERTY(BlueprintReadOnly) int32 Eliminations = 0;
-    UPROPERTY(BlueprintReadOnly) bool bChampion = false;
 };
 
 USTRUCT(BlueprintType)
@@ -112,12 +110,9 @@ struct MEUPROJETO_API FNSCombatSummary
     UPROPERTY(BlueprintReadOnly) bool bPlayerWon = false;
     UPROPERTY(BlueprintReadOnly) int32 HealthDamage = 0;
     UPROPERTY(BlueprintReadOnly) TArray<FNSCombatantPerformance> Units;
-    UPROPERTY(BlueprintReadOnly) float FieldDamage = 0.0f;
     UPROPERTY(BlueprintReadOnly) FName TopDamageCardId = NAME_None;
     UPROPERTY(BlueprintReadOnly) FName TopAbsorptionCardId = NAME_None;
-    UPROPERTY(BlueprintReadOnly) FName BestFieldCardId = NAME_None;
     UPROPERTY(BlueprintReadOnly) FName TopEliminationsCardId = NAME_None;
-    UPROPERTY(BlueprintReadOnly) FName ChampionCardId = NAME_None;
     UPROPERTY(BlueprintReadOnly) FName TopDirectiveId = NAME_None;
     UPROPERTY(BlueprintReadOnly) TArray<FName> RelevantDirectives;
     UPROPERTY(BlueprintReadOnly) TArray<FName> RelevantSynergies;

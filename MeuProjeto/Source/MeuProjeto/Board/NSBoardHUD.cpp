@@ -3,7 +3,6 @@
 #include "Board/NSBoardGrid.h"
 #include "Board/NSBoardPlayerController.h"
 #include "Board/NSBoardGameMode.h"
-#include "Board/NSBoardField.h"
 #include "Board/NSBoardStateComponent.h"
 #include "Base/NSBaseProgressionComponent.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
@@ -44,8 +43,6 @@ namespace BoardPalette
     const FLinearColor HandBorder(0.63f, 0.22f, 0.15f, 1.0f);
     const FLinearColor SupportFill(0.08f, 0.18f, 0.34f, 1.0f);
     const FLinearColor SupportBorder(0.25f, 0.52f, 0.82f, 1.0f);
-    const FLinearColor FieldFill(0.16f, 0.28f, 0.12f, 1.0f);
-    const FLinearColor FieldBorder(0.56f, 0.70f, 0.24f, 1.0f);
     const FLinearColor DeckFill(0.10f, 0.13f, 0.34f, 1.0f);
     const FLinearColor DeckBorder(0.30f, 0.38f, 0.78f, 1.0f);
     const FLinearColor Text(0.91f, 0.92f, 0.82f, 1.0f);
@@ -289,11 +286,6 @@ void ANSBoardHUD::DrawHUD()
             CardFill = BoardPalette::SupportFill;
             CardBorder = BoardPalette::SupportBorder;
         }
-        else if (CardDefinition && CardDefinition->Type == ENSCardType::Field)
-        {
-            CardFill = BoardPalette::FieldFill;
-            CardBorder = BoardPalette::FieldBorder;
-        }
         if (BoardController && BoardController->IsDraggingCard() &&
             BoardController->GetHoveredMergeHandIndex() == CardIndex)
         {
@@ -369,8 +361,7 @@ void ANSBoardHUD::DrawHUD()
             {
                 const ENSCardType Type = DeckComponent->GetCardDefinition(
                     DeckComponent->GetHand()[DraggedIndex])->Type;
-                if (Type == ENSCardType::Field) DragTypeLabel = TEXT("CAMPO");
-                else if (Type == ENSCardType::Support) DragTypeLabel = TEXT("SUPORTE");
+                if (Type == ENSCardType::Support) DragTypeLabel = TEXT("SUPORTE");
             }
             DrawCenteredLabel(DragTypeLabel, MouseX - PreviewWidth * 0.5f,
                 MouseY - PreviewHeight * 0.50f, PreviewWidth, PreviewHeight * 0.30f,
@@ -455,7 +446,6 @@ void ANSBoardHUD::UpdateInteractionLayout(const float ViewWidth, const float Vie
     CachedGridCellSize = Layout.CellSize;
     BaseHitBox = Layout.BaseBox;
     HandCardHitBoxes = Layout.HandCards;
-    ChampionTokenHitBox = Layout.ChampionTokenBox;
     StandingHitBoxes.Reset(8);
     const float RowInset = 4.0f * Layout.PixelScale;
     const float TitleHeight = 30.0f * Layout.PixelScale;
@@ -487,12 +477,6 @@ bool ANSBoardHUD::HitTestStandingRow(const FVector2D& ScreenPosition,
     return false;
 }
 
-bool ANSBoardHUD::HitTestChampionToken(const FVector2D& ScreenPosition) const
-{
-    return bLayoutReady && ChampionTokenHitBox.bIsValid &&
-        ChampionTokenHitBox.IsInside(ScreenPosition);
-}
-
 bool ANSBoardHUD::IsMatchHudFactionPanelRemoved() const
 {
     return VerticalSliceWidget && VerticalSliceWidget->IsMatchHudFactionPanelRemoved();
@@ -501,13 +485,6 @@ bool ANSBoardHUD::IsMatchHudFactionPanelRemoved() const
 bool ANSBoardHUD::IsRichInspectionVisible() const
 {
     return VerticalSliceWidget && VerticalSliceWidget->IsRichInspectionVisible();
-}
-
-bool ANSBoardHUD::GetChampionTokenCenter(FVector2D& OutCenter) const
-{
-    if (!bLayoutReady || !ChampionTokenHitBox.bIsValid) return false;
-    OutCenter = ChampionTokenHitBox.GetCenter();
-    return true;
 }
 
 void ANSBoardHUD::DrawDeckSelectionScreen(const float ViewWidth, const float ViewHeight, const float PixelScale)
@@ -570,7 +547,6 @@ void ANSBoardHUD::DrawDeckSelectionScreen(const float ViewWidth, const float Vie
         TArray<const FNSCardDefinition*> Cards;
         CardCatalog->GetCardsForDeck(Themes[Index], Cards, true);
         int32 Warriors = 0;
-        int32 Fields = 0;
         TArray<FString> WarriorNames;
         for (const FNSCardDefinition* Card : Cards)
         {
@@ -580,12 +556,8 @@ void ANSBoardHUD::DrawDeckSelectionScreen(const float ViewWidth, const float Vie
                 ++Warriors;
                 if (WarriorNames.Num() < 4) WarriorNames.Add(Card->DisplayName);
             }
-            else if (Card->Type == ENSCardType::Field)
-            {
-                ++Fields;
-            }
         }
-        DrawCenteredLabel(FString::Printf(TEXT("%d GUERREIROS • %d CAMPOS"), Warriors, Fields),
+        DrawCenteredLabel(FString::Printf(TEXT("%d GUERREIROS"), Warriors),
             Box.Min.X, Box.Min.Y + Size.Y * 0.32f, Size.X, Size.Y * 0.07f,
             BoardPalette::Text, 0.50f * PixelScale, GEngine->GetSmallFont());
         DrawCenteredLabel(FString::Join(WarriorNames, TEXT("\n")),
@@ -682,7 +654,7 @@ void ANSBoardHUD::DrawDeckSelectionScreen(const float ViewWidth, const float Vie
             PanelHeight * 0.055f, BoardPalette::MutedText,
             0.52f * PixelScale, GEngine->GetSmallFont());
 
-        DrawText(TEXT("5 GUERREIROS  |  POOL INFINITO"), Accent,
+        DrawText(TEXT("15 GUERREIROS  |  POOL INFINITO"), Accent,
             X + PanelWidth * 0.09f, PanelTop + PanelHeight * 0.46f,
             GEngine->GetSmallFont(), 0.56f * PixelScale, false);
         for (int32 Index = 0; Index < Warriors.Num(); ++Index)
@@ -692,7 +664,7 @@ void ANSBoardHUD::DrawDeckSelectionScreen(const float ViewWidth, const float Vie
                 PanelTop + PanelHeight * (0.515f + Index * 0.047f),
                 GEngine->GetSmallFont(), 0.55f * PixelScale, false);
         }
-        DrawText(TEXT("POOL ATIVO: 78% GUERREIROS  |  22% CAMPOS"), BoardPalette::MutedText,
+        DrawText(TEXT("POOL ATIVO: 100% GUERREIROS"), BoardPalette::MutedText,
             X + PanelWidth * 0.09f, PanelTop + PanelHeight * 0.775f,
             GEngine->GetSmallFont(), 0.54f * PixelScale, false);
         DrawText(TEXT("RARIDADES 55 / 28 / 13 / 4  |  MÃO: 5"), BoardPalette::MutedText,
@@ -845,31 +817,6 @@ void ANSBoardHUD::DrawBoardUnits(const float GridX, const float GridY,
         ? BoardGameMode->GetCombatCoordinator() : nullptr;
     TArray<ANSBoardUnit*> Units;
     if (Coordinator) Coordinator->GetUnits(Units);
-    TArray<ANSBoardField*> Fields;
-    if (BoardGameMode && BoardGameMode->GetBoardState())
-        BoardGameMode->GetBoardState()->GetFields(Fields);
-    for (const ANSBoardField* Field : Fields)
-    {
-        if (!Field) continue;
-        const float X = GridX + (Field->GetGridColumn() + 0.13f) * CellWidth;
-        const float Y = GridY + (Field->GetGridRow() + 0.16f) * CellHeight;
-        const float W = CellWidth * 0.74f;
-        const float H = CellHeight * 0.68f;
-        DrawPanel(FLinearColor(0.16f, 0.24f, 0.28f, 0.88f),
-            FLinearColor(0.30f, 0.82f, 0.90f, 1.0f), X, Y, W, H, 2.0f * PixelScale);
-        const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
-            ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
-        const FNSCardDefinition* FieldDefinition = Catalog ? Catalog->FindCard(Field->GetCardId()) : nullptr;
-        const FString FieldLabel = FieldDefinition && !FieldDefinition->HudLabel.IsEmpty()
-            ? FieldDefinition->HudLabel : TEXT("CAMPO");
-        DrawCenteredLabel(FString::Printf(TEXT("%s\nNV %d%s"), *FieldLabel, Field->GetFieldLevel(),
-            Field->GetActivationCount() > 0 ? TEXT(" | ATIVO") : TEXT("")),
-            X, Y, W, H, BoardPalette::Text, 0.38f * PixelScale, GEngine->GetSmallFont());
-        const float HealthRatio = Field->GetMaxHealth() > 0.0f
-            ? Field->GetHealth() / Field->GetMaxHealth() : 0.0f;
-        DrawRect(BoardPalette::HealthHigh, X + W * 0.1f, Y + H * 0.82f,
-            W * 0.8f * HealthRatio, FMath::Max(2.0f, 3.0f * PixelScale));
-    }
     for (const ANSBoardUnit* Unit : Units)
     {
         if (!Unit) continue;

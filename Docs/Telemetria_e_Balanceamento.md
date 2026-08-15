@@ -13,7 +13,7 @@ O protótipo registra dados de balanceamento somente no computador do jogador. N
 
 ## Dados atuais
 
-O JSON registra a Facção, duração, Foco de Recrutamento, resultado da rodada, dano total e por Guerreiro, dano dos Campos, Campeão, especializações, Diretiva e sinergias relevantes. O Mercado de Guerra não emite mais telemetria; os eventos do Conselho serão registrados quando o Marco 3 estiver ativo. Nenhum nome real, e-mail, caminho do usuário ou dado externo entra no arquivo.
+O JSON registra a Facção, duração, Foco de Recrutamento, resultado da rodada, dano total e por Guerreiro, especializações, Diretiva e sinergias relevantes. O Mercado de Guerra não emite mais telemetria; os eventos do Conselho serão registrados quando o Marco 3 estiver ativo. Nenhum nome real, e-mail, caminho do usuário ou dado externo entra no arquivo.
 
 ## Desativação
 
@@ -28,11 +28,11 @@ Com `bEnabled=False`, eventos não são acumulados e `Flush()` não cria nem atu
 
 ## Resumo de combate
 
-Na fase de Resultado, o painel curto apresenta vitória/derrota, dano de Vida, três principais Guerreiros, dano causado e recebido, cura, eliminações, Campeão, especialização e dano dos Campos. `Abrir detalhes` expande para até seis Guerreiros. O painel desaparece ao sair da fase de Resultado.
+Na fase de Resultado, o painel curto apresenta vitória/derrota, dano de Vida, três principais Guerreiros, dano causado e recebido, cura, eliminações, especialização e sinergias. `Abrir detalhes` expande para até seis Guerreiros. O painel desaparece ao sair da fase de Resultado.
 
 ## Testes
 
-- `-CombatSummaryTest`: valida dano, cura, Campos, Campeão, Diretivas, especialização, sinergias e fechamento do painel.
+- `-CombatSummaryTest`: valida dano, cura, Diretivas, especialização, sinergias e fechamento do painel.
 - `-LocalTelemetryTest`: valida criação do JSON, conteúdo, ausência de dados pessoais e a opção de desativar.
 
 Os erros `SPRITE_NORMALIZE_FAILED` observados com `-nullrhi` são uma limitação conhecida desse modo sem renderização e não representam falha do resumo ou da telemetria.

@@ -2,11 +2,11 @@
 
 ## Estado persistente
 
-Cada um dos oito participantes possui Facção, Base, Ouro, unidades, Campos e formação persistentes. Os bots compram e melhoram suas formações; uma batalha não é apenas um número sorteado.
+Cada um dos oito participantes possui Facção, Base, Ouro, unidades e formação persistentes. Os bots compram e melhoram suas formações; uma batalha não é apenas um número sorteado.
 
 ## Defesa
 
-O defensor luta em seu próprio cenário. Sua Base, Soldados, Guerreiros e até dois Campos são instanciados. Campos podem ser atingidos quando bloqueiam o avanço e seus efeitos territoriais permanecem locais.
+O defensor luta em seu próprio cenário. Sua Base, Soldados e Guerreiros são instanciados a partir do estado persistente.
 
 ## Ataque
 
@@ -14,10 +14,10 @@ O atacante entra no tabuleiro do defensor com:
 
 - Soldados da Base;
 - até quatro Guerreiros e sua formação relativa;
-- Campeão e evolução de cada instância;
+- nível e evolução de cada instância;
 - buffs ofensivos globais ou vinculados às unidades.
 
-Base, Campos e auras territoriais ofensoras ficam no tabuleiro de origem. Colunas são espelhadas por `EnemyColumn = TotalColumns - 1 - HomeColumn`; linha e espaçamento permanecem. A transformação inversa recupera exatamente a célula original.
+A Base ofensora fica no tabuleiro de origem. Colunas são espelhadas por `EnemyColumn = TotalColumns - 1 - HomeColumn`; linha e espaçamento permanecem. A transformação inversa recupera exatamente a célula original.
 
 ## Entrada e equilíbrio
 

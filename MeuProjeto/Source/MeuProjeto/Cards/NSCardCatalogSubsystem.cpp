@@ -174,6 +174,15 @@ bool UNSCardCatalogSubsystem::LoadCardsFile(const FString& RelativePath,
         FNSCardDefinition Definition;
         FString CardId, VisualId, Type, Deck, FactionId, Rarity, Ability, Role, TargetMode;
         FString Availability = TEXT("Active");
+        double Number = 0.0;
+        if (Object->TryGetNumberField(TEXT("combat_design_version"), Number))
+        {
+            Definition.CombatDesignVersion = FMath::RoundToInt(Number) == 2
+                ? ENSCombatDesignVersion::ModularV2
+                : ENSCombatDesignVersion::LegacyV1;
+        }
+        const bool bCombatV2 = Definition.CombatDesignVersion ==
+            ENSCombatDesignVersion::ModularV2;
         bValid &= Object->TryGetStringField(TEXT("card_id"), CardId);
         bValid &= Object->TryGetStringField(TEXT("visual_id"), VisualId);
         bValid &= Object->TryGetStringField(TEXT("display_name"), Definition.DisplayName);
@@ -183,11 +192,22 @@ bool UNSCardCatalogSubsystem::LoadCardsFile(const FString& RelativePath,
         bValid &= Object->TryGetStringField(TEXT("deck"), Deck);
         bValid &= Object->TryGetStringField(TEXT("faction_id"), FactionId);
         bValid &= Object->TryGetStringField(TEXT("rarity"), Rarity);
-        bValid &= Object->TryGetStringField(TEXT("ability"), Ability);
-        bValid &= Object->TryGetStringField(TEXT("combat_role"), Role);
-        bValid &= Object->TryGetStringField(TEXT("target_mode"), TargetMode);
+        if (!Object->TryGetStringField(TEXT("ability"), Ability))
+        {
+            Ability = TEXT("None");
+            bValid &= bCombatV2;
+        }
+        if (!Object->TryGetStringField(TEXT("combat_role"), Role))
+        {
+            Role = TEXT("None");
+            bValid &= bCombatV2;
+        }
+        if (!Object->TryGetStringField(TEXT("target_mode"), TargetMode))
+        {
+            TargetMode = TEXT("None");
+            bValid &= bCombatV2;
+        }
         Object->TryGetStringField(TEXT("availability"), Availability);
-        double Number = 0.0;
         if (Object->TryGetNumberField(TEXT("copies"), Number)) Definition.CopyCount = FMath::RoundToInt(Number);
         if (Object->TryGetNumberField(TEXT("draw_weight"), Number)) Definition.DrawWeight = Number; else bValid = false;
         if (Object->TryGetNumberField(TEXT("gold_cost"), Number)) Definition.GoldCost = FMath::RoundToInt(Number); else bValid = false;
@@ -209,6 +229,89 @@ bool UNSCardCatalogSubsystem::LoadCardsFile(const FString& RelativePath,
         bValid &= NSCatalog::ParseEnum(Role, Definition.CombatRole);
         bValid &= NSCatalog::ParseEnum(TargetMode, Definition.TargetMode);
         if (Definition.Deck != ExpectedDeck) bValid = false;
+
+        if (bCombatV2)
+        {
+            FString PrimaryRole, SecondaryRole = TEXT("None");
+            bValid &= Object->TryGetStringField(TEXT("primary_role"), PrimaryRole);
+            Object->TryGetStringField(TEXT("secondary_role"), SecondaryRole);
+            bValid &= NSCatalog::ParseEnum(PrimaryRole, Definition.PrimaryRole);
+            bValid &= NSCatalog::ParseEnum(SecondaryRole, Definition.SecondaryRole);
+
+            const TSharedPtr<FJsonObject>* Stats = nullptr;
+            if (Object->TryGetObjectField(TEXT("stats"), Stats) && Stats && Stats->IsValid())
+            {
+                auto RequiredStat = [&bValid, &Number, Stats](const TCHAR* Key, float& Out)
+                {
+                    if ((*Stats)->TryGetNumberField(Key, Number)) Out = Number;
+                    else bValid = false;
+                };
+                RequiredStat(TEXT("health"), Definition.WarriorStatsV2.MaxHealth);
+                RequiredStat(TEXT("attack"), Definition.WarriorStatsV2.Attack);
+                RequiredStat(TEXT("defense"), Definition.WarriorStatsV2.Defense);
+                RequiredStat(TEXT("attack_speed"), Definition.WarriorStatsV2.AttackSpeed);
+                RequiredStat(TEXT("move_speed"), Definition.WarriorStatsV2.MoveSpeed);
+                RequiredStat(TEXT("range"), Definition.WarriorStatsV2.AttackRange);
+                RequiredStat(TEXT("crit_chance"), Definition.WarriorStatsV2.CriticalChance);
+                RequiredStat(TEXT("crit_damage"), Definition.WarriorStatsV2.CriticalDamage);
+                RequiredStat(TEXT("life_steal"), Definition.WarriorStatsV2.LifeSteal);
+            }
+            else bValid = false;
+
+            const TSharedPtr<FJsonObject>* Action = nullptr;
+            if (Object->TryGetObjectField(TEXT("action"), Action) && Action && Action->IsValid())
+            {
+                FString ActionId, ActionType, ActionTarget, TargetPriority;
+                bValid &= (*Action)->TryGetStringField(TEXT("action_id"), ActionId);
+                bValid &= (*Action)->TryGetStringField(TEXT("display_name"),
+                    Definition.ActionV2.DisplayName);
+                (*Action)->TryGetStringField(TEXT("description"), Definition.ActionV2.Description);
+                bValid &= (*Action)->TryGetStringField(TEXT("type"), ActionType);
+                bValid &= (*Action)->TryGetStringField(TEXT("target_type"), ActionTarget);
+                bValid &= (*Action)->TryGetStringField(TEXT("target_priority"), TargetPriority);
+                Definition.ActionV2.ActionId = FName(ActionId);
+                bValid &= NSCatalog::ParseEnum(ActionType, Definition.ActionV2.ActionType);
+                bValid &= NSCatalog::ParseEnum(ActionTarget, Definition.ActionV2.TargetType);
+                bValid &= NSCatalog::ParseEnum(TargetPriority,
+                    Definition.ActionV2.TargetPriority);
+                if ((*Action)->TryGetNumberField(TEXT("base_value"), Number))
+                    Definition.ActionV2.BaseValue = Number;
+                if ((*Action)->TryGetNumberField(TEXT("range"), Number))
+                    Definition.ActionV2.Range = Number;
+                else Definition.ActionV2.Range = Definition.WarriorStatsV2.AttackRange;
+                if ((*Action)->TryGetNumberField(TEXT("action_rate_scale"), Number))
+                    Definition.ActionV2.ActionRateScale = Number;
+                (*Action)->TryGetBoolField(TEXT("can_critical"), Definition.ActionV2.bCanCritical);
+                (*Action)->TryGetBoolField(TEXT("can_life_steal"),
+                    Definition.ActionV2.bCanLifeSteal);
+                FString Id;
+                if ((*Action)->TryGetStringField(TEXT("vfx_id"), Id))
+                    Definition.ActionV2.VfxId = FName(Id);
+                if ((*Action)->TryGetStringField(TEXT("sfx_id"), Id))
+                    Definition.ActionV2.SfxId = FName(Id);
+                const TArray<TSharedPtr<FJsonValue>>* StatusIds = nullptr;
+                if ((*Action)->TryGetArrayField(TEXT("status_effects"), StatusIds) && StatusIds)
+                    for (const TSharedPtr<FJsonValue>& StatusId : *StatusIds)
+                        Definition.ActionV2.StatusEffectIds.Add(FName(StatusId->AsString()));
+                const TArray<TSharedPtr<FJsonValue>>* SelfStatusIds = nullptr;
+                if ((*Action)->TryGetArrayField(TEXT("self_status_effects"), SelfStatusIds) &&
+                    SelfStatusIds)
+                    for (const TSharedPtr<FJsonValue>& StatusId : *SelfStatusIds)
+                        Definition.ActionV2.SelfStatusEffectIds.Add(FName(StatusId->AsString()));
+                const TSharedPtr<FJsonObject>* Displacement = nullptr;
+                if ((*Action)->TryGetObjectField(TEXT("displacement"), Displacement) &&
+                    Displacement && Displacement->IsValid())
+                {
+                    FString DisplacementType = TEXT("None");
+                    (*Displacement)->TryGetStringField(TEXT("type"), DisplacementType);
+                    bValid &= NSCatalog::ParseEnum(DisplacementType,
+                        Definition.ActionV2.Displacement.Type);
+                    if ((*Displacement)->TryGetNumberField(TEXT("distance"), Number))
+                        Definition.ActionV2.Displacement.Distance = Number;
+                }
+            }
+            else bValid = false;
+        }
         const TSharedPtr<FJsonObject>* Parameters = nullptr;
         if (Object->TryGetObjectField(TEXT("ability_parameters"), Parameters) && Parameters && Parameters->IsValid())
         {
@@ -341,9 +444,7 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
     if (Root->TryGetNumberField(TEXT("enemy_move_speed"), Number)) Balance.EnemyMoveSpeed = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("enemy_attack_interval"), Number)) Balance.EnemyAttackInterval = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("max_active_warriors"), Number)) Balance.MaxActiveWarriors = FMath::RoundToInt(Number); else bValid = false;
-    if (Root->TryGetNumberField(TEXT("max_active_fields"), Number)) Balance.MaxActiveFields = FMath::RoundToInt(Number); else bValid = false;
     if (Root->TryGetNumberField(TEXT("sell_refund_ratio"), Number)) Balance.SellRefundRatio = Number; else bValid = false;
-    if (Root->TryGetNumberField(TEXT("champion_attack_multiplier"), Number)) Balance.ChampionAttackMultiplier = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("scouting_cost"), Number)) Balance.ScoutingCost = FMath::RoundToInt(Number); else bValid = false;
     if (Root->TryGetNumberField(TEXT("invasion_momentum_duration"), Number)) Balance.InvasionMomentumDuration = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("invasion_move_multiplier"), Number)) Balance.InvasionMoveMultiplier = Number; else bValid = false;
@@ -353,16 +454,35 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
     if (Root->TryGetNumberField(TEXT("rarity_weight_uncommon"), Number)) Balance.UncommonRarityWeight = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("rarity_weight_rare"), Number)) Balance.RareRarityWeight = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("rarity_weight_epic"), Number)) Balance.EpicRarityWeight = Number; else bValid = false;
+    const TSharedPtr<FJsonObject>* CombatV2 = nullptr;
+    if (Root->TryGetObjectField(TEXT("combat_v2"), CombatV2) && CombatV2 && CombatV2->IsValid())
+    {
+        auto RequiredInteger = [&bValid, &Number, CombatV2](const TCHAR* Key, int32& Out)
+        {
+            if ((*CombatV2)->TryGetNumberField(Key, Number)) Out = FMath::RoundToInt(Number);
+            else bValid = false;
+        };
+        RequiredInteger(TEXT("common_min_cost"), Balance.CommonCostRangeV2.MinCost);
+        RequiredInteger(TEXT("common_max_cost"), Balance.CommonCostRangeV2.MaxCost);
+        RequiredInteger(TEXT("uncommon_min_cost"), Balance.UncommonCostRangeV2.MinCost);
+        RequiredInteger(TEXT("uncommon_max_cost"), Balance.UncommonCostRangeV2.MaxCost);
+        RequiredInteger(TEXT("rare_min_cost"), Balance.RareCostRangeV2.MinCost);
+        RequiredInteger(TEXT("rare_max_cost"), Balance.RareCostRangeV2.MaxCost);
+        if ((*CombatV2)->TryGetNumberField(TEXT("max_defense_reduction"), Number))
+            Balance.MaxDefenseReduction = Number; else bValid = false;
+        if ((*CombatV2)->TryGetNumberField(TEXT("secondary_role_composition_weight"), Number))
+            Balance.SecondaryRoleCompositionWeight = Number; else bValid = false;
+        if ((*CombatV2)->TryGetNumberField(TEXT("max_pure_supports_for_bots"), Number))
+            Balance.MaxPureSupportsForBots = FMath::RoundToInt(Number); else bValid = false;
+    }
+    else bValid = false;
     if (Root->TryGetNumberField(TEXT("warrior_draw_weight"), Number)) Balance.WarriorDrawWeight = Number; else bValid = false;
-    if (Root->TryGetNumberField(TEXT("field_draw_weight"), Number)) Balance.FieldDrawWeight = Number; else bValid = false;
-    if (Root->TryGetNumberField(TEXT("field_weight_at_limit_multiplier"), Number)) Balance.FieldWeightAtLimitMultiplier = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("synergy_proximity_range"), Number)) Balance.SynergyProximityRange = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("pharaoh_archer_protection"), Number)) Balance.PharaohArcherProtection = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("pharaoh_priest_heal_bonus"), Number)) Balance.PharaohPriestHealBonus = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("pharaoh_bastet_crit_bonus"), Number)) Balance.PharaohBastetCritBonus = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("pharaoh_chariot_impact_bonus"), Number)) Balance.PharaohChariotImpactBonus = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("steam_rifle_attack_speed_bonus"), Number)) Balance.SteamRifleAttackSpeedBonus = Number; else bValid = false;
-    if (Root->TryGetNumberField(TEXT("steam_mortar_pulled_damage_bonus"), Number)) Balance.SteamMortarPulledDamageBonus = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("steam_welder_high_health_damage_bonus"), Number)) Balance.SteamWelderHighHealthDamageBonus = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("steam_worker_colossus_bonus"), Number)) Balance.SteamWorkerColossusBonus = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("recruitment_focus_weight_multiplier"), Number)) Balance.RecruitmentFocusWeightMultiplier = Number; else bValid = false;
@@ -378,8 +498,21 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
         for (const TSharedPtr<FJsonValue>& Value : *Values)
             Balance.WarCouncilRounds.Add(FMath::RoundToInt(Value->AsNumber()));
     else bValid = false;
-    if (Root->TryGetArrayField(TEXT("field_level_multipliers"), Values) && Values)
-        for (const TSharedPtr<FJsonValue>& Value : *Values) Balance.FieldLevelMultipliers.Add(Value->AsNumber());
+    const TArray<TSharedPtr<FJsonValue>>* RarityLevels = nullptr;
+    if (Root->TryGetArrayField(TEXT("rarity_by_base_level"), RarityLevels) && RarityLevels)
+    {
+        for (const TSharedPtr<FJsonValue>& Value : *RarityLevels)
+        {
+            const TSharedPtr<FJsonObject> Object = Value->AsObject();
+            if (!Object.IsValid()) { bValid = false; continue; }
+            FNSRarityDistributionV2& Entry = Balance.RarityByBaseLevelV2.Emplace_GetRef();
+            if (Object->TryGetNumberField(TEXT("level"), Number))
+                Entry.Level = FMath::RoundToInt(Number); else bValid = false;
+            if (Object->TryGetNumberField(TEXT("common"), Number)) Entry.Common = Number; else bValid = false;
+            if (Object->TryGetNumberField(TEXT("uncommon"), Number)) Entry.Uncommon = Number; else bValid = false;
+            if (Object->TryGetNumberField(TEXT("rare"), Number)) Entry.Rare = Number; else bValid = false;
+        }
+    }
     else bValid = false;
     const TArray<TSharedPtr<FJsonValue>>* Levels = nullptr;
     if (Root->TryGetArrayField(TEXT("base_levels"), Levels) && Levels)
@@ -407,7 +540,7 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
 bool UNSCardCatalogSubsystem::ValidateCatalog()
 {
     bool bValid = DecksByTheme.Num() == NSCatalog::GetSupportedThemes().Num() &&
-        Balance.CardLevelMultipliers.Num() == 5 && Balance.FieldLevelMultipliers.Num() == 3 &&
+        Balance.CardLevelMultipliers.Num() == 5 &&
         Balance.BaseLevels.Num() == 5 && Balance.InitialGold >= 0 && Balance.GoldPerRound >= 0;
     for (const ENSDeckTheme Theme : NSCatalog::GetSupportedThemes())
     {
@@ -415,8 +548,8 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
     }
     for (const TPair<ENSDeckTheme, FNSDeckDefinition>& DeckPair : DecksByTheme)
     {
-        int32 Warriors = 0, Supports = 0, Fields = 0;
-        int32 ActiveWarriors = 0, ActiveFields = 0, ActiveSupports = 0;
+        int32 Warriors = 0, Supports = 0;
+        int32 ActiveWarriors = 0, ActiveSupports = 0;
         TSet<FName> SeenIds;
         for (const FNSDeckCardEntry& Entry : DeckPair.Value.Cards)
         {
@@ -438,20 +571,13 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
                     ++Supports;
                     if (Card->Availability == ENSCardAvailability::Active) ++ActiveSupports;
                 }
-                else if (Card->Type == ENSCardType::Field)
-                {
-                    ++Fields;
-                    if (Card->Availability == ENSCardAvailability::Active) ++ActiveFields;
-                }
             }
         }
-        // O manifesto e a única fonte do pool. Ele pode conter conteúdo futuro
-        // legado, mas uma facção jogável sempre disponibiliza Guerreiro e Campo
-        // suficientes para respeitar a mão de cinco e os limites globais 4/2.
+        // O manifesto e a única fonte do pool. Cada facção jogável disponibiliza
+        // quinze guerreiros ativos para sustentar a mão de cinco e o limite de implantação.
         bValid &= !DeckPair.Value.DisplayName.IsEmpty() && !DeckPair.Value.BaseName.IsEmpty() &&
             !DeckPair.Value.BaseVisualId.IsNone() && SeenIds.Num() == DeckPair.Value.Cards.Num() &&
-            Warriors == 10 && Fields == 4 && Supports == 0 &&
-            ActiveWarriors == 10 && ActiveFields == 4 && ActiveSupports == 0;
+            Warriors == 15 && Supports == 0 && ActiveWarriors == 15 && ActiveSupports == 0;
 
         // Nenhuma carta marcada como ativa pode ficar fora do manifesto. Isso
         // evita que uma unidade em preparacao/futura escape para o pool por
@@ -469,23 +595,36 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
         bValid &= !Card.VisualId.IsNone() && !Card.DisplayName.IsEmpty() &&
             !Card.HudLabel.IsEmpty() && !Card.Description.IsEmpty() && !Card.FactionId.IsNone() &&
             Card.DrawWeight > 0.0f &&
-            Card.GoldCost >= 0 && Card.MaxLevel >= 1 && Card.Ability != ENSCardAbility::None;
+            Card.GoldCost >= 0 && Card.MaxLevel >= 1 &&
+            (Card.CombatDesignVersion == ENSCombatDesignVersion::ModularV2 ||
+                Card.Ability != ENSCardAbility::None);
         if (Card.Type == ENSCardType::Warrior)
         {
-            bValid &= Card.BaseHealth > 0.0f && Card.BaseDamage > 0.0f && Card.MoveSpeed > 0.0f &&
-                Card.AttackInterval > 0.0f && Card.AttackRange > 0.0f &&
-                Card.CombatRole != ENSCombatRole::None && Card.MaxLevel == 5;
-            bValid &= Card.Specializations.Num() == 2 &&
-                Card.Specializations[0].SpecializationId !=
-                    Card.Specializations[1].SpecializationId &&
-                !Card.Specializations[0].SpecializationId.IsNone() &&
-                !Card.Specializations[1].SpecializationId.IsNone();
+            if (Card.CombatDesignVersion == ENSCombatDesignVersion::ModularV2)
+            {
+                bValid &= NSIsOfficialV2Rarity(Card.Rarity) && Card.WarriorStatsV2.IsValid() &&
+                    Card.PrimaryRole != ENSWarriorRole::None &&
+                    Card.PrimaryRole != Card.SecondaryRole && Card.ActionV2.IsValid();
+                const FNSRarityCostRangeV2* CostRange = Card.Rarity == ENSCardRarity::Common
+                    ? &Balance.CommonCostRangeV2 : Card.Rarity == ENSCardRarity::Uncommon
+                    ? &Balance.UncommonCostRangeV2 : &Balance.RareCostRangeV2;
+                bValid &= CostRange->Contains(Card.GoldCost) && Card.MaxLevel == 5;
+            }
+            else
+            {
+                bValid &= Card.BaseHealth > 0.0f && Card.BaseDamage > 0.0f && Card.MoveSpeed > 0.0f &&
+                    Card.AttackInterval > 0.0f && Card.AttackRange > 0.0f &&
+                    Card.CombatRole != ENSCombatRole::None && Card.MaxLevel == 5;
+                bValid &= Card.Specializations.Num() == 2 &&
+                    Card.Specializations[0].SpecializationId !=
+                        Card.Specializations[1].SpecializationId &&
+                    !Card.Specializations[0].SpecializationId.IsNone() &&
+                    !Card.Specializations[1].SpecializationId.IsNone();
+            }
         }
         else if (Card.Type == ENSCardType::Support)
             bValid &= Card.MaxLevel == 1 &&
                 Card.Availability == ENSCardAvailability::FutureContent;
-        else if (Card.Type == ENSCardType::Field)
-            bValid &= Card.MaxLevel == 3 && Card.BaseHealth > 0.0f;
 
         auto HasPositive = [&Card](const TCHAR* Key)
         {
@@ -502,20 +641,12 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
         case ENSCardAbility::DesertWind: bValid &= HasPositive(TEXT("move_multiplier")) && HasPositive(TEXT("attack_interval_multiplier")) && HasPositive(TEXT("duration")); break;
         case ENSCardAbility::EmbalmingShield: bValid &= HasPositive(TEXT("shield")); break;
         case ENSCardAbility::NileRiches: bValid &= HasPositive(TEXT("gold_gain")); break;
-        case ENSCardAbility::LocustPlague: bValid &= HasPositive(TEXT("slow_multiplier")) && HasPositive(TEXT("attack_interval_multiplier")) && HasPositive(TEXT("radius")); break;
-        case ENSCardAbility::Quicksand: bValid &= HasPositive(TEXT("root_duration")) && HasPositive(TEXT("radius")); break;
-        case ENSCardAbility::HieroglyphPillar: bValid &= HasPositive(TEXT("pulse_interval")) && HasPositive(TEXT("push_distance")) && HasPositive(TEXT("radius")); break;
-        case ENSCardAbility::GuardianStatue: bValid &= HasPositive(TEXT("damage_reduction")) && HasPositive(TEXT("radius")); break;
         case ENSCardAbility::PressureRifle: bValid &= HasPositive(TEXT("preferred_range")) && HasPositive(TEXT("armor_pierce")); break;
         case ENSCardAbility::ArmoredWelder: bValid &= HasPositive(TEXT("high_health_bonus")) && HasPositive(TEXT("high_health_threshold")); break;
         case ENSCardAbility::KeyGuard: bValid &= HasPositive(TEXT("damage_reduction")); break;
         case ENSCardAbility::PressureOverload: bValid &= HasPositive(TEXT("move_multiplier")) && HasPositive(TEXT("attack_interval_multiplier")) && HasPositive(TEXT("max_health_drain_per_second")) && HasPositive(TEXT("duration")); break;
         case ENSCardAbility::LubricatedGears: bValid &= HasPositive(TEXT("move_multiplier")) && HasPositive(TEXT("duration")); break;
         case ENSCardAbility::FactoryWhistle: bValid &= HasPositive(TEXT("next_unit_damage_multiplier")); break;
-        case ENSCardAbility::TeslaTower: bValid &= HasPositive(TEXT("chain_targets")) && HasPositive(TEXT("chain_damage_multiplier")); break;
-        case ENSCardAbility::SteamMortar: bValid &= HasPositive(TEXT("splash_radius")); break;
-        case ENSCardAbility::GiantElectromagnet: bValid &= HasPositive(TEXT("pulse_interval")) && HasPositive(TEXT("pull_distance")) && HasPositive(TEXT("radius")); break;
-        case ENSCardAbility::RailCannon: bValid &= HasPositive(TEXT("line_width")); break;
         // Távola Redonda: o catálogo valida exatamente o contrato consumido
         // pelas habilidades. Assim um asset/cartão novo não cai em defaults
         // silenciosos e preserva leitura e comportamento consistentes.
@@ -529,10 +660,6 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
         case ENSCardAbility::RoundTableBlackKnight: bValid &= HasPositive(TEXT("damage_reduction")); break;
         case ENSCardAbility::RoundTableRoyalArcher: bValid &= HasPositive(TEXT("precision_damage_multiplier")) && HasPositive(TEXT("critical_chance")) && HasPositive(TEXT("critical_multiplier")); break;
         case ENSCardAbility::RoundTableTableGuardian: bValid &= HasPositive(TEXT("guardian_radius")) && HasPositive(TEXT("guardian_shield_amount")); break;
-        case ENSCardAbility::RoundTableCamelotBanner: bValid &= HasPositive(TEXT("attack_speed_multiplier")) && HasPositive(TEXT("radius")); break;
-        case ENSCardAbility::RoundTableAvalonMist: bValid &= HasPositive(TEXT("slow_multiplier")) && HasPositive(TEXT("attack_interval_multiplier")) && HasPositive(TEXT("range_multiplier")) && HasPositive(TEXT("debuff_duration")) && HasPositive(TEXT("radius")); break;
-        case ENSCardAbility::RoundTableRoundTable: bValid &= HasPositive(TEXT("synergy_damage_multiplier")) && HasPositive(TEXT("synergy_damage_taken_multiplier")) && HasPositive(TEXT("synergy_attack_speed_multiplier")) && HasPositive(TEXT("shield_amount")) && HasPositive(TEXT("damage_reduction")) && HasPositive(TEXT("radius")); break;
-        case ENSCardAbility::RoundTableExcaliburStone: bValid &= HasPositive(TEXT("pulse_damage")) && HasPositive(TEXT("ally_shield_amount")) && HasPositive(TEXT("radius")); break;
         case ENSCardAbility::PowerfulFamilyDonCommand: bValid &= HasPositive(TEXT("aura_radius")) && HasPositive(TEXT("ally_damage_multiplier")) && HasPositive(TEXT("leader_shield")) && HasPositive(TEXT("mark_duration")) && HasPositive(TEXT("marked_target_damage_multiplier")); break;
         case ENSCardAbility::PowerfulFamilyCaporegimeCommand: bValid &= HasPositive(TEXT("aura_radius")) && HasPositive(TEXT("ally_damage_multiplier")) && HasPositive(TEXT("ally_defense_multiplier")) && HasPositive(TEXT("street_fight_damage_multiplier")); break;
         case ENSCardAbility::PowerfulFamilyConsigliereMark: bValid &= HasPositive(TEXT("scheme_radius")) && HasPositive(TEXT("mark_damage_multiplier")) && HasPositive(TEXT("enemy_attack_interval_multiplier")) && HasPositive(TEXT("mark_duration")); break;
@@ -540,13 +667,9 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
         case ENSCardAbility::PowerfulFamilyBodyguardIntercept: bValid &= HasPositive(TEXT("guard_radius")) && HasPositive(TEXT("intercept_ratio")) && HasPositive(TEXT("shield_amount")) && HasPositive(TEXT("damage_reduction")); break;
         case ENSCardAbility::PowerfulFamilyShotgunnerCone: bValid &= HasPositive(TEXT("cone_radius")) && HasPositive(TEXT("cone_damage_ratio")) && HasPositive(TEXT("close_range_multiplier")); break;
         case ENSCardAbility::PowerfulFamilyInfiltratorAmbush: bValid &= HasPositive(TEXT("opening_damage_multiplier")) && HasPositive(TEXT("backline_damage_multiplier")) && HasPositive(TEXT("execute_threshold")); break;
-        case ENSCardAbility::PowerfulFamilyDemolitionistBlast: bValid &= HasPositive(TEXT("splash_radius")) && HasPositive(TEXT("splash_damage_ratio")) && HasPositive(TEXT("field_damage_multiplier")); break;
+        case ENSCardAbility::PowerfulFamilyDemolitionistBlast: bValid &= HasPositive(TEXT("splash_radius")) && HasPositive(TEXT("splash_damage_ratio")); break;
         case ENSCardAbility::PowerfulFamilyUndergroundMedic: bValid &= HasPositive(TEXT("heal_amount")) && HasPositive(TEXT("heal_radius")) && HasPositive(TEXT("stim_attack_speed_multiplier")); break;
         case ENSCardAbility::PowerfulFamilySmugglerArsenal: bValid &= HasPositive(TEXT("range_multiplier")) && HasPositive(TEXT("adaptive_damage_multiplier")) && HasPositive(TEXT("close_damage_multiplier")); break;
-        case ENSCardAbility::PowerfulFamilyCarBarricade: bValid &= HasPositive(TEXT("radius")) && HasPositive(TEXT("damage_reduction")) && HasPositive(TEXT("intercept_ratio")); break;
-        case ENSCardAbility::PowerfulFamilySpeakeasy: bValid &= HasPositive(TEXT("radius")) && HasPositive(TEXT("attack_speed_multiplier")) && HasPositive(TEXT("heal_amount")) && HasPositive(TEXT("pulse_interval")); break;
-        case ENSCardAbility::PowerfulFamilyWatchPost: bValid &= HasPositive(TEXT("radius")) && HasPositive(TEXT("range_bonus")) && HasPositive(TEXT("priority_damage_multiplier")) && HasPositive(TEXT("mark_duration")); break;
-        case ENSCardAbility::PowerfulFamilyExplosiveDepot: bValid &= HasPositive(TEXT("pulse_damage")) && HasPositive(TEXT("splash_radius")) && HasPositive(TEXT("detonation_delay")) && HasPositive(TEXT("debuff_duration")); break;
         default: break;
         }
     }
@@ -571,8 +694,24 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
             PreviousCommonWeight = Level.CommonRarityWeight;
         }
     }
-    bValid &= Balance.WarriorDrawWeight > 0.0f && Balance.FieldDrawWeight > 0.0f &&
-        Balance.FieldWeightAtLimitMultiplier > 0.0f && Balance.FieldWeightAtLimitMultiplier <= 1.0f;
+    bValid &= Balance.CommonCostRangeV2.IsValid() && Balance.UncommonCostRangeV2.IsValid() &&
+        Balance.RareCostRangeV2.IsValid() &&
+        Balance.CommonCostRangeV2.MaxCost < Balance.UncommonCostRangeV2.MinCost &&
+        Balance.UncommonCostRangeV2.MaxCost < Balance.RareCostRangeV2.MinCost &&
+        Balance.RarityByBaseLevelV2.Num() == 5 &&
+        Balance.MaxDefenseReduction > 0.0f && Balance.MaxDefenseReduction < 1.0f &&
+        Balance.SecondaryRoleCompositionWeight >= 0.0f &&
+        Balance.SecondaryRoleCompositionWeight <= 1.0f && Balance.MaxPureSupportsForBots >= 0;
+    float PreviousV2Rare = -1.0f;
+    for (int32 Index = 0; Index < Balance.RarityByBaseLevelV2.Num(); ++Index)
+    {
+        const FNSRarityDistributionV2& Entry = Balance.RarityByBaseLevelV2[Index];
+        bValid &= Entry.Level == Index + 1 && Entry.Common >= 0.0f &&
+            Entry.Uncommon >= 0.0f && Entry.Rare >= PreviousV2Rare &&
+            FMath::IsNearlyEqual(Entry.Sum(), 100.0f, 0.01f);
+        PreviousV2Rare = Entry.Rare;
+    }
+    bValid &= Balance.WarriorDrawWeight > 0.0f;
     if (!bValid) ValidationErrors.Add(TEXT("Cross-file catalog validation failed"));
     return bValid;
 }

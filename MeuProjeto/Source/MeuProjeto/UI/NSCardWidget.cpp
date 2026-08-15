@@ -13,6 +13,19 @@
 
 namespace NSCardVisual
 {
+    FString V2RoleLabel(const ENSWarriorRole Role)
+    {
+        switch (Role)
+        {
+        case ENSWarriorRole::Tank: return TEXT("TANQUE");
+        case ENSWarriorRole::Duelist: return TEXT("DUELISTA");
+        case ENSWarriorRole::Assassin: return TEXT("ASSASSINO");
+        case ENSWarriorRole::Support: return TEXT("SUPORTE");
+        case ENSWarriorRole::Marksman: return TEXT("ATIRADOR");
+        default: return TEXT("SEM PAPEL");
+        }
+    }
+
     template <typename T>
     T* Add(UWidgetTree* Tree, UCanvasPanel* Canvas, const FName Name,
         const FVector2D Position, const FVector2D Size, const int32 Z)
@@ -100,7 +113,9 @@ void UNSCardWidget::Configure(const FNSCardInstance* Card, const FNSCardDefiniti
     }
     SetVisibility(ESlateVisibility::HitTestInvisible);
     const FLinearColor Accent = TypeColor(Definition->Type, Theme);
-    const FLinearColor RarityAccent = RarityColor(Definition->Rarity);
+    const FLinearColor RarityAccent = Definition->CombatDesignVersion ==
+        ENSCombatDesignVersion::ModularV2
+        ? NSGetOfficialV2RarityColor(Definition->Rarity) : RarityColor(Definition->Rarity);
     const FNSSpecializationDefinition* Specialization = Card->bSpecializationChosen
         ? Definition->Specializations.FindByPredicate([Card](const FNSSpecializationDefinition& Spec)
             { return Spec.SpecializationId == Card->SpecializationId; }) : nullptr;
@@ -147,6 +162,18 @@ void UNSCardWidget::Configure(const FNSCardInstance* Card, const FNSCardDefiniti
     if (DescriptionText)
     {
         FString Description = Definition->Description;
+        if (Definition->CombatDesignVersion == ENSCombatDesignVersion::ModularV2 &&
+            Definition->Type == ENSCardType::Warrior)
+        {
+            const FString Secondary = Definition->SecondaryRole != ENSWarriorRole::None
+                ? TEXT(" / ") + NSCardVisual::V2RoleLabel(Definition->SecondaryRole) : TEXT("");
+            Description = FString::Printf(
+                TEXT("%s%s\nVIDA %.0f  ATQ %.0f  DEF %.0f%%\nACAO: %s\n%s"),
+                *NSCardVisual::V2RoleLabel(Definition->PrimaryRole), *Secondary,
+                Definition->WarriorStatsV2.MaxHealth, Definition->WarriorStatsV2.Attack,
+                Definition->WarriorStatsV2.Defense * 100.0f,
+                *Definition->ActionV2.DisplayName, *Definition->ActionV2.Description);
+        }
         if (Specialization)
             Description = FString::Printf(TEXT("%s\nCAMINHO: %s%s\n%s"), *Description,
                 *Specialization->DisplayName, Card->Level >= 5 ? TEXT(" | PODER MAXIMO ATIVO") : TEXT(""),
@@ -198,13 +225,6 @@ FLinearColor UNSCardWidget::TypeColor(const ENSCardType Type, const ENSDeckTheme
                 ? FLinearColor(0.54f, 0.82f, 0.96f)
                 : (Theme == ENSDeckTheme::PowerfulFamily
                     ? FLinearColor(0.82f, 0.64f, 0.28f) : FLinearColor(0.18f, 0.72f, 0.84f)));
-    if (Type == ENSCardType::Field)
-        return Theme == ENSDeckTheme::SteamAge
-            ? FLinearColor(0.72f, 0.40f, 0.18f)
-            : (Theme == ENSDeckTheme::RoundTable
-                ? FLinearColor(0.36f, 0.70f, 0.88f)
-                : (Theme == ENSDeckTheme::PowerfulFamily
-                    ? FLinearColor(0.22f, 0.62f, 0.36f) : FLinearColor(0.64f, 0.72f, 0.22f)));
     return Theme == ENSDeckTheme::SteamAge
         ? FLinearColor(0.82f, 0.35f, 0.18f)
         : (Theme == ENSDeckTheme::RoundTable
@@ -216,7 +236,6 @@ FLinearColor UNSCardWidget::TypeColor(const ENSCardType Type, const ENSDeckTheme
 FText UNSCardWidget::TypeLabel(const ENSCardType Type)
 {
     if (Type == ENSCardType::Support) return NSLOCTEXT("NSVisual", "Support", "SUPORTE");
-    if (Type == ENSCardType::Field) return NSLOCTEXT("NSVisual", "Field", "CAMPO");
     return NSLOCTEXT("NSVisual", "Warrior", "GUERREIRO");
 }
 
@@ -264,15 +283,11 @@ FString UNSCardWidget::SynergyHint(const ENSCardAbility Ability)
     {
     case ENSCardAbility::MedjayBaseGuard:
     case ENSCardAbility::NileFireArrow: return TEXT("Medjay protege Arqueiro proximo (-10% dano)");
-    case ENSCardAbility::RaAreaHeal:
-    case ENSCardAbility::GuardianStatue: return TEXT("Sacerdote na aura cura +15%");
+    case ENSCardAbility::RaAreaHeal: return TEXT("Sacerdote cura aliados proximos +15%");
     case ENSCardAbility::BastetCritical: return TEXT("Alvo controlado: +10% critico");
-    case ENSCardAbility::DesertChariotPush:
-    case ENSCardAbility::Quicksand: return TEXT("Alvo na Areia: +15% empurrao");
+    case ENSCardAbility::DesertChariotPush: return TEXT("Carruagem abre espaco ao avancar");
     case ENSCardAbility::KeyGuard:
     case ENSCardAbility::PressureRifle: return TEXT("Fuzileiro protegido: +10% velocidade");
-    case ENSCardAbility::GiantElectromagnet:
-    case ENSCardAbility::SteamMortar: return TEXT("Alvo puxado: +15% dano do Morteiro");
     case ENSCardAbility::ArmoredWelder: return TEXT("Alvo pesado: +10% dano");
     case ENSCardAbility::BoilerWorker:
     case ENSCardAbility::CoalColossus: return TEXT("Proximos: +8% resistencia/velocidade");

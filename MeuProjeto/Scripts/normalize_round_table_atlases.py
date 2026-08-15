@@ -13,9 +13,6 @@ ROOT = Path(__file__).resolve().parents[1]
 REFERENCE_ROOT = ROOT.parent / "Docs" / "ArtReferences"
 UNIT_CELL = 320
 UNIT_PADDING = 24
-FIELD_W = 416
-FIELD_H = 512
-FIELD_PADDING = 24
 
 UNIT_SHEETS = (
     (REFERENCE_ROOT / "RoundTable_Animation_A_StyleLocked_Transparent_V3.png",
@@ -25,11 +22,6 @@ UNIT_SHEETS = (
      ROOT / "Content" / "Art" / "Units" / "RoundTable" /
      "Units_RoundTable_NewWarriors_StyleLocked_V3.png", 5),
 )
-
-FIELD_SOURCE = REFERENCE_ROOT / "RoundTable_Fields_StyleLocked_Transparent_V3.png"
-FIELD_DESTINATION = ROOT / "Content" / "Art" / "Fields" / "RoundTable" / \
-    "Fields_RoundTable_StyleLocked_V3.png"
-
 
 def _connected_components(image: Image.Image):
     """Retorna as poses inteiras, mesmo quando uma lança cruza a célula nominal."""
@@ -71,19 +63,6 @@ def _component_sprite(image: Image.Image, points):
     for x, y in points:
         destination[x - min_x, y - min_y] = source[x, y]
     return sprite, (min_x, min_y, max_x, max_y)
-
-
-def _trimmed_grid_cell(image: Image.Image, col: int, row: int, columns: int, rows: int):
-    """Campos podem ter faíscas desconectadas; mantenha-as no seu retângulo."""
-    left = round(col * image.width / columns)
-    top = round(row * image.height / rows)
-    right = round((col + 1) * image.width / columns)
-    bottom = round((row + 1) * image.height / rows)
-    cell = image.crop((left, top, right, bottom))
-    bbox = cell.getchannel("A").getbbox()
-    if not bbox:
-        raise RuntimeError(f"Campo vazio col={col}")
-    return cell.crop(bbox)
 
 
 def _map_components(image: Image.Image, columns: int, rows: int):
@@ -143,25 +122,6 @@ def normalize_units(source: Path, destination: Path, rows: int):
     print(f"ROUND_TABLE_UNIT_ATLAS_SUCCESS {destination.name} size={atlas.width}x{atlas.height}")
 
 
-def normalize_fields():
-    image = Image.open(FIELD_SOURCE).convert("RGBA")
-    atlas = Image.new("RGBA", (FIELD_W * 4, FIELD_H), (0, 0, 0, 0))
-    for col in range(4):
-        sprite = _trimmed_grid_cell(image, col, 0, 4, 1)
-        scale = min(340 / sprite.width, 410 / sprite.height, 1.35)
-        size = (max(1, round(sprite.width * scale)), max(1, round(sprite.height * scale)))
-        sprite = sprite.resize(size, Image.Resampling.LANCZOS)
-        dx = col * FIELD_W + (FIELD_W - sprite.width) // 2
-        dy = (FIELD_H - sprite.height) // 2
-        atlas.alpha_composite(sprite, (dx, dy))
-        print(f"ROUND_TABLE_FIELD_CELL col={col} size={sprite.width}x{sprite.height}")
-    _assert_padding(atlas, FIELD_W, FIELD_H, 4, 1, 20, FIELD_DESTINATION.name)
-    FIELD_DESTINATION.parent.mkdir(parents=True, exist_ok=True)
-    atlas.save(FIELD_DESTINATION, optimize=True)
-    print(f"ROUND_TABLE_FIELD_ATLAS_SUCCESS {FIELD_DESTINATION.name} size={atlas.width}x{atlas.height}")
-
-
 if __name__ == "__main__":
     for source_path, destination_path, row_count in UNIT_SHEETS:
         normalize_units(source_path, destination_path, row_count)
-    normalize_fields()

@@ -5,7 +5,6 @@
 #include "NSEntityInspectionPanel.generated.h"
 
 class ANSBoardUnit;
-class ANSBoardField;
 class UBorder;
 class UImage;
 class UProgressBar;
@@ -18,7 +17,6 @@ class MEUPROJETO_API UNSEntityInspectionPanel : public UUserWidget
     GENERATED_BODY()
 public:
     void ShowUnit(const ANSBoardUnit* Unit);
-    void ShowField(const ANSBoardField* Field);
     void ClearEntity();
     bool HasEntity() const { return InspectedInstanceId.IsValid(); }
     const FGuid& GetInspectedInstanceId() const { return InspectedInstanceId; }

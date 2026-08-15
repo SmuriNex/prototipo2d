@@ -1,6 +1,5 @@
 #include "Interaction/NSBoardInteractionComponent.h"
 
-#include "Board/NSBoardField.h"
 #include "Board/NSBoardGameMode.h"
 #include "Board/NSBoardHUD.h"
 #include "Board/NSBoardPlayerController.h"
@@ -18,20 +17,11 @@ UNSBoardInteractionComponent::UNSBoardInteractionComponent()
 void UNSBoardInteractionComponent::ClearSelection()
 {
     SelectedUnit.Reset();
-    SelectedField.Reset();
 }
 
 void UNSBoardInteractionComponent::SetSelectedUnit(ANSBoardUnit* Unit)
 {
     SelectedUnit = Unit;
-    SelectedField.Reset();
-    PendingSaleInstanceId.Invalidate();
-}
-
-void UNSBoardInteractionComponent::SetSelectedField(ANSBoardField* Field)
-{
-    SelectedField = Field;
-    SelectedUnit.Reset();
     PendingSaleInstanceId.Invalidate();
 }
 
@@ -48,18 +38,15 @@ bool UNSBoardInteractionComponent::SelectEntityAtScreenPosition(
         return false;
     ANSBoardUnit* Unit = State->FindUnitAt(Row, Column, ENSBoardUnitTeam::Player);
     if (!Unit) Unit = State->FindUnitAt(Row, Column, ENSBoardUnitTeam::Enemy);
-    ANSBoardField* Field = Unit ? nullptr : State->FindFieldAt(Row, Column);
-    if (!Unit && !Field) return false;
+    if (!Unit) return false;
     SelectedUnit = Unit;
-    SelectedField = Field;
     if (UNSVisualEffectSubsystem* Effects = Controller->GetWorld()
         ->GetSubsystem<UNSVisualEffectSubsystem>())
     {
         FNSVisualGameplayEvent Event;
         Event.Type = ENSVisualGameplayEventType::EntitySelected;
-        Event.EntityInstanceId = Unit ? Unit->GetSourceCardInstanceId()
-            : Field->GetSourceCardInstanceId();
-        Event.VisualId = Unit ? Unit->GetVisualId() : Field->GetVisualId();
+        Event.EntityInstanceId = Unit->GetSourceCardInstanceId();
+        Event.VisualId = Unit->GetVisualId();
         Event.BoardPosition = FVector2D(Column, Row);
         Effects->EmitGameplayEvent(Event);
     }
@@ -79,16 +66,13 @@ void UNSBoardInteractionComponent::HandleSellInput(ANSBoardPlayerController* Con
         !BoardHUD->HitTestBoardCell(FVector2D(MouseX, MouseY), Row, Column)) return;
     ANSBoardUnit* Unit = Mode->GetBoardState()->FindUnitAt(
         Row, Column, ENSBoardUnitTeam::Player);
-    ANSBoardField* Field = Mode->GetBoardState()->FindFieldAt(Row, Column);
     const FGuid InstanceId = Unit && Unit->GetUnitKind() == ENSBoardUnitKind::Warrior
-        ? Unit->GetSourceCardInstanceId()
-        : (Field && Field->GetOwningTeam() == ENSBoardUnitTeam::Player
-            ? Field->GetSourceCardInstanceId() : FGuid());
+        ? Unit->GetSourceCardInstanceId() : FGuid();
     const int32 Value = CardActions->CalculateSaleValue(InstanceId);
     if (!InstanceId.IsValid() || Value <= 0)
     {
         PendingSaleInstanceId.Invalidate();
-        OutMessage = TEXT("Aponte para um Guerreiro ou Campo proprio para vender");
+        OutMessage = TEXT("Aponte para um Guerreiro proprio para vender");
         return;
     }
     if (bRequireConfirmation && PendingSaleInstanceId != InstanceId)
@@ -101,5 +85,4 @@ void UNSBoardInteractionComponent::HandleSellInput(ANSBoardPlayerController* Con
     PendingSaleInstanceId.Invalidate();
     if (Unit && Unit->GetUnitKind() == ENSBoardUnitKind::Warrior)
         CardActions->TrySellUnit(Unit, OutMessage);
-    else if (Field) CardActions->TrySellField(Field, OutMessage);
 }

@@ -8,7 +8,7 @@
 
 ## Rodada
 
-1. **Preparação — 30 s:** completar a mão, posicionar/evoluir Guerreiros, usar Campos permitidos e consultar o adversário. A renda normal é concedida a partir da segunda rodada; efeitos recorrentes do Conselho, quando existirem, são aplicados nesta entrada de Preparação.
+1. **Preparação — 30 s:** completar a mão, posicionar/evoluir Guerreiros e consultar o adversário. A renda normal é concedida a partir da segunda rodada; efeitos recorrentes do Conselho, quando existirem, são aplicados nesta entrada de Preparação.
 2. **Combate — 8 s:** bloquear input; exércitos buscam o inimigo mais próximo, movem e atacam automaticamente.
 3. **Resultado — 4 s:** comparar sobreviventes e Vida restante, aplicar dano, atualizar a classificação e persistir os tabuleiros.
 4. **Conselho de Guerra — 40 s, somente após as rodadas 3, 6, 9 e 12:** cada participante vivo recebe três Diretivas próprias. O jogador confirma uma delas ou recebe um autopick seguro quando o tempo acaba; bots resolvem suas escolhas pelo mesmo sistema. Depois da confirmação, começa a Preparação da rodada seguinte.

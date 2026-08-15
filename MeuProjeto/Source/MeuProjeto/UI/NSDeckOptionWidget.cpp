@@ -37,12 +37,24 @@ namespace NSDeckOption
         }
     }
 
+    FString RoleLabelV2(const ENSWarriorRole Role)
+    {
+        switch (Role)
+        {
+        case ENSWarriorRole::Tank: return TEXT("TANQUE");
+        case ENSWarriorRole::Duelist: return TEXT("DUELISTA");
+        case ENSWarriorRole::Assassin: return TEXT("ASSASSINO");
+        case ENSWarriorRole::Support: return TEXT("SUPORTE");
+        case ENSWarriorRole::Marksman: return TEXT("ATIRADOR");
+        default: return FString();
+        }
+    }
+
     void DescribeDeckCards(const TArray<const FNSCardDefinition*>& Cards, FString& OutStyle,
         FString& OutContents)
     {
         int32 WarriorCount = 0;
-        int32 FieldCount = 0;
-        TArray<ENSCombatRole> Roles;
+        TArray<FString> RoleLabels;
         TArray<FString> WarriorNames;
         for (const FNSCardDefinition* Card : Cards)
         {
@@ -51,28 +63,19 @@ namespace NSDeckOption
             {
                 ++WarriorCount;
                 if (WarriorNames.Num() < 5) WarriorNames.Add(Card->DisplayName);
-                if (Card->CombatRole != ENSCombatRole::None && !Roles.Contains(Card->CombatRole))
-                    Roles.Add(Card->CombatRole);
+                const FString V2Label = RoleLabelV2(Card->PrimaryRole);
+                const FString LegacyLabel = RoleLabel(Card->CombatRole);
+                const FString& Label = !V2Label.IsEmpty() ? V2Label : LegacyLabel;
+                if (!Label.IsEmpty() && !RoleLabels.Contains(Label) && RoleLabels.Num() < 3)
+                    RoleLabels.Add(Label);
             }
-            else if (Card->Type == ENSCardType::Field)
-            {
-                ++FieldCount;
-            }
-        }
-
-        TArray<FString> RoleLabels;
-        for (const ENSCombatRole Role : Roles)
-        {
-            const FString Label = RoleLabel(Role);
-            if (!Label.IsEmpty() && RoleLabels.Num() < 3) RoleLabels.Add(Label);
         }
         OutStyle = RoleLabels.IsEmpty()
             ? TEXT("ESTRATÉGIA • ADAPTAÇÃO • PRESSÃO")
             : FString::Join(RoleLabels, TEXT(" • "));
         const FString Names = WarriorNames.IsEmpty()
             ? TEXT("Pool em configuração") : FString::Join(WarriorNames, TEXT(" • "));
-        OutContents = FString::Printf(TEXT("%d GUERREIROS • %d CAMPOS\n%s"),
-            WarriorCount, FieldCount, *Names);
+        OutContents = FString::Printf(TEXT("%d GUERREIROS\n%s"), WarriorCount, *Names);
     }
 }
 
@@ -132,6 +135,40 @@ void UNSDeckOptionWidget::Configure(const FNSDeckDefinition& Deck,
     FString StyleText;
     FString ContentsText;
     NSDeckOption::DescribeDeckCards(Cards, StyleText, ContentsText);
+    if (Deck.Theme == ENSDeckTheme::PowerfulFamily)
+    {
+        // Identidade obrigatoria da faccao: a selecao deve avisar antes da
+        // partida que Poderosa Familia e a Mafia dos Ratos, e nao humanos.
+        StyleText = TEXT("MÁFIA DOS RATOS • HIERARQUIA • EMBOSCADA");
+    }
+
+    // O painel e reutilizado por uma selecao dinamica (1 a 4 faccoes). Ajustar
+    // os filhos ao retangulo real evita que o quarto card seja cortado ou que
+    // textos de uma opcao invadam a vizinha em 16:9.
+    FVector2D PanelSize(600.0f, 320.0f);
+    if (const UCanvasPanelSlot* HostSlot = Cast<UCanvasPanelSlot>(Slot))
+    {
+        PanelSize = HostSlot->GetSize();
+    }
+    const auto PlaceInPanel = [PanelSize](UWidget* Widget, const FVector2D& MinRatio,
+        const FVector2D& SizeRatio)
+    {
+        if (UCanvasPanelSlot* ChildSlot = Widget
+            ? Cast<UCanvasPanelSlot>(Widget->Slot) : nullptr)
+        {
+            ChildSlot->SetPosition(PanelSize * MinRatio);
+            ChildSlot->SetSize(PanelSize * SizeRatio);
+        }
+    };
+    PlaceInPanel(Frame, FVector2D::ZeroVector, FVector2D(1.0f, 1.0f));
+    PlaceInPanel(Preview, FVector2D(0.008f, 0.012f), FVector2D(0.984f, 0.976f));
+    PlaceInPanel(Shade, FVector2D(0.008f, 0.012f), FVector2D(0.984f, 0.976f));
+    PlaceInPanel(Title, FVector2D(0.05f, 0.045f), FVector2D(0.90f, 0.12f));
+    PlaceInPanel(Style, FVector2D(0.05f, 0.16f), FVector2D(0.90f, 0.09f));
+    PlaceInPanel(BaseName, FVector2D(0.05f, 0.59f), FVector2D(0.90f, 0.09f));
+    PlaceInPanel(Contents, FVector2D(0.08f, 0.68f), FVector2D(0.84f, 0.15f));
+    PlaceInPanel(ChooseButton, FVector2D(0.20f, 0.86f), FVector2D(0.60f, 0.11f));
+
     if (Frame) Frame->SetBrushColor(bHovered ? FLinearColor::White : Accent);
     if (Preview && ArenaTexture) Preview->SetBrushFromTexture(ArenaTexture, true);
     if (Title) Title->SetText(FText::FromString(Deck.DisplayName.ToUpper()));

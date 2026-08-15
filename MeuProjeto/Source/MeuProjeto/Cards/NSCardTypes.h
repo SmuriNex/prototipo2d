@@ -1,14 +1,14 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Combat/NSCombatV2Types.h"
 #include "NSCardTypes.generated.h"
 
 UENUM(BlueprintType)
 enum class ENSCardType : uint8
 {
     Warrior UMETA(DisplayName = "Guerreiro"),
-    Support UMETA(DisplayName = "Suporte"),
-    Field UMETA(DisplayName = "Campo")
+    Support UMETA(DisplayName = "Suporte")
 };
 
 UENUM(BlueprintType)
@@ -24,8 +24,27 @@ enum class ENSCardRarity : uint8
     Common UMETA(DisplayName = "Comum"),
     Uncommon UMETA(DisplayName = "Incomum"),
     Rare UMETA(DisplayName = "Rara"),
-    Epic UMETA(DisplayName = "Epica")
+    // Mantido no mesmo valor ordinal exclusivamente para desserializar Combat V1.
+    Epic UMETA(DisplayName = "Epic (Legado)", Hidden, Deprecated,
+        DeprecationMessage = "Combat V2 aceita somente Common, Uncommon e Rare")
 };
+
+FORCEINLINE bool NSIsOfficialV2Rarity(const ENSCardRarity Rarity)
+{
+    return Rarity == ENSCardRarity::Common || Rarity == ENSCardRarity::Uncommon ||
+        Rarity == ENSCardRarity::Rare;
+}
+
+FORCEINLINE FLinearColor NSGetOfficialV2RarityColor(const ENSCardRarity Rarity)
+{
+    switch (Rarity)
+    {
+    case ENSCardRarity::Common: return FLinearColor::White;
+    case ENSCardRarity::Uncommon: return FLinearColor(0.20f, 0.82f, 0.34f, 1.0f);
+    case ENSCardRarity::Rare: return FLinearColor(1.0f, 0.82f, 0.16f, 1.0f);
+    default: return FLinearColor(0.55f, 0.55f, 0.58f, 1.0f);
+    }
+}
 
 UENUM(BlueprintType)
 enum class ENSDeckTheme : uint8
@@ -49,10 +68,6 @@ enum class ENSCardAbility : uint8
     DesertWind,
     EmbalmingShield,
     NileRiches,
-    LocustPlague,
-    Quicksand,
-    HieroglyphPillar,
-    GuardianStatue,
     BoilerWorker,
     PressureRifle,
     ArmoredWelder,
@@ -61,10 +76,6 @@ enum class ENSCardAbility : uint8
     PressureOverload,
     LubricatedGears,
     FactoryWhistle,
-    TeslaTower,
-    SteamMortar,
-    GiantElectromagnet,
-    RailCannon,
     SekhmetFury,
     AnubisSpear,
     ThothScribe,
@@ -87,10 +98,6 @@ enum class ENSCardAbility : uint8
     RoundTableBlackKnight,
     RoundTableRoyalArcher,
     RoundTableTableGuardian,
-    RoundTableCamelotBanner,
-    RoundTableAvalonMist,
-    RoundTableRoundTable,
-    RoundTableExcaliburStone,
     // Poderosa Família. A facção usa foco de alvo, proteção, emboscada e
     // economia limitada; nenhuma habilidade cria renda infinita.
     PowerfulFamilyDonCommand,
@@ -102,20 +109,8 @@ enum class ENSCardAbility : uint8
     PowerfulFamilyInfiltratorAmbush,
     PowerfulFamilyDemolitionistBlast,
     PowerfulFamilyUndergroundMedic,
-    PowerfulFamilySmugglerArsenal,
-    PowerfulFamilyCarBarricade,
-    PowerfulFamilySpeakeasy,
-    PowerfulFamilyWatchPost,
-    PowerfulFamilyExplosiveDepot
+    PowerfulFamilySmugglerArsenal
 };
-
-FORCEINLINE bool NSIsOffensiveFieldMagic(const ENSCardAbility Ability)
-{
-    return Ability == ENSCardAbility::LocustPlague ||
-        Ability == ENSCardAbility::Quicksand ||
-        Ability == ENSCardAbility::RoundTableAvalonMist ||
-        Ability == ENSCardAbility::PowerfulFamilyExplosiveDepot;
-}
 
 UENUM(BlueprintType)
 enum class ENSCombatRole : uint8
@@ -172,10 +167,6 @@ struct MEUPROJETO_API FNSBuffModifiers
     UPROPERTY(BlueprintReadOnly) float CriticalChanceBonus = 0.0f;
     UPROPERTY(BlueprintReadOnly) float CriticalDamageMultiplier = 1.0f;
     UPROPERTY(BlueprintReadOnly) float ShieldBonus = 0.0f;
-    UPROPERTY(BlueprintReadOnly) float FieldDamageMultiplier = 1.0f;
-    UPROPERTY(BlueprintReadOnly) float EffectIntensityMultiplier = 1.0f;
-    UPROPERTY(BlueprintReadOnly) float AreaMultiplier = 1.0f;
-    UPROPERTY(BlueprintReadOnly) float IntervalMultiplier = 1.0f;
 };
 
 USTRUCT(BlueprintType)
@@ -217,34 +208,13 @@ struct MEUPROJETO_API FNSResolvedUnitStats
     UPROPERTY(BlueprintReadOnly) float Range = 0.0f;
     UPROPERTY(BlueprintReadOnly) float CriticalChance = 0.0f;
     UPROPERTY(BlueprintReadOnly) float CriticalDamage = 2.0f;
+    UPROPERTY(BlueprintReadOnly) float LifeSteal = 0.0f;
     UPROPERTY(BlueprintReadOnly) float Shield = 0.0f;
     UPROPERTY(BlueprintReadOnly) ENSCombatRole CombatRole = ENSCombatRole::None;
     UPROPERTY(BlueprintReadOnly) ENSCardRarity Rarity = ENSCardRarity::Common;
     UPROPERTY(BlueprintReadOnly) int32 Level = 1;
     UPROPERTY(BlueprintReadOnly) int32 Cost = 0;
     UPROPERTY(BlueprintReadOnly) int32 SaleValue = 0;
-    UPROPERTY(BlueprintReadOnly) bool bChampion = false;
-};
-
-USTRUCT(BlueprintType)
-struct MEUPROJETO_API FNSResolvedFieldStats
-{
-    GENERATED_BODY()
-
-    UPROPERTY(BlueprintReadOnly) float MaxHealth = 0.0f;
-    UPROPERTY(BlueprintReadOnly) float CurrentHealth = 0.0f;
-    UPROPERTY(BlueprintReadOnly) float Defense = 0.0f;
-    UPROPERTY(BlueprintReadOnly) float Range = 0.0f;
-    UPROPERTY(BlueprintReadOnly) float Area = 0.0f;
-    UPROPERTY(BlueprintReadOnly) float ActivationInterval = 0.0f;
-    UPROPERTY(BlueprintReadOnly) float Damage = 0.0f;
-    UPROPERTY(BlueprintReadOnly) float EffectIntensity = 1.0f;
-    UPROPERTY(BlueprintReadOnly) float Duration = 0.0f;
-    UPROPERTY(BlueprintReadOnly) ENSCardRarity Rarity = ENSCardRarity::Common;
-    UPROPERTY(BlueprintReadOnly) int32 Level = 1;
-    UPROPERTY(BlueprintReadOnly) int32 Cost = 0;
-    UPROPERTY(BlueprintReadOnly) int32 SaleValue = 0;
-    UPROPERTY(BlueprintReadOnly) int32 AffectedTargets = 0;
 };
 
 USTRUCT(BlueprintType)
@@ -273,6 +243,10 @@ struct MEUPROJETO_API FNSCardDefinition
     UPROPERTY(BlueprintReadOnly) FString DisplayName;
     UPROPERTY(BlueprintReadOnly) FString HudLabel;
     UPROPERTY(BlueprintReadOnly) FString Description;
+    // Ausente nos JSONs antigos => V1. Somente definições explicitamente V2
+    // passam pelas regras de raridade, atributos, papel e Action novas.
+    UPROPERTY(BlueprintReadOnly) ENSCombatDesignVersion CombatDesignVersion =
+        ENSCombatDesignVersion::LegacyV1;
     UPROPERTY(BlueprintReadOnly) ENSCardType Type = ENSCardType::Warrior;
     UPROPERTY(BlueprintReadOnly) ENSCardAvailability Availability = ENSCardAvailability::Active;
     // Identidade publica da faccao. Deck permanece apenas como chave legada de tema.
@@ -286,12 +260,16 @@ struct MEUPROJETO_API FNSCardDefinition
     UPROPERTY(BlueprintReadOnly) int32 UnitVariant = 1;
     UPROPERTY(BlueprintReadOnly) ENSCardAbility Ability = ENSCardAbility::None;
     UPROPERTY(BlueprintReadOnly) ENSCombatRole CombatRole = ENSCombatRole::None;
+    UPROPERTY(BlueprintReadOnly) ENSWarriorRole PrimaryRole = ENSWarriorRole::None;
+    UPROPERTY(BlueprintReadOnly) ENSWarriorRole SecondaryRole = ENSWarriorRole::None;
     UPROPERTY(BlueprintReadOnly) ENSCardTargetMode TargetMode = ENSCardTargetMode::None;
     UPROPERTY(BlueprintReadOnly) float BaseHealth = 0.0f;
     UPROPERTY(BlueprintReadOnly) float BaseDamage = 0.0f;
     UPROPERTY(BlueprintReadOnly) float MoveSpeed = 0.0f;
     UPROPERTY(BlueprintReadOnly) float AttackInterval = 0.0f;
     UPROPERTY(BlueprintReadOnly) float AttackRange = 0.0f;
+    UPROPERTY(BlueprintReadOnly) FNSWarriorStatsV2 WarriorStatsV2;
+    UPROPERTY(BlueprintReadOnly) FNSWarriorActionDefinition ActionV2;
     UPROPERTY(BlueprintReadOnly) TMap<FName, float> AbilityParameters;
     UPROPERTY(BlueprintReadOnly) TArray<FNSSpecializationDefinition> Specializations;
     UPROPERTY(BlueprintReadOnly) TArray<FName> SynergyTags;
@@ -363,9 +341,7 @@ struct MEUPROJETO_API FNSGameplayBalance
     UPROPERTY(BlueprintReadOnly) float EnemyMoveSpeed = 0.88f;
     UPROPERTY(BlueprintReadOnly) float EnemyAttackInterval = 0.8f;
     UPROPERTY(BlueprintReadOnly) int32 MaxActiveWarriors = 4;
-    UPROPERTY(BlueprintReadOnly) int32 MaxActiveFields = 2;
     UPROPERTY(BlueprintReadOnly) float SellRefundRatio = 0.5f;
-    UPROPERTY(BlueprintReadOnly) float ChampionAttackMultiplier = 1.20f;
     UPROPERTY(BlueprintReadOnly) int32 ScoutingCost = 0;
     UPROPERTY(BlueprintReadOnly) float InvasionMomentumDuration = 3.0f;
     UPROPERTY(BlueprintReadOnly) float InvasionMoveMultiplier = 1.12f;
@@ -375,16 +351,21 @@ struct MEUPROJETO_API FNSGameplayBalance
     UPROPERTY(BlueprintReadOnly) float UncommonRarityWeight = 28.0f;
     UPROPERTY(BlueprintReadOnly) float RareRarityWeight = 13.0f;
     UPROPERTY(BlueprintReadOnly) float EpicRarityWeight = 4.0f;
-    UPROPERTY(BlueprintReadOnly) float WarriorDrawWeight = 78.0f;
-    UPROPERTY(BlueprintReadOnly) float FieldDrawWeight = 22.0f;
-    UPROPERTY(BlueprintReadOnly) float FieldWeightAtLimitMultiplier = 0.72f;
+    // Combat V2 usa faixas disjuntas e três raridades oficiais.
+    UPROPERTY(BlueprintReadOnly) FNSRarityCostRangeV2 CommonCostRangeV2;
+    UPROPERTY(BlueprintReadOnly) FNSRarityCostRangeV2 UncommonCostRangeV2;
+    UPROPERTY(BlueprintReadOnly) FNSRarityCostRangeV2 RareCostRangeV2;
+    UPROPERTY(BlueprintReadOnly) TArray<FNSRarityDistributionV2> RarityByBaseLevelV2;
+    UPROPERTY(BlueprintReadOnly) float MaxDefenseReduction = 0.80f;
+    UPROPERTY(BlueprintReadOnly) float SecondaryRoleCompositionWeight = 0.50f;
+    UPROPERTY(BlueprintReadOnly) int32 MaxPureSupportsForBots = 2;
+    UPROPERTY(BlueprintReadOnly) float WarriorDrawWeight = 100.0f;
     UPROPERTY(BlueprintReadOnly) float SynergyProximityRange = 1.5f;
     UPROPERTY(BlueprintReadOnly) float PharaohArcherProtection = 0.10f;
     UPROPERTY(BlueprintReadOnly) float PharaohPriestHealBonus = 0.15f;
     UPROPERTY(BlueprintReadOnly) float PharaohBastetCritBonus = 0.10f;
     UPROPERTY(BlueprintReadOnly) float PharaohChariotImpactBonus = 0.15f;
     UPROPERTY(BlueprintReadOnly) float SteamRifleAttackSpeedBonus = 0.10f;
-    UPROPERTY(BlueprintReadOnly) float SteamMortarPulledDamageBonus = 0.15f;
     UPROPERTY(BlueprintReadOnly) float SteamWelderHighHealthDamageBonus = 0.10f;
     UPROPERTY(BlueprintReadOnly) float SteamWorkerColossusBonus = 0.08f;
     UPROPERTY(BlueprintReadOnly) float RecruitmentFocusWeightMultiplier = 1.40f;
@@ -399,14 +380,20 @@ struct MEUPROJETO_API FNSGameplayBalance
     UPROPERTY(BlueprintReadOnly) int32 WarMarketGoldOffer = 0;
     UPROPERTY(BlueprintReadOnly) int32 WarMarketOfferCount = 0;
     UPROPERTY(BlueprintReadOnly) int32 WarMarketWarriorOffers = 0;
-    UPROPERTY(BlueprintReadOnly) int32 WarMarketFieldOffers = 0;
     UPROPERTY(BlueprintReadOnly) int32 WarMarketBaseVoucherDiscount = 0;
     UPROPERTY(BlueprintReadOnly) TArray<int32> WarCouncilRounds;
     // Legado vazio: nenhuma configuracao ativa preenche esta lista.
     UPROPERTY(BlueprintReadOnly) TArray<int32> WarMarketRounds;
     UPROPERTY(BlueprintReadOnly) TArray<float> CardLevelMultipliers;
-    UPROPERTY(BlueprintReadOnly) TArray<float> FieldLevelMultipliers;
     UPROPERTY(BlueprintReadOnly) TArray<FNSBaseLevelDefinition> BaseLevels;
+
+    const FNSRarityDistributionV2* FindV2RarityDistribution(const int32 Level) const
+    {
+        return RarityByBaseLevelV2.FindByPredicate([Level](const FNSRarityDistributionV2& Entry)
+        {
+            return Entry.Level == Level;
+        });
+    }
 };
 
 USTRUCT(BlueprintType)

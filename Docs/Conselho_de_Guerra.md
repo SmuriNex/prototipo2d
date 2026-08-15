@@ -2,7 +2,7 @@
 
 > Estado do Marco 3: integração concluída e validada em execução separada. A página documenta o contrato ativo do jogo e os testes que o cobrem.
 
-> Atualização do Marco C (09/08): os cartões mostram categoria, Tier, escopo e valores do Tier. Diretivas com alvo abrem uma segunda etapa com retrato do atlas vigente, função, nível, posição, Campeão, especialização, efeitos e confirmação explícita.
+> Atualização do Marco C (09/08): os cartões mostram categoria, Tier, escopo e valores do Tier. Diretivas com alvo abrem uma segunda etapa com retrato do atlas vigente, função, nível, posição, especialização, efeitos e confirmação explícita.
 
 ## Papel no loop
 
@@ -30,7 +30,7 @@ O catálogo atual tem 28 Diretivas: 12 genéricas e 4 para cada facção (`phara
 
 Uma Diretiva nova começa no **Tier I**. Escolher novamente a mesma Diretiva a melhora para **Tier II** e depois para **Tier III**. Tier III é o limite: uma Diretiva nesse tier não volta a aparecer como opção elegível.
 
-Os dados descrevem a duração do efeito como `Immediate`, `PermanentMatch`, `NextCombat` ou `OncePerRound`. Exemplos ativos incluem Ouro imediato/recorrente, bônus permanentes para Soldados, Guerreiros ou Campos, e efeitos de uso limitado por rodada. Os valores de cada tier ficam no catálogo, em vez de estarem fixos na UI.
+Os dados descrevem a duração do efeito como `Immediate`, `PermanentMatch`, `NextCombat` ou `OncePerRound`. Exemplos ativos incluem Ouro imediato/recorrente, bônus permanentes para Soldados ou Guerreiros e efeitos de uso limitado por rodada. Os valores de cada tier ficam no catálogo, em vez de estarem fixos na UI.
 
 ## Diretivas com alvo
 
@@ -40,11 +40,11 @@ Isso garante que o efeito acompanhe a mesma unidade através de combate, troca d
 
 ## Bots, tempo limite e persistência
 
-Os sete bots passam pelo mesmo evento: cada um recebe suas três opções, escolhe uma Diretiva a partir do seu tabuleiro persistente e registra um alvo persistente quando a Diretiva exigir. A priorização de alvo do bot é reproduzível: campeão, depois nível, depois `InstanceId`.
+Os sete bots passam pelo mesmo evento: cada um recebe suas três opções, escolhe uma Diretiva a partir do seu tabuleiro persistente e registra um alvo persistente quando a Diretiva exigir. A priorização de alvo do bot é reproduzível: nível, depois `InstanceId`.
 
 O jogador humano pode confirmar manualmente durante o cronômetro. Se o tempo esgotar, o jogo escolhe automaticamente uma opção válida usando a mesma estratégia segura dos bots. Em seguida há uma confirmação curta e o fluxo entra na Preparação da rodada seguinte.
 
-O estado estratégico de cada participante — Diretivas, tier, alvo, cargas e última rodada resolvida — é salvo no tabuleiro persistente. Isso também evita uma dupla resolução quando uma confirmação e o fim do cronômetro ocorrem quase ao mesmo tempo. Os efeitos são reaplicados ao instanciar unidades/campos e entram no poder estimado dos confrontos bot versus bot.
+O estado estratégico de cada participante — Diretivas, tier, alvo, cargas e última rodada resolvida — é salvo no tabuleiro persistente. Isso também evita uma dupla resolução quando uma confirmação e o fim do cronômetro ocorrem quase ao mesmo tempo. Os efeitos são reaplicados ao instanciar unidades e entram no poder estimado dos confrontos bot versus bot.
 
 ## Validação do Marco 3
 

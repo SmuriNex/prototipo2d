@@ -1,7 +1,6 @@
 #include "Cards/NSCardActionComponent.h"
 
 #include "Base/NSBaseProgressionComponent.h"
-#include "Board/NSBoardField.h"
 #include "Board/NSBoardGameMode.h"
 #include "Board/NSBoardGrid.h"
 #include "Board/NSBoardPlayerController.h"
@@ -91,7 +90,7 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
     {
         Mode->ApplyCouncilEffectsToLocalUnit(Unit, true);
     }
-    OutMessage = FString::Printf(TEXT("%s entrou no campo | -%d Ouro"),
+    OutMessage = FString::Printf(TEXT("%s entrou no tabuleiro | -%d Ouro"),
         *Definition->DisplayName, Definition->GoldCost);
     UE_LOG(LogTemp, Display,
         TEXT("CARD_DEPLOYED_SUCCESS: Card=%s VisualId=%s Row=%d Column=%d Cost=%d Hand=%d Gold=%d"),
@@ -189,70 +188,6 @@ bool UNSCardActionComponent::TryPlaySupport(const int32 HandIndex, ANSBoardUnit*
     return true;
 }
 
-bool UNSCardActionComponent::TryPlaceField(const int32 HandIndex, const int32 Row,
-    const int32 Column, FString& OutMessage)
-{
-    ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(GetOwner());
-    ANSMatchGameState* MatchState = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
-    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
-    ANSBoardPlayerState* State = Controller ? Controller->GetPlayerState<ANSBoardPlayerState>() : nullptr;
-    UNSBoardStateComponent* BoardState = Mode ? Mode->GetBoardState() : nullptr;
-    const FNSCardInstance Card = Deck && Deck->GetHand().IsValidIndex(HandIndex)
-        ? Deck->GetHand()[HandIndex] : FNSCardInstance();
-    const FNSCardDefinition* Definition = Deck ? Deck->GetCardDefinition(Card) : nullptr;
-    const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
-    const UNSCardCatalogSubsystem* Catalog = GameInstance
-        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
-    const bool bActiveField = Definition && Catalog && Catalog->IsCardActive(Card.CardId) &&
-        Definition->Type == ENSCardType::Field;
-    const bool bOffensiveMagic = bActiveField && NSIsOffensiveFieldMagic(Definition->Ability);
-    const bool bCorrectSide = BoardState && Definition &&
-        (bOffensiveMagic ? BoardState->IsEnemyCell(Row, Column)
-            : BoardState->IsPlayerCell(Row, Column));
-    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation || !Definition ||
-        !bActiveField || !State || !BoardState ||
-        !bCorrectSide || !BoardState->IsCellFree(Row, Column))
-    { OutMessage = bOffensiveMagic
-        ? TEXT("Esta magia precisa de um slot livre no campo inimigo")
-        : TEXT("Esta estrutura precisa de um slot livre do seu lado"); return false; }
-    const int32 FieldLimit = Catalog && Catalog->IsCatalogValid()
-        ? Catalog->GetBalance().MaxActiveFields : 2;
-    if (BoardState->CountFieldsOwnedBy(ENSBoardUnitTeam::Player) >= FieldLimit)
-    {
-        OutMessage = FString::Printf(TEXT("Campos ativos: %d/%d"), FieldLimit, FieldLimit);
-        return false;
-    }
-    if (!State->CanAfford(Definition->GoldCost))
-    { OutMessage = TEXT("Ouro insuficiente"); return false; }
-    ANSBoardField* Field = GetWorld()->SpawnActor<ANSBoardField>();
-    if (!Field) { OutMessage = TEXT("Falha ao criar Campo"); return false; }
-    Field->InitializeField(Row, Column, Card, *Definition, ENSBoardUnitTeam::Player);
-    if (!BoardState->RegisterField(Field)) { Field->Destroy(); return false; }
-    if (Mode->GetCombatCoordinator()) Mode->GetCombatCoordinator()->RegisterField(Field);
-    if (!State->TrySpendGold(Definition->GoldCost))
-    {
-        BoardState->UnregisterField(Field);
-        if (Mode->GetCombatCoordinator()) Mode->GetCombatCoordinator()->UnregisterField(Field);
-        Field->Destroy(); return false;
-    }
-    FNSCardInstance Played;
-    if (!Deck->MoveFieldFromHandToBoard(HandIndex, Played))
-    {
-        State->AddGold(Definition->GoldCost); BoardState->UnregisterField(Field);
-        if (Mode->GetCombatCoordinator()) Mode->GetCombatCoordinator()->UnregisterField(Field);
-        Field->Destroy(); return false;
-    }
-    if (Mode)
-    {
-        Mode->ApplyCouncilEffectsToLocalField(Field);
-    }
-    OutMessage = FString::Printf(TEXT("%s colocado NV %d | -%d Ouro"),
-        *Definition->DisplayName, Card.Level, Definition->GoldCost);
-    UE_LOG(LogTemp, Display, TEXT("FIELD_CARD_PLACED_SUCCESS: Card=%s Level=%d Row=%d Column=%d"),
-        *Card.CardId.ToString(), Card.Level, Row, Column);
-    return true;
-}
-
 bool UNSCardActionComponent::TrySellHandCard(const int32 HandIndex, FString& OutMessage)
 {
     ANSMatchGameState* MatchState = GetWorld()
@@ -338,7 +273,7 @@ bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardU
         Mode->ApplyCouncilEffectsToLocalUnit(TargetUnit, false);
     }
     const FNSCardDefinition* Definition = Deck->GetCardDefinition(Upgraded);
-    OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d no campo | -%d Ouro"),
+    OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d no tabuleiro | -%d Ouro"),
         Definition ? *Definition->DisplayName : *Upgraded.CardId.ToString(), Upgraded.Level,
         SourceCost);
     UE_LOG(LogTemp, Display,
@@ -399,64 +334,6 @@ bool UNSCardActionComponent::TryChooseUnitSpecialization(ANSBoardUnit* Unit,
     return true;
 }
 
-bool UNSCardActionComponent::TryMergeIntoField(const int32 SourceIndex, ANSBoardField* TargetField,
-    FString& OutMessage)
-{
-    ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(GetOwner());
-    ANSBoardPlayerState* State = Controller ? Controller->GetPlayerState<ANSBoardPlayerState>() : nullptr;
-    ANSMatchGameState* MatchState = GetWorld()
-        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
-    if (!Deck || !TargetField || !State || !MatchState ||
-        MatchState->GetMatchPhase() != ENSMatchPhase::Preparation ||
-        TargetField->GetOwningTeam() != ENSBoardUnitTeam::Player ||
-        !Deck->CanMergeHandCardWithDeployed(SourceIndex, TargetField->GetSourceCardInstanceId()))
-    { OutMessage = TEXT("Para evoluir: mesmo Campo e mesmo nivel"); return false; }
-    const FNSCardInstance Source = Deck->GetHand()[SourceIndex];
-    const FNSCardDefinition* SourceDefinition = Deck->GetCardDefinition(Source);
-    const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
-    const UNSCardCatalogSubsystem* Catalog = GameInstance
-        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
-    if (!Catalog || !Catalog->IsCardActive(Source.CardId))
-    { OutMessage = TEXT("A carta de evolucao nao esta no pool atual"); return false; }
-    const int32 SourceCost = SourceDefinition ? SourceDefinition->GoldCost : INDEX_NONE;
-    if (SourceCost < 0 || !State->CanAfford(SourceCost))
-    {
-        OutMessage = TEXT("Ouro insuficiente para usar esta copia na evolucao");
-        return false;
-    }
-    const int32 PreviousLevel = TargetField->GetFieldLevel();
-    if (!TargetField->UpgradeToLevel(PreviousLevel + 1))
-    { OutMessage = TEXT("Campo ja esta no nivel maximo ou recusou a evolucao"); return false; }
-    if (!State->TrySpendGold(SourceCost))
-    {
-        TargetField->RestoreLevelForTransaction(PreviousLevel);
-        OutMessage = TEXT("Ouro insuficiente; Campo e carta preservados");
-        return false;
-    }
-    FNSCardInstance Upgraded;
-    if (!Deck->MergeHandCardIntoDeployed(SourceIndex,
-        TargetField->GetSourceCardInstanceId(), Upgraded))
-    {
-        TargetField->RestoreLevelForTransaction(PreviousLevel);
-        State->AddGold(SourceCost);
-        OutMessage = TEXT("Falha na fusao; Campo e carta foram preservados");
-        return false;
-    }
-    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
-    if (Mode)
-    {
-        Mode->ApplyCouncilEffectsToLocalField(TargetField);
-    }
-    const FNSCardDefinition* Definition = Deck->GetCardDefinition(Upgraded);
-    OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d no campo | -%d Ouro"),
-        Definition ? *Definition->DisplayName : *Upgraded.CardId.ToString(), Upgraded.Level,
-        SourceCost);
-    UE_LOG(LogTemp, Display,
-        TEXT("CARD_FIELD_EVOLUTION_PAID_SUCCESS: Card=%s Level=%d Cost=%d Gold=%d"),
-        *Upgraded.CardId.ToString(), Upgraded.Level, SourceCost, State->GetGold());
-    return true;
-}
-
 bool UNSCardActionComponent::TryReposition(ANSBoardUnit* Unit, const int32 NewRow,
     const int32 NewColumn, FString& OutMessage)
 {
@@ -471,42 +348,6 @@ bool UNSCardActionComponent::TryReposition(ANSBoardUnit* Unit, const int32 NewRo
     return true;
 }
 
-bool UNSCardActionComponent::TryRepositionField(ANSBoardField* Field, const int32 NewRow,
-    const int32 NewColumn, FString& OutMessage)
-{
-    ANSMatchGameState* MatchState = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
-    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
-    UNSBoardStateComponent* State = Mode ? Mode->GetBoardState() : nullptr;
-    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation ||
-        !Mode || Mode->IsScoutingBoard() || !Field ||
-        Field->GetOwningTeam() != ENSBoardUnitTeam::Player || Field->IsOffensiveMagic() ||
-        !State || !State->MoveField(Field, NewRow, NewColumn))
-    {
-        OutMessage = TEXT("Campo manteve a posicao original: destino invalido ou fase bloqueada");
-        return false;
-    }
-    if (Mode->GetCombatCoordinator()) Mode->GetCombatCoordinator()->RecalculateSynergies();
-    Mode->RefreshLocalPersistentBoardState();
-    if (UNSVisualEffectSubsystem* Effects = GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>())
-    {
-        FNSVisualGameplayEvent Event;
-        Event.Type = ENSVisualGameplayEventType::FieldRepositioned;
-        Event.EntityInstanceId = Field->GetSourceCardInstanceId();
-        Event.VisualId = Field->GetVisualId();
-        Event.BoardPosition = FVector2D(NewColumn, NewRow);
-        Event.Value = Field->GetEffectRadius();
-        Event.Context = TEXT("PreparationFreeMove");
-        Effects->EmitGameplayEvent(Event);
-    }
-    OutMessage = FString::Printf(TEXT("Campo reposicionado para [%d,%d] | 0 Ouro"),
-        NewRow + 1, NewColumn + 1);
-    UE_LOG(LogTemp, Display,
-        TEXT("FIELD_REPOSITION_SUCCESS: Instance=%s Row=%d Column=%d GoldCost=0 Buffs=%d"),
-        *Field->GetSourceCardInstanceId().ToString(), NewRow, NewColumn,
-        Field->GetPermanentBuffs().Num());
-    return true;
-}
-
 bool UNSCardActionComponent::TryUpgradeBase(FString& OutMessage)
 {
     ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(GetOwner());
@@ -516,36 +357,6 @@ bool UNSCardActionComponent::TryUpgradeBase(FString& OutMessage)
     const UNSBaseProgressionComponent* Base = Mode->GetBaseProgression();
     OutMessage = FString::Printf(TEXT("BASE NV %d | %d soldados | atributos x%.2f"),
         Base->GetLevel(), Base->GetSoldierCount(), Base->GetSoldierStatMultiplier());
-    return true;
-}
-
-bool UNSCardActionComponent::TryAssignChampion(ANSBoardUnit* Unit, FString& OutMessage)
-{
-    ANSMatchGameState* MatchState = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
-    ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(GetOwner());
-    ANSBoardPlayerState* PlayerState = Controller
-        ? Controller->GetPlayerState<ANSBoardPlayerState>() : nullptr;
-    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation ||
-        !PlayerState || !Unit || Unit->GetUnitTeam() != ENSBoardUnitTeam::Player ||
-        Unit->GetUnitKind() != ENSBoardUnitKind::Warrior)
-    {
-        OutMessage = TEXT("A Marca de Campeao exige um Guerreiro implantado na Preparacao");
-        return false;
-    }
-    if (!PlayerState->TryConsumeChampionToken(Unit->GetSourceCardInstanceId()))
-    {
-        OutMessage = TEXT("A moeda de Campeao ja foi usada nesta partida");
-        return false;
-    }
-    const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
-    const UNSCardCatalogSubsystem* Catalog = GameInstance
-        ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
-    const float Multiplier = Catalog && Catalog->IsCatalogValid()
-        ? Catalog->GetBalance().ChampionAttackMultiplier : 1.20f;
-    Unit->SetChampion(true, Multiplier);
-    OutMessage = TEXT("Campeao do Campo escolhido: +20% nos ataques basicos");
-    UE_LOG(LogTemp, Display, TEXT("CHAMPION_ASSIGNED_SUCCESS: Instance=%s Multiplier=%.2f"),
-        *Unit->GetSourceCardInstanceId().ToString(), Multiplier);
     return true;
 }
 
@@ -591,11 +402,6 @@ bool UNSCardActionComponent::TrySellUnit(ANSBoardUnit* Unit, FString& OutMessage
         OutMessage = TEXT("Venda invalida; unidade e Ouro preservados");
         return false;
     }
-    if (Unit->IsChampion())
-    {
-        PlayerState->ReturnChampionToken(Unit->GetSourceCardInstanceId());
-        Unit->SetChampion(false);
-    }
     Mode->ClearCouncilTargetForLocal(Unit->GetSourceCardInstanceId());
     Unit->ClearPermanentBuffs();
     Mode->GetBoardState()->UnregisterUnit(Unit);
@@ -605,41 +411,6 @@ bool UNSCardActionComponent::TrySellUnit(ANSBoardUnit* Unit, FString& OutMessage
     OutMessage = FString::Printf(TEXT("Guerreiro vendido por %d Ouro"), Value);
     UE_LOG(LogTemp, Display,
         TEXT("UNIT_SALE_SUCCESS: Card=%s Level=%d Copies=%d Refund=%d"),
-        *Removed.CardId.ToString(), Removed.Level, Removed.CopiesRepresented, Value);
-    return true;
-}
-
-bool UNSCardActionComponent::TrySellField(ANSBoardField* Field, FString& OutMessage)
-{
-    ANSMatchGameState* MatchState = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
-    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
-    ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(GetOwner());
-    ANSBoardPlayerState* PlayerState = Controller
-        ? Controller->GetPlayerState<ANSBoardPlayerState>() : nullptr;
-    if (!Deck || !Mode || !PlayerState || !MatchState ||
-        MatchState->GetMatchPhase() != ENSMatchPhase::Preparation || !Field ||
-        Field->GetOwningTeam() != ENSBoardUnitTeam::Player)
-    {
-        OutMessage = TEXT("Somente Campos proprios podem ser vendidos na Preparacao");
-        return false;
-    }
-    const int32 Value = CalculateSaleValue(Field->GetSourceCardInstanceId());
-    FNSCardInstance Removed;
-    if (Value <= 0 || !Deck->RemoveDeployedCardForSale(
-        Field->GetSourceCardInstanceId(), Removed))
-    {
-        OutMessage = TEXT("Venda invalida; Campo e Ouro preservados");
-        return false;
-    }
-    Mode->ClearCouncilTargetForLocal(Field->GetSourceCardInstanceId());
-    Mode->GetBoardState()->UnregisterField(Field);
-    Mode->GetCombatCoordinator()->UnregisterField(Field);
-    PlayerState->AddGold(Value);
-    Field->ClearPermanentBuffs();
-    Field->Destroy();
-    OutMessage = FString::Printf(TEXT("Campo vendido por %d Ouro"), Value);
-    UE_LOG(LogTemp, Display,
-        TEXT("FIELD_SALE_SUCCESS: Card=%s Level=%d Copies=%d Refund=%d"),
         *Removed.CardId.ToString(), Removed.Level, Removed.CopiesRepresented, Value);
     return true;
 }

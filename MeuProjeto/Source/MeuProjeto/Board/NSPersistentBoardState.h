@@ -7,7 +7,7 @@
 #include "Units/NSBoardUnit.h"
 
 // Estado serializavel/logico de uma unidade. Os Actors usados no combate sao
-// representacoes transitorias desse estado e nunca a fonte de verdade de outro campo.
+// representacoes transitorias desse estado e nunca a fonte de verdade de outra copia.
 struct FNSPersistentUnitState
 {
     FGuid InstanceId;
@@ -15,6 +15,8 @@ struct FNSPersistentUnitState
     FName VisualId = NAME_None;
     ENSBoardUnitKind Kind = ENSBoardUnitKind::Warrior;
     ENSCardAbility Ability = ENSCardAbility::None;
+    // Ausente em snapshots antigos => LegacyV1, preservando compatibilidade.
+    ENSCombatDesignVersion CombatDesignVersion = ENSCombatDesignVersion::LegacyV1;
     int32 Row = 0;
     int32 Column = 0;
     int32 Variant = 1;
@@ -29,21 +31,8 @@ struct FNSPersistentUnitState
     // Consumiveis estrategicos podem preparar o proximo combate de uma
     // unidade. O valor precisa sobreviver a uma troca ataque/defesa de arena.
     float PendingCombatAttackMultiplier = 1.0f;
-    bool bChampion = false;
     FName SpecializationId = NAME_None;
     bool bSpecializationChosen = false;
-    TArray<FNSBuffInstance> PermanentBuffs;
-};
-
-struct FNSPersistentFieldState
-{
-    FGuid InstanceId;
-    FName CardId = NAME_None;
-    FName VisualId = NAME_None;
-    ENSCardAbility Ability = ENSCardAbility::None;
-    int32 Row = 0;
-    int32 Column = 0;
-    int32 Level = 1;
     TArray<FNSBuffInstance> PermanentBuffs;
 };
 
@@ -65,12 +54,9 @@ struct FNSPersistentPlayerBoardState
     TSet<FName> DiscoveredWarriors;
     TArray<FNSPersistentUnitState> Warriors;
     TArray<FNSPersistentUnitState> BaseSoldiers;
-    TArray<FNSPersistentFieldState> Fields;
-    FGuid ChampionInstanceId;
     FNSPlayerStrategicState StrategicState;
 
     int32 GetWarriorCount() const { return Warriors.Num(); }
-    int32 GetFieldCount() const { return Fields.Num(); }
 };
 
 struct FNSCombatBoardSnapshot

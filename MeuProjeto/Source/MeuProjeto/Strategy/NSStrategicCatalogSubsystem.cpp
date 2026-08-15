@@ -19,11 +19,9 @@ namespace
     const FName RoundTableFactionId(TEXT("round_table"));
     const FName PowerfulFamilyFactionId(TEXT("powerful_family"));
     const FName SoldierTag(TEXT("soldier"));
-    const FName FieldTag(TEXT("field"));
     const FName WarriorTag(TEXT("warrior"));
     const FName RangedTag(TEXT("ranged"));
     const FName TankTag(TEXT("tank"));
-    const FName ChampionTag(TEXT("champion"));
     const FName EconomyTag(TEXT("economy"));
     const FName InvasionTag(TEXT("invasion"));
     const FName ScoutingTag(TEXT("scouting"));
@@ -36,8 +34,8 @@ namespace
 
     bool IsSupportedCompositionTag(const FName Tag)
     {
-        return Tag == SoldierTag || Tag == FieldTag || Tag == WarriorTag || Tag == RangedTag ||
-            Tag == TankTag || Tag == ChampionTag || Tag == EconomyTag || Tag == InvasionTag ||
+        return Tag == SoldierTag || Tag == WarriorTag || Tag == RangedTag ||
+            Tag == TankTag || Tag == EconomyTag || Tag == InvasionTag ||
             Tag == ScoutingTag;
     }
 
@@ -96,7 +94,7 @@ bool UNSStrategicCatalogSubsystem::Reload()
     const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
     if (!Root->TryGetArrayField(TEXT("directives"), Values))
     {
-        Errors.Add(TEXT("Campo directives ausente"));
+        Errors.Add(TEXT("Lista de diretivas ausente"));
         bValid = false;
         return false;
     }
@@ -132,8 +130,6 @@ bool UNSStrategicCatalogSubsystem::Reload()
                 Modifiers.MoveSpeedMultiplier = Number(Tier, TEXT("move_multiplier"), 1.0);
                 Modifiers.AttackSpeedMultiplier = Number(Tier, TEXT("attack_speed_multiplier"), 1.0);
                 Modifiers.ShieldBonus = Number(Tier, TEXT("shield_ratio"), 0.0);
-                Modifiers.FieldDamageMultiplier = Number(Tier, TEXT("field_damage_multiplier"), 1.0);
-                Modifiers.IntervalMultiplier = Number(Tier, TEXT("interval_multiplier"), 1.0);
                 Definition.TierModifiers.Add(Modifiers);
                 Definition.TierPrimaryValues.Add(Number(Tier, TEXT("primary"), 0.0));
                 Definition.TierSecondaryValues.Add(Number(Tier, TEXT("secondary"), 0.0));

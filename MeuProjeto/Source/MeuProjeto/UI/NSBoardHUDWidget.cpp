@@ -4,7 +4,6 @@
 #include "Blueprint/WidgetTree.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Board/NSBoardGameMode.h"
-#include "Board/NSBoardField.h"
 #include "Board/NSBoardPlayerController.h"
 #include "Board/NSBoardStateComponent.h"
 #include "Cards/NSCardCatalogSubsystem.h"
@@ -32,9 +31,7 @@
 #include "Visual/NSVisualCatalogSubsystem.h"
 #include "Visual/NSVisualBrush.h"
 #include "Visual/NSBoardUnitVisualComponent.h"
-#include "Visual/NSBoardFieldVisualComponent.h"
 #include "Visual/NSUnitVisualWidget.h"
-#include "Visual/NSFieldVisualWidget.h"
 #include "Visual/NSVisualEffectSubsystem.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Combat/NSCombatSummaryComponent.h"
@@ -228,16 +225,6 @@ void UNSBoardHUDWidget::BuildGameLayer()
     DeckPile->SetContent(DeckPileText);
     DeckPile->SetVisibility(ESlateVisibility::Collapsed);
 
-    ChampionToken = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer, TEXT("ChampionToken"), 14);
-    ChampionToken->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.18f, 0.11f, 0.025f, 0.98f),
-        7.0f, FLinearColor(0.96f, 0.74f, 0.22f, 0.95f), 1.1f));
-    ChampionToken->SetPadding(FMargin(4.0f));
-    ChampionTokenText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("ChampionTokenText"));
-    ChampionTokenText->SetJustification(ETextJustify::Center);
-    ChampionTokenText->SetAutoWrapText(true);
-    ChampionTokenText->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.86f, 0.32f)));
-    ChampionTokenText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
-    ChampionToken->SetContent(ChampionTokenText);
     SynergyPanel = NSBoardUMG::Add<UNSSynergyPanelWidget>(WidgetTree, GameLayer, TEXT("SynergyPanel"), 14);
     InspectionPanel = NSBoardUMG::Add<UNSEntityInspectionPanel>(WidgetTree, GameLayer,
         TEXT("InspectionPanel"), 31);
@@ -658,10 +645,8 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
                 StrategicIconSizes[Index]->SetVisibility(ESlateVisibility::HitTestInvisible);
                 StrategicIconFrames[Index]->SetBrush(FSlateRoundedBoxBrush(
                     FLinearColor(0.025f, 0.075f, 0.080f, 1.0f), 7.0f,
-                    Unit && Unit->bChampion ? FLinearColor(0.98f, 0.74f, 0.22f)
-                        : FLinearColor(0.30f, 0.80f, 0.72f), 1.2f));
-                StrategicIconLabels[Index]->SetText(FText::FromString(Unit && Unit->bChampion
-                    ? TEXT("CAMPEAO") : TEXT("ALVO")));
+                    FLinearColor(0.30f, 0.80f, 0.72f), 1.2f));
+                StrategicIconLabels[Index]->SetText(FText::FromString(TEXT("ALVO")));
                 if (Definition)
                 {
                     const UNSVisualCatalogSubsystem* VisualCatalog = GetGameInstance()
@@ -680,11 +665,10 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
                     }
                 }
                 StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
-                    TEXT("%s\n%s  |  NV %d  |  LINHA %d  POS %d%s\n%s  |  EFEITOS %d\n\nCONFIRMAR ALVO"),
+                    TEXT("%s\n%s  |  NV %d  |  LINHA %d  POS %d\n%s  |  EFEITOS %d\n\nCONFIRMAR ALVO"),
                     *TargetName,
                     *Role, Unit ? Unit->Level : 1, Unit ? Unit->Row + 1 : 0,
                     Unit ? Unit->Column + 1 : 0,
-                    Unit && Unit->bChampion ? TEXT("  |  CAMPEAO") : TEXT(""),
                     *Specialization, Unit ? Unit->PermanentBuffs.Num() : 0)));
                 StrategicButtonTexts[Index]->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
                     FMath::RoundToInt(8.5f * Scale)));
@@ -833,8 +817,8 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
         StrategicTitle->SetText(FText::FromString(FString::Printf(TEXT("RODADA %02d  |  %s"),
             Summary.Round, Summary.bPlayerWon ? TEXT("VITORIA") : TEXT("DERROTA"))));
         StrategicSubtitle->SetText(FText::FromString(FString::Printf(
-            TEXT("%d VIDA  |  CAMPOS %.0f  |  SINERGIA %s\nPREPARACAO EM %.0fs"),
-            Summary.HealthDamage, Summary.FieldDamage,
+            TEXT("%d VIDA  |  SINERGIA %s\nPREPARACAO EM %.0fs"),
+            Summary.HealthDamage,
             Summary.RelevantSynergies.IsEmpty() ? TEXT("NENHUMA")
                 : *Summary.RelevantSynergies[0].ToString(),
             MatchState->GetRemainingPhaseTime())));
@@ -853,11 +837,10 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
             const FNSCardDefinition* Definition = Controller->GetDeckComponent()
                 ? Controller->GetDeckComponent()->GetCardDefinition(Unit.CardId) : nullptr;
             StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
-                TEXT("%d. %s%s\nDANO %.0f  |  RECEBIDO %.0f  |  CURA %.0f  |  ELIM. %d"),
+                TEXT("%d. %s\nDANO %.0f  |  RECEBIDO %.0f  |  CURA %.0f  |  ELIM. %d"),
                 Index + 1,
                 Definition ? *Definition->DisplayName : *Unit.CardId.ToString(),
-                Unit.bChampion ? TEXT("  [CAMPEAO]") : TEXT(""), Unit.DamageDealt,
-                Unit.DamageReceived, Unit.HealingDone, Unit.Eliminations)));
+                Unit.DamageDealt, Unit.DamageReceived, Unit.HealingDone, Unit.Eliminations)));
             StrategicButtonTexts[Index]->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
                 FMath::RoundToInt(7.5f * OverlayScale)));
             // HitTestInvisible preserva o cartao como leitura. Mantemos o
@@ -1280,7 +1263,7 @@ void UNSBoardHUDWidget::RefreshVisualEffects(const FNSBoardScreenLayout& Layout)
             DrawLine(Previous, Position, WithAlpha(ShellColor, Fade), 5.0f);
             DrawBurst(Position, 17.0f, WithAlpha(FLinearColor(0.18f, 0.12f, 0.08f), 0.94f));
             // Reticula e previsao, nao explosao: o impacto real continua vindo do evento
-            // de impacto agendado no campo, exatamente quando o dano resolve.
+            // de impacto agendado pela resolucao de combate, quando o dano resolve.
             const float ReticleRadius = 18.0f + Effect.Intensity * 15.0f;
             DrawReticle(End, ReticleRadius, ShellColor, 0.12f + 0.11f * FMath::Sin(Progress * PI),
                 Progress * PI * 0.5f);
@@ -1358,19 +1341,6 @@ void UNSBoardHUDWidget::RefreshVisualEffects(const FNSBoardScreenLayout& Layout)
                     0.72f * Effect.Intensity, Effect.bCritical, bCrowdedCombat ? 3 : 4);
             break;
         }
-        case ENSVisualEffectType::Locust:
-            for (int32 Dot = 0; Dot < 6; ++Dot)
-            {
-                const float Angle = Progress * 5.0f + Dot * 1.047f + Effect.Seed * 0.001f;
-                const FVector2D Offset(FMath::Cos(Angle) * (25.0f + Dot * 5.0f),
-                    FMath::Sin(Angle * 1.31f) * (18.0f + Dot * 3.0f));
-                const FVector2D Wing(FMath::Cos(Angle + 0.65f), FMath::Sin(Angle + 0.65f));
-                DrawLine(End + Offset - Wing * 4.0f, End + Offset + Wing * 4.0f,
-                    FLinearColor(0.72f, 0.90f, 0.18f, 0.48f * Fade), 1.7f);
-                DrawBurst(End + Offset, 7.0f,
-                    FLinearColor(0.48f, 0.72f, 0.10f, 0.72f * Fade));
-            }
-            break;
         case ENSVisualEffectType::Sand:
             DrawBurst(End, 94.0f * Effect.Intensity,
                 FLinearColor(0.86f, 0.61f, 0.20f, 0.15f * Fade), Pulse);
@@ -1385,18 +1355,11 @@ void UNSBoardHUDWidget::RefreshVisualEffects(const FNSBoardScreenLayout& Layout)
             }
             break;
         case ENSVisualEffectType::PillarWave:
-        case ENSVisualEffectType::GuardianAura:
-        case ENSVisualEffectType::MagnetPull:
         case ENSVisualEffectType::Area:
         {
-            const FLinearColor DefaultColor = Effect.Type == ENSVisualEffectType::GuardianAura
-                ? FLinearColor(0.18f, 0.82f, 1.0f)
-                : (Effect.Type == ENSVisualEffectType::MagnetPull
-                    ? FLinearColor(0.62f, 0.24f, 0.92f)
-                    : FLinearColor(0.96f, 0.70f, 0.22f));
+            const FLinearColor DefaultColor(0.96f, 0.70f, 0.22f);
             const FLinearColor BaseColor = Effect.Tint.Equals(FLinearColor::White) ? DefaultColor : Effect.Tint;
-            const FLinearColor Color = WithAlpha(BaseColor,
-                (Effect.Type == ENSVisualEffectType::GuardianAura ? 0.18f : 0.20f) * Fade);
+            const FLinearColor Color = WithAlpha(BaseColor, 0.20f * Fade);
             const float Radius = (Effect.Type == ENSVisualEffectType::PillarWave
                 ? 132.0f * Progress : 94.0f * Effect.Intensity);
             DrawBurst(End, Radius, Color, Pulse);
@@ -1406,29 +1369,6 @@ void UNSBoardHUDWidget::RefreshVisualEffects(const FNSBoardScreenLayout& Layout)
                 const float RingRadius = FMath::Max(14.0f, Radius * (0.46f + Progress * 0.30f));
                 DrawReticle(End, RingRadius, BaseColor,
                     0.50f * Fade, Progress * PI * 0.25f);
-            }
-            if (Effect.Type == ENSVisualEffectType::MagnetPull)
-                for (int32 Arm = 0; Arm < 4; ++Arm)
-                {
-                    const float Angle = Arm * PI * 0.5f + Progress;
-                    DrawLine(End + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * 65.0f,
-                        End, WithAlpha(BaseColor, 0.62f * Fade), 3.0f);
-                }
-            break;
-        }
-        case ENSVisualEffectType::RailCharge:
-        {
-            const FLinearColor ChargeColor = Effect.Tint.Equals(FLinearColor::White)
-                ? FLinearColor(0.20f, 0.88f, 1.0f) : Effect.Tint;
-            DrawBurst(Start, 60.0f, WithAlpha(ChargeColor, 0.36f * Fade), Pulse);
-            DrawReticle(Start, 22.0f + Progress * 22.0f, ChargeColor, 0.78f * Fade,
-                Progress * PI * 0.25f);
-            for (int32 Spark = 0; Spark < 4; ++Spark)
-            {
-                const float Angle = Progress * 5.0f + Spark * PI * 0.5f;
-                const FVector2D Direction(FMath::Cos(Angle), FMath::Sin(Angle));
-                DrawLine(Start + Direction * 12.0f, Start + Direction * (27.0f + Progress * 16.0f),
-                    WithAlpha(FLinearColor::White, 0.82f * Fade), 2.2f);
             }
             break;
         }
@@ -1597,37 +1537,6 @@ void UNSBoardHUDWidget::RefreshWorldPresentations(const FNSBoardScreenLayout& La
         }
     }
 
-    TArray<ANSBoardField*> Fields;
-    if (Mode->GetBoardState()) Mode->GetBoardState()->GetFields(Fields);
-    TSet<TWeakObjectPtr<ANSBoardField>> CurrentFields;
-    for (ANSBoardField* Field : Fields)
-    {
-        if (!IsValid(Field) || !IsValid(Field->GetVisualComponent())) continue;
-        CurrentFields.Add(Field);
-        UNSFieldVisualWidget* Widget = FieldPresentations.FindRef(Field);
-        if (!Widget)
-        {
-            Widget = Field->GetVisualComponent()->TakePresentationWidget();
-            if (!Widget) continue;
-            UCanvasPanelSlot* CanvasSlot = GameLayer->AddChildToCanvas(Widget);
-            CanvasSlot->SetZOrder(10);
-            FieldPresentations.Add(Field, Widget);
-        }
-        const FVector2D Center = Layout.GridOrigin + FVector2D(
-            (Field->GetGridColumn() + 0.5f) * Layout.CellSize.X,
-            (Field->GetGridRow() + 0.5f) * Layout.CellSize.Y);
-        const FVector2D Size(Layout.CellSize.X * 0.98f, Layout.CellSize.Y * 1.28f);
-        NSBoardUMG::Place(Widget, Center - FVector2D(Size.X * 0.5f, Size.Y * 0.75f), Size);
-        Widget->SetSelected(LocalController && LocalController->GetSelectedField() == Field);
-    }
-    for (auto It = FieldPresentations.CreateIterator(); It; ++It)
-    {
-        if (!It.Key().IsValid() || !CurrentFields.Contains(It.Key()))
-        {
-            if (It.Value()) It.Value()->RemoveFromParent();
-            It.RemoveCurrent();
-        }
-    }
 }
 
 void UNSBoardHUDWidget::RefreshDeckSelection(const FNSBoardScreenLayout& Layout,
@@ -1885,17 +1794,15 @@ void UNSBoardHUDWidget::RefreshHand(const FNSBoardScreenLayout& Layout,
     DeckPile->SetVisibility(ESlateVisibility::Collapsed);
     const int32 Warriors = Mode && Mode->GetBoardState()
         ? Mode->GetBoardState()->CountUnits(ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior) : 0;
-    const int32 Fields = Mode && Mode->GetBoardState()
-        ? Mode->GetBoardState()->CountFieldsOwnedBy(ENSBoardUnitTeam::Player) : 0;
     HandHeader->SetText(FText::FromString(FString::Printf(
-        TEXT("MAO %d/5  |  %d OURO  |  GUERREIROS %d/4  |  CAMPOS %d/2\nARRASTE PARA JOGAR  |  BOTAO DIREITO: VENDER"),
-        Hand.Num(), State ? State->GetGold() : 0, Warriors, Fields)));
+        TEXT("MAO %d/5  |  %d OURO  |  GUERREIROS %d/4\nARRASTE PARA JOGAR  |  BOTAO DIREITO: VENDER"),
+        Hand.Num(), State ? State->GetGold() : 0, Warriors)));
     const FName FocusId = Deck->GetRecruitmentFocusState().FocusCardId;
     if (!FocusId.IsNone())
         if (const FNSCardDefinition* Focus = Deck->GetCardDefinition(FocusId))
             HandHeader->SetText(FText::FromString(FString::Printf(
-                TEXT("MAO %d/5  |  %d OURO  |  GUERREIROS %d/4  |  CAMPOS %d/2\nFOCO: %s +40%%  |  BOTAO DIREITO: VENDER"),
-                Hand.Num(), State ? State->GetGold() : 0, Warriors, Fields,
+                TEXT("MAO %d/5  |  %d OURO  |  GUERREIROS %d/4\nFOCO: %s +40%%  |  BOTAO DIREITO: VENDER"),
+                Hand.Num(), State ? State->GetGold() : 0, Warriors,
                 *Focus->DisplayName)));
     NSBoardUMG::Place(HandHeader, HandHeaderMin, HandHeaderSize);
     float MouseX = -1.0f;
@@ -1925,30 +1832,14 @@ void UNSBoardHUDWidget::RefreshHand(const FNSBoardScreenLayout& Layout,
 void UNSBoardHUDWidget::RefreshInformationRail(const FNSBoardScreenLayout& Layout,
     ANSBoardPlayerController* Controller)
 {
-    if (!Controller || !ChampionToken || !SynergyPanel || !InspectionPanel) return;
-    NSBoardUMG::Place(ChampionToken, Layout.ChampionTokenBox);
+    if (!Controller || !SynergyPanel || !InspectionPanel) return;
     NSBoardUMG::Place(SynergyPanel, Layout.SynergyBox);
     NSBoardUMG::Place(InspectionPanel, Layout.InspectionBox);
-    const ANSBoardPlayerState* State = Controller->GetPlayerState<ANSBoardPlayerState>();
-    const bool bAvailable = State && State->HasChampionToken();
-    ChampionTokenText->SetText(FText::FromString(bAvailable
-        ? TEXT("★\nMOEDA DO\nCAMPEÃO\n\nARRASTE")
-        : TEXT("★\nCAMPEÃO\nEM CAMPO")));
-    ChampionToken->SetVisibility(ESlateVisibility::HitTestInvisible);
-    const FLinearColor ChampionFill = Controller->IsDraggingChampionToken()
-        ? FLinearColor(0.54f, 0.31f, 0.035f, 1.0f)
-        : (bAvailable ? FLinearColor(0.18f, 0.11f, 0.025f, 0.98f)
-            : FLinearColor(0.055f, 0.065f, 0.07f, 0.95f));
-    ChampionToken->SetBrush(FSlateRoundedBoxBrush(ChampionFill, 7.0f,
-        bAvailable ? FLinearColor(0.96f, 0.74f, 0.22f, 0.95f)
-            : FLinearColor(0.30f, 0.34f, 0.34f, 0.72f), 1.1f));
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     SynergyPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
     SynergyPanel->RefreshFrom(Mode ? Mode->GetCombatCoordinator() : nullptr);
     if (ANSBoardUnit* Unit = Controller->GetSelectedUnit(); IsValid(Unit))
         InspectionPanel->ShowUnit(Unit);
-    else if (ANSBoardField* Field = Controller->GetSelectedField(); IsValid(Field))
-        InspectionPanel->ShowField(Field);
     else
         InspectionPanel->ClearEntity();
 }
@@ -1978,7 +1869,7 @@ void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
     const bool bConfirming = Controller->IsBaseUpgradeConfirmationPending();
     const float TooltipWidth = FMath::Clamp(Layout.ArenaBox.GetSize().X * 0.19f,
         190.0f * Layout.PixelScale, 286.0f * Layout.PixelScale);
-    const float TooltipHeight = 76.0f * Layout.PixelScale;
+    const float TooltipHeight = 112.0f * Layout.PixelScale;
     const FVector2D TooltipOrigin(
         FMath::Min(Layout.BaseBox.Max.X + 8.0f * Layout.PixelScale,
             Layout.ArenaBox.Max.X - TooltipWidth - 8.0f * Layout.PixelScale),
@@ -2005,8 +1896,20 @@ void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
         : (Cost >= 0 ? FString::Printf(TEXT("MELHORAR: %d OURO"), Cost) : TEXT("NIVEL MAXIMO"));
     const int32 SoldierCount = Base ? Base->GetSoldierCount() : 5;
     const float SoldierMultiplier = Base ? Base->GetSoldierStatMultiplier() : 1.0f;
-    BaseText->SetText(FText::FromString(FString::Printf(TEXT("%s  |  BASE NV %d\n%d SOLDADOS  |  FORCA x%.2f\n%s%s"),
-        *Name, Level, SoldierCount, SoldierMultiplier, *BaseAction,
+    FString RarityLines;
+    if (CardCatalog)
+    {
+        if (const FNSRarityDistributionV2* Current =
+            CardCatalog->GetBalance().FindV2RarityDistribution(Level))
+            RarityLines = FString::Printf(TEXT("\nCHANCES: C %.0f%%  I %.0f%%  R %.0f%%"),
+                Current->Common, Current->Uncommon, Current->Rare);
+        if (const FNSRarityDistributionV2* Next =
+            CardCatalog->GetBalance().FindV2RarityDistribution(Level + 1))
+            RarityLines += FString::Printf(TEXT("\nPROXIMO: C %.0f%%  I %.0f%%  R %.0f%%"),
+                Next->Common, Next->Uncommon, Next->Rare);
+    }
+    BaseText->SetText(FText::FromString(FString::Printf(TEXT("%s  |  BASE NV %d\n%d SOLDADOS  |  FORCA x%.2f%s\n%s%s"),
+        *Name, Level, SoldierCount, SoldierMultiplier, *RarityLines, *BaseAction,
         bConfirming ? TEXT("  |  CLIQUE PARA CONFIRMAR") : TEXT(""))));
     if (LastBaseLevel != INDEX_NONE && Level > LastBaseLevel) BasePulseRemaining = 0.85f;
     LastBaseLevel = Level;
@@ -2048,9 +1951,7 @@ void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
     UNSDeckComponent* Deck = Controller->GetDeckComponent();
     const bool bCardDrag = Controller->IsDraggingCard();
     const bool bUnitDrag = Controller->IsDraggingUnit();
-    const bool bFieldDrag = Controller->IsDraggingField();
-    const bool bChampionDrag = Controller->IsDraggingChampionToken();
-    const bool bAnyDrag = bCardDrag || bUnitDrag || bFieldDrag || bChampionDrag;
+    const bool bAnyDrag = bCardDrag || bUnitDrag;
     const FNSCardInstance* DraggedCard = bCardDrag &&
         Deck->GetHand().IsValidIndex(Controller->GetDraggedHandIndex())
         ? &Deck->GetHand()[Controller->GetDraggedHandIndex()] : nullptr;
@@ -2062,9 +1963,6 @@ void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
         FString Context;
         if (DraggedDefinition->Type == ENSCardType::Warrior)
             Context = FString::Printf(TEXT("SOLTE EM UM SLOT VERDE  •  CUSTO %d OURO"),
-                DraggedDefinition->GoldCost);
-        else if (DraggedDefinition->Type == ENSCardType::Field)
-            Context = FString::Printf(TEXT("SOLTE EM SLOT LIVRE  •  AREA DESTACADA  •  CUSTO %d OURO"),
                 DraggedDefinition->GoldCost);
         else if (DraggedDefinition->TargetMode == ENSCardTargetMode::AlliedUnit)
             Context = FString::Printf(TEXT("SOLTE SOBRE UM GUERREIRO ALIADO  •  CUSTO %d OURO"),
@@ -2104,16 +2002,9 @@ void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
             bool bValid = false;
             if (Board)
             {
-                if (bUnitDrag || bFieldDrag)
+                if (bUnitDrag)
                 {
                     bValid = bPlayerSide && Board->IsCellFree(Row, Column);
-                }
-                else if (bChampionDrag)
-                {
-                    const ANSBoardUnit* Candidate = bPlayerSide
-                        ? Board->FindUnitAt(Row, Column, ENSBoardUnitTeam::Player) : nullptr;
-                    bValid = Candidate && Candidate->GetUnitKind() == ENSBoardUnitKind::Warrior &&
-                        !Candidate->IsChampion();
                 }
                 else if (DraggedDefinition && DraggedDefinition->Type == ENSCardType::Support)
                 {
@@ -2124,21 +2015,6 @@ void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
                 {
                     bValid = bPlayerSide && (Board->IsCellFree(Row, Column) ||
                         Board->FindUnitAt(Row, Column, ENSBoardUnitTeam::Player) != nullptr);
-                }
-                else if (DraggedDefinition && DraggedDefinition->Type == ENSCardType::Field)
-                {
-                    const bool bExpectedSide = NSIsOffensiveFieldMagic(DraggedDefinition->Ability)
-                        ? !bPlayerSide : bPlayerSide;
-                    bValid = bExpectedSide && Board->IsCellFree(Row, Column);
-                    if (bExpectedSide && DraggedCard)
-                    {
-                        if (const ANSBoardField* Field = Board->FindFieldAt(Row, Column))
-                        {
-                            bValid = Field->GetOwningTeam() == ENSBoardUnitTeam::Player &&
-                                Deck->CanMergeHandCardWithDeployed(Controller->GetDraggedHandIndex(),
-                                    Field->GetSourceCardInstanceId());
-                        }
-                    }
                 }
             }
             const bool bHovered = MouseColumn == Column && MouseRow == Row;
@@ -2158,14 +2034,6 @@ void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
     AreaPreview->SetVisibility(ESlateVisibility::Collapsed);
     DragGhost->SetVisibility(ESlateVisibility::Collapsed);
     DragGhostText->SetVisibility(ESlateVisibility::Collapsed);
-    if (bChampionDrag)
-    {
-        NSBoardUMG::Place(DragGhostText, VisualMouse - FVector2D(65.0f, 32.0f), FVector2D(130.0f, 64.0f));
-        DragGhostText->SetText(FText::FromString(TEXT("★ CAMPEÃO")));
-        DragGhostText->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.82f, 0.18f)));
-        DragGhostText->SetVisibility(ESlateVisibility::HitTestInvisible);
-        return;
-    }
     if (!bCardDrag || !DraggedDefinition) return;
     const UNSVisualCatalogSubsystem* Catalog = GetGameInstance()
         ? GetGameInstance()->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
@@ -2188,12 +2056,6 @@ void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
         NSBoardUMG::Place(PlacementPreview, Cell.Min + FVector2D(Cell.GetSize().X * 0.08f, -Cell.GetSize().Y * 0.22f),
             FVector2D(Cell.GetSize().X * 0.84f, Cell.GetSize().Y * 1.16f));
         PlacementPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
-        if (DraggedDefinition->Type == ENSCardType::Field)
-        {
-            const FVector2D AreaSize(Layout.CellSize.X * 2.2f, Layout.CellSize.Y * 2.2f);
-            NSBoardUMG::Place(AreaPreview, Cell.GetCenter() - AreaSize * 0.5f, AreaSize);
-            AreaPreview->SetVisibility(ESlateVisibility::HitTestInvisible);
-        }
     }
 }
 

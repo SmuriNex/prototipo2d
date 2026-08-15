@@ -1,6 +1,5 @@
 #include "Combat/NSCombatSummaryComponent.h"
 
-#include "Board/NSBoardField.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Units/NSBoardUnit.h"
 
@@ -32,26 +31,14 @@ void UNSCombatSummaryComponent::BuildSummary(
         Performance.DamageReceived = Unit->GetCombatDamageReceived();
         Performance.HealingDone = Unit->GetCombatHealingDone();
         Performance.Eliminations = Unit->GetCombatEliminations();
-        Performance.bChampion = Unit->IsChampion();
         if (Performance.DamageDealt > BestDamage)
         { BestDamage = Performance.DamageDealt; LastSummary.TopDamageCardId = Performance.CardId; }
         if (Performance.DamageReceived > BestAbsorption)
         { BestAbsorption = Performance.DamageReceived; LastSummary.TopAbsorptionCardId = Performance.CardId; }
         if (Performance.Eliminations > BestEliminations)
         { BestEliminations = Performance.Eliminations; LastSummary.TopEliminationsCardId = Performance.CardId; }
-        if (Performance.bChampion) LastSummary.ChampionCardId = Performance.CardId;
     }
 
-    float BestFieldDamage = -1.0f;
-    TArray<ANSBoardField*> Fields;
-    Coordinator->GetFields(Fields);
-    for (const ANSBoardField* Field : Fields)
-    {
-        if (!Field || Field->GetOwningTeam() != ENSBoardUnitTeam::Player) continue;
-        LastSummary.FieldDamage += Field->GetCombatDamageDealt();
-        if (Field->GetCombatDamageDealt() > BestFieldDamage)
-        { BestFieldDamage = Field->GetCombatDamageDealt(); LastSummary.BestFieldCardId = Field->GetCardId(); }
-    }
     for (const FNSOwnedDirective& Directive : StrategicState.Directives)
         LastSummary.RelevantDirectives.AddUnique(Directive.DirectiveId);
     if (!LastSummary.RelevantDirectives.IsEmpty())

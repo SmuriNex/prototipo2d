@@ -11,7 +11,7 @@ O jogo passa a ter confirmação sonora curta para ações importantes sem depen
 - golpe corpo a corpo, flecha, fogo, relâmpago, morteiro e feixe ferroviário;
 - impacto, crítico e morte;
 - escudo, cura, buff, aura e debuff;
-- seleção, evolução, Campeão e sinergia.
+- seleção, evolução e sinergia.
 
 O subsistema limita eventos repetidos por tipo e mantém um conjunto curto de waves vivos. Portanto o som não cria assets permanentes nem cresce sem limite durante uma luta longa.
 

@@ -37,7 +37,7 @@ void UNSDeckComponent::InitializeTestDeck()
 void UNSDeckComponent::InitializeDeck(const ENSDeckTheme DeckTheme)
 {
     DrawPile.Reset(); Hand.Reset(); DiscardPile.Reset(); DeployedCards.Reset();
-    InitialWarriorCount = 0; InitialSupportCount = 0; InitialFieldCount = 0;
+    InitialWarriorCount = 0; InitialSupportCount = 0;
     RecruitmentFocus = FNSRecruitmentFocusState();
     RecruitmentFocusRound = INDEX_NONE;
     DiscoveredWarriors.Reset();
@@ -78,13 +78,12 @@ bool UNSDeckComponent::BuildDeckFromCatalog(const ENSDeckTheme DeckTheme)
         {
         case ENSCardType::Warrior: ++InitialWarriorCount; break;
         case ENSCardType::Support: ++InitialSupportCount; break;
-        case ENSCardType::Field: ++InitialFieldCount; break;
         default: break;
         }
     }
-    // Suportes saíram do pool ativo. Um deck legal precisa somente dos dois
-    // tipos que participam do loop de posicionamento: Guerreiros e Campos.
-    return InitialWarriorCount > 0 && InitialFieldCount > 0;
+    // O loop de posicionamento usa Guerreiros; Suportes permanecem cartas de
+    // efeito e não ocupam casas do tabuleiro.
+    return InitialWarriorCount > 0;
 }
 
 bool UNSDeckComponent::MoveWarriorFromHandToBoard(const int32 HandIndex, FNSCardInstance& OutCard)
@@ -105,17 +104,6 @@ bool UNSDeckComponent::MoveSupportFromHandToDiscard(const int32 HandIndex, FNSCa
     if (!Definition || Definition->Type != ENSCardType::Support) return false;
     OutCard = Hand[HandIndex];
     DiscardPile.Add(OutCard);
-    Hand.RemoveAt(HandIndex);
-    return true;
-}
-
-bool UNSDeckComponent::MoveFieldFromHandToBoard(const int32 HandIndex, FNSCardInstance& OutCard)
-{
-    const FNSCardDefinition* Definition = Hand.IsValidIndex(HandIndex)
-        ? GetCardDefinition(Hand[HandIndex]) : nullptr;
-    if (!Definition || Definition->Type != ENSCardType::Field) return false;
-    OutCard = Hand[HandIndex];
-    DeployedCards.Add(OutCard);
     Hand.RemoveAt(HandIndex);
     return true;
 }
@@ -224,7 +212,7 @@ bool UNSDeckComponent::MergeHandCardIntoDeployed(const int32 SourceIndex,
     OutUpgradedCard = *Target;
     Hand.RemoveAt(SourceIndex);
     const FNSCardDefinition* Definition = GetCardDefinition(*Target);
-    UE_LOG(LogTemp, Display, TEXT("CARD_FIELD_EVOLUTION_SUCCESS: Card=%s Level=%d Copies=%d"),
+    UE_LOG(LogTemp, Display, TEXT("CARD_DEPLOYED_WARRIOR_EVOLUTION_SUCCESS: Card=%s Level=%d Copies=%d"),
         Definition ? *Definition->DisplayName : *Target->CardId.ToString(),
         Target->Level, Target->CopiesRepresented);
     return true;
@@ -366,6 +354,19 @@ float UNSDeckComponent::GetRarityWeight(const ENSCardRarity Rarity) const
     }
 }
 
+float UNSDeckComponent::GetV2RarityWeight(const ENSCardRarity Rarity) const
+{
+    const UNSCardCatalogSubsystem* Catalog = GetCatalog();
+    if (!Catalog || !NSIsOfficialV2Rarity(Rarity)) return 0.0f;
+    if (const FNSRarityDistributionV2* Distribution =
+        Catalog->GetBalance().FindV2RarityDistribution(BaseLevelForDraws))
+    {
+        return Distribution->GetWeight(Rarity);
+    }
+    return Rarity == ENSCardRarity::Common ? 55.0f
+        : Rarity == ENSCardRarity::Uncommon ? 28.0f : 17.0f;
+}
+
 void UNSDeckComponent::SetBaseLevelForDraws(const int32 NewBaseLevel)
 {
     const UNSCardCatalogSubsystem* Catalog = GetCatalog();
@@ -391,6 +392,19 @@ const FNSCardDefinition* UNSDeckComponent::ChooseWeightedCard(const bool bRequir
         return !Card || Card->DrawWeight <= 0.0f || Card->Type == ENSCardType::Support;
     });
     if (Cards.IsEmpty()) return nullptr;
+
+    // Durante a migracao, o primeiro guerreiro V2 ativa o recrutamento V2 para
+    // o manifesto inteiro: raridade e decidida antes de tipo, foco e duplicata.
+    // Decks integralmente V1 continuam no algoritmo original abaixo.
+    if (Cards.ContainsByPredicate([](const FNSCardDefinition* Card)
+        { return Card && Card->CombatDesignVersion == ENSCombatDesignVersion::ModularV2; }))
+    {
+        Cards.RemoveAll([](const FNSCardDefinition* Card)
+        {
+            return !Card || !NSIsOfficialV2Rarity(Card->Rarity);
+        });
+        return ChooseWeightedCardV2(MoveTemp(Cards));
+    }
 
     if (RecruitmentFocus.bDuplicateProtectionReady)
     {
@@ -430,6 +444,55 @@ const FNSCardDefinition* UNSDeckComponent::ChooseWeightedCard(const bool bRequir
     for (const FNSCardDefinition* Card : Cards)
     {
         if (Card->Rarity != SelectedRarity) continue;
+        Roll -= GetEffectiveCardWeight(*Card);
+        if (Roll <= 0.0f) return Card;
+    }
+    return Cards.Last();
+}
+
+const FNSCardDefinition* UNSDeckComponent::ChooseWeightedCardV2(
+    TArray<const FNSCardDefinition*> Cards)
+{
+    if (Cards.IsEmpty()) return nullptr;
+    TArray<ENSCardRarity> AvailableRarities;
+    for (const FNSCardDefinition* Card : Cards)
+        if (Card && NSIsOfficialV2Rarity(Card->Rarity)) AvailableRarities.AddUnique(Card->Rarity);
+    if (AvailableRarities.IsEmpty()) return nullptr;
+
+    float TotalRarityWeight = 0.0f;
+    for (const ENSCardRarity Rarity : AvailableRarities)
+        TotalRarityWeight += GetV2RarityWeight(Rarity);
+    float Roll = PoolRandom.FRandRange(0.0f, FMath::Max(KINDA_SMALL_NUMBER, TotalRarityWeight));
+    ENSCardRarity SelectedRarity = AvailableRarities.Last();
+    for (const ENSCardRarity Rarity : AvailableRarities)
+    {
+        Roll -= GetV2RarityWeight(Rarity);
+        if (Roll <= 0.0f) { SelectedRarity = Rarity; break; }
+    }
+    Cards.RemoveAll([SelectedRarity](const FNSCardDefinition* Card)
+        { return !Card || Card->Rarity != SelectedRarity; });
+    if (Cards.IsEmpty()) return nullptr;
+
+    if (RecruitmentFocus.bDuplicateProtectionReady)
+    {
+        if (const FNSCardDefinition* Protected = ChooseOwnedDuplicate(Cards))
+        {
+            RecruitmentFocus.bDuplicateProtectionReady = false;
+            RecruitmentFocus.PurchasesWithoutOwnedDuplicate = 0;
+            return Protected;
+        }
+    }
+    const ENSCardType SelectedType = ChooseActiveCardType(Cards);
+    Cards.RemoveAll([SelectedType](const FNSCardDefinition* Card)
+        { return !Card || Card->Type != SelectedType; });
+    if (Cards.IsEmpty()) return nullptr;
+
+    float TotalCardWeight = 0.0f;
+    for (const FNSCardDefinition* Card : Cards)
+        TotalCardWeight += GetEffectiveCardWeight(*Card);
+    Roll = PoolRandom.FRandRange(0.0f, FMath::Max(KINDA_SMALL_NUMBER, TotalCardWeight));
+    for (const FNSCardDefinition* Card : Cards)
+    {
         Roll -= GetEffectiveCardWeight(*Card);
         if (Roll <= 0.0f) return Card;
     }
@@ -550,26 +613,11 @@ ENSCardType UNSDeckComponent::ChooseActiveCardType(
     const TArray<const FNSCardDefinition*>& Cards)
 {
     bool bHasWarrior = false;
-    bool bHasField = false;
     for (const FNSCardDefinition* Card : Cards)
     {
         bHasWarrior |= Card && Card->Type == ENSCardType::Warrior;
-        bHasField |= Card && Card->Type == ENSCardType::Field;
     }
-    if (!bHasField) return ENSCardType::Warrior;
-    if (!bHasWarrior) return ENSCardType::Field;
-    const FNSGameplayBalance& Balance = GetCatalog()->GetBalance();
-    int32 ActiveFields = 0;
-    for (const FNSCardInstance& Card : DeployedCards)
-    {
-        const FNSCardDefinition* Definition = GetCardDefinition(Card);
-        if (Definition && Definition->Type == ENSCardType::Field) ++ActiveFields;
-    }
-    const float FieldWeight = Balance.FieldDrawWeight *
-        (ActiveFields >= Balance.MaxActiveFields
-            ? Balance.FieldWeightAtLimitMultiplier : 1.0f);
-    return PoolRandom.FRandRange(0.0f, Balance.WarriorDrawWeight + FieldWeight) <
-        Balance.WarriorDrawWeight ? ENSCardType::Warrior : ENSCardType::Field;
+    return ENSCardType::Warrior;
 }
 
 bool UNSDeckComponent::DrawFactionCardForTest(FNSCardInstance& OutCard)
@@ -658,9 +706,8 @@ bool UNSDeckComponent::RunAutomatedEvolutionRulesTest()
         Out.Level = 1; Out.CopiesRepresented = 1;
         return true;
     };
-    FNSCardInstance WarriorCopy, FieldCopy, SupportCopy;
-    if (!FindTemplate(ENSCardType::Warrior, WarriorCopy) ||
-        !FindTemplate(ENSCardType::Field, FieldCopy)) return false;
+    FNSCardInstance WarriorCopy, SupportCopy;
+    if (!FindTemplate(ENSCardType::Warrior, WarriorCopy)) return false;
     const bool bHasSupportTemplate = FindTemplate(ENSCardType::Support, SupportCopy);
     auto BuildCopies = [this](const FNSCardInstance& Template, int32 Count)
     {
@@ -695,10 +742,6 @@ bool UNSDeckComponent::RunAutomatedEvolutionRulesTest()
     }
     bWarrior &= MergeLevel(3) && MergeLevel(4);
     bWarrior &= Hand.Num() == 1 && Hand[0].Level == 5 && Hand[0].CopiesRepresented == 16;
-    BuildCopies(FieldCopy, 4);
-    bool bField = MergeLevel(1) && MergeLevel(2) && Hand.Num() == 1 && Hand[0].Level == 3;
-    FNSCardInstance ExtraField = Hand[0]; ExtraField.InstanceId = FGuid::NewGuid(); Hand.Add(ExtraField);
-    bField &= !CanMergeHandCards(0, 1);
     bool bSupport = true;
     if (bHasSupportTemplate)
     {
@@ -706,11 +749,11 @@ bool UNSDeckComponent::RunAutomatedEvolutionRulesTest()
         bSupport = !CanMergeHandCards(0, 1);
     }
     Hand = SavedHand;
-    const bool bSuccess = bWarrior && bField && bSupport;
+    const bool bSuccess = bWarrior && bSupport;
     if (bSuccess)
     {
         UE_LOG(LogTemp, Display,
-            TEXT("CARD_EVOLUTION_LIMITS_SUCCESS: LinearWarriorNV5=true FieldNV3=true SupportNoEvolution=true SupportPoolPresent=%s"),
+            TEXT("CARD_EVOLUTION_LIMITS_SUCCESS: LinearWarriorNV5=true SupportNoEvolution=true SupportPoolPresent=%s"),
             bHasSupportTemplate ? TEXT("true") : TEXT("false"));
     }
     else

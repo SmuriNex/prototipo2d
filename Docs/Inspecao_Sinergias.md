@@ -2,9 +2,9 @@
 
 ## Inspeção
 
-Clique em uma unidade ou Campo para abrir o painel lateral. Ele funciona na Preparação, no Combate e ao observar outro tabuleiro; nesses dois últimos casos permanece somente leitura. `Esc` fecha o painel e a destruição da entidade o encerra automaticamente.
+Clique em uma unidade para abrir o painel lateral. Ele funciona na Preparação, no Combate e ao observar outro tabuleiro; nesses dois últimos casos permanece somente leitura. `Esc` fecha o painel e a destruição da entidade o encerra automaticamente.
 
-Unidades exibem Vida, escudo, ataque, defesa, movimento, ataques por segundo, alcance, crítico, nível, Campeão, sinergias e efeitos com origem/persistência. Campos exibem Vida, defesa, dano, área, intervalo, intensidade, quantidade de alvos e buffs permanentes.
+Unidades exibem Vida, escudo, ataque, defesa, movimento, ataques por segundo, alcance, crítico, nível, sinergias e efeitos com origem/persistência.
 
 ### Apresentação atual
 
@@ -13,10 +13,10 @@ O painel foi reorganizado como uma ficha compacta no canto da arena, em vez de u
 - cabeçalho com retrato, nome, raridade, nível, função e célula;
 - faixa de Vida/Escudo e atributos essenciais para decidir rapidamente;
 - combate recente (dano causado, recebido, curas e eliminações), quando existir;
-- origem dos bônus, sinergias, Campeão, efeitos ativos e função da carta;
+- origem dos bônus, sinergias, efeitos ativos e função da carta;
 - valor de venda e lembrete discreto de como fechar.
 
-Campos diferenciam visualmente Estrutura e Magia ofensiva. Além dos atributos, mostram se o efeito ocorre no próprio lado ou no lado inimigo e o momento de ativação. O painel continua somente leitura ao observar outra arena. Clicar em espaço vazio, na mão ou pressionar `Esc` fecha-o imediatamente.
+O painel continua somente leitura ao observar outra arena. Clicar em espaço vazio, na mão ou pressionar `Esc` fecha-o imediatamente.
 
 O círculo/contorno de seleção pertence somente à apresentação da entidade. Ele não altera Actor, posição, barra ou lógica de combate.
 

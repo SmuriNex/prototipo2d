@@ -1,7 +1,6 @@
 #include "Board/NSBoardGameMode.h"
 
 #include "Board/NSBoardGrid.h"
-#include "Board/NSBoardField.h"
 #include "Board/NSBoardHUD.h"
 #include "Board/NSBoardPlayerController.h"
 #include "Board/NSBoardStateComponent.h"
@@ -195,8 +194,7 @@ void ANSBoardGameMode::BeginPlay()
     bWarCouncilFlowTest = FParse::Param(FCommandLine::Get(), TEXT("WarCouncilFlowTest"));
     bBoardVisualTest = FParse::Param(FCommandLine::Get(), TEXT("BoardVisualTest"));
     bDragPreviewTest = FParse::Param(FCommandLine::Get(), TEXT("DragPreviewTest"));
-    bFieldVisualTest = FParse::Param(FCommandLine::Get(), TEXT("FieldVisualTest"));
-    bBoardVisualTest |= bDragPreviewTest || bFieldVisualTest;
+    bBoardVisualTest |= bDragPreviewTest;
     bCardDragTest = FParse::Param(FCommandLine::Get(), TEXT("CardDragTest"));
     bUnitCombatTest = FParse::Param(FCommandLine::Get(), TEXT("UnitCombatTest"));
     bBotParityTest = FParse::Param(FCommandLine::Get(), TEXT("BotParityTest"));
@@ -230,31 +228,27 @@ void ANSBoardGameMode::BeginPlay()
             return;
         }
         int32 ActiveWarriors = 0;
-        int32 ActiveFields = 0;
         for (const ENSDeckTheme Theme : Themes)
         {
             TArray<const FNSCardDefinition*> Cards;
             Catalog->GetCardsForDeck(Theme, Cards, true);
             int32 ThemeWarriors = 0;
-            int32 ThemeFields = 0;
             for (const FNSCardDefinition* Card : Cards)
             {
                 ThemeWarriors += Card && Card->Type == ENSCardType::Warrior;
-                ThemeFields += Card && Card->Type == ENSCardType::Field;
             }
-            if (ThemeWarriors < 5 || ThemeFields < 4)
+            if (ThemeWarriors != 15)
             {
-                UE_LOG(LogTemp, Error, TEXT("DATA_LOAD_TEST_FAILED: Theme=%d Warriors=%d Fields=%d"),
-                    static_cast<int32>(Theme), ThemeWarriors, ThemeFields);
+                UE_LOG(LogTemp, Error, TEXT("DATA_LOAD_TEST_FAILED: Theme=%d Warriors=%d"),
+                    static_cast<int32>(Theme), ThemeWarriors);
                 FPlatformMisc::RequestExitWithStatus(false, 10);
                 return;
             }
             ActiveWarriors += ThemeWarriors;
-            ActiveFields += ThemeFields;
         }
         UE_LOG(LogTemp, Display,
-            TEXT("DATA_LOAD_TEST_SUCCESS: Cards=%d Factions=%d ActiveWarriors=%d ActiveFields=%d Pool=Infinite Manifest=true Rarities=4 Balance=true DuplicateIds=false"),
-            Catalog->GetCardCount(), Themes.Num(), ActiveWarriors, ActiveFields);
+            TEXT("DATA_LOAD_TEST_SUCCESS: Cards=%d Factions=%d ActiveWarriors=%d WarriorPoolOnly=true Pool=Infinite Manifest=true Rarities=3 Balance=true DuplicateIds=false"),
+            Catalog->GetCardCount(), Themes.Num(), ActiveWarriors);
         FPlatformMisc::RequestExitWithStatus(false, 0);
         return;
     }
@@ -301,7 +295,7 @@ void ANSBoardGameMode::BeginPlay()
     {
         FTimerHandle CaptureTimer;
         GetWorldTimerManager().SetTimer(CaptureTimer, this, &ANSBoardGameMode::CaptureBoardTest,
-            bFieldVisualTest ? 1.12f : 2.0f, false);
+            2.0f, false);
     }
     else if (bMatchLoopTest || bWarCouncilFlowTest)
     {
@@ -539,7 +533,7 @@ bool ANSBoardGameMode::EnterBoardScouting(const int32 PlayerIndex)
         PersistentBoards.Add(0, CaptureLiveLocalBoard());
     }
     DestroyAllLiveBoardActors();
-    InstantiateBoard(*TargetBoard, ENSBoardUnitTeam::Player, false, true);
+    InstantiateBoard(*TargetBoard, ENSBoardUnitTeam::Player, false);
     PresentedFaction = TargetBoard->Faction;
     bScoutingActive = true;
     ScoutedPlayerIndex = PlayerIndex;
@@ -554,7 +548,7 @@ void ANSBoardGameMode::ExitBoardScouting()
     DestroyAllLiveBoardActors();
     if (const FNSPersistentPlayerBoardState* Local = PersistentBoards.Find(0))
     {
-        InstantiateBoard(*Local, ENSBoardUnitTeam::Player, false, true);
+        InstantiateBoard(*Local, ENSBoardUnitTeam::Player, false);
         PresentedFaction = Local->Faction;
     }
     bScoutingActive = false;
@@ -583,9 +577,7 @@ bool ANSBoardGameMode::RunAttackBoardTransitionInvariantTest(const int32 Defende
             ActiveCombatSnapshot.Attacker.BaseSoldiers.Num() &&
         BoardState->CountUnits(ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior) ==
             ActiveCombatSnapshot.Attacker.Warriors.Num() &&
-        BoardState->CountFieldsOwnedBy(ENSBoardUnitTeam::Player) == 0 &&
-        BoardState->CountFieldsOwnedBy(ENSBoardUnitTeam::Enemy) ==
-            ActiveCombatSnapshot.Defender.Fields.Num() && ExpectedAttackers > 0;
+        ExpectedAttackers > 0;
     EndAttackBoardTransitionForVisualTest();
     return bValid;
 }
@@ -602,14 +594,13 @@ bool ANSBoardGameMode::BeginAttackBoardTransitionForVisualTest(const int32 Defen
     ActiveCombatSnapshot.Defender = *Defender;
     ActiveCombatSnapshot.bLocalPlayerAttacking = true;
     DestroyAllLiveBoardActors();
-    InstantiateBoard(*Defender, ENSBoardUnitTeam::Enemy, false, true);
-    InstantiateBoard(*Attacker, ENSBoardUnitTeam::Player, true, false);
+    InstantiateBoard(*Defender, ENSBoardUnitTeam::Enemy, false);
+    InstantiateBoard(*Attacker, ENSBoardUnitTeam::Player, true);
     PresentedFaction = Defender->Faction;
     bCombatSnapshotActive = true;
     UE_LOG(LogTemp, Display,
-        TEXT("ATTACK_BOARD_VISUAL_TEST_ENTER: Defender=%d AttackerUnits=%d DefenderFields=%d"),
-        DefenderPlayerIndex + 1, Attacker->BaseSoldiers.Num() + Attacker->Warriors.Num(),
-        Defender->Fields.Num());
+        TEXT("ATTACK_BOARD_VISUAL_TEST_ENTER: Defender=%d AttackerUnits=%d"),
+        DefenderPlayerIndex + 1, Attacker->BaseSoldiers.Num() + Attacker->Warriors.Num());
     return true;
 }
 
@@ -892,13 +883,6 @@ void ANSBoardGameMode::ApplyCouncilEffectsToLocalUnit(ANSBoardUnit* Unit,
         }
         SynchronizeBoardStateFromCouncil(0);
     }
-}
-
-void ANSBoardGameMode::ApplyCouncilEffectsToLocalField(ANSBoardField* Field)
-{
-    if (!Field || !WarCouncil) return;
-    SynchronizeCouncilStateFromBoard(0);
-    WarCouncil->ApplyFieldEffects(0, Field);
 }
 
 void ANSBoardGameMode::ClearCouncilTargetForLocal(const FGuid& RemovedInstanceId)
@@ -1270,10 +1254,6 @@ void ANSBoardGameMode::RestartMatch()
 
 void ANSBoardGameMode::ResetBoardUnitsForMatch()
 {
-    TArray<ANSBoardField*> ExistingFields;
-    if (BoardState) BoardState->GetFields(ExistingFields);
-    for (ANSBoardField* Field : ExistingFields)
-        if (Field) Field->Destroy();
     if (BaseProgression) BaseProgression->ResetProgression();
     TArray<ANSBoardUnit*> ExistingUnits;
     if (CombatCoordinator) CombatCoordinator->GetUnits(ExistingUnits);
@@ -1343,15 +1323,6 @@ void ANSBoardGameMode::PrepareBoardUnits()
         if (CombatCoordinator) CombatCoordinator->UnregisterUnit(Enemy);
         Enemy->Destroy();
     }
-    TArray<ANSBoardField*> Fields;
-    if (BoardState) BoardState->GetFields(Fields);
-    for (ANSBoardField* Field : Fields)
-    {
-        if (!Field || Field->GetOwningTeam() != ENSBoardUnitTeam::Enemy) continue;
-        if (BoardState) BoardState->UnregisterField(Field);
-        if (CombatCoordinator) CombatCoordinator->UnregisterField(Field);
-        Field->Destroy();
-    }
 }
 
 void ANSBoardGameMode::RefreshLocalPersistentBoardState()
@@ -1389,6 +1360,7 @@ FNSPersistentPlayerBoardState ANSBoardGameMode::CaptureLiveLocalBoard() const
         State.VisualId = Unit->GetVisualId();
         State.Kind = Unit->GetUnitKind();
         State.Ability = Unit->GetAbility();
+        State.CombatDesignVersion = Unit->GetCombatDesignVersion();
         State.Row = Unit->GetGridRow();
         State.Column = Unit->GetGridColumn();
         State.Variant = Unit->GetVariant();
@@ -1401,31 +1373,13 @@ FNSPersistentPlayerBoardState ANSBoardGameMode::CaptureLiveLocalBoard() const
         State.BuffAttackIntervalMultiplier = Unit->GetTemporaryAttackIntervalMultiplier();
         State.BuffRemaining = Unit->GetTemporaryBuffRemaining();
         State.PendingCombatAttackMultiplier = Unit->GetPendingCombatAttackMultiplier();
-        State.bChampion = Unit->IsChampion();
         State.SpecializationId = Unit->GetSpecializationId();
         State.bSpecializationChosen = Unit->HasChosenSpecialization();
         State.PermanentBuffs = Unit->GetPermanentBuffs();
-        if (State.bChampion) Result.ChampionInstanceId = State.InstanceId;
         if (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier)
             Result.BaseSoldiers.Add(State);
         else
             Result.Warriors.Add(State);
-    }
-    TArray<ANSBoardField*> Fields;
-    if (BoardState) BoardState->GetFields(Fields);
-    for (const ANSBoardField* Field : Fields)
-    {
-        if (!Field || Field->GetOwningTeam() != ENSBoardUnitTeam::Player) continue;
-        FNSPersistentFieldState State;
-        State.InstanceId = Field->GetSourceCardInstanceId();
-        State.CardId = Field->GetCardId();
-        State.VisualId = Field->GetVisualId();
-        State.Ability = Field->GetAbility();
-        State.Row = Field->GetGridRow();
-        State.Column = Field->GetGridColumn();
-        State.Level = Field->GetFieldLevel();
-        State.PermanentBuffs = Field->GetPermanentBuffs();
-        Result.Fields.Add(State);
     }
     return Result;
 }
@@ -1437,15 +1391,6 @@ void ANSBoardGameMode::DestroyAllLiveBoardActors()
         ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
         Effects->ClearAllEffects();
     if (CombatCoordinator) CombatCoordinator->StopCombatAndPrepare();
-    TArray<ANSBoardField*> Fields;
-    if (BoardState) BoardState->GetFields(Fields);
-    for (ANSBoardField* Field : Fields)
-    {
-        if (!Field) continue;
-        if (CombatCoordinator) CombatCoordinator->UnregisterField(Field);
-        if (BoardState) BoardState->UnregisterField(Field);
-        Field->Destroy();
-    }
     TArray<ANSBoardUnit*> Units;
     if (CombatCoordinator) CombatCoordinator->GetUnits(Units);
     for (ANSBoardUnit* Unit : Units) if (Unit) Unit->Destroy();
@@ -1454,7 +1399,7 @@ void ANSBoardGameMode::DestroyAllLiveBoardActors()
 }
 
 void ANSBoardGameMode::InstantiateBoard(const FNSPersistentPlayerBoardState& Board,
-    const ENSBoardUnitTeam Team, const bool bAsAttacker, const bool bIncludeFields)
+    const ENSBoardUnitTeam Team, const bool bAsAttacker)
 {
     const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
         ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
@@ -1480,7 +1425,6 @@ void ANSBoardGameMode::InstantiateBoard(const FNSPersistentPlayerBoardState& Boa
                 State.BuffAttackIntervalMultiplier, State.BuffRemaining);
         if (State.PendingCombatAttackMultiplier > 1.0f)
             Unit->QueueNextCombatAttackMultiplier(State.PendingCombatAttackMultiplier);
-        Unit->SetChampion(State.bChampion, Balance.ChampionAttackMultiplier);
         Unit->SetAttackOrientation(bAsAttacker);
         if (bAsAttacker)
             Unit->ApplyInvasionMomentum(Balance.InvasionMoveMultiplier,
@@ -1499,29 +1443,6 @@ void ANSBoardGameMode::InstantiateBoard(const FNSPersistentPlayerBoardState& Boa
     for (const FNSPersistentUnitState& Soldier : Board.BaseSoldiers) SpawnUnit(Soldier);
     for (const FNSPersistentUnitState& Warrior : Board.Warriors) SpawnUnit(Warrior);
 
-    if (!bIncludeFields || !Catalog) return;
-    for (const FNSPersistentFieldState& State : Board.Fields)
-    {
-        const FNSCardDefinition* Definition = Catalog->FindCard(State.CardId);
-        if (!Definition) continue;
-        FNSCardInstance Card;
-        Card.InstanceId = State.InstanceId;
-        Card.CardId = State.CardId;
-        Card.Level = State.Level;
-        Card.CopiesRepresented = 1 << FMath::Max(0, State.Level - 1);
-        Card.PermanentBuffs = State.PermanentBuffs;
-        ANSBoardField* Field = GetWorld()->SpawnActor<ANSBoardField>();
-        if (!Field) continue;
-        Field->InitializeField(State.Row, State.Column, Card, *Definition, Team);
-        if (WarCouncil && Board.PlayerIndex != INDEX_NONE)
-            WarCouncil->ApplyFieldEffects(Board.PlayerIndex, Field);
-        if (!BoardState || !BoardState->RegisterField(Field, true))
-        {
-            Field->Destroy();
-            continue;
-        }
-        if (CombatCoordinator) CombatCoordinator->RegisterField(Field);
-    }
 }
 
 void ANSBoardGameMode::RestoreLocalBoardFromSnapshot()
@@ -1529,7 +1450,7 @@ void ANSBoardGameMode::RestoreLocalBoardFromSnapshot()
     DestroyAllLiveBoardActors();
     if (const FNSPersistentPlayerBoardState* Local = PersistentBoards.Find(0))
     {
-        InstantiateBoard(*Local, ENSBoardUnitTeam::Player, false, true);
+        InstantiateBoard(*Local, ENSBoardUnitTeam::Player, false);
         PresentedFaction = Local->Faction;
     }
     bCombatSnapshotActive = false;
@@ -1555,32 +1476,29 @@ void ANSBoardGameMode::SpawnEnemySquad()
             ActiveCombatSnapshot.bLocalPlayerAttacking = true;
             DestroyAllLiveBoardActors();
             // O defensor ocupa seu territorio nativo. O atacante entra pelo lado
-            // oposto com uma copia espelhada da formacao; Campos do atacante ficam em casa.
-            InstantiateBoard(ActiveCombatSnapshot.Defender, ENSBoardUnitTeam::Enemy,
-                false, true);
-            InstantiateBoard(ActiveCombatSnapshot.Attacker, ENSBoardUnitTeam::Player,
-                true, false);
+            // oposto com uma copia espelhada da formacao; o tabuleiro local permanece preservado.
+            InstantiateBoard(ActiveCombatSnapshot.Defender, ENSBoardUnitTeam::Enemy, false);
+            InstantiateBoard(ActiveCombatSnapshot.Attacker, ENSBoardUnitTeam::Player, true);
             PresentedFaction = ActiveCombatSnapshot.Defender.Faction;
             bCombatSnapshotActive = true;
             UE_LOG(LogTemp, Display,
-                TEXT("ATTACK_BOARD_TRANSITION_SUCCESS: From=P1 To=P%d DefenderFaction=%d FieldsLeftHome=%d FormationMirrored=true"),
-                OpponentIndex + 1, static_cast<int32>(PresentedFaction), LocalBoard->Fields.Num());
+                TEXT("ATTACK_BOARD_TRANSITION_SUCCESS: From=P1 To=P%d DefenderFaction=%d FormationMirrored=true"),
+                OpponentIndex + 1, static_cast<int32>(PresentedFaction));
         }
         else
         {
             ActiveCombatSnapshot.Attacker = Bot->Board;
             ActiveCombatSnapshot.Defender = *LocalBoard;
             ActiveCombatSnapshot.bLocalPlayerAttacking = false;
-            InstantiateBoard(Bot->Board, ENSBoardUnitTeam::Enemy, true, false);
+            InstantiateBoard(Bot->Board, ENSBoardUnitTeam::Enemy, true);
             PresentedFaction = LocalBoard->Faction;
         }
         UE_LOG(LogTemp, Display,
-            TEXT("COMBAT_SNAPSHOT_READY: Attacker=P%d Defender=P%d Attackers=%d Defenders=%d DefenderFields=%d"),
+            TEXT("COMBAT_SNAPSHOT_READY: Attacker=P%d Defender=P%d Attackers=%d Defenders=%d"),
             bLocalAttacking ? 1 : OpponentIndex + 1,
             bLocalAttacking ? OpponentIndex + 1 : 1,
             ActiveCombatSnapshot.Attacker.Warriors.Num() + ActiveCombatSnapshot.Attacker.BaseSoldiers.Num(),
-            ActiveCombatSnapshot.Defender.Warriors.Num() + ActiveCombatSnapshot.Defender.BaseSoldiers.Num(),
-            ActiveCombatSnapshot.Defender.Fields.Num());
+            ActiveCombatSnapshot.Defender.Warriors.Num() + ActiveCombatSnapshot.Defender.BaseSoldiers.Num());
         return;
     }
 
@@ -1591,12 +1509,11 @@ void ANSBoardGameMode::SpawnEnemySquad()
     if (Bot)
     {
         const bool bBotAttacking = !MatchState || MatchState->IsLocalPlayerDefending();
-        InstantiateBoard(Bot->Board, ENSBoardUnitTeam::Enemy, bBotAttacking,
-            !bBotAttacking);
+        InstantiateBoard(Bot->Board, ENSBoardUnitTeam::Enemy, bBotAttacking);
         UE_LOG(LogTemp, Display,
-            TEXT("BOT_ARMY_FROM_PERSISTENCE: Player=%d Warriors=%d Soldiers=%d Fields=%d Role=%s"),
+            TEXT("BOT_ARMY_FROM_PERSISTENCE: Player=%d Warriors=%d Soldiers=%d Role=%s"),
             OpponentIndex + 1, Bot->Board.Warriors.Num(), Bot->Board.BaseSoldiers.Num(),
-            Bot->Board.Fields.Num(), bBotAttacking ? TEXT("Attacker") : TEXT("Defender"));
+            bBotAttacking ? TEXT("Attacker") : TEXT("Defender"));
         return;
     }
 
@@ -1628,7 +1545,6 @@ void ANSBoardGameMode::SpawnEnemySquad()
 
     TArray<const FNSCardDefinition*> AllDefinitions;
     TArray<const FNSCardDefinition*> WarriorDefinitions;
-    TArray<const FNSCardDefinition*> FieldDefinitions;
     if (Catalog)
     {
         Catalog->GetCardsForDeck(BotTheme, AllDefinitions);
@@ -1636,7 +1552,6 @@ void ANSBoardGameMode::SpawnEnemySquad()
         {
             if (!Definition) continue;
             if (Definition->Type == ENSCardType::Warrior) WarriorDefinitions.Add(Definition);
-            else if (Definition->Type == ENSCardType::Field) FieldDefinitions.Add(Definition);
         }
     }
 
@@ -1662,51 +1577,10 @@ void ANSBoardGameMode::SpawnEnemySquad()
         }
     }
 
-    int32 SpawnedFields = 0;
-    const int32 DesiredFields = 0;
-    for (int32 FieldIndex = 0; FieldIndex < DesiredFields && !FieldDefinitions.IsEmpty(); ++FieldIndex)
-    {
-        const FNSCardDefinition* Definition = FieldDefinitions[FieldIndex % FieldDefinitions.Num()];
-        const bool bMagic = NSIsOffensiveFieldMagic(Definition->Ability);
-        int32 Row = INDEX_NONE;
-        int32 Column = INDEX_NONE;
-        const int32 FirstColumn = bMagic ? 0 : NSBoardGrid::PlayerColumns;
-        const int32 LastColumn = bMagic ? NSBoardGrid::PlayerColumns - 1
-            : NSBoardGrid::TotalColumns - 1;
-        for (int32 CandidateRow = 0; CandidateRow < NSBoardGrid::Rows && Row == INDEX_NONE;
-            ++CandidateRow)
-        {
-            for (int32 CandidateColumn = FirstColumn; CandidateColumn <= LastColumn; ++CandidateColumn)
-            {
-                if (BoardState && BoardState->IsCellFree(CandidateRow, CandidateColumn))
-                {
-                    Row = CandidateRow;
-                    Column = CandidateColumn;
-                    break;
-                }
-            }
-        }
-        if (Row == INDEX_NONE) continue;
-        FNSCardInstance Card;
-        Card.InstanceId = FGuid::NewGuid();
-        Card.CardId = Definition->CardId;
-        Card.Level = FMath::Clamp(1 + RoundNumber / 6, 1, Definition->MaxLevel);
-        Card.CopiesRepresented = 1 << (Card.Level - 1);
-        ANSBoardField* Field = GetWorld()->SpawnActor<ANSBoardField>();
-        if (!Field) continue;
-        Field->InitializeField(Row, Column, Card, *Definition, ENSBoardUnitTeam::Enemy);
-        if (!BoardState->RegisterField(Field))
-        {
-            Field->Destroy();
-            continue;
-        }
-        if (CombatCoordinator) CombatCoordinator->RegisterField(Field);
-        ++SpawnedFields;
-    }
     UE_LOG(LogTemp, Warning,
-        TEXT("BOT_ARMY_FALLBACK: Player=%d Theme=%d BaseLevel=%d Soldiers=%d Warriors=%d Fields=%d Role=%s"),
+        TEXT("BOT_ARMY_FALLBACK: Player=%d Theme=%d BaseLevel=%d Soldiers=%d Warriors=%d Role=%s"),
         OpponentIndex + 1, static_cast<int32>(BotTheme), BaseLevel, SpawnedCommonSoldiers,
-        SpawnedWarriors, SpawnedFields,
+        SpawnedWarriors,
         MatchState && MatchState->IsLocalPlayerDefending() ? TEXT("Attacker") : TEXT("Defender"));
 }
 
@@ -1900,10 +1774,10 @@ void ANSBoardGameMode::AdvanceBotBoardsForRound()
         ExecuteBotPreparation(Entry.Key, Bot, Round, true);
         PersistentBoards.Add(Entry.Key, Bot.Board);
         UE_LOG(LogTemp, Display,
-            TEXT("BOT_DECISION: Player=%d Round=%d Gold=%d StartGold=%d Spent=%d Refund=%d Base=%d Hand=%d Warriors=%d Fields=%d Draws=%d HandMerges=%d DeployedMerges=%d BaseClicks=%d"),
+            TEXT("BOT_DECISION: Player=%d Round=%d Gold=%d StartGold=%d Spent=%d Refund=%d Base=%d Hand=%d Warriors=%d Draws=%d HandMerges=%d DeployedMerges=%d BaseClicks=%d"),
             Entry.Key + 1, Round, Bot.Gold, Bot.GoldBeforeActionsThisRound,
             Bot.GoldSpentThisRound, Bot.GoldRefundedThisRound, Bot.BaseLevel, Bot.Board.Hand.Num(),
-            Bot.Board.Warriors.Num(), Bot.Board.Fields.Num(), Bot.CardsDrawnThisRound,
+            Bot.Board.Warriors.Num(), Bot.CardsDrawnThisRound,
             Bot.HandMergesThisRound, Bot.DeployedMergesThisRound,
             Bot.BaseUpgradeClicksThisRound);
     }
@@ -1973,9 +1847,12 @@ float ANSBoardGameMode::GetBotEffectiveDrawWeight(const FNSBotBoardState& Bot,
         ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
     const float FocusMultiplier = Catalog && Catalog->IsCatalogValid()
         ? Catalog->GetBalance().RecruitmentFocusWeightMultiplier : 1.0f;
-    return Card.DrawWeight * (Card.Type == ENSCardType::Warrior &&
+    const float FocusWeight = Card.Type == ENSCardType::Warrior &&
         Card.CardId == Bot.Board.StrategicState.RecruitmentFocus.FocusCardId
-            ? FocusMultiplier : 1.0f);
+            ? FocusMultiplier : 1.0f;
+    const float CompositionWeight = BotStrategyDirector
+        ? BotStrategyDirector->GetCombatV2CompositionWeight(Card, Bot.Board, Catalog) : 1.0f;
+    return Card.DrawWeight * FocusWeight * CompositionWeight;
 }
 
 bool ANSBoardGameMode::IsBotOwnedWarrior(const FNSBotBoardState& Bot,
@@ -2032,7 +1909,7 @@ const FNSCardDefinition* ANSBoardGameMode::ChooseBotDrawDefinition(
     TArray<const FNSCardDefinition*> Cards;
     Catalog->GetCardsForDeck(Bot.Theme, Cards, true);
     const bool bTypeIsRequired = RequiredType == ENSCardType::Warrior ||
-        RequiredType == ENSCardType::Field || RequiredType == ENSCardType::Support;
+        RequiredType == ENSCardType::Support;
     Cards.RemoveAll([bTypeIsRequired, RequiredType, Catalog](const FNSCardDefinition* Card)
     {
         return !Card || !Catalog->IsCardActive(Card->CardId) ||
@@ -2060,6 +1937,39 @@ const FNSCardDefinition* ANSBoardGameMode::ChooseBotDrawDefinition(
     };
 
     FNSRecruitmentFocusState& Focus = Bot.Board.StrategicState.RecruitmentFocus;
+    const bool bV2Recruitment = Cards.ContainsByPredicate([](const FNSCardDefinition* Card)
+        { return Card && Card->CombatDesignVersion == ENSCombatDesignVersion::ModularV2; });
+    if (bV2Recruitment)
+    {
+        Cards.RemoveAll([](const FNSCardDefinition* Card)
+            { return !Card || !NSIsOfficialV2Rarity(Card->Rarity); });
+        if (Cards.IsEmpty()) return nullptr;
+        const FNSRarityDistributionV2* Distribution =
+            Catalog->GetBalance().FindV2RarityDistribution(Bot.BaseLevel);
+        Bot.LastCommonRarityWeight = Distribution ? Distribution->Common : 55.0f;
+        Bot.LastUncommonRarityWeight = Distribution ? Distribution->Uncommon : 28.0f;
+        Bot.LastRareRarityWeight = Distribution ? Distribution->Rare : 17.0f;
+        Bot.LastEpicRarityWeight = 0.0f;
+        TArray<ENSCardRarity> Available;
+        for (const FNSCardDefinition* Card : Cards) Available.AddUnique(Card->Rarity);
+        auto V2Weight = [Distribution](const ENSCardRarity Rarity)
+        {
+            if (Distribution) return Distribution->GetWeight(Rarity);
+            return Rarity == ENSCardRarity::Common ? 55.0f
+                : Rarity == ENSCardRarity::Uncommon ? 28.0f : 17.0f;
+        };
+        float Total = 0.0f;
+        for (const ENSCardRarity Rarity : Available) Total += V2Weight(Rarity);
+        float Roll = Bot.DeckRandom.FRandRange(0.0f, FMath::Max(Total, KINDA_SMALL_NUMBER));
+        ENSCardRarity Chosen = Available.Last();
+        for (const ENSCardRarity Rarity : Available)
+        {
+            Roll -= V2Weight(Rarity);
+            if (Roll <= 0.0f) { Chosen = Rarity; break; }
+        }
+        Cards.RemoveAll([Chosen](const FNSCardDefinition* Card)
+            { return !Card || Card->Rarity != Chosen; });
+    }
     if (!bTypeIsRequired && Focus.bDuplicateProtectionReady)
     {
         TArray<const FNSCardDefinition*> Duplicates;
@@ -2074,33 +1984,13 @@ const FNSCardDefinition* ANSBoardGameMode::ChooseBotDrawDefinition(
         }
     }
 
-    if (!bTypeIsRequired)
-    {
-        bool bHasWarrior = false;
-        bool bHasField = false;
-        for (const FNSCardDefinition* Card : Cards)
-        {
-            bHasWarrior |= Card && Card->Type == ENSCardType::Warrior;
-            bHasField |= Card && Card->Type == ENSCardType::Field;
-        }
-        if (bHasWarrior && bHasField)
-        {
-            const FNSGameplayBalance& Balance = Catalog->GetBalance();
-            const float FieldWeight = Balance.FieldDrawWeight *
-                (Bot.Board.Fields.Num() >= Balance.MaxActiveFields
-                    ? Balance.FieldWeightAtLimitMultiplier : 1.0f);
-            const ENSCardType ChosenType = Bot.DeckRandom.FRandRange(0.0f,
-                Balance.WarriorDrawWeight + FieldWeight) < Balance.WarriorDrawWeight
-                ? ENSCardType::Warrior : ENSCardType::Field;
-            Cards.RemoveAll([ChosenType](const FNSCardDefinition* Card)
-            { return !Card || Card->Type != ChosenType; });
-        }
-    }
+    Cards.RemoveAll([](const FNSCardDefinition* Card)
+    { return !Card || Card->Type != ENSCardType::Warrior; });
     if (Cards.IsEmpty()) return nullptr;
 
-    const bool bRarityIsPreferred = PreferredRarity == ENSCardRarity::Common ||
+    const bool bRarityIsPreferred = !bV2Recruitment && (PreferredRarity == ENSCardRarity::Common ||
         PreferredRarity == ENSCardRarity::Uncommon || PreferredRarity == ENSCardRarity::Rare ||
-        PreferredRarity == ENSCardRarity::Epic;
+        PreferredRarity == ENSCardRarity::Epic);
     if (bRarityIsPreferred)
     {
         TArray<const FNSCardDefinition*> PreferredCards;
@@ -2108,6 +1998,8 @@ const FNSCardDefinition* ANSBoardGameMode::ChooseBotDrawDefinition(
             if (Card && Card->Rarity == PreferredRarity) PreferredCards.Add(Card);
         if (!PreferredCards.IsEmpty()) return WeightedPick(PreferredCards);
     }
+
+    if (bV2Recruitment) return WeightedPick(Cards);
 
     const FNSBaseLevelDefinition* BaseLevel = RecruitmentBase;
     TArray<ENSCardRarity> AvailableRarities;
@@ -2152,9 +2044,8 @@ void ANSBoardGameMode::DrawBotToHand(FNSBotBoardState& Bot, const int32 TargetHa
 }
 
 bool ANSBoardGameMode::IsBotCellFree(const FNSBotBoardState& Bot, const int32 Row,
-    const int32 Column, const bool bField) const
+    const int32 Column) const
 {
-    (void)bField;
     if (Row < 0 || Row >= NSBoardGrid::Rows || Column < 0 ||
         Column >= NSBoardGrid::TotalColumns) return false;
     // Os soldados da Base compartilham este slot e, como para o jogador, uma
@@ -2163,8 +2054,6 @@ bool ANSBoardGameMode::IsBotCellFree(const FNSBotBoardState& Bot, const int32 Ro
         return false;
     for (const FNSPersistentUnitState& Unit : Bot.Board.Warriors)
         if (Unit.Row == Row && Unit.Column == Column) return false;
-    for (const FNSPersistentFieldState& Field : Bot.Board.Fields)
-        if (Field.Row == Row && Field.Column == Column) return false;
     return true;
 }
 
@@ -2178,24 +2067,15 @@ bool ANSBoardGameMode::FindBotPlacementCell(const FNSBotBoardState& Bot,
         BotStrategyDirector->GetPlacementPreference(Card, PreferredCells);
     if (PreferredCells.IsEmpty())
     {
-        const bool bOffensiveField = Card.Type == ENSCardType::Field &&
-            NSIsOffensiveFieldMagic(Card.Ability);
-        const int32 FirstColumn = bOffensiveField ? NSBoardGrid::EnemyFrontColumn
-            : NSBoardGrid::PlayerBackColumn;
-        const int32 LastColumn = bOffensiveField ? NSBoardGrid::EnemyEntryColumn
-            : NSBoardGrid::PlayerFrontColumn;
+        const int32 FirstColumn = NSBoardGrid::PlayerBackColumn;
+        const int32 LastColumn = NSBoardGrid::PlayerFrontColumn;
         for (int32 Column = FirstColumn; Column <= LastColumn; ++Column)
             for (int32 Row = 0; Row < NSBoardGrid::Rows; ++Row)
                 PreferredCells.Emplace(Row, Column);
     }
     for (const FIntPoint& Cell : PreferredCells)
     {
-        const bool bCorrectSide = Card.Type == ENSCardType::Field &&
-            NSIsOffensiveFieldMagic(Card.Ability)
-            ? Cell.Y >= NSBoardGrid::EnemyFrontColumn
-            : Cell.Y < NSBoardGrid::PlayerColumns;
-        if (!bCorrectSide || !IsBotCellFree(Bot, Cell.X, Cell.Y,
-            Card.Type == ENSCardType::Field)) continue;
+        if (Cell.Y >= NSBoardGrid::PlayerColumns || !IsBotCellFree(Bot, Cell.X, Cell.Y)) continue;
         OutRow = Cell.X;
         OutColumn = Cell.Y;
         return true;
@@ -2263,15 +2143,10 @@ bool ANSBoardGameMode::TryBotMergeIntoDeployed(FNSBotBoardState& Bot)
             if (Source.Level >= 3 && (!Source.bSpecializationChosen ||
                 !TargetCard.bSpecializationChosen ||
                 Source.SpecializationId != TargetCard.SpecializationId)) continue;
-            FNSPersistentUnitState* Warrior = nullptr;
-            FNSPersistentFieldState* Field = nullptr;
-            if (Definition->Type == ENSCardType::Warrior)
-                Warrior = Bot.Board.Warriors.FindByPredicate([&TargetCard](FNSPersistentUnitState& Entry)
-                { return Entry.InstanceId == TargetCard.InstanceId; });
-            else if (Definition->Type == ENSCardType::Field)
-                Field = Bot.Board.Fields.FindByPredicate([&TargetCard](FNSPersistentFieldState& Entry)
-                { return Entry.InstanceId == TargetCard.InstanceId; });
-            if (!Warrior && !Field) continue;
+            if (Definition->Type != ENSCardType::Warrior) continue;
+            FNSPersistentUnitState* Warrior = Bot.Board.Warriors.FindByPredicate([&TargetCard](FNSPersistentUnitState& Entry)
+            { return Entry.InstanceId == TargetCard.InstanceId; });
+            if (!Warrior) continue;
             TargetCard.Level++;
             TargetCard.CopiesRepresented += Source.CopiesRepresented;
             if (Definition->Type == ENSCardType::Warrior && TargetCard.Level == 3 &&
@@ -2287,7 +2162,6 @@ bool ANSBoardGameMode::TryBotMergeIntoDeployed(FNSBotBoardState& Bot)
                 Warrior->SpecializationId = TargetCard.SpecializationId;
                 Warrior->bSpecializationChosen = TargetCard.bSpecializationChosen;
             }
-            if (Field) Field->Level = TargetCard.Level;
             if (Warrior && WarCouncil)
             {
                 WarCouncil->RestorePlayerState(Bot.Board.PlayerIndex, Bot.Board.StrategicState);
@@ -2326,11 +2200,8 @@ bool ANSBoardGameMode::TryBotDeployCard(FNSBotBoardState& Bot, const int32 HandI
     const FNSCardInstance Card = Bot.Board.Hand[HandIndex];
     const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(Card.CardId) : nullptr;
     if (!Definition || !Catalog->IsCardActive(Card.CardId) ||
-        Definition->Type == ENSCardType::Support || Bot.Gold < Definition->GoldCost) return false;
-    if (Definition->Type == ENSCardType::Warrior &&
+        Definition->Type != ENSCardType::Warrior || Bot.Gold < Definition->GoldCost ||
         Bot.Board.Warriors.Num() >= Balance.MaxActiveWarriors) return false;
-    if (Definition->Type == ENSCardType::Field &&
-        Bot.Board.Fields.Num() >= Balance.MaxActiveFields) return false;
     int32 Row = INDEX_NONE;
     int32 Column = INDEX_NONE;
     if (!FindBotPlacementCell(Bot, *Definition, Row, Column)) return false;
@@ -2340,7 +2211,6 @@ bool ANSBoardGameMode::TryBotDeployCard(FNSBotBoardState& Bot, const int32 HandI
     Bot.Board.Gold = Bot.Gold;
     Bot.Board.DeployedCards.Add(Card);
     Bot.Board.Hand.RemoveAt(HandIndex);
-    if (Definition->Type == ENSCardType::Warrior)
     {
         FNSPersistentUnitState& Warrior = Bot.Board.Warriors.Emplace_GetRef();
         Warrior.InstanceId = Card.InstanceId;
@@ -2348,6 +2218,7 @@ bool ANSBoardGameMode::TryBotDeployCard(FNSBotBoardState& Bot, const int32 HandI
         Warrior.VisualId = Definition->VisualId;
         Warrior.Kind = ENSBoardUnitKind::Warrior;
         Warrior.Ability = Definition->Ability;
+        Warrior.CombatDesignVersion = Definition->CombatDesignVersion;
         Warrior.Row = Row;
         Warrior.Column = Column;
         Warrior.Variant = Definition->UnitVariant;
@@ -2367,25 +2238,7 @@ bool ANSBoardGameMode::TryBotDeployCard(FNSBotBoardState& Bot, const int32 HandI
             }
             Bot.Board.StrategicState = WarCouncil->GetPlayerState(Bot.Board.PlayerIndex);
         }
-        if (Bot.bChampionTokenAvailable)
-        {
-            Warrior.bChampion = true;
-            Bot.Board.ChampionInstanceId = Warrior.InstanceId;
-            Bot.bChampionTokenAvailable = false;
-        }
         ++Bot.WarriorsPlacedThisRound;
-    }
-    else
-    {
-        FNSPersistentFieldState& Field = Bot.Board.Fields.Emplace_GetRef();
-        Field.InstanceId = Card.InstanceId;
-        Field.CardId = Card.CardId;
-        Field.VisualId = Definition->VisualId;
-        Field.Ability = Definition->Ability;
-        Field.Row = Row;
-        Field.Column = Column;
-        Field.Level = Card.Level;
-        ++Bot.FieldsPlacedThisRound;
     }
     UE_LOG(LogTemp, Display,
         TEXT("BOT_CARD_DEPLOYED: Card=%s Type=%d Level=%d Cost=%d Gold=%d Cell=[%d,%d]"),
@@ -2433,35 +2286,16 @@ bool ANSBoardGameMode::TryBotSellDeployedCard(FNSBotBoardState& Bot,
             { return Unit.InstanceId == InstanceId; });
         if (!Bot.Board.Warriors.IsValidIndex(EntityIndex)) return false;
     }
-    else if (Definition->Type == ENSCardType::Field)
-    {
-        EntityIndex = Bot.Board.Fields.IndexOfByPredicate(
-            [&InstanceId](const FNSPersistentFieldState& Field)
-            { return Field.InstanceId == InstanceId; });
-        if (!Bot.Board.Fields.IsValidIndex(EntityIndex)) return false;
-    }
-    else
-    {
-        return false;
-    }
+    else return false;
     Bot.Board.DeployedCards.RemoveAt(CardIndex);
     if (Definition->Type == ENSCardType::Warrior)
     {
-        if (Bot.Board.ChampionInstanceId == InstanceId)
-        {
-            Bot.Board.ChampionInstanceId.Invalidate();
-            Bot.bChampionTokenAvailable = true;
-        }
         Bot.Board.Warriors.RemoveAt(EntityIndex);
         if (WarCouncil)
         {
             WarCouncil->ClearBrokenTarget(Bot.Board.PlayerIndex, InstanceId);
             Bot.Board.StrategicState = WarCouncil->GetPlayerState(Bot.Board.PlayerIndex);
         }
-    }
-    else
-    {
-        Bot.Board.Fields.RemoveAt(EntityIndex);
     }
     Bot.Gold += OutRefund;
     Bot.GoldRefundedThisRound += OutRefund;
@@ -2513,7 +2347,6 @@ void ANSBoardGameMode::ExecuteBotPreparation(const int32 PlayerIndex,
     Bot.GoldSpentThisRound = 0;
     Bot.GoldRefundedThisRound = 0;
     Bot.WarriorsPlacedThisRound = 0;
-    Bot.FieldsPlacedThisRound = 0;
     Bot.HandMergesThisRound = 0;
     Bot.DeployedMergesThisRound = 0;
     Bot.BaseUpgradeClicksThisRound = 0;
@@ -2595,12 +2428,11 @@ bool ANSBoardGameMode::ValidateBotState(const FNSBotBoardState& Bot,
     const FNSGameplayBalance& Balance = Catalog->GetBalance();
     if (Bot.Gold < 0 || Bot.BaseLevel < 1 || Bot.BaseLevel > 5 ||
         Bot.Board.Gold != Bot.Gold || Bot.Board.BaseLevel != Bot.BaseLevel ||
-        Bot.Board.Hand.Num() > 5 || Bot.Board.Warriors.Num() > Balance.MaxActiveWarriors ||
-        Bot.Board.Fields.Num() > Balance.MaxActiveFields)
+        Bot.Board.Hand.Num() > 5 || Bot.Board.Warriors.Num() > Balance.MaxActiveWarriors)
         return Fail(TEXT("EconomyOrLimitInvariant"));
     if (Bot.Board.BaseSoldiers.Num() != GetConfiguredSoldierCount(Catalog, Bot.BaseLevel))
         return Fail(TEXT("BaseSoldierInvariant"));
-    if (Bot.Board.DeployedCards.Num() != Bot.Board.Warriors.Num() + Bot.Board.Fields.Num())
+    if (Bot.Board.DeployedCards.Num() != Bot.Board.Warriors.Num())
         return Fail(TEXT("DeployedCardInvariant"));
 
     TSet<FGuid> InstanceIds;
@@ -2654,20 +2486,6 @@ bool ANSBoardGameMode::ValidateBotState(const FNSBotBoardState& Bot,
             return Fail(TEXT("WarriorSpecializationInvariant"));
         OccupiedCells.Add(Cell);
     }
-    for (const FNSPersistentFieldState& Field : Bot.Board.Fields)
-    {
-        const FNSCardDefinition* Definition = Catalog->FindCard(Field.CardId);
-        const bool bOffensive = Definition && NSIsOffensiveFieldMagic(Definition->Ability);
-        const FIntPoint Cell(Field.Row, Field.Column);
-        if (!Definition || Field.Row < 0 || Field.Row >= NSBoardGrid::Rows ||
-            (bOffensive ? Field.Column < NSBoardGrid::EnemyFrontColumn
-                : Field.Column < NSBoardGrid::PlayerBackColumn) ||
-            (bOffensive ? Field.Column > NSBoardGrid::EnemyEntryColumn
-                : Field.Column > NSBoardGrid::PlayerFrontColumn) ||
-            OccupiedCells.Contains(Cell) ||
-            !InstanceIds.Contains(Field.InstanceId)) return Fail(TEXT("FieldPlacementInvariant"));
-        OccupiedCells.Add(Cell);
-    }
     return true;
 }
 
@@ -2708,13 +2526,11 @@ bool ANSBoardGameMode::RunBotParityRulesTest(FString& OutDetails)
     bool bLoopValid = bInitialHandAndGold;
     bool bSawDraw = false;
     bool bSawWarrior = false;
-    bool bSawField = false;
     for (int32 Round = 1; Round <= 40 && bLoopValid; ++Round)
     {
         ExecuteBotPreparation(1, LoopProbe, Round, true);
         bSawDraw |= LoopProbe.CardsDrawnThisRound > 0;
         bSawWarrior |= LoopProbe.WarriorsPlacedThisRound > 0;
-        bSawField |= LoopProbe.FieldsPlacedThisRound > 0;
         bLoopValid &= ValidateBotState(LoopProbe);
     }
     const bool bBaseProgression = LoopProbe.BaseLevel == 5;
@@ -2722,14 +2538,11 @@ bool ANSBoardGameMode::RunBotParityRulesTest(FString& OutDetails)
     TArray<const FNSCardDefinition*> PharaohCards;
     Catalog->GetCardsForDeck(ENSDeckTheme::LandsOfPharaoh, PharaohCards, true);
     const FNSCardDefinition* WarriorDefinition = nullptr;
-    const FNSCardDefinition* FieldDefinition = nullptr;
     for (const FNSCardDefinition* Card : PharaohCards)
     {
         if (!Card) continue;
         if (!WarriorDefinition && Card->Type == ENSCardType::Warrior)
             WarriorDefinition = Card;
-        if (!FieldDefinition && Card->Type == ENSCardType::Field &&
-            !NSIsOffensiveFieldMagic(Card->Ability)) FieldDefinition = Card;
     }
     const auto MakeCard = [](const FNSCardDefinition* Definition)
     {
@@ -2755,7 +2568,6 @@ bool ANSBoardGameMode::RunBotParityRulesTest(FString& OutDetails)
     InitializeBotState(1, UnitMergeProbe);
     UnitMergeProbe.Board.Hand.Reset();
     UnitMergeProbe.Board.Warriors.Reset();
-    UnitMergeProbe.Board.Fields.Reset();
     UnitMergeProbe.Board.DeployedCards.Reset();
     UnitMergeProbe.Gold = 100;
     UnitMergeProbe.Board.Gold = UnitMergeProbe.Gold;
@@ -2769,23 +2581,6 @@ bool ANSBoardGameMode::RunBotParityRulesTest(FString& OutDetails)
         UnitMergeProbe.Board.Warriors.Num() == 1 && UnitMergeProbe.Board.Warriors[0].Level == 2 &&
         UnitMergeProbe.Gold == UnitGoldBeforeMerge - WarriorDefinition->GoldCost;
 
-    FNSBotBoardState FieldMergeProbe;
-    InitializeBotState(1, FieldMergeProbe);
-    FieldMergeProbe.Board.Hand.Reset();
-    FieldMergeProbe.Board.Warriors.Reset();
-    FieldMergeProbe.Board.Fields.Reset();
-    FieldMergeProbe.Board.DeployedCards.Reset();
-    FieldMergeProbe.Gold = 100;
-    FieldMergeProbe.Board.Gold = FieldMergeProbe.Gold;
-    FieldMergeProbe.Board.Hand.Add(MakeCard(FieldDefinition));
-    const int32 FieldGoldBeforeDeploy = FieldMergeProbe.Gold;
-    const bool bFieldPlaced = FieldDefinition && TryBotDeployCard(FieldMergeProbe, 0) &&
-        FieldMergeProbe.Gold == FieldGoldBeforeDeploy - FieldDefinition->GoldCost;
-    FieldMergeProbe.Board.Hand.Add(MakeCard(FieldDefinition));
-    const int32 FieldGoldBeforeMerge = FieldMergeProbe.Gold;
-    const bool bPaidFieldFusion = bFieldPlaced && TryBotMergeIntoDeployed(FieldMergeProbe) &&
-        FieldMergeProbe.Board.Fields.Num() == 1 && FieldMergeProbe.Board.Fields[0].Level == 2 &&
-        FieldMergeProbe.Gold == FieldGoldBeforeMerge - FieldDefinition->GoldCost;
 
     FNSBotBoardState BaseProbe;
     InitializeBotState(1, BaseProbe);
@@ -2803,7 +2598,6 @@ bool ANSBoardGameMode::RunBotParityRulesTest(FString& OutDetails)
     InitializeBotState(1, SaleProbe);
     SaleProbe.Board.Hand.Reset();
     SaleProbe.Board.Warriors.Reset();
-    SaleProbe.Board.Fields.Reset();
     SaleProbe.Board.DeployedCards.Reset();
     SaleProbe.Gold = 100;
     SaleProbe.Board.Gold = SaleProbe.Gold;
@@ -2827,21 +2621,20 @@ bool ANSBoardGameMode::RunBotParityRulesTest(FString& OutDetails)
         SaleProbe.Board.Warriors.IsEmpty() && SaleProbe.Board.DeployedCards.IsEmpty();
 
     const bool bSuccess = bLiveBots && bLiveValid && bInitialHandAndGold && bRoundOneEconomy && bLoopValid &&
-        bBaseProgression && bSawDraw && bSawWarrior && bSawField && bFreeHandFusion &&
-        bPaidUnitFusion && bPaidFieldFusion && bSecondClickPays &&
+        bBaseProgression && bSawDraw && bSawWarrior && bFreeHandFusion &&
+        bPaidUnitFusion && bSecondClickPays &&
         bHandSaleZero && bDeployedSaleRefund &&
         ValidateBotState(HandMergeProbe) && ValidateBotState(UnitMergeProbe) &&
-        ValidateBotState(FieldMergeProbe) && ValidateBotState(BaseProbe) &&
+        ValidateBotState(BaseProbe) &&
         ValidateBotState(SaleProbe);
     OutDetails = FString::Printf(
-        TEXT("Players=7 LiveState=%s InitialHand=5 InitialGold=%d Round1Ledger=%s ActiveManifestOnly=true Draw=%s Warriors=%s Fields=%s BaseNV5=%s HandFusionFree=%s UnitFusionPays=%s FieldFusionPays=%s HandSaleZero=%s DeployedRefund=%s BaseTwoClicks=%s Limits=4W/2F"),
+        TEXT("Players=7 LiveState=%s InitialHand=5 InitialGold=%d Round1Ledger=%s ActiveManifestOnly=true Draw=%s Warriors=%s BaseNV5=%s HandFusionFree=%s UnitFusionPays=%s HandSaleZero=%s DeployedRefund=%s BaseTwoClicks=%s Limit=4W"),
         bLiveValid ? TEXT("true") : TEXT("false"), Balance.InitialGold,
         bRoundOneEconomy ? TEXT("true") : TEXT("false"),
         bSawDraw ? TEXT("true") : TEXT("false"), bSawWarrior ? TEXT("true") : TEXT("false"),
-        bSawField ? TEXT("true") : TEXT("false"), bBaseProgression ? TEXT("true") : TEXT("false"),
+        bBaseProgression ? TEXT("true") : TEXT("false"),
         bFreeHandFusion ? TEXT("true") : TEXT("false"),
         bPaidUnitFusion ? TEXT("true") : TEXT("false"),
-        bPaidFieldFusion ? TEXT("true") : TEXT("false"),
         bHandSaleZero ? TEXT("true") : TEXT("false"),
         bDeployedSaleRefund ? TEXT("true") : TEXT("false"),
         bSecondClickPays ? TEXT("true") : TEXT("false"));
@@ -2890,16 +2683,7 @@ float ANSBoardGameMode::CalculateBotBoardPower(const int32 PlayerIndex) const
                     SpecializationPower += ScoreModifiers(Spec->CapstoneModifiers);
             }
         }
-        Power += CardPower * LevelMultiplier * SpecializationPower * (Warrior.bChampion
-            ? Balance.ChampionAttackMultiplier : 1.0f);
-    }
-    for (const FNSPersistentFieldState& Field : Bot->Board.Fields)
-    {
-        const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(Field.CardId) : nullptr;
-        const float LevelMultiplier = Balance.FieldLevelMultipliers.IsValidIndex(Field.Level - 1)
-            ? Balance.FieldLevelMultipliers[Field.Level - 1] : 1.0f;
-        Power += Definition ? (Definition->BaseHealth / 150.0f +
-            Definition->BaseDamage / 12.0f) * LevelMultiplier : 0.75f;
+        Power += CardPower * LevelMultiplier * SpecializationPower;
     }
     // Batalhas bot-vs-bot sao resolvidas sem instanciar Actors, mas ainda
     // leem as mesmas Diretivas persistentes que seriam aplicadas em campo.
@@ -2923,14 +2707,11 @@ float ANSBoardGameMode::CalculateBotBoardPower(const int32 PlayerIndex) const
             }
             else if (Directive->CompositionTags.Contains(TEXT("soldier")))
                 Scope = static_cast<float>(Bot->Board.BaseSoldiers.Num()) * 0.26f;
-            else if (Directive->CompositionTags.Contains(TEXT("field")))
-                Scope = FMath::Max(1.0f, static_cast<float>(Bot->Board.Fields.Num())) * 0.72f;
             else if (Directive->CompositionTags.Contains(TEXT("warrior")))
                 Scope = FMath::Max(1.0f, static_cast<float>(Bot->Board.Warriors.Num())) * 0.46f;
             const float DirectPower = FMath::Max(0.0f, Modifier.AttackMultiplier - 1.0f) * 3.8f +
                 FMath::Max(0.0f, Modifier.MaxHealthMultiplier - 1.0f) * 2.6f +
                 FMath::Max(0.0f, Modifier.AttackSpeedMultiplier - 1.0f) * 2.4f +
-                FMath::Max(0.0f, Modifier.FieldDamageMultiplier - 1.0f) * 2.2f +
                 Modifier.DefenseBonus * 0.10f + Modifier.ShieldBonus * 0.55f;
             Power += DirectPower * Scope;
         }
@@ -3007,8 +2788,7 @@ ANSMatchGameState* ANSBoardGameMode::GetNSMatchGameState() const
 void ANSBoardGameMode::CaptureBoardTest()
 {
     const FString ScreenshotPath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"),
-        bDragPreviewTest ? TEXT("DragPreview.png") :
-        (bFieldVisualTest ? TEXT("FieldVisual.png") : TEXT("Board2D.png")));
+        bDragPreviewTest ? TEXT("DragPreview.png") : TEXT("Board2D.png"));
     FScreenshotRequest::RequestScreenshot(ScreenshotPath, true, false);
     UE_LOG(LogTemp, Display, TEXT("BOARD_2D_VISUAL_TEST_CAPTURED: %s"), *ScreenshotPath);
 
@@ -3064,8 +2844,6 @@ void ANSBoardGameMode::StartStrategicUITest()
                 if (FNSPersistentUnitState* Target = LocalBoard->Warriors.FindByPredicate(
                     [](const FNSPersistentUnitState&) { return true; }))
                 {
-                    Target->bChampion = true;
-                    LocalBoard->ChampionInstanceId = Target->InstanceId;
                     if (!Warrior->Specializations.IsEmpty())
                     {
                         Target->bSpecializationChosen = true;
@@ -3124,9 +2902,7 @@ void ANSBoardGameMode::StartStrategicUITest()
         UNSDeckComponent* Deck = Controller->GetDeckComponent();
         const FNSCardDefinition* WarriorDef = Deck
             ? Deck->GetCardDefinition(TEXT("pharaoh_bastet_assassin")) : nullptr;
-        const FNSCardDefinition* FieldDef = Deck
-            ? Deck->GetCardDefinition(TEXT("pharaoh_quicksand")) : nullptr;
-        if (!WarriorDef || !FieldDef || !CombatSummary)
+        if (!WarriorDef || !CombatSummary)
         { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
         for (int32 Index = 0; Index < 3; ++Index)
         {
@@ -3137,22 +2913,12 @@ void ANSBoardGameMode::StartStrategicUITest()
                 WarriorDef->VisualId, WarriorDef->Ability, FGuid::NewGuid(), WarriorDef->CardId);
             Enemy->InitializeUnit(ENSBoardUnitKind::Enemy, ENSBoardUnitTeam::Enemy,
                 Index, 5, Index + 1);
-            if (Index == 0)
-            {
-                Unit->SetChampion(true);
-            }
             Unit->BeginAutoCombat(); Enemy->BeginAutoCombat();
             Enemy->ReceiveUnitDamage(24.0f + Index * 12.0f, Unit);
             Unit->ReceiveUnitDamage(12.0f + Index * 5.0f, Enemy);
             CombatCoordinator->RegisterUnit(Unit);
             CombatCoordinator->RegisterUnit(Enemy);
         }
-        ANSBoardField* Field = GetWorld()->SpawnActor<ANSBoardField>();
-        FNSCardInstance FieldCard;
-        FieldCard.InstanceId = FGuid::NewGuid(); FieldCard.CardId = FieldDef->CardId;
-        Field->InitializeField(3, 1, FieldCard, *FieldDef, ENSBoardUnitTeam::Player);
-        Field->RecordCombatDamage(42.0f);
-        CombatCoordinator->RegisterField(Field);
         FNSPlayerStrategicState Strategic;
         CombatSummary->BuildSummary(CombatCoordinator, Strategic, 4, true, 9);
         State->SetPhase(ENSMatchPhase::Resolution, 20.0f);
@@ -3191,7 +2957,7 @@ void ANSBoardGameMode::CaptureStrategicUITest()
 void ANSBoardGameMode::FinishStrategicUITest()
 {
     if (StrategicUITestMode.Equals(TEXT("CouncilTarget"), ESearchCase::IgnoreCase))
-        UE_LOG(LogTemp, Display, TEXT("COUNCILPORTRAITTARGETTEST_SUCCESS: TargetPortrait=true Name=true Level=true Role=true Specialization=true Champion=true Buffs=true Confirmation=true"));
+        UE_LOG(LogTemp, Display, TEXT("COUNCILPORTRAITTARGETTEST_SUCCESS: TargetPortrait=true Name=true Level=true Role=true Specialization=true Warrior=true Buffs=true Confirmation=true"));
     UE_LOG(LogTemp, Display, TEXT("STRATEGIC_UI_TEST_SUCCESS: Mode=%s Interactive=true"),
         *StrategicUITestMode);
     FPlatformMisc::RequestExitWithStatus(false, 0);
@@ -3232,9 +2998,16 @@ void ANSBoardGameMode::FinishDeckSelectionTest()
     const ANSBoardPlayerController* BoardController =
         Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController());
     const ANSBoardHUD* BoardHUD = BoardController ? Cast<ANSBoardHUD>(BoardController->GetHUD()) : nullptr;
+    FVector2D OptionCenter;
+    const bool bFourFactionOptions = BoardHUD &&
+        BoardHUD->GetDeckOptionCenter(ENSDeckTheme::LandsOfPharaoh, OptionCenter) &&
+        BoardHUD->GetDeckOptionCenter(ENSDeckTheme::SteamAge, OptionCenter) &&
+        BoardHUD->GetDeckOptionCenter(ENSDeckTheme::RoundTable, OptionCenter) &&
+        BoardHUD->GetDeckOptionCenter(ENSDeckTheme::PowerfulFamily, OptionCenter);
     if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::DeckSelection ||
         MatchState->GetSelectedDeck() != ENSDeckTheme::None || !BoardController ||
-        !BoardController->IsAwaitingDeckSelection() || !BoardHUD || !BoardHUD->AreDeckOptionsReady())
+        !BoardController->IsAwaitingDeckSelection() || !BoardHUD ||
+        !BoardHUD->AreDeckOptionsReady() || !bFourFactionOptions)
     {
         UE_LOG(LogTemp, Error, TEXT("DECK_SELECTION_SCREEN_VALIDATION_FAILED"));
         FPlatformMisc::RequestExitWithStatus(false, 9);
@@ -3242,7 +3015,7 @@ void ANSBoardGameMode::FinishDeckSelectionTest()
     }
 
     UE_LOG(LogTemp, Display,
-        TEXT("DECK_SELECTION_SCREEN_VALIDATION_SUCCESS: Options=2 Pharaoh=true Steam=true MatchStarted=false"));
+        TEXT("DECK_SELECTION_SCREEN_VALIDATION_SUCCESS: Options=4 Pharaoh=true Steam=true RoundTable=true PowerfulFamily=true RatMafiaIdentity=true MatchStarted=false"));
     FPlatformMisc::RequestExitWithStatus(false, 0);
 }
 

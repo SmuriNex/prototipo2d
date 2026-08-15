@@ -4,19 +4,10 @@
   "base_name": "Castelo de Camelot",
   "base_visual_id": "base_round_table_camelot",
   "cards": [
-    {"card_id": "round_table_king_arthur", "copies": 16},
-    {"card_id": "round_table_sir_lancelot", "copies": 16},
-    {"card_id": "round_table_merlin", "copies": 16},
-    {"card_id": "round_table_sir_gawain", "copies": 16},
-    {"card_id": "round_table_sir_galahad", "copies": 16},
-    {"card_id": "round_table_sir_percival", "copies": 16},
-    {"card_id": "round_table_avalon_witch", "copies": 16},
-    {"card_id": "round_table_black_knight", "copies": 16},
-    {"card_id": "round_table_royal_archer", "copies": 16},
-    {"card_id": "round_table_table_guardian", "copies": 16},
-    {"card_id": "round_table_camelot_banner", "copies": 4},
-    {"card_id": "round_table_round_table", "copies": 4},
-    {"card_id": "round_table_avalon_mist", "copies": 4},
-    {"card_id": "round_table_excalibur_stone", "copies": 4}
+    {"card_id":"round_table_guardian","copies":16},{"card_id":"round_table_iron_knight","copies":16},{"card_id":"round_table_grail_knight","copies":16},
+    {"card_id":"round_table_sir_gawain","copies":16},{"card_id":"round_table_sir_lancelot","copies":16},{"card_id":"round_table_sir_percival","copies":16},
+    {"card_id":"round_table_black_knight","copies":16},{"card_id":"round_table_avalon_hunter","copies":16},{"card_id":"round_table_mist_blade","copies":16},
+    {"card_id":"round_table_grail_bearer","copies":16},{"card_id":"round_table_avalon_priestess","copies":16},{"card_id":"round_table_merlin","copies":16},
+    {"card_id":"round_table_camelot_archer","copies":16},{"card_id":"round_table_royal_archer","copies":16},{"card_id":"round_table_avalon_mage","copies":16}
   ]
 }

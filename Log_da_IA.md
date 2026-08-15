@@ -1,5 +1,25 @@
 # Log da IA — estado vigente
 
+## 2026-08-13 — Fundação Combat V2: auditoria e validação
+
+- Auditoria registrada em `Docs/Checkpoints/Antes_Combat_Rework_V2.md`: commit base `ea4221b`, alterações locais preservadas e mapa das dependências V1.
+- A fundação incremental Combat V2 está presente: versão de design, três raridades públicas, nove atributos, cinco papéis, uma Action por Guerreiro, catálogo de 13 status e compatibilidade explícita com V1.
+- Compilação aprovada: `MeuProjetoEditor Win64 Development -NoUBA -NoUnity -NoPCH -WaitMutex` (`Result: Succeeded`).
+- Testes headless aprovados: `RarityV2Test`, `BaseRarityProgressionTest`, `RarityRandomDrawTest`, `RecruitmentFocusRarityTest`, `WarriorStatsV2Test`, `WarriorRolesV2Test`, `SingleActionRuleTest`, positivos/negativos, Sangramento, Veneno, Cego, Provocado, Escudo, Crítico, Roubo de Vida, deslocamento e targeting.
+- `CombatV2UITest` também passou e gerou `Saved/Screenshots/CombatV2UI.png`. A carta `Fixture` exibida nessa captura é exclusiva do teste e nunca é adicionada ao pool jogável; seu retrato de fallback é esperado. A validação integrada subsequente, `EntityInspectionVisualTest -TestDeck=Pharaoh`, passou com Nakhtu-Aa em uma partida real e gerou `Saved/Screenshots/EntityInspectionUI.png`.
+- Corrigida uma falha concreta de interação: `TryDeployWarrior` concluía a transação válida, mas retornava `false`. Agora retorna sucesso ao final da implantação. As fixtures de automação também passaram a usar IDs ativos dos dados V2, em vez de IDs V1 removidos.
+- Não foram inventados nem redesenhados novos Guerreiros nesta fundação. A migração individual dos Guerreiros permanece dependente do design fornecido pelo jogador.
+
+## 2026-08-12 — Elenco V2: 60 Guerreiros
+
+- Pool ativo atualizado para 15 Guerreiros e 4 Campos por facção: 60 Guerreiros e 16 Campos no total.
+- Papéis globais: 12 Tanks, 12 Duelistas, 12 Assassinos, 12 Suportes e 12 Atiradores; raridades: 20 Comuns, 20 Incomuns e 20 Raras.
+- Testes aprovados: `DataLoadTest` (76 cartas/4 facções) e `WarriorRosterValidationTest` (papéis 12/12/12/12/12).
+- Corrigidos dano associado a Push/Pull e prioridade de retaguarda para ambos os lados da arena.
+- Cada Guerreiro usa `VisualId` único. A próxima fase troca os atlas sob o contrato de arte, sem misturar estilos.
+- Primeiro teste de atlas Faraó foi inspecionado e **reprovado**: o arquivo aparentava transparência, mas continha fundo quadriculado RGB e tamanho 1024x1536, fora do contrato 4xN de células 320px com alpha. O arquivo foi removido do projeto; nenhum visual inconsistente foi importado.
+- `NewWarriorVisualIntegrityTest` deixou de testar uma lista fixa de 20 e agora consulta o catálogo ativo. Resultado aprovado: **60/60** retratos, animações, correspondência carta/tabuleiro, flipbooks e efeitos; 240/240 células utilizáveis e sem fallback nos personagens ativos.
+
 ## 2026-08-09 — correção da marca pública
 
 - Corrigida a autoria exibida nos Créditos de `NexStudio` para **NexPoint**. O diretório físico `D:/NexStudio/...` foi preservado intencionalmente, pois é apenas o caminho local do workspace e renomeá-lo quebraria referências e ferramentas.
@@ -548,3 +568,141 @@ O histórico das iterações antigas foi movido para `_Arquivo/2026-07-prototipo
 - BuildCookRun concluído com `BUILD SUCCESSFUL` e `ExitCode=0`. O primeiro uso do Unreal Build Accelerator travou; o empacotamento foi repetido com `-NoUBA` e terminou normalmente.
 - Smoke test executado diretamente pelo binário Shipping fora do projeto com `-MainMenuFlowTest`; resultado `ExitCode=0` e captura `Validacao_MainMenu_Beta1.png`.
 - Criado `D:\NexStudio\instalador\DimensionalCollision_Beta1_Windows.zip` para distribuição. SHA-256: `56054E780C0AC40B4BCE9EBB910B3365EC520F93F8C40D135DF49D4ABED3FDB4`.
+
+## 2026-08-10 — Fundação Combat Rework V2
+
+- Criada uma arquitetura modular e orientada por dados sem migrar ou redesenhar os 40 Guerreiros atuais. Todos permanecem em `LegacyV1`; somente fixtures internas usam `ModularV2`.
+- Contrato V2 fechado em três raridades oficiais (Comum branca, Incomum verde, Rara amarela), custos 2–3/4–5/6–8 e probabilidades da Base NV1–5. Épica continua existindo apenas para compatibilidade V1.
+- O recrutamento V2 sorteia raridade antes de tipo, Foco e proteção de duplicata. Jogador e bots usam a mesma ordem. O algoritmo V1 é mantido quando o manifesto não contém carta V2.
+- Criados exatamente nove atributos, cinco papéis com secundário opcional e uma única ação por Guerreiro. Curadores/buffers executam sua ação em vez de receber um ataque artificial.
+- Criado `UNSStatusEffectComponent` e catálogo separado com exatamente 13 efeitos oficiais. Push/Pull são deslocamentos, não ActiveStatus.
+- UI V2 mostra papel, ação, nove atributos, Defesa percentual, Velocidade de Ação, status públicos e cores oficiais. A Base mostra chances atuais e do próximo nível.
+- Bots contabilizam papel principal com peso 1,0 e secundário com 0,5, procuram linha de frente/dano e limitam Suportes puros a dois.
+- Snapshots novos registram `CombatDesignVersion`; snapshots antigos assumem `LegacyV1` por padrão.
+- Build final `MeuProjetoEditor Win64 Development -NoUnity -NoPCH -NoUBA` aprovado.
+- Passaram os 19 testes V2 individuais, incluindo fixtures runtime para status, escudo, Veneno, Cego, Provocado, Sangramento e captura de UI. Evidência visual: `MeuProjeto/Saved/Screenshots/CombatV2UI.png`.
+- Regressões aprovadas: `DataLoadTest`, `FourFactionDataTest`, `ArchitectureSeparationTest`, `WarMarketRemovalTest` e loop completo (`MATCH_FULL_LOOP_VALIDATION_SUCCESS`).
+
+### Decisão pendente para o designer
+
+- Nenhum Guerreiro real foi migrado de propósito. O próximo passo é receber os novos dados de Terras do Faraó e migrar cada identidade individualmente, sem inventar habilidades ou mudar a direção de arte.
+
+## 2026-08-12 — Elenco Combat V2: proteção de estilo durante a expansão
+
+- O catálogo agora cobre 60 Guerreiros ativos (15 por facção) com VisualId único e consistente entre carta, arrasto, tabuleiro, inspeção e VFX.
+- A validação runtime `NEWWARRIORVISUALINTEGRITYTEST_SUCCESS` confirmou 60/60 retratos, animações, correspondência carta-tabuleiro e efeitos, sem fallback magenta nem troca de facção.
+- Para não inserir arte incompatível ou sprites invisíveis, as identidades que ainda aguardam sua silhueta final usam provisoriamente uma pose aprovada **da própria facção**. Isto é cobertura de playtest, não arte final individual.
+- Criado `Docs/Plano_Producao_Visual_Elenco_V2.md`: define duas folhas StyleLocked por facção, células 320x320, alpha real, revisão humana e remoção gradual de cada alias apenas após teste no jogo.
+- Uma tentativa de atlas para Faraó foi rejeitada e removida por não possuir alpha RGBA real e não cumprir a grade de produção. Nenhum asset reprovado entrou no catálogo.
+
+## 2026-08-13 — Referência visual do elenco Faraó
+
+- Gerada uma folha de conceito com as 15 silhuetas Faraó em linguagem 2D cartoon coerente: contorno escuro, cor chapada, leitura em escala pequena e sem acabamento realista.
+- O fundo cromático foi removido pelo pipeline padrão; a saída `Content/Art/References/Pharaoh/Pharaoh_Roster_Concept_StyleLocked_V1.png` é RGBA e teve canto transparente validado (`alpha 0..255`).
+- A folha permanece como referência de produção, não como atlas de runtime: ainda não possui quatro poses por personagem nem grade 320x320. Ela só orienta futuras folhas StyleLocked e não substitui os sprites atuais sem validação completa.
+- Captura isolada do tabuleiro Faraó passou: `BOARD_2D_VISUAL_TEST_SUCCESS`. Revalidação dinâmica também passou: `NEWWARRIORVISUALINTEGRITYTEST_SUCCESS` com 60/60 modelos, retratos, animações, card/tabuleiro e efeitos.
+
+## 2026-08-13 — Referência visual da Era do Vapor
+
+- Gerada e revisada a folha `Content/Art/References/Steam/Steam_Roster_Concept_StyleLocked_V1.png` para os 15 Guerreiros Vapor; a paleta mantém carvão/cobre/latão com acentos teal e o mesmo contorno cartoon do jogo.
+- Remoção de fundo cromático aprovada: RGBA, canto transparente e alpha 0..255. A referência não foi ligada ao runtime porque ainda precisa ser convertida em folhas 320x320 com Idle/Walk por unidade.
+
+## 2026-08-13 — Referências visuais completas das quatro facções V2
+
+- Foram produzidas e verificadas quatro folhas de conceito com 15 silhuetas cada: Faraó, Vapor, Távola Redonda e Poderosa Família.
+- Todas usam fundo cromático removido com alpha RGBA real; nenhuma é usada como atlas de runtime antes de ter quatro poses por Guerreiro, células 320x320, padding e validação Paper2D.
+- A comparação foi feita em conjunto: mesmo peso de contorno, proporções cartoon, sombra cel-shaded curta e leitura em tamanho pequeno. Somente paleta, arma e silhueta variam por facção.
+- O material está em `Content/Art/References/<Faccao>/*_Roster_Concept_StyleLocked_V1.png` e é a fonte obrigatória para reconstruir os sprites finais sem deixar personagens parecerem de jogos diferentes.
+
+## 2026-08-13 — Validação real da fundação Combat V2
+
+- O pedido de Combat V2 foi reavaliado contra o projeto local. A arquitetura já está implementada como fundação incremental: os 40 Guerreiros existentes continuam `LegacyV1`, e somente fixtures internas usam `ModularV2`. Nenhum Guerreiro existente foi redesenhado, recebeu habilidade inventada ou foi migrado sem um design do responsável.
+- Compilei `MeuProjetoEditor Win64 Development` com `-NoUBA -NoUnity -NoPCH -WaitMutex`: **Result: Succeeded**, exit code 0.
+- Foram executados os 19 testes individuais V2 por `UnrealEditor-Cmd`, todos com exit code 0: raridade, Base, RNG, foco, nove atributos, papéis, regra de ação única, 13 status, sangramento, veneno, cego, provocado, escudo, crítico, roubo de vida, deslocamento, targeting e UI.
+- Evidências principais: `RARITYV2TEST_SUCCESS`, `BASERARITYPROGRESSIONTEST_SUCCESS`, `WARRIORSTATSV2TEST_SUCCESS`, `STATUSPOSITIVETEST_SUCCESS`, `STATUSNEGATIVETEST_SUCCESS`, `COMBATACTIONTARGETINGTEST_SUCCESS` e `COMBATV2UITEST_SUCCESS`.
+- A captura real da fixture de UI está em `MeuProjeto/Saved/Screenshots/CombatV2UI.png`. Ela mostra a borda rara amarela, a ficha com os nove atributos e a seção de ação única. A fixture não entra no deck nem no pool do jogador.
+- A integração de sprites em grade que havia sido apenas iniciada nesta sessão foi retirada antes de compilar: o pedido atual determina que o visual dos Guerreiros reais aguarde os designs fornecidos. O contrato `StyleLocked` e as referências aprovadas permanecem somente como guia de produção futura.
+
+## 2026-08-13 — Auditoria de roster e cobertura visual dos 60 Guerreiros
+
+- O teste de dados atual confirmou `Cards=76`, `Factions=4`, `ActiveWarriors=60`, `ActiveFields=16`, pool infinito, três raridades e nenhum `CardId` duplicado (`DATA_LOAD_TEST_SUCCESS`).
+- `WARRIORROSTERVALIDATIONTEST_SUCCESS` confirmou 15 Guerreiros por Facção e 12 papéis primários de cada tipo: Tank/Duelista/Assassino/Suporte/Atirador = `12/12/12/12/12`; cada facção possui 3 Comuns, 3 Incomuns e 3 Raras por papel.
+- `NEWWARRIORVISUALINTEGRITYTEST_SUCCESS` voltou a confirmar 60/60 modelos, retratos, animações, correspondência carta-tabuleiro, 240 células legíveis, 60 efeitos e fallback controlado. O contrato de estilo técnico também passou para as quatro folhas de referência (`ART_STYLE_CONTRACT_SUCCESS assets=4`).
+- O resultado não declara arte final: os VisualIds existem e são coerentes para o jogo funcionar hoje; a substituição por sprites individuais só ocorrerá com as folhas `StyleLocked` de quatro poses por Guerreiro, seguidas de revisão humana em escala de carta e tabuleiro.
+- ## 2026-08-13 — Reconstrução: remoção inicial de Campos e Campeão
+
+- O catálogo, os manifests dos quatro decks e o sorteio de mão agora aceitam somente os 60 Guerreiros ativos: 15 por facção. O teste de carregamento confirmou `ActiveWarriors=60` e `ActiveFields=0`.
+- O sistema de Campeão foi removido do estado do jogador, persistência, combate, Conselho, bot, resumo, telemetria, arrasto e HUD. Não há mais moeda, estrela, slot ou bônus de Campeão.
+- Nomes de personagens como `pharaoh_sobek_champion` foram preservados: são identidades de Guerreiros do elenco, não o sistema mecânico extinto.
+- `MeuProjetoEditor Win64 Development` compilou com sucesso depois do corte. A remoção física dos Actors, JSONs e UI de Campo continua como a próxima etapa; eles já não são obtidos nem usados pelo jogador.
+
+## 2026-08-13 — Reconstrução: banco de Campos eliminado
+
+- As 16 definições `type: Field` foram removidas fisicamente dos quatro bancos de cartas. Cada facção contém agora somente 15 Guerreiros (`60` no total); a leitura JSON foi validada para os quatro arquivos.
+- Os pesos, multiplicadores e curvas de nível de Campo também saíram de `gameplay_balance.json`. A validação em execução confirmou `DATA_LOAD_TEST_SUCCESS: Cards=60 ... ActiveWarriors=60 ActiveFields=0`.
+- A compilação do editor passou antes desta alteração de dados; o próximo ciclo recompilará o parser e continuará a remoção das APIs, UI, testes, atores e assets de Campo. Os assets binários antigos foram identificados com precisão, mas a remoção física pelo terminal foi bloqueada pela proteção do ambiente; eles permanecem marcados para exclusão controlada na limpeza final.
+- O ciclo seguinte compilou com sucesso e a execução confirmou `VISUAL_CATALOG_READY: PrimaryArt=true Units=87`, sem carga nem registro de atlas de Campo. O teste de dados continuou verde com `Cards=60` e `ActiveFields=0`.
+- As rotas de exploração/ataque agora instanciam somente unidades persistentes, sem parâmetro ou lógica de inclusão de Campo. O resumo estratégico e o teste visual de Campo que ainda fabricavam um Actor de Campo foram removidos; a seleção de Campo também saiu do componente de interação.
+- A apresentação herdada foi corrigida para `Sinergias da Equipe` e contagem exclusiva de Guerreiros. Compilei após a refatoração e a captura `BOARD_2D_VISUAL_TEST_SUCCESS` confirmou Preparação, mão, soldados e Guerreiros ainda renderizando normalmente.
+- A auditoria de Campeão encontrou somente a identidade narrativa `Campeão do Deserto` (um Guerreiro real) e um rótulo residual de teste de Conselho; o rótulo foi corrigido para `Warrior`. Não há sistema mecânico de Campeão ativo nessa busca.
+
+## 2026-08-13 — Reconstrução: interação somente com Guerreiros
+
+- Removi do controlador o arrastar, soltar, mover e fundir Campos. A mão agora encaminha somente Guerreiro ou Suporte, e o fluxo de Guerreiro preserva posicionamento, venda, fusão e custo de Ouro.
+- As APIs de ação de Campo (`TryPlace`, `TryMergeInto`, `TryReposition` e `TrySell`) foram removidas do componente de cartas. Os testes transacionais foram reescritos para cobrir Guerreiro; os testes exclusivamente de Campo foram desligados para exclusão física no próximo corte.
+- O HUD legado também deixou de desenhar painéis, rótulos e cores de Campo; o tabuleiro desenha apenas unidades.
+- Verificação realizada sem fechar o Editor: `MeuProjetoEditor Win64 Development -NoUBA -NoUnity -NoPCH -WaitMutex` concluiu com **Result: Succeeded**. `DATA_LOAD_TEST_SUCCESS` confirmou `Cards=60`, `ActiveWarriors=60`, `ActiveFields=0`. A captura real `Saved/Screenshots/Board2D.png` passou em `BOARD_2D_VISUAL_TEST_SUCCESS` e mostra cinco Guerreiros na mão, sem Campo.
+
+## 2026-08-13 — Reconstrução: sinergias sem Campo
+
+- O cálculo ativo de sinergias foi refeito para considerar apenas proximidade e pares de Guerreiros. Combos que exigiam estrutura, magia de terreno ou Campo foram retirados do runtime.
+- A sinergia Faraó agora usa os dois Guerreiros reais do elenco V2 (`Guerreiro Medjay` e `Arqueiro de Rá`), sem depender de IDs antigos. A validação real `SYNERGYPANELTEST_SUCCESS` confirmou status ativo, progresso `2/2`, contribuidores e painel renderizado.
+- `MeuProjetoEditor Win64 Development -NoUBA -NoUnity -NoPCH -WaitMutex` continuou verde após a refatoração.
+## 2026-08-13 — Reconstrução: combate exclusivamente entre unidades
+
+- O coordenador de combate deixou de registrar, iniciar, encerrar, contar ou somar Vida de Campos. A presença de combate, o placar de sobreviventes e a condição de fim de rodada agora são calculados exclusivamente por Guerreiros e soldados vivos.
+- Removi do Guerreiro o alvo de Campo, dano de Campo, busca de Campo e a redução defensiva concedida por estruturas. As diretivas estratégicas territoriais remanescentes passaram a ser neutras para saves legados, sem alterar atributos de uma unidade.
+- Cenários automatizados exclusivos de Campo foram retirados da compilação; o teste visual de morte de soldado passou a usar dano de unidade/status, mantendo a cobertura visual válida.
+- Compilei `MeuProjetoEditor Win64 Development` com sucesso. Em execução isolada, `COMBAT_ROLES_TEST_SUCCESS` confirmou alvo, movimento e dano somente entre unidades; `CARD_ACTION_TEST_SUCCESS` confirmou compra/uso de Guerreiro, consumo da mão e transação de Ouro.
+
+## 2026-08-13 — Reconstrução: documentação sem sistema mecânico de Campeão
+
+- A documentação de uso atual não descreve mais moeda, estrela, slot, marca, bônus, teste ou arrasto de Campeão. `README.md`, `Como_testar_o_prototipo.md`, `decks.md` e as páginas técnicas agora tratam somente da identidade persistente da unidade, evolução, buffs e sinergias.
+- Os documentos obsoletos `Docs/Campeao_Venda_Sinergias.md` e `Docs/Interacao_Campeao_Campos.md` foram removidos. O link de sinergias do roteiro de teste agora aponta para `Docs/Inspecao_Sinergias.md`.
+- As menções anteriores neste log e nos checkpoints datados de 09/08 são histórico de versões anteriores, não instruções vigentes. O checkpoint `Docs/Checkpoints/2026-08-13_Auditoria_Reconstrucao_Visual.md` permanece como registro explícito da remoção. Identidades narrativas como `pharaoh_desert_champion` e `Campeão de Sobek` foram preservadas por serem nomes de Guerreiros, não uma mecânica.
+
+## 2026-08-13 — Reconstrução concluída: pool somente de Guerreiros
+
+- A remoção de Campo foi concluída também na arquitetura: Actors, componentes visuais, APIs de interação, persistência, combate, VFX, áudio, testes e scripts de pipeline foram retirados. Os oito assets antigos em `Content/Art/Fields` foram removidos do projeto.
+- Auditoria direta do código e dados ativos: nenhuma referência restante a `ANSBoardField`, `ENSCardType::Field`, `GetFieldVisual`, modificadores de Campo ou mecânica de Campeão. A exceção deliberada é `steam_field_medic`, que é somente o nome da Guerreiro **Médica de Campanha**.
+- O Conselho de Guerra permanece funcional sem efeitos territoriais: catálogo corrigido para 28 diretivas (12 genéricas e 4 por facção), com agenda 3/6/9/12 e Mercado de Guerra desligado.
+- Validações realizadas sem fechar o Editor do usuário: compilação integral `MeuProjetoEditor Win64 Development -NoUBA -NoUnity -NoPCH -WaitMutex` aprovada; `DataLoadTest`, `FourFactionDataTest`, `WarCouncilDataTest`, `WarMarketRemovalTest`, `NewWarriorVisualIntegrityTest`, `CombatV2UITest`, `CardActionTest`, `BotParityTest` e `UnitCombatTest` para as quatro facções aprovados.
+- Corrigida a própria fixture de combate: líderes de suporte não eram uma prova válida de dano. Agora ela seleciona automaticamente uma Action ofensiva do pool da facção; Faraó, Vapor, Távola Redonda e Poderosa Família validaram alvo, movimento e dano.
+- A captura atual `Saved/Screenshots/Board2D.png` foi gerada com a Poderosa Família e enviada no chat. Ela confirma arena, HUD, mão e soldados durante Preparação sem cartas/estruturas de Campo.
+- Contrato de estilo mantido: carta e unidade usam a mesma região visual, não há fallback magenta e aliases temporários só reutilizam silhuetas aprovadas da própria facção. Há 37 silhuetas distintas para 60 Guerreiros; as 39 substituições restantes são uma dívida de produção de arte, não uma mistura de estilos. Novas artes só entram após validação `StyleLocked`.
+
+## 2026-08-13 — Correção semântica: Poderosa Família é a Máfia dos Ratos
+
+- A captura anterior revelou um erro real: a Poderosa Família carregava atlas de humanos, embora o GDD exija ratos antropomórficos. As afirmações anteriores de que essa facção estava visualmente aprovada ficam **revogadas**; os testes antigos não verificavam espécie nem identidade.
+- Os dois atlas humanos V1 foram desconectados do catálogo runtime e a referência humana foi movida para `rejected_assets`. O jogo agora usa `Content/Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png`.
+- O novo atlas possui grade 4 x 16, resolução 1280 x 5120 e 64 quadros únicos: soldado-base + 15 Guerreiros, cada um com Idle A, Idle B, Walk A e Walk B. Carta, fantasma e tabuleiro resolvem a mesma linha pelo `VisualId`.
+- A seleção de facção agora declara `MÁFIA DOS RATOS • HIERARQUIA • EMBOSCADA` e lê os papéis Combat V2, em vez de cair no texto genérico do papel legado.
+- Pipeline aprovado: `PAPER2D_FLIPBOOK_GENERATION_SUCCESS` com 7 atlas, 49 identidades físicas, 196 sprites e 98 flipbooks; `SPRITEFRAMEVALIDATIONTEST_SUCCESS` confirmou UV, pivô inferior central, duração, material e normalização de textura.
+- Gate específico aprovado: `POWERFUL_FAMILY_VISUAL_SEMANTICS_SUCCESS` confirmou 16/16 vínculos, 16/16 espécies `anthropomorphic_rat`, 16/16 texturas de origem e 16/16 silhuetas únicas, incluindo o soldado-base.
+- Compilação integral `MeuProjetoEditor Win64 Development -NoUBA -NoUnity -NoPCH` aprovada. Também passaram `DATA_LOAD_TEST_SUCCESS`, `FOURFACTIONDATATEST_SUCCESS`, `CARD_ACTION_TEST_SUCCESS`, `UNIT_REPOSITION_TEST_SUCCESS`, `COMBAT_ROLES_TEST_SUCCESS`, `BOT_PARITY_TEST_SUCCESS` e `BOARD_2D_VISUAL_TEST_SUCCESS` com a Poderosa Família.
+- A captura atual está em `MeuProjeto/Saved/Screenshots/Board2D.png` e foi enviada no chat. Ela mostra ratos na formação inicial e nas cinco cartas da mão.
+- O gate global permanece propositalmente vermelho: `UniqueResolvedLooks=42/60`, `AliasDebt=18`. Os aliases restantes pertencem a Faraó, Vapor e Távola; a próxima produção visual deve corrigi-los por facção. VFX específicos também continuam como dívida separada. Isso não impede testar a correção dos ratos, mas impede chamar todo o elenco de arte final.
+- A tela de seleção foi corrigida de uma faixa comprimida para uma grade 2 x 2. `DECK_SELECTION_SCREEN_VALIDATION_SUCCESS` confirmou quatro hitboxes (Faraó, Vapor, Távola e Família) e a captura `Saved/Screenshots/DeckSelection.png` não corta mais o quarto painel.
+- Os 15 perfis de ação da Família agora registram o `action.vfx_id` declarado nas cartas; o gate específico passou com `NamedActionVfx=15/15`, sem depender do perfil genérico do soldado.
+- A exclusão física dos dois PNGs humanos V1, de duas texturas UAsset e de três pastas Paper2D legadas foi tentada somente depois de validar os caminhos, mas a proteção do host bloqueou a operação. Eles permanecem como artefatos órfãos recuperáveis, sem referência no runtime. A folha conceitual humana também permanece deliberadamente como evidência em `rejected_assets`.
+
+## 2026-08-14 — Beta 1: correção do início de partida
+
+- A falha do pacote portátil foi reproduzida e isolada. O `.zip`, o executável e o lançador estavam íntegros, porém o cook de 09/08 continha somente `L_MainMenu`; `L_Board2D` não aparecia no manifesto nem no contêiner IoStore. Por isso o botão **JOGAR** permanecia no menu.
+- Havia uma segunda falha específica de Shipping: o menu chamava `OpenLevel("L_Board2D")` pelo nome curto. O destino foi alterado para o caminho de pacote completo `/Game/Core/L_Board2D` tanto em **JOGAR** quanto em **TUTORIAL**.
+- `DefaultGame.ini` agora fixa `L_MainMenu` e `L_Board2D` em `MapsToCook`, protegendo os próximos pacotes contra a mesma omissão.
+- Foi criado o gate `-MainMenuPlayTransitionTest`, que aciona o mesmo handler do botão JOGAR. A validação deixou de conferir apenas se o menu possui seis botões e agora prova a transição real.
+- Uma Shipping reparada foi construída a partir da revisão original da Beta 1, sem misturar o Combat Rework atual. O manifesto final contém os dois mapas (`.umap` e `.uexp`).
+- Testes no executável Shipping final: menu principal, `menu -> seleção de facção`, `menu -> facção -> PREPARAÇÃO` e loop automatizado completo; todos encerraram com `ExitCode=0`.
+- O pacote corrigido está em `D:\NexStudio\instalador\DimensionalCollision_Beta1` e em `DimensionalCollision_Beta1_Windows.zip`. SHA-256: `AC54295C6A48DBC047A814DE38D642F784B12CC75C98CEFDD6749C213FA5AACE`.
+- O pacote quebrado foi preservado de forma recuperável em `DimensionalCollision_Beta1_Original_20260809` e `DimensionalCollision_Beta1_Windows_Original_20260809.zip`.

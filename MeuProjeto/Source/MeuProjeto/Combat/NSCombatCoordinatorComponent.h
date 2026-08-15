@@ -5,8 +5,6 @@
 #include "Units/NSBoardUnit.h"
 #include "NSCombatCoordinatorComponent.generated.h"
 
-class ANSBoardField;
-
 USTRUCT(BlueprintType)
 struct FNSSynergyStatus
 {
@@ -33,20 +31,14 @@ public:
     void RegisterUnit(ANSBoardUnit* Unit);
     void UnregisterUnit(ANSBoardUnit* Unit);
     void ResetUnits();
-    void RegisterField(ANSBoardField* Field);
-    void UnregisterField(ANSBoardField* Field);
     void StartCombat();
     void StopCombatAndPrepare();
     ANSBoardUnit* SelectTarget(const ANSBoardUnit* Requester) const;
     void GetAllies(const ANSBoardUnit* Requester, TArray<ANSBoardUnit*>& OutAllies) const;
     void GetUnits(TArray<ANSBoardUnit*>& OutUnits) const;
     void GetEnemies(ENSBoardUnitTeam Team, TArray<ANSBoardUnit*>& OutEnemies) const;
-    void GetFields(TArray<ANSBoardField*>& OutFields) const;
-    float GetGuardianDamageReduction(const ANSBoardUnit* Unit) const;
     int32 CountAlive(ENSBoardUnitTeam Team) const;
     float SumAliveHealth(ENSBoardUnitTeam Team) const;
-    int32 CountAliveFields(ENSBoardUnitTeam Team) const;
-    float SumAliveFieldHealth(ENSBoardUnitTeam Team) const;
     int32 CountAliveCombatants(ENSBoardUnitTeam Team) const;
     float SumAliveCombatHealth(ENSBoardUnitTeam Team) const;
     bool HasAliveCombatPresence(ENSBoardUnitTeam Team) const;
@@ -56,7 +48,6 @@ public:
 
 private:
     TArray<TWeakObjectPtr<ANSBoardUnit>> Units;
-    TArray<TWeakObjectPtr<ANSBoardField>> Fields;
     TArray<FName> ActiveSynergies;
     TArray<FNSSynergyStatus> SynergyStatuses;
     float SynergyRefreshRemaining = 0.0f;

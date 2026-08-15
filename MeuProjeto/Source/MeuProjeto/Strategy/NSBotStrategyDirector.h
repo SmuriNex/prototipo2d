@@ -7,6 +7,7 @@
 #include "NSBotStrategyDirector.generated.h"
 
 struct FNSPersistentPlayerBoardState;
+class UNSCardCatalogSubsystem;
 
 UCLASS(ClassGroup=(Strategy), meta=(BlueprintSpawnableComponent))
 class MEUPROJETO_API UNSBotStrategyDirector : public UActorComponent
@@ -27,6 +28,9 @@ public:
     int32 ChooseMarketOffer(const TArray<FNSWarMarketOffer>& Offers,
         const FNSPersistentPlayerBoardState& Board, int32 Gold) const;
     FName ChooseRecruitmentFocus(const FNSPersistentPlayerBoardState& Board) const;
+    float GetCombatV2CompositionWeight(const FNSCardDefinition& Candidate,
+        const FNSPersistentPlayerBoardState& Board,
+        const UNSCardCatalogSubsystem* Catalog) const;
     // A melhoria e uma decisao economica normal: o chamador ainda executa os
     // dois cliques e desconta o custo, exatamente como na Base local.
     bool ShouldUpgradeBase(const FNSPersistentPlayerBoardState& Board, int32 Gold,

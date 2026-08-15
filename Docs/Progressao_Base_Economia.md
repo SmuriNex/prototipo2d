@@ -15,7 +15,7 @@ Os quatro pesos de raridade somam 100 em cada nível. Assim, Rara+Épica cresce 
 ## Venda e fusão
 
 - Vender/descartar uma carta da mão remove-a da mão e a envia para o descarte: **+0 Ouro**.
-- A venda de uma unidade ou Campo implantado mantém o reembolso normal de 50% do custo total representado.
+- A venda de um Guerreiro implantado mantém o reembolso normal de 50% do custo total representado.
 - Fusão de duas cartas na mão é gratuita.
 - Fusão com alvo implantado cobra o custo da cópia arrastada. A operação valida saldo antes de consumir a carta; se falhar, Ouro, carta e nível/cópias do alvo são restaurados.
 

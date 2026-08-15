@@ -46,7 +46,7 @@ void UNSSynergyPanelWidget::NativeOnInitialized()
 void UNSSynergyPanelWidget::RefreshFrom(const UNSCombatCoordinatorComponent* Coordinator)
 {
     if (!Title || !Text || !Footer) return;
-    Title->SetText(FText::FromString(TEXT("SINERGIAS DO CAMPO")));
+    Title->SetText(FText::FromString(TEXT("SINERGIAS DA EQUIPE")));
     FString Lines;
     int32 ActiveCount = 0;
     if (Coordinator)
@@ -64,11 +64,11 @@ void UNSSynergyPanelWidget::RefreshFrom(const UNSCombatCoordinatorComponent* Coo
         }
     }
     if (Lines.IsEmpty())
-        Lines = TEXT("Monte combinacoes no tabuleiro para ativar bonus.");
+        Lines = TEXT("Combine Guerreiros no tabuleiro para ativar bonus.");
     Text->SetText(FText::FromString(Lines.TrimEnd()));
     Footer->SetText(FText::FromString(ActiveCount > 0
         ? FString::Printf(TEXT("%d bonus em vigor"), ActiveCount)
-        : TEXT("Posicione unidades compativeis")));
+        : TEXT("Posicione Guerreiros compativeis")));
     Background->SetBrush(FSlateRoundedBoxBrush(ActiveCount > 0
         ? FLinearColor(0.035f, 0.090f, 0.075f, 0.98f)
         : FLinearColor(0.024f, 0.050f, 0.054f, 0.98f), 6.0f,

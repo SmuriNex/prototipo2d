@@ -1,8 +1,8 @@
 #include "UI/NSEntityInspectionPanel.h"
 
 #include "Blueprint/WidgetTree.h"
-#include "Board/NSBoardField.h"
 #include "Cards/NSCardCatalogSubsystem.h"
+#include "Combat/NSStatusEffectComponent.h"
 #include "Components/Border.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
@@ -59,12 +59,6 @@ namespace
         return Catalog ? Catalog->FindCard(CardId) : nullptr;
     }
 
-    FString NameFor(const UWorld* World, const FName CardId)
-    {
-        const FNSCardDefinition* Definition = DefinitionFor(World, CardId);
-        return Definition ? Definition->DisplayName : CardId.ToString();
-    }
-
     // Soldados da Base e invasores simples nao nascem de uma carta do deck.
     // Nunca deixe a ficha deles herdar o NAME_None como nome: para o jogador
     // eles continuam sendo unidades legiveis e importantes do combate.
@@ -112,6 +106,19 @@ namespace
         }
     }
 
+    FString RoleLabelV2(const ENSWarriorRole Role)
+    {
+        switch (Role)
+        {
+        case ENSWarriorRole::Tank: return TEXT("TANQUE");
+        case ENSWarriorRole::Duelist: return TEXT("DUELISTA");
+        case ENSWarriorRole::Assassin: return TEXT("ASSASSINO");
+        case ENSWarriorRole::Support: return TEXT("SUPORTE");
+        case ENSWarriorRole::Marksman: return TEXT("ATIRADOR");
+        default: return TEXT("SEM PAPEL");
+        }
+    }
+
     FString UnitRoleLabel(const ANSBoardUnit* Unit, const FNSCardDefinition* Definition,
         const ENSCombatRole Role)
     {
@@ -152,7 +159,7 @@ namespace
 
     FString SideLabel(const ENSBoardUnitTeam Team)
     {
-        return Team == ENSBoardUnitTeam::Player ? TEXT("SEU CAMPO") : TEXT("CAMPO INIMIGO");
+        return Team == ENSBoardUnitTeam::Player ? TEXT("SEU LADO") : TEXT("LADO INIMIGO");
     }
 
     FString CellLabel(const int32 Row, const int32 Column)
@@ -327,16 +334,21 @@ void UNSEntityInspectionPanel::ShowUnit(const ANSBoardUnit* Unit)
     InspectedInstanceId = Unit->GetSourceCardInstanceId();
     const FNSResolvedUnitStats S = Unit->GetResolvedStats();
     const FNSCardDefinition* Definition = DefinitionFor(GetWorld(), Unit->GetCardId());
-    const FLinearColor Accent = RarityColor(S.Rarity);
+    const bool bV2 = Unit->GetCombatDesignVersion() == ENSCombatDesignVersion::ModularV2;
+    const FLinearColor Accent = bV2 ? NSGetOfficialV2RarityColor(S.Rarity) : RarityColor(S.Rarity);
     HeaderBackground->SetBrush(FSlateRoundedBoxBrush(FLinearColor(Accent.R * 0.12f,
         Accent.G * 0.12f, Accent.B * 0.12f, 0.98f), 4.0f, Accent, 1.0f));
     ApplyPortrait(Portrait, PortraitFrame, GetWorld(), Definition, Accent);
 
     Title->SetColorAndOpacity(FSlateColor(Accent));
-    Title->SetText(FText::FromString(FString::Printf(TEXT("%s%s"), *UnitNameFor(GetWorld(), Unit),
-        S.bChampion ? TEXT("  ★") : TEXT(""))));
+    Title->SetText(FText::FromString(UnitNameFor(GetWorld(), Unit)));
+    const FString Role = bV2
+        ? RoleLabelV2(Unit->GetPrimaryRoleV2()) +
+            (Unit->GetSecondaryRoleV2() != ENSWarriorRole::None
+                ? TEXT(" / ") + RoleLabelV2(Unit->GetSecondaryRoleV2()) : TEXT(""))
+        : UnitRoleLabel(Unit, Definition, S.CombatRole);
     Identity->SetText(FText::FromString(FString::Printf(TEXT("%s  |  %s  |  %s\n%s  •  NV %d  •  CELULA %s"),
-        *UnitKindLabel(Unit), *UnitRoleLabel(Unit, Definition, S.CombatRole),
+        *UnitKindLabel(Unit), *Role,
         *SideLabel(Unit->GetUnitTeam()), *RarityLabel(S.Rarity),
         S.Level, *CellLabel(Unit->GetGridRow(), Unit->GetGridColumn()))));
     HealthLabel->SetText(FText::FromString(FString::Printf(TEXT("VIDA  %.0f / %.0f"),
@@ -349,12 +361,27 @@ void UNSEntityInspectionPanel::ShowUnit(const ANSBoardUnit* Unit)
     ShieldBar->SetPercent(S.MaxHealth > KINDA_SMALL_NUMBER
         ? FMath::Clamp(S.Shield / S.MaxHealth, 0.0f, 1.0f) : 0.0f);
     const float Dps = S.Attack * S.AttackSpeed;
-    Stats->SetText(FText::FromString(FString::Printf(
-        TEXT("PODER\nATQ  %.1f\nDPS  %.1f\nDEF  %.1f\nCRIT  %.0f%% x%.1f"),
-        S.Attack, Dps, S.Defense, S.CriticalChance * 100.0f, S.CriticalDamage)));
-    TempoStats->SetText(FText::FromString(FString::Printf(
-        TEXT("RITMO\nATQ/S  %.2f\nVEL  %.2f\nALC  %.2f\nVENDA  %d OURO"),
-        S.AttackSpeed, S.MoveSpeed, S.Range, S.SaleValue)));
+    if (bV2)
+    {
+        const bool bDamageAction = Unit->GetActionDefinitionV2().IsOffensiveDamageAction();
+        Stats->SetText(FText::FromString(FString::Printf(
+            TEXT("ATRIBUTOS\nVIDA MAX  %.0f\nATQ  %.1f\nDEF  %.0f%%\nCRIT  %.0f%% x%.2f"),
+            S.MaxHealth, S.Attack, S.Defense * 100.0f,
+            S.CriticalChance * 100.0f, S.CriticalDamage)));
+        TempoStats->SetText(FText::FromString(FString::Printf(
+            TEXT("RITMO\n%s  %.2f\nMOV  %.2f\nALC  %.2f\nROUBO DE VIDA  %.0f%%"),
+            bDamageAction ? TEXT("ATQ/S") : TEXT("VEL. ACAO"), S.AttackSpeed,
+            S.MoveSpeed, S.Range, S.LifeSteal * 100.0f)));
+    }
+    else
+    {
+        Stats->SetText(FText::FromString(FString::Printf(
+            TEXT("PODER\nATQ  %.1f\nDPS  %.1f\nDEF  %.1f\nCRIT  %.0f%% x%.1f"),
+            S.Attack, Dps, S.Defense, S.CriticalChance * 100.0f, S.CriticalDamage)));
+        TempoStats->SetText(FText::FromString(FString::Printf(
+            TEXT("RITMO\nATQ/S  %.2f\nVEL  %.2f\nALC  %.2f\nVENDA  %d OURO"),
+            S.AttackSpeed, S.MoveSpeed, S.Range, S.SaleValue)));
+    }
 
     TArray<FNSBuffInstance> Buffs;
     Unit->GetInspectionBuffs(Buffs);
@@ -366,6 +393,19 @@ void UNSEntityInspectionPanel::ShowUnit(const ANSBoardUnit* Unit)
             : *FString::JoinBy(Unit->GetActiveSynergySources(), TEXT("  • "),
                 [](const FName Source) { return PublicName(Source); }));
     DetailsText += FString::Printf(TEXT("\n\nEFEITOS (%d)\n%s"), Buffs.Num(), *LimitedBuffLines(Buffs));
+    if (bV2 && Unit->GetStatusEffectComponent())
+    {
+        const TArray<FNSActiveStatusEffect>& Statuses =
+            Unit->GetStatusEffectComponent()->GetActiveStatuses();
+        DetailsText += FString::Printf(TEXT("\n\nSTATUS V2 (%d)"), Statuses.Num());
+        for (const FNSActiveStatusEffect& Status : Statuses)
+            DetailsText += FString::Printf(TEXT("\n%s%s  %.1fs x%d"),
+                Status.bPositive ? TEXT("+ ") : TEXT("- "), *Status.DisplayName,
+                Status.RemainingDuration, Status.CurrentStacks);
+        DetailsText += FString::Printf(TEXT("\n\nACAO UNICA\n%s\n%s"),
+            *Unit->GetActionDefinitionV2().DisplayName,
+            *Unit->GetActionDefinitionV2().Description);
+    }
     if (Definition && Unit->HasChosenSpecialization())
     {
         const FNSSpecializationDefinition* Spec = FindSpecialization(Definition,
@@ -378,52 +418,6 @@ void UNSEntityInspectionPanel::ShowUnit(const ANSBoardUnit* Unit)
                 Spec && !Spec->CapstoneDescription.IsEmpty()
                     ? *Spec->CapstoneDescription : TEXT("Capstone ativo."));
     }
-    if (Definition && !Definition->Description.IsEmpty())
-        DetailsText += FString::Printf(TEXT("\n\nFUNCAO\n%s"), *Definition->Description);
-    Details->SetText(FText::FromString(DetailsText));
-    Footer->SetText(FText::FromString(TEXT("ESC ou clique em area vazia para fechar")));
-    SetVisibility(ESlateVisibility::HitTestInvisible);
-}
-
-void UNSEntityInspectionPanel::ShowField(const ANSBoardField* Field)
-{
-    if (!Field) { ClearEntity(); return; }
-    InspectedInstanceId = Field->GetSourceCardInstanceId();
-    const FNSResolvedFieldStats S = Field->GetResolvedStats();
-    const FNSCardDefinition* Definition = DefinitionFor(GetWorld(), Field->GetCardId());
-    const FLinearColor Accent = Field->IsOffensiveMagic()
-        ? FLinearColor(0.86f, 0.38f, 0.64f) : RarityColor(S.Rarity);
-    HeaderBackground->SetBrush(FSlateRoundedBoxBrush(FLinearColor(Accent.R * 0.12f,
-        Accent.G * 0.12f, Accent.B * 0.12f, 0.98f), 4.0f, Accent, 1.0f));
-    ApplyPortrait(Portrait, PortraitFrame, GetWorld(), Definition, Accent);
-
-    Title->SetColorAndOpacity(FSlateColor(Accent));
-    Title->SetText(FText::FromString(NameFor(GetWorld(), Field->GetCardId())));
-    Identity->SetText(FText::FromString(FString::Printf(TEXT("%s  |  %s\n%s  •  NV %d  •  CELULA %s"),
-        Field->IsOffensiveMagic() ? TEXT("MAGIA DE CAMPO") : TEXT("ESTRUTURA"),
-        *SideLabel(Field->GetOwningTeam()), *RarityLabel(S.Rarity), S.Level,
-        *CellLabel(Field->GetGridRow(), Field->GetGridColumn()))));
-    HealthLabel->SetText(FText::FromString(FString::Printf(TEXT("INTEGRIDADE  %.0f / %.0f VIDA     DEFESA %.1f"),
-        S.CurrentHealth, S.MaxHealth, S.Defense)));
-    HealthBar->SetPercent(S.MaxHealth > KINDA_SMALL_NUMBER
-        ? FMath::Clamp(S.CurrentHealth / S.MaxHealth, 0.0f, 1.0f) : 0.0f);
-    HealthBar->SetFillColorAndOpacity(Field->IsOffensiveMagic()
-        ? FLinearColor(0.82f, 0.36f, 0.72f) : FLinearColor(0.24f, 0.72f, 0.86f));
-    ShieldLabel->SetText(FText::FromString(FString::Printf(TEXT("DEFESA  %.1f"), S.Defense)));
-    ShieldBar->SetPercent(FMath::Clamp(S.Defense / FMath::Max(1.0f, S.Defense + 20.0f), 0.0f, 1.0f));
-    const float PulseDps = S.ActivationInterval > KINDA_SMALL_NUMBER
-        ? S.Damage / S.ActivationInterval : S.Damage;
-    Stats->SetText(FText::FromString(FString::Printf(
-        TEXT("PULSO\nDANO  %.1f\nDPS  %.1f\nINTERVALO  %.2fs\nDEF  %.1f"),
-        S.Damage, PulseDps, S.ActivationInterval, S.Defense)));
-    TempoStats->SetText(FText::FromString(FString::Printf(
-        TEXT("COBERTURA\nALC  %.2f\nAREA  %.2f\nALVOS  %d\nINTENS. x%.2f\nVENDA  %d OURO"),
-        S.Range, S.Area, S.AffectedTargets, S.EffectIntensity, S.SaleValue)));
-    const TArray<FNSBuffInstance>& Buffs = Field->GetPermanentBuffs();
-    FString DetailsText = FString::Printf(TEXT("COMBATE ATUAL\nATIVACOES %d  •  DANO CAUSADO %.0f"),
-        Field->GetActivationCount(), Field->GetCombatDamageDealt());
-    DetailsText += FString::Printf(TEXT("\n\nEFEITOS PERMANENTES (%d)\n%s"),
-        Buffs.Num(), *LimitedBuffLines(Buffs));
     if (Definition && !Definition->Description.IsEmpty())
         DetailsText += FString::Printf(TEXT("\n\nFUNCAO\n%s"), *Definition->Description);
     Details->SetText(FText::FromString(DetailsText));
