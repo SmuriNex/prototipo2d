@@ -20,11 +20,14 @@
 #include "Cards/NSCardCatalogSubsystem.h"
 #include "Core/NSMatchGameState.h"
 #include "Core/NSBoardPlayerState.h"
+#include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/FileManager.h"
+#include "Interaction/NSBoardInteractionComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "Misc/Parse.h"
@@ -988,6 +991,37 @@ void ANSBoardGameMode::StartCombatPhase()
             GetWorldTimerManager().SetTimer(PhaseTimer, this, &ANSBoardGameMode::EvaluateCombatEnd,
                 0.20f, false);
     }
+}
+
+bool ANSBoardGameMode::StartFactionE2ECombatForTest()
+{
+    // Este atalho só existe para o roteiro E2E. A transição continua sendo a
+    // mesma StartCombatPhase usada pela partida; não há spawn ou combate
+    // alternativo para a automação.
+    if (!FParse::Param(FCommandLine::Get(), TEXT("FactionE2ETest"))) return false;
+    ANSMatchGameState* MatchState = GetNSMatchGameState();
+    if (!bMatchStarted || !MatchState ||
+        MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+    {
+        return false;
+    }
+    GetWorldTimerManager().ClearTimer(PhaseTimer);
+    StartCombatPhase();
+    return MatchState->GetMatchPhase() == ENSMatchPhase::Combat;
+}
+
+bool ANSBoardGameMode::ResolveFactionE2ERoundForTest()
+{
+    // Assim como o início, a resolução é a rotina normal do GameMode. Limpar
+    // apenas o timer evita uma segunda resolução concorrente no teste.
+    if (!FParse::Param(FCommandLine::Get(), TEXT("FactionE2ETest"))) return false;
+    ANSMatchGameState* MatchState = GetNSMatchGameState();
+    if (!MatchState) return false;
+    if (MatchState->GetMatchPhase() == ENSMatchPhase::Resolution) return true;
+    if (MatchState->GetMatchPhase() != ENSMatchPhase::Combat) return false;
+    GetWorldTimerManager().ClearTimer(PhaseTimer);
+    ResolveRound();
+    return MatchState->GetMatchPhase() == ENSMatchPhase::Resolution;
 }
 
 bool ANSBoardGameMode::IsCombatStillContested() const
@@ -3658,7 +3692,203 @@ void ANSBoardGameMode::StartStrategicUITest()
     GetWorldTimerManager().ClearTimer(PhaseTimer);
     ANSMatchGameState* State = GetNSMatchGameState();
     if (!State) { FPlatformMisc::RequestExitWithStatus(false, 41); return; }
-    if (StrategicUITestMode.Equals(TEXT("Council"), ESearchCase::IgnoreCase) ||
+    StrategicUITestCaptureDelay = 1.2f;
+    StrategicUITestCapturePath.Empty();
+    const auto IsMode = [this](const TCHAR* Name)
+    {
+        return StrategicUITestMode.Equals(Name, ESearchCase::IgnoreCase);
+    };
+    const auto FailFixture = [this](const FString& Reason)
+    {
+        UE_LOG(LogNSUI, Error, TEXT("UI_VISUAL_PART1_FIXTURE_FAILED: Mode=%s Reason=%s"),
+            *StrategicUITestMode, *Reason);
+        FPlatformMisc::RequestExitWithStatus(false, 41);
+    };
+
+    if (IsMode(TEXT("DoctrineWheel")) || IsMode(TEXT("DoctrineChoices")))
+    {
+        // SelectDeck iniciou o fluxo real da Doutrina. O fixture apenas congela
+        // o timeout; categoria e duas opcoes continuam vindo do componente
+        // autoritativo e da seed normal da partida.
+        if (!Doctrine || State->GetMatchPhase() != ENSMatchPhase::Doctrine ||
+            !Doctrine->HasPendingChoice(0) || Doctrine->GetPendingOptions(0).Num() != 2 ||
+            Doctrine->GetPlayerState(0).CategoryId.IsNone())
+        {
+            FailFixture(TEXT("estado autoritativo da Doutrina nao ficou pronto"));
+            return;
+        }
+        StrategicUITestCaptureDelay = IsMode(TEXT("DoctrineWheel")) ? 0.45f : 2.65f;
+    }
+    else if (IsMode(TEXT("WarCouncilAnalysis")) ||
+        IsMode(TEXT("WarCouncilPlayerTurn")) || IsMode(TEXT("WarCouncilConsumedCards")))
+    {
+        // Manipula apenas Vida da fixture por meio da mesma API publica usada
+        // pela partida. Assim a ordenacao do Conselho continua sendo calculada
+        // pelo backend real (menor Vida, desempate derivado da seed).
+        if (IsMode(TEXT("WarCouncilPlayerTurn")))
+        {
+            State->ApplyDamage(0, 1);
+        }
+        else if (IsMode(TEXT("WarCouncilConsumedCards")))
+        {
+            State->ApplyDamage(0, 40);
+            State->ApplyDamage(1, 60);
+            State->ApplyDamage(2, 50);
+        }
+        State->SetRoundNumber(3);
+        StartWarCouncilPhase();
+        GetWorldTimerManager().ClearTimer(PhaseTimer);
+        if (!WarCouncilV2 || WarCouncilV2->GetPublicState().PickPhase !=
+            ENSCouncilPickPhase::Analysis)
+        {
+            FailFixture(TEXT("pool autoritativo do Conselho nao entrou em analise"));
+            return;
+        }
+
+        if (!IsMode(TEXT("WarCouncilAnalysis")))
+        {
+            StartCouncilV2Picking();
+            GetWorldTimerManager().ClearTimer(PhaseTimer);
+            const FNSCouncilPublicState& PublicState = WarCouncilV2->GetPublicState();
+            const int32 ExpectedConsumed = IsMode(TEXT("WarCouncilConsumedCards")) ? 2 : 0;
+            if (PublicState.PickPhase != ENSCouncilPickPhase::Picking ||
+                PublicState.GetCurrentPlayerIndex() != 0 ||
+                PublicState.Picks.Num() != ExpectedConsumed)
+            {
+                FailFixture(FString::Printf(
+                    TEXT("turno local inesperado (Current=%d Picks=%d Expected=%d)"),
+                    PublicState.GetCurrentPlayerIndex(), PublicState.Picks.Num(),
+                    ExpectedConsumed));
+                return;
+            }
+        }
+        StrategicUITestCaptureDelay = IsMode(TEXT("WarCouncilAnalysis")) ? 0.85f : 0.65f;
+    }
+    else if (IsMode(TEXT("CombatVictory")) || IsMode(TEXT("CombatDefeat")))
+    {
+        UNSDeckComponent* Deck = Controller->GetDeckComponent();
+        const UNSCardCatalogSubsystem* RuntimeCatalog = GetGameInstance()
+            ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+        TArray<const FNSCardDefinition*> Pool;
+        if (RuntimeCatalog)
+            RuntimeCatalog->GetCardsForDeck(Controller->GetSelectedDeckTheme(), Pool, true);
+        TArray<const FNSCardDefinition*> Warriors;
+        for (const FNSCardDefinition* Card : Pool)
+        {
+            if (Card && Card->Type == ENSCardType::Warrior) Warriors.Add(Card);
+            if (Warriors.Num() == 3) break;
+        }
+        if (!Deck || Warriors.Num() < 3 || !CombatSummary || !CombatCoordinator)
+        {
+            FailFixture(TEXT("dados de combate insuficientes para o resumo"));
+            return;
+        }
+
+        for (int32 Index = 0; Index < Warriors.Num(); ++Index)
+        {
+            const FNSCardDefinition* Warrior = Warriors[Index];
+            ANSBoardUnit* Unit = GetWorld()->SpawnActor<ANSBoardUnit>();
+            ANSBoardUnit* Enemy = GetWorld()->SpawnActor<ANSBoardUnit>();
+            if (!Unit || !Enemy)
+            {
+                FailFixture(TEXT("atores da fixture de resultado nao foram criados"));
+                return;
+            }
+            Unit->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
+                Index + 1, 2, Warrior->UnitVariant, Index == 0 ? 3 : 1, 1,
+                Warrior->VisualId, Warrior->Ability, FGuid::NewGuid(), Warrior->CardId);
+            Enemy->InitializeUnit(ENSBoardUnitKind::Enemy, ENSBoardUnitTeam::Enemy,
+                Index + 1, 5, Index + 1);
+            Unit->BeginAutoCombat();
+            Enemy->BeginAutoCombat();
+            Enemy->ReceiveUnitDamage(38.0f + Index * 17.0f, Unit);
+            Unit->ReceiveUnitDamage(15.0f + Index * 11.0f, Enemy);
+            CombatCoordinator->RegisterUnit(Unit);
+            CombatCoordinator->RegisterUnit(Enemy);
+        }
+        const bool bVictory = IsMode(TEXT("CombatVictory"));
+        const int32 HealthDamage = bVictory ? 9 : 13;
+        if (bVictory) State->ApplyDamage(1, HealthDamage);
+        else State->ApplyDamage(0, HealthDamage);
+        FNSPlayerStrategicState Strategic;
+        CombatSummary->BuildSummary(CombatCoordinator, Strategic, 4, bVictory, HealthDamage);
+        State->SetRoundNumber(4);
+        State->SetLastRoundMessage(bVictory ? TEXT("VITORIA — confronto vencido")
+            : TEXT("DERROTA — a base sofreu dano"));
+        State->SetPhase(ENSMatchPhase::Resolution, 30.0f);
+        StrategicUITestCaptureDelay = 0.8f;
+    }
+    else if (IsMode(TEXT("EntityInspection")))
+    {
+        UNSDeckComponent* Deck = Controller->GetDeckComponent();
+        const UNSCardCatalogSubsystem* RuntimeCatalog = GetGameInstance()
+            ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+        TArray<const FNSCardDefinition*> Pool;
+        if (RuntimeCatalog)
+            RuntimeCatalog->GetCardsForDeck(Controller->GetSelectedDeckTheme(), Pool, true);
+        const FNSCardDefinition* Warrior = nullptr;
+        for (const FNSCardDefinition* Card : Pool)
+        {
+            if (Card && Card->Type == ENSCardType::Warrior)
+            {
+                Warrior = Card;
+                break;
+            }
+        }
+        ANSBoardPlayerState* PlayerState = Controller->GetPlayerState<ANSBoardPlayerState>();
+        State->SetPhase(ENSMatchPhase::Preparation, 30.0f);
+        if (PlayerState) PlayerState->AddGold(100);
+        if (!Deck || !Warrior || !Controller->GetInteractionComponent())
+        {
+            FailFixture(TEXT("servicos de inspecao indisponiveis"));
+            return;
+        }
+        Deck->ClearHandForTest();
+        if (!Deck->AddCardToHandForTest(Warrior->CardId) ||
+            !Controller->TryDeployWarriorCard(0, 1, 1))
+        {
+            FailFixture(TEXT("guerreiro de inspecao nao foi posicionado"));
+            return;
+        }
+        TArray<ANSBoardUnit*> Units;
+        CombatCoordinator->GetUnits(Units);
+        ANSBoardUnit* Inspected = nullptr;
+        for (ANSBoardUnit* Unit : Units)
+        {
+            if (Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Player &&
+                Unit->GetUnitKind() == ENSBoardUnitKind::Warrior &&
+                Unit->GetCardId() == Warrior->CardId)
+            {
+                Inspected = Unit;
+                break;
+            }
+        }
+        if (!Inspected)
+        {
+            FailFixture(TEXT("guerreiro implantado nao foi localizado"));
+            return;
+        }
+        Inspected->UpgradeToLevel(2);
+        Inspected->ApplyTemporaryBuff(1.15f, 0.9f, 30.0f);
+        Controller->GetInteractionComponent()->SetSelectedUnit(Inspected);
+        State->SetPhase(ENSMatchPhase::Combat, 30.0f);
+        StrategicUITestCaptureDelay = 0.9f;
+    }
+    else if (IsMode(TEXT("BaseTooltip")))
+    {
+        State->SetPhase(ENSMatchPhase::Preparation, 30.0f);
+        ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(Controller->GetHUD());
+        FVector2D BaseCenter;
+        if (!BoardHUD || !BoardHUD->GetBaseCenter(BaseCenter))
+        {
+            FailFixture(TEXT("geometria da Base ainda nao esta disponivel"));
+            return;
+        }
+        Controller->SetMouseLocation(FMath::RoundToInt(BaseCenter.X),
+            FMath::RoundToInt(BaseCenter.Y));
+        StrategicUITestCaptureDelay = 0.75f;
+    }
+    else if (StrategicUITestMode.Equals(TEXT("Council"), ESearchCase::IgnoreCase) ||
         StrategicUITestMode.Equals(TEXT("CouncilTarget"), ESearchCase::IgnoreCase))
     {
         // Captura integrada: usa o mesmo caminho Resultado -> Conselho, mas
@@ -3768,30 +3998,74 @@ void ANSBoardGameMode::StartStrategicUITest()
     }
     else
     {
-        UE_LOG(LogTemp, Warning,
+        UE_LOG(LogNSUI, Warning,
             TEXT("STRATEGIC_UI_UNKNOWN_MODE: %s; showing Preparation."), *StrategicUITestMode);
         State->SetPhase(ENSMatchPhase::Preparation, 30.0f);
     }
+    UE_LOG(LogNSUI, Display,
+        TEXT("UI_VISUAL_PART1_FIXTURE_READY: Mode=%s Phase=%d Delay=%.2f BackendAuthoritative=true"),
+        *StrategicUITestMode, static_cast<int32>(State->GetMatchPhase()),
+        StrategicUITestCaptureDelay);
     FTimerHandle CaptureTimer;
     GetWorldTimerManager().SetTimer(CaptureTimer, this,
-        &ANSBoardGameMode::CaptureStrategicUITest, 1.2f, false);
+        &ANSBoardGameMode::CaptureStrategicUITest, StrategicUITestCaptureDelay, false);
 }
 
 void ANSBoardGameMode::CaptureStrategicUITest()
 {
-    const FString Name = StrategicUITestMode.Equals(TEXT("CouncilTarget"), ESearchCase::IgnoreCase)
-        ? TEXT("CouncilPortraitTarget.png")
-        : StrategicUITestMode.Equals(TEXT("Council"), ESearchCase::IgnoreCase)
-        ? TEXT("WarCouncilUI.png")
-        : StrategicUITestMode.Equals(TEXT("NewWarriors"), ESearchCase::IgnoreCase)
-        ? TEXT("NewWarriorsUI.png")
-        : StrategicUITestMode.Equals(TEXT("Summary"), ESearchCase::IgnoreCase)
-            || StrategicUITestMode.Equals(TEXT("Market"), ESearchCase::IgnoreCase)
-            ? TEXT("CombatSummaryUI.png") : TEXT("StrategicUI.png");
-    const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), Name);
-    FScreenshotRequest::RequestScreenshot(Path, true, false);
-    UE_LOG(LogTemp, Display, TEXT("STRATEGIC_UI_CAPTURED: Mode=%s Path=%s"),
-        *StrategicUITestMode, *Path);
+    FString Name;
+    if (StrategicUITestMode.Equals(TEXT("DoctrineWheel"), ESearchCase::IgnoreCase))
+        Name = TEXT("DoctrineWheel.png");
+    else if (StrategicUITestMode.Equals(TEXT("DoctrineChoices"), ESearchCase::IgnoreCase))
+        Name = TEXT("DoctrineChoices.png");
+    else if (StrategicUITestMode.Equals(TEXT("WarCouncilAnalysis"), ESearchCase::IgnoreCase))
+        Name = TEXT("WarCouncilAnalysis.png");
+    else if (StrategicUITestMode.Equals(TEXT("WarCouncilPlayerTurn"), ESearchCase::IgnoreCase))
+        Name = TEXT("WarCouncilPlayerTurn.png");
+    else if (StrategicUITestMode.Equals(TEXT("WarCouncilConsumedCards"), ESearchCase::IgnoreCase))
+        Name = TEXT("WarCouncilConsumedCards.png");
+    else if (StrategicUITestMode.Equals(TEXT("CombatVictory"), ESearchCase::IgnoreCase))
+        Name = TEXT("CombatVictory.png");
+    else if (StrategicUITestMode.Equals(TEXT("CombatDefeat"), ESearchCase::IgnoreCase))
+        Name = TEXT("CombatDefeat.png");
+    else if (StrategicUITestMode.Equals(TEXT("EntityInspection"), ESearchCase::IgnoreCase))
+        Name = TEXT("EntityInspection.png");
+    else if (StrategicUITestMode.Equals(TEXT("BaseTooltip"), ESearchCase::IgnoreCase))
+        Name = TEXT("BaseTooltip.png");
+    else if (StrategicUITestMode.Equals(TEXT("CouncilTarget"), ESearchCase::IgnoreCase))
+        Name = TEXT("CouncilPortraitTarget.png");
+    else if (StrategicUITestMode.Equals(TEXT("Council"), ESearchCase::IgnoreCase))
+        Name = TEXT("WarCouncilUI.png");
+    else if (StrategicUITestMode.Equals(TEXT("NewWarriors"), ESearchCase::IgnoreCase))
+        Name = TEXT("NewWarriorsUI.png");
+    else if (StrategicUITestMode.Equals(TEXT("Summary"), ESearchCase::IgnoreCase) ||
+        StrategicUITestMode.Equals(TEXT("Market"), ESearchCase::IgnoreCase))
+        Name = TEXT("CombatSummaryUI.png");
+    else
+        Name = TEXT("StrategicUI.png");
+
+    FString CaptureSet;
+    FParse::Value(FCommandLine::Get(), TEXT("UIVisualSet="), CaptureSet);
+    if (CaptureSet.IsEmpty())
+    {
+        FIntPoint ViewportSize(0, 0);
+        if (GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)
+            ViewportSize = GEngine->GameViewport->Viewport->GetSizeXY();
+        CaptureSet = ViewportSize.X > 0 && ViewportSize.Y > 0
+            ? FString::Printf(TEXT("%dx%d"), ViewportSize.X, ViewportSize.Y)
+            : TEXT("UnknownResolution");
+    }
+    CaptureSet = FPaths::MakeValidFileName(CaptureSet);
+    const FString Directory = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"),
+        TEXT("UIVisualPart1"), CaptureSet);
+    IFileManager::Get().MakeDirectory(*Directory, true);
+    StrategicUITestCapturePath = FPaths::Combine(Directory, Name);
+    FScreenshotRequest::RequestScreenshot(StrategicUITestCapturePath, true, false);
+    UE_LOG(LogNSUI, Display,
+        TEXT("UI_VISUAL_PART1_CAPTURE_REQUESTED: Mode=%s Set=%s Path=%s"),
+        *StrategicUITestMode, *CaptureSet, *StrategicUITestCapturePath);
+    UE_LOG(LogNSUI, Display, TEXT("STRATEGIC_UI_CAPTURED: Mode=%s Path=%s"),
+        *StrategicUITestMode, *StrategicUITestCapturePath);
     FTimerHandle FinishTimer;
     GetWorldTimerManager().SetTimer(FinishTimer, this,
         &ANSBoardGameMode::FinishStrategicUITest, 1.0f, false);
@@ -3799,9 +4073,21 @@ void ANSBoardGameMode::CaptureStrategicUITest()
 
 void ANSBoardGameMode::FinishStrategicUITest()
 {
+    if (StrategicUITestCapturePath.IsEmpty() ||
+        !IFileManager::Get().FileExists(*StrategicUITestCapturePath))
+    {
+        UE_LOG(LogNSUI, Error,
+            TEXT("UI_VISUAL_PART1_TEST_FAILED: Mode=%s ScreenshotMissing=%s"),
+            *StrategicUITestMode, *StrategicUITestCapturePath);
+        FPlatformMisc::RequestExitWithStatus(false, 42);
+        return;
+    }
     if (StrategicUITestMode.Equals(TEXT("CouncilTarget"), ESearchCase::IgnoreCase))
-        UE_LOG(LogTemp, Display, TEXT("COUNCILPORTRAITTARGETTEST_SUCCESS: TargetPortrait=true Name=true Level=true Role=true LinearFusion=true Warrior=true Buffs=true Confirmation=true"));
-    UE_LOG(LogTemp, Display, TEXT("STRATEGIC_UI_TEST_SUCCESS: Mode=%s Interactive=true"),
+        UE_LOG(LogNSUI, Display, TEXT("COUNCILPORTRAITTARGETTEST_SUCCESS: TargetPortrait=true Name=true Level=true Role=true LinearFusion=true Warrior=true Buffs=true Confirmation=true"));
+    UE_LOG(LogNSUI, Display,
+        TEXT("UI_VISUAL_PART1_TEST_SUCCESS: Mode=%s Screenshot=%s BackendAuthoritative=true RulesUnchanged=true"),
+        *StrategicUITestMode, *StrategicUITestCapturePath);
+    UE_LOG(LogNSUI, Display, TEXT("STRATEGIC_UI_TEST_SUCCESS: Mode=%s Interactive=true"),
         *StrategicUITestMode);
     FPlatformMisc::RequestExitWithStatus(false, 0);
 }

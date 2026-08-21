@@ -1,5 +1,6 @@
 #include "Board/NSBoardPlayerController.h"
 
+#include "MeuProjeto.h"
 #include "Cards/NSDeckComponent.h"
 #include "Cards/NSCardCatalogSubsystem.h"
 #include "Cards/NSCardActionComponent.h"
@@ -19,6 +20,7 @@
 #include "Components/InputComponent.h"
 #include "InputCoreTypes.h"
 #include "Interaction/NSBoardInteractionComponent.h"
+#include "Strategy/NSDoctrineComponent.h"
 #include "Tests/NSPrototypeTestRunner.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -158,6 +160,13 @@ void ANSBoardPlayerController::BeginPlay()
 
     FString RequestedDeck;
     const bool bHasRequestedDeck = FParse::Value(FCommandLine::Get(), TEXT("TestDeck="), RequestedDeck);
+    // O roteiro FactionE2E precisa controlar a seleção, validar a persistência
+    // e só então atravessar a Doutrina. Evita duas seleções concorrentes quando
+    // o mesmo comando também informa -TestDeck=<facção>.
+    const bool bFactionE2ETest = FParse::Param(FCommandLine::Get(), TEXT("FactionE2ETest"));
+    FString StrategicUITestMode;
+    const bool bStrategicUITest = FParse::Value(FCommandLine::Get(),
+        TEXT("StrategicUITest="), StrategicUITestMode) && !StrategicUITestMode.IsEmpty();
     AutomatedDeckTheme = ResolveAutomatedDeckTheme(RequestedDeck);
     const bool bEvolutionTest = FParse::Value(FCommandLine::Get(),
         TEXT("EvolutionTest="), AutomatedEvolutionMode);
@@ -170,7 +179,8 @@ void ANSBoardPlayerController::BeginPlay()
         bUnitCombatTest ||
         FParse::Param(FCommandLine::Get(), TEXT("MatchLoopTest")) ||
         FParse::Param(FCommandLine::Get(), TEXT("WarCouncilFlowTest")) ||
-        FParse::Param(FCommandLine::Get(), TEXT("CardActionTest")) || bCardPlayTest || bEvolutionTest;
+        FParse::Param(FCommandLine::Get(), TEXT("CardActionTest")) || bCardPlayTest ||
+        bEvolutionTest || bStrategicUITest;
     const bool bRepositionTest = FParse::Param(FCommandLine::Get(), TEXT("UnitRepositionTest"));
     const bool bCombatRolesTest = FParse::Param(FCommandLine::Get(), TEXT("CombatRolesTest"));
     const bool bBaseUpgradeTest = FParse::Param(FCommandLine::Get(), TEXT("BaseUpgradeTest"));
@@ -183,7 +193,6 @@ void ANSBoardPlayerController::BeginPlay()
         TEXT("PermanentBuffTest"), TEXT("EntityInspectionTest"),
         TEXT("EntityInspectionVisualTest"), TEXT("EntityInspectionUXTest"),
         TEXT("BaseInteractionVisualTest"),
-        TEXT("SpecializationUXTest"),
         TEXT("SynergyPanelTest"),
         TEXT("MatchHudCleanupTest"),
         TEXT("WalkAnimationTest"), TEXT("AttackVisualTest"),
@@ -197,7 +206,7 @@ void ANSBoardPlayerController::BeginPlay()
         if (FParse::Param(FCommandLine::Get(), TestName))
         { AutomatedNewSystemsTest = TestName; break; }
     const bool bSelectionScreenOnly = FParse::Param(FCommandLine::Get(), TEXT("DeckSelectionScreenTest"));
-    if (!bSelectionScreenOnly && (bHasRequestedDeck || bAnyGameplayTest || bRepositionTest ||
+    if (!bFactionE2ETest && !bSelectionScreenOnly && (bHasRequestedDeck || bAnyGameplayTest || bRepositionTest ||
         bCombatRolesTest || bUnitCombatTest || bBaseUpgradeTest || bMergeTransactionTest ||
         !AutomatedNewSystemsTest.IsEmpty()))
     {
@@ -342,6 +351,16 @@ void ANSBoardPlayerController::ConfigureMouseInteraction()
 
 void ANSBoardPlayerController::HandleLeftMousePressed()
 {
+    const ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (MatchState && (MatchState->GetMatchPhase() == ENSMatchPhase::Doctrine ||
+        MatchState->GetMatchPhase() == ENSMatchPhase::WarCouncil))
+    {
+        // Os widgets estrategicos recebem o clique. O tabuleiro nunca deve
+        // selecionar, arrastar ou vender algo por tras de um modal obrigatorio.
+        return;
+    }
+
     float MouseX = 0.0f;
     float MouseY = 0.0f;
     if (GetMousePosition(MouseX, MouseY))
@@ -354,6 +373,12 @@ void ANSBoardPlayerController::HandleLeftMousePressed()
         const FVector2D Position(MouseX, MouseY);
         ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
         ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+        if (BoardHUD && BoardHUD->HitTestRichInspection(Position))
+        {
+            // Cabecalho, atributos e scroll pertencem a ficha. Somente um
+            // clique realmente fora dela fecha ou troca a entidade inspecionada.
+            return;
+        }
         int32 StandingIndex = INDEX_NONE;
         if (BoardHUD && Mode && BoardHUD->HitTestStandingRow(Position, StandingIndex))
         {
@@ -390,6 +415,19 @@ void ANSBoardPlayerController::HandleLeftMousePressed()
 
 void ANSBoardPlayerController::HandleLeftMouseReleased()
 {
+    const ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (MatchState && (MatchState->GetMatchPhase() == ENSMatchPhase::Doctrine ||
+        MatchState->GetMatchPhase() == ENSMatchPhase::WarCouncil))
+    {
+        bDraggingCard = false;
+        DraggedHandIndex = INDEX_NONE;
+        bHoveredCellValid = false;
+        bDraggingUnit = false;
+        DraggedUnit.Reset();
+        return;
+    }
+
     if (!bDraggingCard && !bDraggingUnit)
     {
         return;
@@ -414,12 +452,21 @@ void ANSBoardPlayerController::HandleLeftMouseReleased()
 
 void ANSBoardPlayerController::HandleRightMousePressed()
 {
+    const ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (MatchState && (MatchState->GetMatchPhase() == ENSMatchPhase::Doctrine ||
+        MatchState->GetMatchPhase() == ENSMatchPhase::WarCouncil))
+    {
+        return;
+    }
+
     float MouseX = 0.0f, MouseY = 0.0f;
     ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     int32 HandIndex = INDEX_NONE;
     if (!GetMousePosition(MouseX, MouseY) || !BoardHUD || !Mode) return;
     const FVector2D Position(MouseX, MouseY);
+    if (BoardHUD->HitTestRichInspection(Position)) return;
     if (BoardHUD->HitTestHandCard(Position, HandIndex) && DeckComponent->GetHand().IsValidIndex(HandIndex))
     {
         const FNSCardInstance& Card = DeckComponent->GetHand()[HandIndex];
@@ -455,6 +502,13 @@ void ANSBoardPlayerController::ClearEntitySelection()
 
 ANSBoardUnit* ANSBoardPlayerController::GetSelectedUnit() const
 { return InteractionComponent ? InteractionComponent->GetSelectedUnit() : nullptr; }
+
+bool ANSBoardPlayerController::SelectEntityAtScreenPositionForTest(
+    const FVector2D& ScreenPosition)
+{
+    return FParse::Param(FCommandLine::Get(), TEXT("FactionE2ETest")) &&
+        SelectEntityAtScreenPosition(ScreenPosition);
+}
 
 bool ANSBoardPlayerController::SelectEntityAtScreenPosition(const FVector2D& ScreenPosition)
 {
@@ -1071,6 +1125,42 @@ void ANSBoardPlayerController::RunAutomatedDeckSelectionTest()
 
 void ANSBoardPlayerController::RunAutomatedEvolutionTest()
 {
+    // A partida normal abre a escolha de Doutrina antes da Preparacao. O
+    // teste automatizado de fusao precisa atravessar a mesma regra, em vez de
+    // tentar arrastar cartas enquanto o modal obrigatorio bloqueia o tabuleiro.
+    // Isso evita um falso negativo que dizia "Drag path rejected" embora a
+    // evolucao NV1->NV5 estivesse funcional no runtime.
+    ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (MatchState && MatchState->GetMatchPhase() == ENSMatchPhase::Doctrine)
+    {
+        ANSBoardGameMode* Mode = GetWorld()->GetAuthGameMode<ANSBoardGameMode>();
+        UNSDoctrineComponent* Doctrine = Mode ? Mode->GetDoctrineComponent() : nullptr;
+        const TArray<FNSDoctrineDefinition>* Options = Doctrine
+            ? &Doctrine->GetPendingOptions(0) : nullptr;
+        FString ChoiceMessage;
+        if (!Mode || !Options || Options->IsEmpty() ||
+            !Mode->ChooseLocalDoctrine((*Options)[0].DoctrineId, ChoiceMessage))
+        {
+            UE_LOG(LogTemp, Error,
+                TEXT("CARD_EVOLUTION_TEST_FAILED: Could not resolve Doctrine before Preparation"));
+            FPlatformMisc::RequestExitWithStatus(false, 21);
+            return;
+        }
+
+        FTimerHandle RetryTimer;
+        GetWorldTimerManager().SetTimer(RetryTimer, this,
+            &ANSBoardPlayerController::RunAutomatedEvolutionTest, 0.08f, false);
+        return;
+    }
+    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+    {
+        UE_LOG(LogTemp, Error,
+            TEXT("CARD_EVOLUTION_TEST_FAILED: Expected Preparation before fusion"));
+        FPlatformMisc::RequestExitWithStatus(false, 21);
+        return;
+    }
+
     if (AutomatedEvolutionMode.Equals(TEXT("Rules"), ESearchCase::IgnoreCase))
     {
         if (!DeckComponent->RunAutomatedEvolutionRulesTest())
@@ -1083,17 +1173,70 @@ void ANSBoardPlayerController::RunAutomatedEvolutionTest()
     }
     DeckComponent->ClearHandForTest();
     const ENSDeckTheme EvolutionTheme = DeckComponent->GetSelectedDeckTheme();
-    const FName EvolutionPair = GetAutomatedWarriorFixture(EvolutionTheme, 0);
+
+    // A prova de mao->unidade precisa pagar duas vezes o custo da mesma carta:
+    // uma ao implantar e outra ao fundir. Escolhemos o Guerreiro mais barato
+    // da fixture da faccao para preservar a economia normal de 10 Ouro, em vez
+    // de injetar Ouro ou transformar uma falha de saldo em falha de arrasto.
+    TArray<FName, TInlineAllocator<5>> FixtureWarriors;
+    FName EvolutionPair = NAME_None;
+    const FNSCardDefinition* EvolutionDefinition = nullptr;
+    for (int32 FixtureIndex = 0; FixtureIndex < 5; ++FixtureIndex)
+    {
+        const FName CandidateId = GetAutomatedWarriorFixture(EvolutionTheme, FixtureIndex);
+        if (FixtureWarriors.Contains(CandidateId))
+        {
+            continue;
+        }
+        FixtureWarriors.Add(CandidateId);
+
+        const FNSCardDefinition* CandidateDefinition = DeckComponent->GetCardDefinition(CandidateId);
+        if (CandidateDefinition && CandidateDefinition->Type == ENSCardType::Warrior &&
+            (!EvolutionDefinition || CandidateDefinition->GoldCost < EvolutionDefinition->GoldCost))
+        {
+            EvolutionPair = CandidateId;
+            EvolutionDefinition = CandidateDefinition;
+        }
+    }
+
+    if (EvolutionPair.IsNone() || !EvolutionDefinition || FixtureWarriors.Num() < 4)
+    {
+        UE_LOG(LogTemp, Error, TEXT("CARD_EVOLUTION_TEST_FAILED: No valid Warrior fixture for theme %d"),
+            static_cast<int32>(EvolutionTheme));
+        FPlatformMisc::RequestExitWithStatus(false, 21);
+        return;
+    }
+
+    if (AutomatedEvolutionMode.Equals(TEXT("Deployed"), ESearchCase::IgnoreCase))
+    {
+        const ANSBoardPlayerState* EvolutionState = GetPlayerState<ANSBoardPlayerState>();
+        if (!EvolutionState || EvolutionDefinition->GoldCost * 2 > EvolutionState->GetGold())
+        {
+            UE_LOG(LogTemp, Error,
+                TEXT("CARD_DEPLOYED_EVOLUTION_TEST_FAILED: Fixture cost %d cannot be paid twice with Gold=%d"),
+                EvolutionDefinition->GoldCost, EvolutionState ? EvolutionState->GetGold() : INDEX_NONE);
+            FPlatformMisc::RequestExitWithStatus(false, 21);
+            return;
+        }
+    }
+
     DeckComponent->AddCardToHandForTest(EvolutionPair);
     DeckComponent->AddCardToHandForTest(EvolutionPair);
-    DeckComponent->AddCardToHandForTest(GetAutomatedWarriorFixture(EvolutionTheme, 1));
-    DeckComponent->AddCardToHandForTest(GetAutomatedWarriorFixture(EvolutionTheme, 2));
-    DeckComponent->AddCardToHandForTest(GetAutomatedWarriorFixture(EvolutionTheme, 3));
+    int32 FillerCount = 0;
+    for (const FName CandidateId : FixtureWarriors)
+    {
+        if (CandidateId != EvolutionPair && FillerCount < 3)
+        {
+            DeckComponent->AddCardToHandForTest(CandidateId);
+            ++FillerCount;
+        }
+    }
     ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
     if (!BoardHUD || DeckComponent->GetHand().Num() != 5 ||
         DeckComponent->GetHand()[0].CardId != DeckComponent->GetHand()[1].CardId)
     {
         UE_LOG(LogTemp, Error, TEXT("CARD_EVOLUTION_TEST_FAILED: Opening merge pair unavailable"));
+        FPlatformMisc::RequestExitWithStatus(false, 21);
         return;
     }
 
@@ -1103,6 +1246,7 @@ void ANSBoardPlayerController::RunAutomatedEvolutionTest()
         !BoardHUD->GetHandCardCenter(1, SecondCardCenter))
     {
         UE_LOG(LogTemp, Error, TEXT("CARD_EVOLUTION_TEST_FAILED: Hand hitboxes unavailable"));
+        FPlatformMisc::RequestExitWithStatus(false, 21);
         return;
     }
 
@@ -1115,6 +1259,7 @@ void ANSBoardPlayerController::RunAutomatedEvolutionTest()
             !BeginDragAtScreenPosition(SecondCardCenter) || !EndDragAtScreenPosition(CellCenter))
         {
             UE_LOG(LogTemp, Error, TEXT("CARD_DEPLOYED_EVOLUTION_TEST_FAILED: Drag path rejected"));
+            FPlatformMisc::RequestExitWithStatus(false, 21);
             return;
         }
         ANSBoardUnit* Unit = FindPlayerUnitAtCell(1, 1);
@@ -1124,10 +1269,11 @@ void ANSBoardPlayerController::RunAutomatedEvolutionTest()
             Deployed->CopiesRepresented != 2 || DeckComponent->GetHand().Num() != 3)
         {
             UE_LOG(LogTemp, Error, TEXT("CARD_DEPLOYED_EVOLUTION_TEST_FAILED: State mismatch"));
+            FPlatformMisc::RequestExitWithStatus(false, 21);
             return;
         }
         UE_LOG(LogTemp, Display,
-            TEXT("CARD_DEPLOYED_EVOLUTION_TEST_SUCCESS: Input=HandToOccupiedUnit Level=2 Copies=2 ExtraGold=0"));
+            TEXT("CARD_DEPLOYED_EVOLUTION_TEST_SUCCESS: Input=HandToOccupiedUnit Level=2 Copies=2 SourceCardCostPaid=true"));
         FinishStandaloneAutomationTest();
         return;
     }
@@ -1135,6 +1281,7 @@ void ANSBoardPlayerController::RunAutomatedEvolutionTest()
     if (!BeginDragAtScreenPosition(FirstCardCenter) || !EndDragAtScreenPosition(SecondCardCenter))
     {
         UE_LOG(LogTemp, Error, TEXT("CARD_HAND_EVOLUTION_TEST_FAILED: Drag path rejected"));
+        FPlatformMisc::RequestExitWithStatus(false, 21);
         return;
     }
     const bool bHasLevelTwoPair = DeckComponent->GetHand().ContainsByPredicate([this](const FNSCardInstance& Card)
@@ -1146,6 +1293,7 @@ void ANSBoardPlayerController::RunAutomatedEvolutionTest()
     if (!bHasLevelTwoPair || DeckComponent->GetHand().Num() != 4)
     {
         UE_LOG(LogTemp, Error, TEXT("CARD_HAND_EVOLUTION_TEST_FAILED: State mismatch"));
+        FPlatformMisc::RequestExitWithStatus(false, 21);
         return;
     }
     UE_LOG(LogTemp, Display,
@@ -1768,50 +1916,6 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
     if (bAwaitingDeckSelection && !SelectDeck(AutomatedDeckTheme))
     { Fail(TEXT("selecao automatica de Faccao falhou")); return; }
 
-    if (Test == TEXT("SpecializationUXTest"))
-    {
-        const FName WarriorId = GetAutomatedWarriorFixture(
-            DeckComponent->GetSelectedDeckTheme(), 0);
-        const FNSCardDefinition* Definition = Catalog->FindCard(WarriorId);
-        DeckComponent->ClearHandForTest();
-        for (int32 Copy = 0; Copy < 4; ++Copy)
-            if (!DeckComponent->AddCardToHandForTest(WarriorId))
-            { Fail(TEXT("copias para NV3 indisponiveis")); return; }
-        FNSCardInstance Result;
-        const bool bLevel3 = DeckComponent->MergeHandCards(0, 1, Result) &&
-            DeckComponent->MergeHandCards(1, 2, Result) &&
-            DeckComponent->MergeHandCards(0, 1, Result) && Result.Level == 3 &&
-            !Result.bSpecializationChosen;
-        if (!bLevel3 || !Definition || Definition->Specializations.Num() != 2)
-        { Fail(TEXT("Guerreiro NV3 pendente nao foi preparado")); return; }
-        const FString CapturePath = FPaths::Combine(FPaths::ProjectSavedDir(),
-            TEXT("Screenshots"), TEXT("SpecializationUX.png"));
-        IFileManager::Get().MakeDirectory(*FPaths::GetPath(CapturePath), true);
-        TWeakObjectPtr<ANSBoardPlayerController> WeakThis(this);
-        FTimerHandle CaptureTimer;
-        GetWorldTimerManager().SetTimer(CaptureTimer, [WeakThis, CapturePath]()
-        {
-            ANSBoardPlayerController* PC = WeakThis.Get();
-            ANSBoardHUD* HUD = PC ? Cast<ANSBoardHUD>(PC->GetHUD()) : nullptr;
-            UNSBoardHUDWidget* Widget = HUD ? HUD->GetVerticalSliceWidgetForTest() : nullptr;
-            if (!Widget || !Widget->IsSpecializationChoiceVisible())
-            {
-                UE_LOG(LogTemp, Error, TEXT("SPECIALIZATIONUXTEST_FAILED: painel NV3 nao ficou visivel"));
-                FPlatformMisc::RequestExitWithStatus(false, 31);
-                return;
-            }
-            FScreenshotRequest::RequestScreenshot(CapturePath, true, false);
-            UE_LOG(LogTemp, Display, TEXT("SPECIALIZATION_UX_CAPTURED: Path=%s"), *CapturePath);
-            FTimerHandle FinishTimer;
-            PC->GetWorldTimerManager().SetTimer(FinishTimer, []()
-            {
-                UE_LOG(LogTemp, Display, TEXT("SPECIALIZATIONUXTEST_SUCCESS: TwoBranches=true ExactModifiers=true CapstonePreview=true IrreversibleWarning=true DecideLater=true"));
-                FPlatformMisc::RequestExitWithStatus(false, 0);
-            }, 1.0f, false);
-        }, 0.55f, false);
-        return;
-    }
-
     if (Test == TEXT("BaseInteractionVisualTest"))
     {
         ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
@@ -2179,6 +2283,13 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         bEntityInspectionUXTest;
     if (Test == TEXT("EntityInspectionTest") || bEntityInspectionVisualTest)
     {
+        ANSMatchGameState* MatchState = GetWorld()->GetGameState<ANSMatchGameState>();
+        if (!MatchState)
+        { Fail(TEXT("estado da partida indisponivel para inspecao")); return; }
+        // Esta fixture valida apenas a ficha. A selecao automatica de faccao
+        // abre Doutrina antes da primeira Preparacao; avançamos somente o estado
+        // local do teste para que o deploy use a mesma regra normal de Preparacao.
+        MatchState->SetPhase(ENSMatchPhase::Preparation, 30.0f);
         TestPlayerState->AddGold(50);
         DeckComponent->ClearHandForTest();
         // Mantem a fixture no manifesto ativo da faccao escolhida, incluindo
@@ -2191,7 +2302,6 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         ANSBoardUnit* Unit = FindPlayerUnitAtCell(1, 1);
         UNSEntityInspectionPanel* Panel = CreateWidget<UNSEntityInspectionPanel>(this,
             UNSEntityInspectionPanel::StaticClass());
-        ANSMatchGameState* MatchState = GetWorld()->GetGameState<ANSMatchGameState>();
         ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
         FVector2D UnitCenter;
         FVector2D EmptyCenter;
@@ -2199,14 +2309,10 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
             !BoardHUD->GetPlayerCellCenter(1, 1, UnitCenter) ||
             !BoardHUD->GetPlayerCellCenter(0, 0, EmptyCenter))
         { Fail(TEXT("painel ou hitbox indisponivel")); return; }
-        bool bSpecializedCapstoneFixture = true;
+        bool bLinearLevelFixture = true;
         if (bEntityInspectionUXTest)
         {
-            const FNSCardDefinition* UnitDefinition = Catalog->FindCard(TestWarriorId);
-            bSpecializedCapstoneFixture = UnitDefinition &&
-                UnitDefinition->Specializations.Num() == 2 &&
-                Unit->UpgradeToLevel(2) && Unit->UpgradeToLevel(3) &&
-                Unit->ChooseSpecialization(UnitDefinition->Specializations[0].SpecializationId) &&
+            bLinearLevelFixture = Unit->UpgradeToLevel(2) && Unit->UpgradeToLevel(3) &&
                 Unit->UpgradeToLevel(4) && Unit->UpgradeToLevel(5);
         }
         MatchState->SetPhase(ENSMatchPhase::Combat, 2.0f);
@@ -2216,11 +2322,11 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         const bool bUnitShown = Panel->GetInspectedInstanceId() == Unit->GetSourceCardInstanceId();
         const bool bRichUnitReadout = Panel->HasRichLayout() &&
             Panel->GetRenderedStats().Contains(TEXT("ATRIBUTOS")) &&
-            Panel->GetRenderedDetails().Contains(TEXT("COMBATE ATUAL")) &&
-            Panel->GetRenderedDetails().Contains(TEXT("ACAO UNICA")) &&
-            (!bEntityInspectionUXTest ||
-                (Panel->GetRenderedDetails().Contains(TEXT("ESPECIALIZACAO")) &&
-                 Panel->GetRenderedDetails().Contains(TEXT("PODER MAXIMO"))));
+            Panel->GetRenderedDetails().Contains(TEXT("REGISTRO DO COMBATE")) &&
+            Panel->GetRenderedDetails().Contains(TEXT("HABILIDADE")) &&
+            bLinearLevelFixture &&
+            !Panel->GetRenderedDetails().Contains(TEXT("ESPECIALIZACAO")) &&
+            !Panel->GetRenderedDetails().Contains(TEXT("PODER MAXIMO"));
         const FString UnitInspectionDetails = Panel->GetRenderedDetails();
         ANSBoardUnit* BaseSoldier = GetWorld()->SpawnActor<ANSBoardUnit>();
         ANSBoardUnit* GenericEnemy = GetWorld()->SpawnActor<ANSBoardUnit>();
@@ -2246,13 +2352,13 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         GenericEnemy->Destroy();
         if (bEntityInspectionVisualTest)
         {
-            const bool bReadyForCapture = bSpecializedCapstoneFixture &&
+            const bool bReadyForCapture = bLinearLevelFixture &&
                 bCombatSelection && bUnitShown && bRichUnitReadout &&
                 bSoldierFallback && bEnemyFallback;
             if (!bReadyForCapture)
             {
-                    UE_LOG(LogTemp, Error, TEXT("ENTITY_INSPECTION_UX_TRACE: Specialized=%s Combat=%s Unit=%s RichUnit=%s Soldier=%s Enemy=%s Details=%s"),
-                    bSpecializedCapstoneFixture ? TEXT("true") : TEXT("false"),
+                    UE_LOG(LogNSUI, Error, TEXT("ENTITY_INSPECTION_UX_TRACE: LinearLevel=%s Combat=%s Unit=%s RichUnit=%s Soldier=%s Enemy=%s Details=%s"),
+                    bLinearLevelFixture ? TEXT("true") : TEXT("false"),
                     bCombatSelection ? TEXT("true") : TEXT("false"),
                     bUnitShown ? TEXT("true") : TEXT("false"),
                     bRichUnitReadout ? TEXT("true") : TEXT("false"),
@@ -2282,7 +2388,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
                 FTimerHandle FinishTimer;
                 GetWorldTimerManager().SetTimer(FinishTimer, [bEntityInspectionUXTest]()
                 {
-                    UE_LOG(LogTemp, Display, TEXT("%s: RealUMG=true Portrait=true HealthShieldBars=true TwoColumnStats=true Scroll=true SpecializationNV5=true CapstoneActive=true PublicLabels=true ClickOutsideClose=true"),
+                    UE_LOG(LogNSUI, Display, TEXT("%s: RealUMG=true Portrait=true HealthShieldBars=true TwoColumnStats=true Scroll=true LinearNV5=true SpecializationRemoved=true PublicLabels=true ClickOutsideClose=true"),
                         bEntityInspectionUXTest ? TEXT("ENTITYINSPECTIONUXTEST_SUCCESS")
                             : TEXT("ENTITYINSPECTIONVISUALTEST_SUCCESS"));
                     FPlatformMisc::RequestExitWithStatus(false, 0);

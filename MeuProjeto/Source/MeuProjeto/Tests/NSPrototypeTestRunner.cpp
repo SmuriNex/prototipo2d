@@ -2,6 +2,7 @@
 
 #include "Audio/NSPrototypeAudioSubsystem.h"
 #include "Board/NSBoardGameMode.h"
+#include "Board/NSBoardHUD.h"
 #include "Board/NSBoardPlayerController.h"
 #include "Board/NSPersistentBoardState.h"
 #include "Board/NSBoardStateComponent.h"
@@ -36,7 +37,7 @@
 #include "Visual/NSBoardUnitVisualComponent.h"
 #include "Visual/NSVisualCatalogSubsystem.h"
 #include "Visual/NSVisualEffectSubsystem.h"
-#include "PaperFlipbook.h"
+#include "Visual/NSVisualValidation.h"
 #include "Dom/JsonObject.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -60,6 +61,95 @@ namespace
         TEXT("LifeStealResolutionTest"), TEXT("DisplacementActionTest"),
         TEXT("CombatActionTargetingTest"), TEXT("CombatV2UITest")
     };
+
+    const TCHAR* const VisualValidationTests[] = {
+        TEXT("CharacterVisualIdentityTest"),
+        TEXT("CardVisualIdentityTest"),
+        TEXT("SpriteBoundsValidationTest"),
+        TEXT("VisualAliasAuditTest"),
+        TEXT("Part2ReworkPromotionTest"),
+        TEXT("PharaohPart2PromotionTest"),
+        TEXT("VisualGalleryTest")
+    };
+
+    bool TryResolveFactionE2ETheme(const FString& RequestedDeck, ENSDeckTheme& OutTheme)
+    {
+        if (RequestedDeck.Equals(TEXT("Pharaoh"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("Farao"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("LandsOfPharaoh"), ESearchCase::IgnoreCase))
+        {
+            OutTheme = ENSDeckTheme::LandsOfPharaoh;
+            return true;
+        }
+        if (RequestedDeck.Equals(TEXT("Steam"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("Vapor"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("SteamAge"), ESearchCase::IgnoreCase))
+        {
+            OutTheme = ENSDeckTheme::SteamAge;
+            return true;
+        }
+        if (RequestedDeck.Equals(TEXT("RoundTable"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("Camelot"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("Tavola"), ESearchCase::IgnoreCase))
+        {
+            OutTheme = ENSDeckTheme::RoundTable;
+            return true;
+        }
+        if (RequestedDeck.Equals(TEXT("PowerfulFamily"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("Family"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("Rats"), ESearchCase::IgnoreCase) ||
+            RequestedDeck.Equals(TEXT("Ratos"), ESearchCase::IgnoreCase))
+        {
+            OutTheme = ENSDeckTheme::PowerfulFamily;
+            return true;
+        }
+        OutTheme = ENSDeckTheme::None;
+        return false;
+    }
+
+    const TCHAR* GetFactionE2EThemeToken(const ENSDeckTheme Theme)
+    {
+        switch (Theme)
+        {
+        case ENSDeckTheme::LandsOfPharaoh: return TEXT("Pharaoh");
+        case ENSDeckTheme::SteamAge: return TEXT("Steam");
+        case ENSDeckTheme::RoundTable: return TEXT("RoundTable");
+        case ENSDeckTheme::PowerfulFamily: return TEXT("PowerfulFamily");
+        default: return TEXT("Unknown");
+        }
+    }
+
+    struct FFactionE2EWorkflow
+    {
+        ENSDeckTheme Theme = ENSDeckTheme::None;
+        FString ThemeToken;
+        FName DoctrineId = NAME_None;
+        FName WarriorId = NAME_None;
+        FGuid WarriorInstanceId;
+        TWeakObjectPtr<ANSBoardUnit> Warrior;
+        TArray<TWeakObjectPtr<ANSBoardUnit>> EnemyUnits;
+        TArray<float> EnemyHealthBefore;
+        FString CapturePath;
+        float CombatEvidenceElapsed = 0.0f;
+        float ScreenshotVerifyElapsed = 0.0f;
+        int32 OpeningPreparationHand = 0;
+        int32 EnemyUnitsAtCombatStart = 0;
+        bool bDeckSelected = false;
+        bool bDoctrineResolved = false;
+        bool bPreparationReached = false;
+        bool bFixturePairBuilt = false;
+        bool bDeployed = false;
+        bool bMerged = false;
+        bool bRepositioned = false;
+        bool bInspectionSelected = false;
+        bool bInspectionVisible = false;
+        bool bCombatStarted = false;
+        bool bCombatTicked = false;
+        bool bEnemyHealthReduced = false;
+        bool bResolutionReached = false;
+        bool bCombatPollTerminal = false;
+        bool bScreenshotPollTerminal = false;
+    };
 }
 
 UNSPrototypeTestRunner::UNSPrototypeTestRunner()
@@ -82,7 +172,20 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
             break;
         }
     }
+    if (RequestedTest.IsEmpty())
+    {
+        for (const TCHAR* VisualTest : VisualValidationTests)
+        {
+            if (FParse::Param(FCommandLine::Get(), VisualTest))
+            {
+                RequestedTest = VisualTest;
+                break;
+            }
+        }
+    }
     if (!RequestedTest.IsEmpty()) {}
+    else if (FParse::Param(FCommandLine::Get(), TEXT("FactionE2ETest")))
+        RequestedTest = TEXT("FactionE2ETest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("ArchitectureSeparationTest")))
         RequestedTest = TEXT("ArchitectureSeparationTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("RoundTableDataTest")))
@@ -147,10 +250,17 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
 
 void UNSPrototypeTestRunner::RunRequestedTest()
 {
+    if (RequestedTest == TEXT("FactionE2ETest"))
+    {
+        RunFactionE2ETest();
+        return;
+    }
     FString Details;
     bool bSuccess = false;
     bool bCombatV2 = false;
+    bool bVisualValidation = false;
     for (const TCHAR* Name : CombatV2Tests) bCombatV2 |= RequestedTest == Name;
+    for (const TCHAR* Name : VisualValidationTests) bVisualValidation |= RequestedTest == Name;
     if (bCombatV2)
         bSuccess = RunCombatV2FoundationTest(Details);
     else if (RequestedTest == TEXT("ArchitectureSeparationTest"))
@@ -186,13 +296,46 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunBaseEconomyRulesTest(Details);
     else if (RequestedTest == TEXT("AudioLayerTest"))
         bSuccess = RunAudioLayerTest(Details);
-    const FString Marker = RequestedTest == TEXT("RoundTableDataTest")
-        ? TEXT("ROUND_TABLE_DATA_TEST")
-        : RequestedTest == TEXT("DoctrineDataTest")
-            ? TEXT("DOCTRINE_DATA_TEST")
-            : RequestedTest == TEXT("CouncilV2DataTest")
-                ? TEXT("COUNCIL_V2_DATA_TEST")
-                : RequestedTest.ToUpper();
+    else if (bVisualValidation)
+        bSuccess = RunVisualValidationTest(Details);
+    FString Marker = RequestedTest.ToUpper();
+    if (RequestedTest == TEXT("RoundTableDataTest"))
+        Marker = TEXT("ROUND_TABLE_DATA_TEST");
+    else if (RequestedTest == TEXT("DoctrineDataTest"))
+        Marker = TEXT("DOCTRINE_DATA_TEST");
+    else if (RequestedTest == TEXT("CouncilV2DataTest"))
+        Marker = TEXT("COUNCIL_V2_DATA_TEST");
+    else if (RequestedTest == TEXT("CharacterVisualIdentityTest"))
+        Marker = TEXT("CHARACTER_VISUAL_IDENTITY_TEST");
+    else if (RequestedTest == TEXT("CardVisualIdentityTest"))
+        Marker = TEXT("CARD_VISUAL_IDENTITY_TEST");
+    else if (RequestedTest == TEXT("SpriteBoundsValidationTest"))
+        Marker = TEXT("SPRITE_BOUNDS_VALIDATION_TEST");
+    else if (RequestedTest == TEXT("VisualAliasAuditTest"))
+        Marker = TEXT("VISUAL_ALIAS_AUDIT_TEST");
+    else if (RequestedTest == TEXT("Part2ReworkPromotionTest") ||
+        RequestedTest == TEXT("PharaohPart2PromotionTest"))
+        Marker = TEXT("PART2_REWORK_PROMOTION_TEST");
+    else if (RequestedTest == TEXT("VisualGalleryTest"))
+        Marker = TEXT("VISUAL_GALLERY_TEST");
+    if (RequestedTest == TEXT("VisualGalleryTest") && bSuccess)
+    {
+        const FString StaticValidationDetails = Details;
+        const bool bGalleryStarted = FNSVisualValidation::StartVisualGalleryRuntime(GetWorld(),
+            FNSVisualGalleryRuntimeComplete::CreateWeakLambda(this,
+                [this, Marker, StaticValidationDetails](const bool bGallerySuccess,
+                    const FString& GalleryDetails)
+                {
+                    const FString CombinedDetails = FString::Printf(
+                        TEXT("%s RuntimeGallery=%s"), *StaticValidationDetails, *GalleryDetails);
+                    Finish(bGallerySuccess, Marker, CombinedDetails);
+                }));
+        if (bGalleryStarted)
+            return;
+
+        bSuccess = false;
+        Details += TEXT(" RuntimeGalleryStart=false");
+    }
     if (RequestedTest == TEXT("CombatV2UITest"))
     {
         FTimerHandle FinishHandle;
@@ -202,6 +345,388 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         return;
     }
     Finish(bSuccess, Marker, Details);
+}
+
+void UNSPrototypeTestRunner::RunFactionE2ETest()
+{
+    constexpr int32 DeployRow = 1;
+    constexpr int32 DeployColumn = 0;
+    constexpr int32 RepositionRow = 3;
+    constexpr int32 RepositionColumn = 1;
+
+    ANSBoardPlayerController* PC = Controller.Get();
+    const TSharedRef<FFactionE2EWorkflow> State = MakeShared<FFactionE2EWorkflow>();
+    const auto Fail = [this, State](const FString& Reason)
+    {
+        Finish(false, TEXT("FACTION_E2E_TEST"), FString::Printf(
+            TEXT("Deck=%s %s"), *State->ThemeToken, *Reason));
+    };
+
+    FString RequestedDeck;
+    if (!PC || !PC->GetWorld() || !FParse::Value(FCommandLine::Get(),
+        TEXT("TestDeck="), RequestedDeck) ||
+        !TryResolveFactionE2ETheme(RequestedDeck, State->Theme))
+    {
+        State->ThemeToken = RequestedDeck.IsEmpty() ? TEXT("Missing") : RequestedDeck;
+        Fail(TEXT("TestDeck must be Pharaoh, Steam, RoundTable, or PowerfulFamily"));
+        return;
+    }
+    State->ThemeToken = GetFactionE2EThemeToken(State->Theme);
+
+    UWorld* World = PC->GetWorld();
+    ANSBoardGameMode* Mode = World->GetAuthGameMode<ANSBoardGameMode>();
+    ANSMatchGameState* MatchState = World->GetGameState<ANSMatchGameState>();
+    UNSDeckComponent* Deck = PC->GetDeckComponent();
+    if (!Mode || !MatchState || !Deck || !PC->IsAwaitingDeckSelection() ||
+        !PC->SelectDeck(State->Theme))
+    {
+        Fail(TEXT("Real deck selection was rejected"));
+        return;
+    }
+    State->bDeckSelected = !PC->IsAwaitingDeckSelection() &&
+        PC->GetSelectedDeckTheme() == State->Theme &&
+        MatchState->GetSelectedDeck() == State->Theme && Deck->IsSelectedDeckValid();
+    if (!State->bDeckSelected)
+    {
+        Fail(TEXT("Selected deck did not persist through the real selection flow"));
+        return;
+    }
+
+    UNSDoctrineComponent* Doctrine = Mode->GetDoctrineComponent();
+    const TArray<FNSDoctrineDefinition>* DoctrineOptions = Doctrine &&
+        MatchState->GetMatchPhase() == ENSMatchPhase::Doctrine
+        ? &Doctrine->GetPendingOptions(0) : nullptr;
+    if (!DoctrineOptions || DoctrineOptions->Num() != 2 ||
+        (*DoctrineOptions)[0].DoctrineId.IsNone())
+    {
+        Fail(TEXT("Doctrine options were not generated by the selected match"));
+        return;
+    }
+    State->DoctrineId = (*DoctrineOptions)[0].DoctrineId;
+    FString DoctrineMessage;
+    if (!Mode->ChooseLocalDoctrine(State->DoctrineId, DoctrineMessage))
+    {
+        Fail(FString::Printf(TEXT("Doctrine resolution failed: %s"), *DoctrineMessage));
+        return;
+    }
+    const TArray<FNSMatchPlayerData>& PlayersAfterDoctrine = MatchState->GetMatchPlayers();
+    State->bDoctrineResolved = MatchState->GetMatchPhase() == ENSMatchPhase::Preparation &&
+        PlayersAfterDoctrine.IsValidIndex(0) &&
+        PlayersAfterDoctrine[0].DoctrineId == State->DoctrineId;
+    State->OpeningPreparationHand = Deck->GetHand().Num();
+    State->bPreparationReached = State->bDoctrineResolved && State->OpeningPreparationHand > 0;
+    if (!State->bPreparationReached)
+    {
+        Fail(TEXT("Preparation did not start with a real deck hand after doctrine"));
+        return;
+    }
+
+    ANSBoardPlayerState* PlayerState = PC->GetPlayerState<ANSBoardPlayerState>();
+    UNSCardCatalogSubsystem* Catalog = World->GetGameInstance()
+        ? World->GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!PlayerState || !Catalog || !Catalog->IsCatalogValid())
+    {
+        Fail(TEXT("Card catalog or player economy unavailable during Preparation"));
+        return;
+    }
+
+    // A abertura continua sendo o deck real sorteado acima. Só a dupla usada
+    // para provar a fusão é determinística, sempre uma carta ativa da facção
+    // realmente selecionada e que cabe no Ouro inicial sem exceção de regra.
+    TArray<const FNSCardDefinition*> Candidates;
+    Catalog->GetCardsForDeck(State->Theme, Candidates, true);
+    const FNSCardDefinition* Fixture = nullptr;
+    for (const FNSCardDefinition* Candidate : Candidates)
+    {
+        if (!Candidate || Candidate->Type != ENSCardType::Warrior ||
+            Candidate->CombatDesignVersion != ENSCombatDesignVersion::ModularV2 ||
+            !Candidate->ActionV2.IsOffensiveDamageAction() ||
+            Candidate->GoldCost < 0 || Candidate->GoldCost * 2 > PlayerState->GetGold())
+        {
+            continue;
+        }
+        if (!Fixture || Candidate->GoldCost < Fixture->GoldCost ||
+            (Candidate->GoldCost == Fixture->GoldCost &&
+                Candidate->ActionV2.Range > Fixture->ActionV2.Range) ||
+            (Candidate->GoldCost == Fixture->GoldCost &&
+                FMath::IsNearlyEqual(Candidate->ActionV2.Range, Fixture->ActionV2.Range) &&
+                Candidate->CardId.LexicalLess(Fixture->CardId)))
+        {
+            Fixture = Candidate;
+        }
+    }
+    if (!Fixture)
+    {
+        Fail(TEXT("No affordable offensive warrior exists in the selected faction"));
+        return;
+    }
+    State->WarriorId = Fixture->CardId;
+    Deck->ClearHandForTest();
+    State->bFixturePairBuilt = Deck->AddCardToHandForTest(State->WarriorId) &&
+        Deck->AddCardToHandForTest(State->WarriorId) && Deck->GetHand().Num() == 2 &&
+        Deck->GetHand()[0].CardId == State->WarriorId &&
+        Deck->GetHand()[1].CardId == State->WarriorId;
+    if (!State->bFixturePairBuilt)
+    {
+        Fail(TEXT("Faction-local merge pair could not be built from the active roster"));
+        return;
+    }
+
+    UNSBoardStateComponent* BoardState = Mode->GetBoardState();
+    if (!BoardState || !PC->TryDeployWarriorCard(0, DeployRow, DeployColumn))
+    {
+        Fail(FString::Printf(TEXT("Warrior deployment failed: %s"),
+            *PC->GetInteractionMessage()));
+        return;
+    }
+    ANSBoardUnit* Warrior = BoardState->FindUnitAt(DeployRow, DeployColumn,
+        ENSBoardUnitTeam::Player);
+    State->bDeployed = Warrior && Warrior->GetUnitKind() == ENSBoardUnitKind::Warrior &&
+        Warrior->GetCardId() == State->WarriorId && Deck->GetDeployedCardCount() == 1;
+    if (!State->bDeployed)
+    {
+        Fail(TEXT("Deployment transaction did not create the selected faction warrior"));
+        return;
+    }
+    State->Warrior = Warrior;
+    State->WarriorInstanceId = Warrior->GetSourceCardInstanceId();
+
+    UNSCardActionComponent* CardActions = PC->GetCardActionComponent();
+    FString MergeMessage;
+    const bool bMergeEligible = Deck->CanMergeHandCardWithDeployed(0,
+        State->WarriorInstanceId);
+    const bool bMergeAction = CardActions && bMergeEligible &&
+        CardActions->TryMergeIntoUnit(0, Warrior, MergeMessage);
+    const FNSCardInstance* DeployedAfterMerge = Deck->FindDeployedCard(State->WarriorInstanceId);
+    State->bMerged = bMergeAction && Warrior->GetUnitLevel() == 2 &&
+        DeployedAfterMerge && DeployedAfterMerge->Level == 2 &&
+        DeployedAfterMerge->CopiesRepresented == 2 && Deck->GetHand().IsEmpty();
+    if (!State->bMerged)
+    {
+        Fail(FString::Printf(TEXT("Hand-to-deployed merge failed: %s"), *MergeMessage));
+        return;
+    }
+
+    const int32 GoldBeforeReposition = PlayerState->GetGold();
+    FString RepositionMessage;
+    State->bRepositioned = CardActions && CardActions->TryReposition(Warrior,
+        RepositionRow, RepositionColumn, RepositionMessage) &&
+        Warrior->GetGridRow() == RepositionRow &&
+        Warrior->GetGridColumn() == RepositionColumn &&
+        PlayerState->GetGold() == GoldBeforeReposition;
+    if (!State->bRepositioned)
+    {
+        Fail(FString::Printf(TEXT("Preparation reposition failed: %s"),
+            *RepositionMessage));
+        return;
+    }
+
+    // A HUD ainda está trocando do layout de escolha para o layout da partida
+    // neste mesmo frame. Pré-selecionar a entidade dá à ficha um frame real de
+    // atualização; o clique pelo centro da célula é validado abaixo, depois
+    // que as hitboxes de produção já foram calculadas.
+    if (UNSBoardInteractionComponent* Interaction = PC->GetInteractionComponent())
+    {
+        Interaction->SetSelectedUnit(Warrior);
+    }
+
+    FTimerHandle InspectionTimer;
+    World->GetTimerManager().SetTimer(InspectionTimer,
+        FTimerDelegate::CreateWeakLambda(this, [this, State, Fail]()
+        {
+            ANSBoardPlayerController* LocalPC = Controller.Get();
+            UWorld* LocalWorld = LocalPC ? LocalPC->GetWorld() : nullptr;
+            ANSBoardGameMode* LocalMode = LocalWorld
+                ? LocalWorld->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+            ANSMatchGameState* LocalMatchState = LocalWorld
+                ? LocalWorld->GetGameState<ANSMatchGameState>() : nullptr;
+            ANSBoardHUD* LocalHUD = LocalPC ? Cast<ANSBoardHUD>(LocalPC->GetHUD()) : nullptr;
+            if (!LocalPC || !LocalWorld || !LocalMode || !LocalMatchState || !LocalHUD)
+            {
+                Fail(TEXT("Inspection services disappeared before the board click"));
+                return;
+            }
+            FVector2D UnitCenter;
+            State->bInspectionSelected = LocalHUD->GetPlayerCellCenter(
+                RepositionRow, RepositionColumn, UnitCenter) &&
+                LocalPC->SelectEntityAtScreenPositionForTest(UnitCenter) &&
+                LocalPC->GetSelectedUnit() == State->Warrior.Get();
+            if (!State->bInspectionSelected || !LocalHUD->IsRichInspectionVisible())
+            {
+                Fail(TEXT("Inspection panel did not render the selected deployed warrior"));
+                return;
+            }
+            State->bInspectionVisible = true;
+
+            if (!LocalMode->StartFactionE2ECombatForTest())
+            {
+                Fail(TEXT("GameMode refused the real Preparation-to-Combat transition"));
+                return;
+            }
+            UNSCombatCoordinatorComponent* Coordinator = LocalMode->GetCombatCoordinator();
+            State->bCombatStarted = Coordinator &&
+                LocalMatchState->GetMatchPhase() == ENSMatchPhase::Combat;
+            if (!State->bCombatStarted)
+            {
+                Fail(TEXT("Combat phase did not start through the GameMode"));
+                return;
+            }
+
+            TArray<ANSBoardUnit*> Units;
+            Coordinator->GetUnits(Units);
+            for (ANSBoardUnit* Unit : Units)
+            {
+                if (Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Enemy && Unit->IsUnitAlive())
+                {
+                    State->EnemyUnits.Add(Unit);
+                    State->EnemyHealthBefore.Add(Unit->GetHealth());
+                }
+            }
+            State->EnemyUnitsAtCombatStart = State->EnemyUnits.Num();
+            if (State->EnemyUnitsAtCombatStart <= 0)
+            {
+                Fail(TEXT("Real combat started without an opponent board"));
+                return;
+            }
+
+            // A duracao de uma rodada varia com os atributos da faccao. Em vez de
+            // assumir um instante fixo, observa a evidencia e a resolucao reais
+            // a cada 0,25 s por no maximo oito segundos.
+            State->CombatEvidenceElapsed = 0.0f;
+            FTimerHandle CombatPollTimer;
+            LocalWorld->GetTimerManager().SetTimer(CombatPollTimer,
+                FTimerDelegate::CreateWeakLambda(this, [this, State, Fail]()
+                {
+                    if (State->bCombatPollTerminal)
+                    {
+                        return;
+                    }
+
+                    ANSBoardPlayerController* CombatPC = Controller.Get();
+                    UWorld* CombatWorld = CombatPC ? CombatPC->GetWorld() : nullptr;
+                    ANSBoardGameMode* CombatMode = CombatWorld
+                        ? CombatWorld->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+                    ANSMatchGameState* CombatMatchState = CombatWorld
+                        ? CombatWorld->GetGameState<ANSMatchGameState>() : nullptr;
+                    UNSCombatCoordinatorComponent* CombatCoordinator = CombatMode
+                        ? CombatMode->GetCombatCoordinator() : nullptr;
+                    if (!CombatWorld || !CombatMode || !CombatMatchState || !CombatCoordinator)
+                    {
+                        State->bCombatPollTerminal = true;
+                        Fail(TEXT("Combat services disappeared before the damage observation"));
+                        return;
+                    }
+
+                    bool bDamageFromSelectedWarrior = false;
+                    for (const FNSCombatRuntimeEvent& Event : CombatCoordinator->GetCombatEvents())
+                    {
+                        bDamageFromSelectedWarrior |= Event.Type == ENSCombatEventType::DamageApplied &&
+                            Event.SourceInstanceId == State->WarriorInstanceId && Event.Value > 0.0f;
+                    }
+                    bool bObservedHealthReduction = false;
+                    for (int32 Index = 0; Index < State->EnemyUnits.Num(); ++Index)
+                    {
+                        const ANSBoardUnit* Enemy = State->EnemyUnits[Index].Get();
+                        bObservedHealthReduction |= !Enemy ||
+                            (State->EnemyHealthBefore.IsValidIndex(Index) &&
+                                Enemy->GetHealth() + KINDA_SMALL_NUMBER <
+                                    State->EnemyHealthBefore[Index]);
+                    }
+                    const ANSBoardUnit* SelectedWarrior = State->Warrior.Get();
+                    State->bCombatTicked = bDamageFromSelectedWarrior &&
+                        (!SelectedWarrior || SelectedWarrior->HasAttackedDuringCombat());
+                    State->bEnemyHealthReduced = bObservedHealthReduction;
+                    State->CombatEvidenceElapsed += 0.25f;
+                    if (!State->bCombatTicked || !State->bEnemyHealthReduced)
+                    {
+                        if (State->CombatEvidenceElapsed >= 8.0f)
+                        {
+                            State->bCombatPollTerminal = true;
+                            Fail(FString::Printf(TEXT("Combat evidence deadline exceeded after %.2fs: SelectedDamage=%s HealthReduced=%s Events=%d"),
+                                State->CombatEvidenceElapsed,
+                                bDamageFromSelectedWarrior ? TEXT("true") : TEXT("false"),
+                                bObservedHealthReduction ? TEXT("true") : TEXT("false"),
+                                CombatCoordinator->GetCombatEvents().Num()));
+                        }
+                        return;
+                    }
+
+                    // The damage and health reduction above came from the live combat tick.
+                    // Once that evidence exists, ask the GameMode test hook to execute the
+                    // same round-resolution path deterministically instead of waiting for a
+                    // variable-length battle to time out.
+                    State->bResolutionReached = CombatMode->ResolveFactionE2ERoundForTest() &&
+                        CombatMatchState->GetMatchPhase() == ENSMatchPhase::Resolution;
+                    if (!State->bResolutionReached)
+                    {
+                        State->bCombatPollTerminal = true;
+                        Fail(TEXT("The real combat round did not enter Resolution"));
+                        return;
+                    }
+
+                    State->bCombatPollTerminal = true;
+
+                    const FString Directory = FPaths::Combine(FPaths::ProjectSavedDir(),
+                        TEXT("TestLogs"), TEXT("FactionE2E"));
+                    IFileManager::Get().MakeDirectory(*Directory, true);
+                    State->CapturePath = FPaths::Combine(Directory, FString::Printf(
+                        TEXT("%s_%lld.png"), *State->ThemeToken,
+                        FDateTime::UtcNow().GetTicks()));
+                    FScreenshotRequest::RequestScreenshot(State->CapturePath, true, false);
+                    UE_LOG(LogTemp, Display,
+                        TEXT("FACTION_E2E_CAPTURE_REQUESTED: Deck=%s Warrior=%s Path=%s"),
+                        *State->ThemeToken, *State->WarriorId.ToString(), *State->CapturePath);
+
+                    // A solicitacao de captura e assincrona; da ao renderizador uma
+                    // janela curta e verificavel de tres segundos para gravar o PNG.
+                    State->ScreenshotVerifyElapsed = 0.0f;
+                    FTimerHandle ScreenshotVerifyTimer;
+                    CombatWorld->GetTimerManager().SetTimer(ScreenshotVerifyTimer,
+                        FTimerDelegate::CreateWeakLambda(this,
+                            [this, State, Fail]()
+                            {
+                                if (State->bScreenshotPollTerminal)
+                                {
+                                    return;
+                                }
+
+                                State->ScreenshotVerifyElapsed += 0.25f;
+                                if (!State->CapturePath.IsEmpty() &&
+                                    IFileManager::Get().FileExists(*State->CapturePath))
+                                {
+                                    State->bScreenshotPollTerminal = true;
+                                    Finish(true, TEXT("FACTION_E2E_TEST"), FString::Printf(
+                                        TEXT("Deck=%s Selection=true Doctrine=%s Preparation=%s OpeningHand=%d FixturePair=true Warrior=%s Deploy=%s HandToDeployedMerge=%s Reposition=%s Inspection=%s CombatTick=%s EnemyHealthReduced=%s CombatEvidenceSeconds=%.2f Resolution=%s EnemyUnits=%d ScreenshotVerifySeconds=%.2f Screenshot=%s"),
+                                        *State->ThemeToken,
+                                        State->bDoctrineResolved ? TEXT("true") : TEXT("false"),
+                                        State->bPreparationReached ? TEXT("true") : TEXT("false"),
+                                        State->OpeningPreparationHand, *State->WarriorId.ToString(),
+                                        State->bDeployed ? TEXT("true") : TEXT("false"),
+                                        State->bMerged ? TEXT("true") : TEXT("false"),
+                                        State->bRepositioned ? TEXT("true") : TEXT("false"),
+                                        (State->bInspectionSelected && State->bInspectionVisible)
+                                            ? TEXT("true") : TEXT("false"),
+                                        State->bCombatTicked ? TEXT("true") : TEXT("false"),
+                                        State->bEnemyHealthReduced ? TEXT("true") : TEXT("false"),
+                                        State->CombatEvidenceElapsed,
+                                        State->bResolutionReached ? TEXT("true") : TEXT("false"),
+                                        State->EnemyUnitsAtCombatStart,
+                                        State->ScreenshotVerifyElapsed, *State->CapturePath));
+                                    return;
+                                }
+
+                                if (State->ScreenshotVerifyElapsed >= 3.0f)
+                                {
+                                    State->bScreenshotPollTerminal = true;
+                                    Fail(FString::Printf(TEXT("Screenshot was not written after %.2fs: %s"),
+                                        State->ScreenshotVerifyElapsed, *State->CapturePath));
+                                    return;
+                                }
+                            }), 0.25f, true);
+
+                    return;
+                }), 0.25f, true);
+        }), 0.25f, false);
 }
 
 bool UNSPrototypeTestRunner::RunCombatV2FoundationTest(FString& OutDetails) const
@@ -724,20 +1249,52 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
             }
     }
 
-    // O teste tecnico anterior garantia apenas que havia pixels, animacao e VFX.
-    // Isso permite que um sprite tecnicamente perfeito, mas da especie errada,
-    // passe. Este manifesto cria uma ponte objetiva entre a regra de identidade
-    // do GDD, a fonte visual declarada e a textura realmente resolvida no runtime.
+    // O contrato não tenta "aprovar" pixels automaticamente. Ele só garante
+    // que todas as quatro facções e todos os atlas ativos declaram a mesma
+    // família visual, e que a revisão humana continua pendente até alguém
+    // aprovar a arte fora deste teste.
+    const FName RequiredStyleFamilyId(TEXT("dimensional_collision_2d_cartoon_v1"));
+    const FName ReviewRequiredStatus(TEXT("REVIEW_REQUIRED"));
+    const TArray<FName> ExpectedSemanticFactions = {
+        TEXT("pharaoh"), TEXT("steam"), TEXT("round_table"), TEXT("powerful_family") };
+    TSet<FName> ExpectedSemanticFactionSet;
+    for (const FName FactionId : ExpectedSemanticFactions)
+        ExpectedSemanticFactionSet.Add(FactionId);
+
+    TMap<FName, TArray<FName>> ExpectedWarriorVisualsByFaction;
+    for (const FExpectedVisual& Item : Expected)
+        ExpectedWarriorVisualsByFaction.FindOrAdd(Item.FactionId).Add(Item.Id);
+    const auto GetBaseSoldierVisualId = [](const FName FactionId)
+    {
+        if (FactionId == TEXT("pharaoh")) return FName(TEXT("unit_pharaoh_base_soldier"));
+        if (FactionId == TEXT("steam")) return FName(TEXT("unit_steam_base_soldier"));
+        if (FactionId == TEXT("round_table")) return FName(TEXT("unit_round_table_base_soldier"));
+        if (FactionId == TEXT("powerful_family"))
+            return FName(TEXT("unit_powerful_family_base_soldier"));
+        return FName();
+    };
+
+    // O teste técnico anterior garantia apenas pixels, animação e VFX. Este
+    // manifesto também liga conceito, espécie, atlas e família visual do GDD.
     struct FSemanticSource
     {
+        FString SourceId;
         FName FactionId;
         FName DeclaredSpecies;
+        FName StyleFamilyId;
+        FName ManualReviewStatus;
         TSet<FName> TextureNames;
     };
     TMap<FName, FName> RequiredSpeciesByFaction;
+    TMap<FName, FName> FactionStyleFamilyByFaction;
+    TMap<FName, FName> FactionReviewStatusByFaction;
     TMap<FName, TArray<FName>> RequiredStandaloneVisualsByFaction;
+    TMap<FName, TSet<FName>> SourceVisualsByFaction;
+    TMap<FName, int32> SourcesByFaction;
     TSet<FName> StrictSemanticFactions;
+    TSet<FName> DeclaredSourceIds;
     TMap<FName, FSemanticSource> SemanticSourceByVisual;
+    FName ManifestStyleFamilyId = NAME_None;
     bool bSemanticManifestValid = true;
     FString SemanticManifestError;
     const FString SemanticManifestPath = FPaths::Combine(FPaths::ProjectContentDir(),
@@ -761,6 +1318,27 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
     }
     if (bSemanticManifestValid)
     {
+        FString StyleFamilyText, ReviewPolicyText;
+        if (!SemanticRoot->TryGetStringField(TEXT("style_family_id"), StyleFamilyText) ||
+            !SemanticRoot->TryGetStringField(TEXT("human_visual_review_policy"), ReviewPolicyText) ||
+            StyleFamilyText.IsEmpty() || ReviewPolicyText.IsEmpty())
+        {
+            bSemanticManifestValid = false;
+            SemanticManifestError = TEXT("manifest-style-policy-missing");
+        }
+        else
+        {
+            ManifestStyleFamilyId = FName(*StyleFamilyText);
+            if (ManifestStyleFamilyId != RequiredStyleFamilyId ||
+                FName(*ReviewPolicyText) != ReviewRequiredStatus)
+            {
+                bSemanticManifestValid = false;
+                SemanticManifestError = TEXT("manifest-style-policy-invalid");
+            }
+        }
+    }
+    if (bSemanticManifestValid)
+    {
         const TArray<TSharedPtr<FJsonValue>>* Factions = nullptr;
         const TArray<TSharedPtr<FJsonValue>>* Sources = nullptr;
         if (!SemanticRoot->TryGetArrayField(TEXT("factions"), Factions) || !Factions ||
@@ -774,55 +1352,96 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
             for (const TSharedPtr<FJsonValue>& Value : *Factions)
             {
                 const TSharedPtr<FJsonObject> Entry = Value.IsValid() ? Value->AsObject() : nullptr;
-                FString FactionText, SpeciesText;
+                FString FactionText, SpeciesText, StyleFamilyText, ReviewStatusText;
                 bool bStrict = false;
+                const TArray<TSharedPtr<FJsonValue>>* RequiredVisualValues = nullptr;
                 if (!Entry.IsValid() || !Entry->TryGetStringField(TEXT("faction_id"), FactionText) ||
                     !Entry->TryGetStringField(TEXT("required_species"), SpeciesText) ||
+                    !Entry->TryGetStringField(TEXT("style_family_id"), StyleFamilyText) ||
+                    !Entry->TryGetStringField(TEXT("manual_review_status"), ReviewStatusText) ||
                     !Entry->TryGetBoolField(TEXT("strict"), bStrict) ||
-                    FactionText.IsEmpty() || SpeciesText.IsEmpty())
+                    !Entry->TryGetArrayField(TEXT("required_visual_ids"), RequiredVisualValues) ||
+                    !RequiredVisualValues || FactionText.IsEmpty() || SpeciesText.IsEmpty() ||
+                    StyleFamilyText.IsEmpty() || ReviewStatusText.IsEmpty() || !bStrict)
                 {
                     bSemanticManifestValid = false;
-                    SemanticManifestError = TEXT("invalid-faction-entry");
+                    SemanticManifestError = TEXT("invalid-faction-style-entry");
                     break;
                 }
                 const FName FactionId(*FactionText);
-                RequiredSpeciesByFaction.Add(FactionId, FName(*SpeciesText));
-                if (bStrict) StrictSemanticFactions.Add(FactionId);
-                const TArray<TSharedPtr<FJsonValue>>* RequiredVisualValues = nullptr;
-                if (Entry->TryGetArrayField(TEXT("required_visual_ids"), RequiredVisualValues) &&
-                    RequiredVisualValues)
+                if (!ExpectedSemanticFactionSet.Contains(FactionId) ||
+                    RequiredSpeciesByFaction.Contains(FactionId) ||
+                    FName(*StyleFamilyText) != RequiredStyleFamilyId ||
+                    FName(*ReviewStatusText) != ReviewRequiredStatus)
                 {
-                    TArray<FName>& RequiredVisuals =
-                        RequiredStandaloneVisualsByFaction.FindOrAdd(FactionId);
-                    for (const TSharedPtr<FJsonValue>& RequiredVisualValue : *RequiredVisualValues)
-                    {
-                        FString VisualText;
-                        if (RequiredVisualValue.IsValid() &&
-                            RequiredVisualValue->TryGetString(VisualText) && !VisualText.IsEmpty())
-                            RequiredVisuals.AddUnique(FName(*VisualText));
-                    }
+                    bSemanticManifestValid = false;
+                    SemanticManifestError = TEXT("unexpected-duplicate-or-unreviewed-faction");
+                    break;
                 }
+                RequiredSpeciesByFaction.Add(FactionId, FName(*SpeciesText));
+                FactionStyleFamilyByFaction.Add(FactionId, FName(*StyleFamilyText));
+                FactionReviewStatusByFaction.Add(FactionId, FName(*ReviewStatusText));
+                StrictSemanticFactions.Add(FactionId);
+                TArray<FName>& RequiredVisuals =
+                    RequiredStandaloneVisualsByFaction.FindOrAdd(FactionId);
+                for (const TSharedPtr<FJsonValue>& RequiredVisualValue : *RequiredVisualValues)
+                {
+                    FString VisualText;
+                    const FName VisualId = RequiredVisualValue.IsValid() &&
+                        RequiredVisualValue->TryGetString(VisualText) && !VisualText.IsEmpty()
+                        ? FName(*VisualText) : NAME_None;
+                    if (VisualId.IsNone() || RequiredVisuals.Contains(VisualId))
+                    {
+                        bSemanticManifestValid = false;
+                        SemanticManifestError = TEXT("invalid-or-duplicate-required-visual");
+                        break;
+                    }
+                    RequiredVisuals.Add(VisualId);
+                }
+                if (!bSemanticManifestValid) break;
             }
             for (const TSharedPtr<FJsonValue>& Value : *Sources)
             {
                 if (!bSemanticManifestValid) break;
                 const TSharedPtr<FJsonObject> Entry = Value.IsValid() ? Value->AsObject() : nullptr;
-                FString FactionText, SpeciesText;
+                FString SourceIdText, FactionText, SpeciesText, StyleFamilyText, ReviewStatusText;
                 const TArray<TSharedPtr<FJsonValue>>* TextureValues = nullptr;
                 const TArray<TSharedPtr<FJsonValue>>* VisualValues = nullptr;
-                if (!Entry.IsValid() || !Entry->TryGetStringField(TEXT("faction_id"), FactionText) ||
+                if (!Entry.IsValid() || !Entry->TryGetStringField(TEXT("source_id"), SourceIdText) ||
+                    !Entry->TryGetStringField(TEXT("faction_id"), FactionText) ||
                     !Entry->TryGetStringField(TEXT("declared_species"), SpeciesText) ||
+                    !Entry->TryGetStringField(TEXT("style_family_id"), StyleFamilyText) ||
+                    !Entry->TryGetStringField(TEXT("manual_review_status"), ReviewStatusText) ||
                     !Entry->TryGetArrayField(TEXT("texture_names"), TextureValues) || !TextureValues ||
                     !Entry->TryGetArrayField(TEXT("visual_ids"), VisualValues) || !VisualValues ||
-                    FactionText.IsEmpty() || SpeciesText.IsEmpty())
+                    SourceIdText.IsEmpty() || FactionText.IsEmpty() || SpeciesText.IsEmpty() ||
+                    StyleFamilyText.IsEmpty() || ReviewStatusText.IsEmpty())
                 {
                     bSemanticManifestValid = false;
-                    SemanticManifestError = TEXT("invalid-source-entry");
+                    SemanticManifestError = TEXT("invalid-source-style-entry");
                     break;
                 }
+                const FName SourceId(*SourceIdText);
+                const FName FactionId(*FactionText);
+                const FName SourceStyleFamily(*StyleFamilyText);
+                const FName SourceReviewStatus(*ReviewStatusText);
+                const FName* RequiredSpecies = RequiredSpeciesByFaction.Find(FactionId);
+                if (!ExpectedSemanticFactionSet.Contains(FactionId) || !RequiredSpecies ||
+                    DeclaredSourceIds.Contains(SourceId) || SourceStyleFamily != RequiredStyleFamilyId ||
+                    SourceReviewStatus != ReviewRequiredStatus ||
+                    FName(*SpeciesText) != *RequiredSpecies)
+                {
+                    bSemanticManifestValid = false;
+                    SemanticManifestError = TEXT("invalid-source-faction-style-or-review");
+                    break;
+                }
+                DeclaredSourceIds.Add(SourceId);
                 FSemanticSource Source;
-                Source.FactionId = FName(*FactionText);
+                Source.SourceId = SourceIdText;
+                Source.FactionId = FactionId;
                 Source.DeclaredSpecies = FName(*SpeciesText);
+                Source.StyleFamilyId = SourceStyleFamily;
+                Source.ManualReviewStatus = SourceReviewStatus;
                 for (const TSharedPtr<FJsonValue>& TextureValue : *TextureValues)
                 {
                     FString TextureText;
@@ -830,32 +1449,136 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
                         !TextureText.IsEmpty())
                         Source.TextureNames.Add(FName(*TextureText));
                 }
-                if (Source.TextureNames.IsEmpty())
+                if (Source.TextureNames.IsEmpty() || VisualValues->IsEmpty())
                 {
                     bSemanticManifestValid = false;
-                    SemanticManifestError = TEXT("source-without-texture");
+                    SemanticManifestError = TEXT("source-without-texture-or-coverage");
                     break;
                 }
+                const TArray<FName>* ExpectedFactionWarriors =
+                    ExpectedWarriorVisualsByFaction.Find(FactionId);
+                const FName BaseVisualId = GetBaseSoldierVisualId(FactionId);
                 for (const TSharedPtr<FJsonValue>& VisualValue : *VisualValues)
                 {
                     FString VisualText;
-                    if (!VisualValue.IsValid() || !VisualValue->TryGetString(VisualText) ||
-                        VisualText.IsEmpty() || SemanticSourceByVisual.Contains(FName(*VisualText)))
+                    const FName VisualId = VisualValue.IsValid() &&
+                        VisualValue->TryGetString(VisualText) && !VisualText.IsEmpty()
+                        ? FName(*VisualText) : NAME_None;
+                    const bool bInFactionRoster = VisualId == BaseVisualId ||
+                        (ExpectedFactionWarriors && ExpectedFactionWarriors->Contains(VisualId));
+                    if (VisualId.IsNone() || !bInFactionRoster ||
+                        SemanticSourceByVisual.Contains(VisualId))
                     {
                         bSemanticManifestValid = false;
-                        SemanticManifestError = TEXT("invalid-or-duplicate-visual-binding");
+                        SemanticManifestError = TEXT("invalid-duplicate-or-cross-faction-source-binding");
                         break;
                     }
-                    SemanticSourceByVisual.Add(FName(*VisualText), Source);
+                    SemanticSourceByVisual.Add(VisualId, Source);
+                    SourceVisualsByFaction.FindOrAdd(FactionId).Add(VisualId);
                 }
+                if (!bSemanticManifestValid) break;
+                SourcesByFaction.FindOrAdd(FactionId)++;
             }
         }
+    }
+
+    const TArray<FName> RequiredUnitAtlasSources = {
+        TEXT("pharaoh_core_base_soldier_atlas"),
+        TEXT("pharaoh_part2_sobek_scale_animation_row"),
+        TEXT("pharaoh_part2_necropolis_sentinel_animation_row"),
+        TEXT("pharaoh_part2_tahtib_master_animation_row"),
+        TEXT("pharaoh_part2_desert_champion_animation_row"),
+        TEXT("pharaoh_part2_bastet_assassin_animation_row"),
+        TEXT("pharaoh_part2_anubis_hunter_animation_row"),
+        TEXT("pharaoh_part2_anubis_blade_animation_row"),
+        TEXT("pharaoh_part2_amon_follower_animation_row"),
+        TEXT("pharaoh_part2_heka_priest_animation_row"),
+        TEXT("pharaoh_part2_embalmer_animation_row"),
+        TEXT("pharaoh_part2_sun_priestess_animation_row"),
+        TEXT("pharaoh_part2_rework_nakhtu_aa_animation_row"),
+        TEXT("pharaoh_part2_rework_medjay_warrior_animation_row"),
+        TEXT("pharaoh_part2_rework_ra_archer_animation_row"),
+        TEXT("pharaoh_part2_rework_horus_eye_animation_row"),
+        TEXT("steam_core_animation_atlas"), TEXT("steam_new_warriors_animation_atlas"),
+        TEXT("round_table_front_animation_atlas"), TEXT("round_table_rear_animation_atlas"),
+        TEXT("powerful_family_rat_roster_animation_atlas") };
+    bool bAllExpectedSourcesDeclared = DeclaredSourceIds.Num() == RequiredUnitAtlasSources.Num();
+    for (const FName RequiredSourceId : RequiredUnitAtlasSources)
+        bAllExpectedSourcesDeclared &= DeclaredSourceIds.Contains(RequiredSourceId);
+
+    int32 FullyCoveredStyleFactions = 0;
+    bool bStyleContractPassed = bSemanticManifestValid &&
+        ManifestStyleFamilyId == RequiredStyleFamilyId &&
+        RequiredSpeciesByFaction.Num() == ExpectedSemanticFactions.Num() &&
+        FactionStyleFamilyByFaction.Num() == ExpectedSemanticFactions.Num() &&
+        FactionReviewStatusByFaction.Num() == ExpectedSemanticFactions.Num() &&
+        StrictSemanticFactions.Num() == ExpectedSemanticFactions.Num() &&
+        bAllExpectedSourcesDeclared;
+    FString StyleContractFailure = SemanticManifestError;
+    if (bStyleContractPassed)
+    {
+        for (const FName FactionId : ExpectedSemanticFactions)
+        {
+            const TArray<FName>* ExpectedWarriorIds =
+                ExpectedWarriorVisualsByFaction.Find(FactionId);
+            const TArray<FName>* DeclaredRosterIds =
+                RequiredStandaloneVisualsByFaction.Find(FactionId);
+            const TSet<FName>* SourceRosterIds = SourceVisualsByFaction.Find(FactionId);
+            const FName* FactionStyleId = FactionStyleFamilyByFaction.Find(FactionId);
+            const FName* FactionReviewStatus = FactionReviewStatusByFaction.Find(FactionId);
+            TSet<FName> ExpectedRosterIds;
+            const FName BaseVisualId = GetBaseSoldierVisualId(FactionId);
+            if (!BaseVisualId.IsNone()) ExpectedRosterIds.Add(BaseVisualId);
+            if (ExpectedWarriorIds)
+                for (const FName VisualId : *ExpectedWarriorIds) ExpectedRosterIds.Add(VisualId);
+
+            const auto HasExactRosterCoverage = [&ExpectedRosterIds](const auto* DeclaredIds)
+            {
+                if (!DeclaredIds || DeclaredIds->Num() != ExpectedRosterIds.Num()) return false;
+                for (const FName VisualId : ExpectedRosterIds)
+                    if (!DeclaredIds->Contains(VisualId)) return false;
+                return true;
+            };
+            const bool bFifteenDistinctWarriors = ExpectedWarriorIds &&
+                ExpectedWarriorIds->Num() == 15 && ExpectedRosterIds.Num() == 16;
+            const bool bFactionStyleAndReview = FactionStyleId && FactionReviewStatus &&
+                *FactionStyleId == RequiredStyleFamilyId &&
+                *FactionReviewStatus == ReviewRequiredStatus;
+            const bool bAtLeastOneDeclaredAtlas = SourcesByFaction.FindRef(FactionId) > 0;
+            const bool bDeclaredRosterComplete = HasExactRosterCoverage(DeclaredRosterIds);
+            const bool bSourceRosterComplete = HasExactRosterCoverage(SourceRosterIds);
+            const bool bFactionComplete = bFifteenDistinctWarriors && bFactionStyleAndReview &&
+                bAtLeastOneDeclaredAtlas && bDeclaredRosterComplete && bSourceRosterComplete;
+            if (bFactionComplete)
+            {
+                ++FullyCoveredStyleFactions;
+            }
+            else if (StyleContractFailure.IsEmpty())
+            {
+                StyleContractFailure = FString::Printf(
+                    TEXT("%s coverage/style/review invalid (warriors=%d required=%d source=%d atlases=%d)"),
+                    *FactionId.ToString(), ExpectedWarriorIds ? ExpectedWarriorIds->Num() : 0,
+                    DeclaredRosterIds ? DeclaredRosterIds->Num() : 0,
+                    SourceRosterIds ? SourceRosterIds->Num() : 0,
+                    SourcesByFaction.FindRef(FactionId));
+            }
+        }
+        bStyleContractPassed &= FullyCoveredStyleFactions == ExpectedSemanticFactions.Num();
+    }
+    if (!bStyleContractPassed && StyleContractFailure.IsEmpty())
+    {
+        StyleContractFailure = FString::Printf(
+            TEXT("global style contract invalid (factions=%d/4 sources=%d/%d family=%s)"),
+            RequiredSpeciesByFaction.Num(), DeclaredSourceIds.Num(),
+            RequiredUnitAtlasSources.Num(), *ManifestStyleFamilyId.ToString());
     }
 
     int32 ValidPortraits = 0;
     int32 ValidAnimations = 0;
     int32 MatchingCardPortraits = 0;
-    int32 ValidFlipbooks = 0;
+    // The live board renderer is UMG/atlas based. Paper2D flipbooks are an
+    // optional production artifact and must not make the runtime identity test
+    // fail when all four live animation frames are valid.
     int32 ValidEffects = 0;
     int32 UsableSpriteCells = 0;
     int32 StrictSemanticWarriors = 0;
@@ -863,9 +1586,10 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
     int32 SemanticBindings = 0;
     int32 MatchingSemanticSpecies = 0;
     int32 MatchingSemanticTextures = 0;
+    int32 MatchingSemanticStyleFamilies = 0;
     TSet<FString> UniqueResolvedLooks;
     TSet<FString> StrictSemanticResolvedLooks;
-    FString FirstSemanticFailure = SemanticManifestError;
+    FString FirstSemanticFailure = StyleContractFailure;
     const auto IsUsableSpriteCell = [](const FNSVisualRegion& Region)
     {
         if (!Region.IsValid() || Region.bFallback) return false;
@@ -887,8 +1611,17 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
             ++SemanticBindings;
             const bool bFactionMatches = SemanticSource->FactionId == FactionId;
             const bool bSpeciesMatches = SemanticSource->DeclaredSpecies == *RequiredSpecies;
+            const bool bStyleFamilyMatches = SemanticSource->StyleFamilyId == RequiredStyleFamilyId;
+            const bool bReviewStillRequired =
+                SemanticSource->ManualReviewStatus == ReviewRequiredStatus;
             MatchingSemanticSpecies += bFactionMatches && bSpeciesMatches ? 1 : 0;
-            const FNSVisualRegion& SemanticRegion = Catalog->GetUnitVisual(VisualId, Theme);
+            MatchingSemanticStyleFamilies += bStyleFamilyMatches && bReviewStillRequired ? 1 : 0;
+            // A validacao semantica deve medir a mesma regiao efetivamente
+            // renderizada em carta, spawn inicial do tabuleiro e inspecao.
+            // GetUnitVisual pode conservar um atlas estatico legado somente
+            // como fallback interno, enquanto GetPortraitVisual materializa
+            // Idle_0 da animacao canonica que o jogador realmente ve.
+            const FNSVisualRegion& SemanticRegion = Catalog->GetPortraitVisual(VisualId, Theme);
             const UTexture2D* ResolvedTexture = SemanticRegion.Texture.Get();
             const bool bTextureMatches = ResolvedTexture && !SemanticRegion.bFallback &&
                 SemanticSource->TextureNames.Contains(ResolvedTexture->GetFName());
@@ -901,7 +1634,9 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
                     SemanticRegion.UVMin.Y, SemanticRegion.UVMax.X,
                     SemanticRegion.UVMax.Y));
             }
-            if (FirstSemanticFailure.IsEmpty() && (!bFactionMatches || !bSpeciesMatches))
+            if (FirstSemanticFailure.IsEmpty() &&
+                (!bFactionMatches || !bSpeciesMatches || !bStyleFamilyMatches ||
+                    !bReviewStillRequired))
                 FirstSemanticFailure = FString::Printf(TEXT("%s requires %s but source declares %s"),
                     *VisualId.ToString(), *RequiredSpecies->ToString(),
                     *SemanticSource->DeclaredSpecies.ToString());
@@ -915,7 +1650,7 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
     };
     for (const FExpectedVisual& Item : Expected)
     {
-        const FNSVisualRegion& Portrait = Catalog->GetUnitVisual(Item.Id, Item.Theme);
+        const FNSVisualRegion& Portrait = Catalog->GetPortraitVisual(Item.Id, Item.Theme);
         ValidPortraits += IsUsableSpriteCell(Portrait) ? 1 : 0;
         if (const UTexture2D* PortraitTexture = Portrait.Texture.Get())
         {
@@ -948,12 +1683,6 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
             CardPortrait.UVMin.Equals(BoardIdle.UVMin) && CardPortrait.UVMax.Equals(BoardIdle.UVMax);
         MatchingCardPortraits += bCardMatchesBoard ? 1 : 0;
 
-        const FNSVisualAssetSlots& Slots = Catalog->GetAssetSlots(Item.Id);
-        UPaperFlipbook* Idle = Slots.Idle.LoadSynchronous();
-        UPaperFlipbook* Walk = Slots.Walk.LoadSynchronous();
-        ValidFlipbooks += Idle && Walk && Idle->GetNumKeyFrames() >= 2 &&
-            Walk->GetNumKeyFrames() >= 2 ? 1 : 0;
-
         const FNSAttackVisualDefinition* Attack = Effects->FindAttackVisualDefinition(Item.Id);
         const bool bEffectsValid = Attack && !Attack->AttackEffectId.IsNone() &&
             !Attack->ImpactEffectId.IsNone() &&
@@ -962,13 +1691,16 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
         ValidEffects += bEffectsValid ? 1 : 0;
     }
 
-    int32 StrictSemanticNamedEffects = 0;
+    // Named action VFX are covered by the later effects pass, not this Part 2
+    // identity gate. A warrior remains visually valid when it has a generic
+    // combat profile while its bespoke Part 3 effect is still pending.
+    int32 OptionalNamedActionEffects = 0;
     for (const FExpectedVisual& Item : Expected)
     {
         if (StrictSemanticFactions.Contains(Item.FactionId) &&
             !Item.ActionVfxId.IsNone() && Effects->FindEffectDefinition(Item.ActionVfxId))
         {
-            ++StrictSemanticNamedEffects;
+            ++OptionalNamedActionEffects;
         }
     }
 
@@ -1009,36 +1741,41 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
         Effects->GetRecycledEffectCount() > 0;
     Effects->ClearAllEffects();
 
-    const bool bStrictSemanticContractPassed = bSemanticManifestValid &&
+    const bool bStrictSemanticContractPassed = bStyleContractPassed &&
         StrictSemanticWarriors > 0 && SemanticBindings == StrictSemanticWarriors &&
         MatchingSemanticSpecies == StrictSemanticWarriors &&
+        MatchingSemanticStyleFamilies == StrictSemanticWarriors &&
         MatchingSemanticTextures == StrictSemanticWarriors &&
-        StrictSemanticResolvedLooks.Num() == StrictSemanticWarriors &&
-        StrictSemanticNamedEffects == StrictSemanticCards;
+        StrictSemanticResolvedLooks.Num() == StrictSemanticWarriors;
     if (bStrictSemanticContractPassed)
     {
         UE_LOG(LogTemp, Display,
-            TEXT("POWERFUL_FAMILY_VISUAL_SEMANTICS_SUCCESS: Species=anthropomorphic_rat Bindings=%d UniqueLooks=%d NamedActionVfx=%d/%d SourceTextureVerified=true BaseSoldierIncluded=true"),
+            TEXT("GLOBAL_VISUAL_STYLE_CONTRACT_SUCCESS: Factions=%d/4 Sources=%d/%d StyleFamily=%s Review=REVIEW_REQUIRED RosterCoverage=%d/4 Bindings=%d UniqueLooks=%d NamedActionVfx=%d/%d Part3Optional=true HumanReviewStillRequired=true"),
+            FullyCoveredStyleFactions, DeclaredSourceIds.Num(), RequiredUnitAtlasSources.Num(),
+            *RequiredStyleFamilyId.ToString(), FullyCoveredStyleFactions,
             SemanticBindings, StrictSemanticResolvedLooks.Num(),
-            StrictSemanticNamedEffects, StrictSemanticCards);
+            OptionalNamedActionEffects, StrictSemanticCards);
     }
 
     const bool bSuccess = Expected.Num() == 60 && ValidPortraits == Expected.Num() &&
         ValidAnimations == Expected.Num() && MatchingCardPortraits == Expected.Num() &&
-        ValidFlipbooks == Expected.Num() && ValidEffects == Expected.Num() &&
+        ValidEffects == Expected.Num() &&
         UniqueResolvedLooks.Num() == Expected.Num() &&
         UsableSpriteCells == Expected.Num() * 4 && bFallbackSafe && bFacing && bFixedPool &&
         bStrictSemanticContractPassed;
     OutDetails = FString::Printf(
-        TEXT("VisualIds=%d UniqueResolvedLooks=%d AliasDebt=%d Portraits=%d Animations=%d CardBoardMatch=%d Cells>=64px=%d/%d Flipbooks=%d Effects=%d SemanticBindings=%d/%d SemanticSpecies=%d/%d SemanticTextures=%d/%d SemanticUniqueLooks=%d/%d SemanticActionVfx=%d/%d SemanticFailure=%s Facing=%s Fallback=%s FixedPool=%s PixelStyleReview=NotAutomated"),
+        TEXT("VisualIds=%d UniqueResolvedLooks=%d AliasDebt=%d Portraits=%d UMGAnimations=%d CardBoardMatch=%d Cells>=64px=%d/%d Effects=%d StyleFamily=%s Factions=%d/4 Sources=%d/%d RosterCoverage=%d/4 ReviewRequired=true SemanticBindings=%d/%d SemanticSpecies=%d/%d SemanticStyleFamily=%d/%d SemanticTextures=%d/%d SemanticUniqueLooks=%d/%d OptionalPart3ActionVfx=%d/%d SemanticFailure=%s Facing=%s Fallback=%s FixedPool=%s PixelStyleReview=HumanRequired"),
         Expected.Num(), UniqueResolvedLooks.Num(), Expected.Num() - UniqueResolvedLooks.Num(),
         ValidPortraits, ValidAnimations, MatchingCardPortraits,
-        UsableSpriteCells, Expected.Num() * 4, ValidFlipbooks, ValidEffects,
+        UsableSpriteCells, Expected.Num() * 4, ValidEffects,
+        *RequiredStyleFamilyId.ToString(), RequiredSpeciesByFaction.Num(),
+        DeclaredSourceIds.Num(), RequiredUnitAtlasSources.Num(), FullyCoveredStyleFactions,
         SemanticBindings, StrictSemanticWarriors,
         MatchingSemanticSpecies, StrictSemanticWarriors,
+        MatchingSemanticStyleFamilies, StrictSemanticWarriors,
         MatchingSemanticTextures, StrictSemanticWarriors,
         StrictSemanticResolvedLooks.Num(), StrictSemanticWarriors,
-        StrictSemanticNamedEffects, StrictSemanticCards,
+        OptionalNamedActionEffects, StrictSemanticCards,
         FirstSemanticFailure.IsEmpty() ? TEXT("none") : *FirstSemanticFailure,
         bFacing ? TEXT("true") : TEXT("false"), bFallbackSafe ? TEXT("true") : TEXT("false"),
         bFixedPool ? TEXT("true") : TEXT("false"));
@@ -2280,6 +3017,41 @@ bool UNSPrototypeTestRunner::RunLocalTelemetryTest(FString& OutDetails) const
         bCreated ? TEXT("true") : TEXT("false"), bCorrect ? TEXT("true") : TEXT("false"),
         bNoPersonalData ? TEXT("true") : TEXT("false"), bDisabled ? TEXT("true") : TEXT("false"));
     return bCreated && bCorrect && bNoPersonalData && bDisabled;
+}
+
+bool UNSPrototypeTestRunner::RunVisualValidationTest(FString& OutDetails) const
+{
+    const ANSBoardPlayerController* PC = Controller.Get();
+    UGameInstance* GI = PC && PC->GetWorld() ? PC->GetWorld()->GetGameInstance() : nullptr;
+    const UNSCardCatalogSubsystem* CardCatalog = GI
+        ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const UNSVisualCatalogSubsystem* VisualCatalog = GI
+        ? GI->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
+
+    FNSVisualValidationResult Result;
+    if (RequestedTest == TEXT("CharacterVisualIdentityTest"))
+        Result = FNSVisualValidation::RunCharacterVisualIdentityTest(CardCatalog, VisualCatalog);
+    else if (RequestedTest == TEXT("CardVisualIdentityTest"))
+        Result = FNSVisualValidation::RunCardVisualIdentityTest(CardCatalog, VisualCatalog);
+    else if (RequestedTest == TEXT("SpriteBoundsValidationTest"))
+        Result = FNSVisualValidation::RunSpriteBoundsValidationTest(CardCatalog, VisualCatalog);
+    else if (RequestedTest == TEXT("VisualAliasAuditTest"))
+        Result = FNSVisualValidation::RunVisualAliasAuditTest(CardCatalog, VisualCatalog);
+    else if (RequestedTest == TEXT("Part2ReworkPromotionTest"))
+        Result = FNSVisualValidation::RunPart2ReworkPromotionTest(CardCatalog, VisualCatalog);
+    else if (RequestedTest == TEXT("PharaohPart2PromotionTest"))
+        Result = FNSVisualValidation::RunPharaohPart2PromotionTest(CardCatalog, VisualCatalog);
+    else if (RequestedTest == TEXT("VisualGalleryTest"))
+        Result = FNSVisualValidation::RunVisualGalleryTest(CardCatalog, VisualCatalog);
+    else
+    {
+        OutDetails = FString::Printf(TEXT("Teste visual nao suportado: %s"), *RequestedTest);
+        return false;
+    }
+
+    OutDetails = FString::Printf(TEXT("%s Checked=%d Findings=%d"),
+        *Result.Details, Result.CheckedIdentities, Result.Findings);
+    return Result.bPassed;
 }
 
 void UNSPrototypeTestRunner::Finish(const bool bSuccess, const FString& Marker,

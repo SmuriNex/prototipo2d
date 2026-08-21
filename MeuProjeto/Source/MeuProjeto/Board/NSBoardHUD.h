@@ -27,6 +27,7 @@ public:
     bool HitTestBase(const FVector2D& ScreenPosition) const;
     bool GetBaseCenter(FVector2D& OutCenter) const;
     bool HitTestStandingRow(const FVector2D& ScreenPosition, int32& OutPlayerIndex) const;
+    bool HitTestRichInspection(const FVector2D& ScreenPosition) const;
     bool AreDeckOptionsReady() const { return bDeckOptionsReady; }
     bool IsMatchHudFactionPanelRemoved() const;
     bool IsRichInspectionVisible() const;
@@ -57,7 +58,9 @@ private:
     TMap<ENSDeckTheme, FBox2D> DeckOptionHitBoxes;
     bool bDeckOptionsReady = false;
     FBox2D BaseHitBox;
+    FBox2D InspectionHitBox;
     TArray<FBox2D> StandingHitBoxes;
+    TArray<int32> StandingPlayerIndices;
 
     UPROPERTY(Transient)
     TObjectPtr<UNSBoardHUDWidget> VerticalSliceWidget;

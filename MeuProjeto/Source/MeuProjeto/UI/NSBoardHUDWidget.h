@@ -20,6 +20,12 @@ class UNSUnitVisualWidget;
 class ANSBoardUnit;
 class UNSEntityInspectionPanel;
 class UNSSynergyPanelWidget;
+class UNSDoctrineRouletteWidget;
+class UNSWarCouncilWidget;
+class UNSCombatResultWidget;
+class UNSMatchTopBarWidget;
+class UNSStandingsWidget;
+class UNSBaseInfoWidget;
 
 UCLASS()
 class MEUPROJETO_API UNSBoardHUDWidget : public UUserWidget
@@ -40,6 +46,7 @@ public:
 
 protected:
     virtual void NativeOnInitialized() override;
+    virtual void NativeConstruct() override;
 
 private:
     void BuildGameLayer();
@@ -62,7 +69,11 @@ private:
         ANSBoardPlayerController* Controller);
     void RefreshStrategicOverlay(const FNSBoardScreenLayout& Layout,
         ANSBoardPlayerController* Controller, const ANSMatchGameState* MatchState);
+    void RefreshExtractedStrategyWidgets(const FNSBoardScreenLayout& Layout,
+        ANSBoardPlayerController* Controller, const ANSMatchGameState* MatchState);
     void HandleStrategicChoice(int32 Index);
+    UFUNCTION() void HandleDoctrineConfirmed(FName DoctrineId);
+    UFUNCTION() void HandleCouncilRewardConfirmed(int32 OptionIndex);
     UFUNCTION() void OnStrategicChoice0();
     UFUNCTION() void OnStrategicChoice1();
     UFUNCTION() void OnStrategicChoice2();
@@ -103,6 +114,14 @@ private:
     UPROPERTY(Transient) TObjectPtr<UTextBlock> DeckPileText;
     UPROPERTY(Transient) TObjectPtr<UNSSynergyPanelWidget> SynergyPanel;
     UPROPERTY(Transient) TObjectPtr<UNSEntityInspectionPanel> InspectionPanel;
+    // Componentes de apresentacao extraidos: recebem apenas snapshots e
+    // devolvem intents. Nenhum deles possui autoridade de regra/RNG.
+    UPROPERTY(Transient) TObjectPtr<UNSMatchTopBarWidget> MatchTopBarWidget;
+    UPROPERTY(Transient) TObjectPtr<UNSStandingsWidget> StandingsWidget;
+    UPROPERTY(Transient) TObjectPtr<UNSBaseInfoWidget> BaseInfoWidget;
+    UPROPERTY(Transient) TObjectPtr<UNSDoctrineRouletteWidget> DoctrineRouletteWidget;
+    UPROPERTY(Transient) TObjectPtr<UNSWarCouncilWidget> WarCouncilWidget;
+    UPROPERTY(Transient) TObjectPtr<UNSCombatResultWidget> CombatResultWidget;
     UPROPERTY(Transient) TObjectPtr<UBorder> BasePanel;
     UPROPERTY(Transient) TObjectPtr<UImage> BaseImage;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> BaseText;
@@ -145,6 +164,8 @@ private:
     float CurrentViewportScale = 1.0f;
     TWeakObjectPtr<ANSBoardPlayerController> CurrentController;
     int32 DisplayedCombatSummaryRound = INDEX_NONE;
+    FName LoggedDoctrineCategoryId = NAME_None;
+    int32 LoggedCouncilIndex = INDEX_NONE;
     bool bCombatSummaryExpanded = false;
     // Escolha local temporaria: a diretiva so e enviada ao GameMode depois
     // que um alvo valido for clicado. A fonte de verdade continua sendo o
@@ -152,4 +173,7 @@ private:
     FName PendingCouncilDirectiveId = NAME_None;
     TArray<FGuid> PendingCouncilTargets;
     FString CouncilStatusMessage;
+    // Mantido somente como rota de compatibilidade para os widgets estrategicos
+    // de versoes anteriores; a apresentacao ativa fica nos widgets extraidos.
+    bool bUseLegacyStrategicPresentation = false;
 };

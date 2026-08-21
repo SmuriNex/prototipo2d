@@ -1,0 +1,70 @@
+# Matriz Card ↔ Board ↔ Inspection
+
+Esta matriz é estática: confirma que os três consumidores consultam a mesma região Idle_0 do catálogo. A prova de pixels no Unreal continua obrigatória na etapa de runtime.
+
+| UnitId | Fação | Card | Board | Spawn | Inspection | Alias target | Status |
+|---|---|---|---|---|---|---|---|
+| `pharaoh_nakhtu_aa` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `pharaoh_sobek_scale` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `pharaoh_necropolis_sentinel` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `pharaoh_medjay_warrior` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `pharaoh_tahtib_master` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `pharaoh_desert_champion` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `pharaoh_bastet_assassin` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `pharaoh_anubis_hunter` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `pharaoh_anubis_blade` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `pharaoh_amon_follower` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `pharaoh_heka_priest` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `pharaoh_embalmer` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `pharaoh_ra_archer` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `pharaoh_horus_eye` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `pharaoh_sun_priestess` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_don` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_bodyguard` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_giant` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_caporegime` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_executor` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_alley_brawler` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_infiltrator` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_shadow_rat` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_professional_killer` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_medic` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_loan_shark` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_consigliere` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_gunslinger` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_shotgunner` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `powerful_family_dock_gunner` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |
+| `round_table_guardian` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `round_table_iron_knight` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `round_table_grail_knight` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `round_table_sir_gawain` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `round_table_sir_lancelot` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `round_table_sir_percival` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `round_table_black_knight` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `round_table_avalon_hunter` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `round_table_mist_blade` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `round_table_grail_bearer` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `round_table_avalon_priestess` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `round_table_merlin` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `round_table_camelot_archer` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `round_table_royal_archer` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `round_table_avalon_mage` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `steam_armored_guard` | Steam | OK | OK | OK | OK | `—` | OK |
+| `steam_bastion_automaton` | Steam | OK | OK | OK | OK | `—` | OK |
+| `steam_coal_colossus` | Steam | OK | OK | OK | OK | `—` | OK |
+| `steam_boiler_worker` | Steam | OK | OK | OK | OK | `—` | OK |
+| `steam_pneumatic_hammer` | Steam | OK | OK | OK | OK | `—` | OK |
+| `steam_gear_duelist` | Steam | OK | OK | OK | OK | `—` | OK |
+| `steam_soot_saboteur` | Steam | OK | OK | OK | OK | `—` | OK |
+| `steam_pneumatic_agent` | Steam | OK | OK | OK | OK | `—` | OK |
+| `steam_coil_hunter` | Steam | OK | OK | OK | OK | `—` | OK |
+| `steam_tesla_engineer` | Steam | OK | OK | OK | OK | `—` | OK |
+| `steam_field_medic` | Steam | OK | OK | OK | OK | `—` | OK |
+| `steam_field_mechanic` | Steam | OK | OK | OK | OK | `—` | OK |
+| `steam_pressure_rifleman` | Steam | OK | OK | OK | OK | `—` | OK |
+| `steam_rail_gunner` | Steam | OK | OK | OK | OK | `—` | OK |
+| `steam_tesla_conductor` | Steam | OK | OK | OK | OK | `—` | OK |
+| `unit_base_soldier_pharaoh` | Pharaoh | OK | OK | OK | OK | `—` | OK |
+| `unit_base_soldier_steam` | Steam | OK | OK | OK | OK | `—` | OK |
+| `unit_round_table_base_soldier` | RoundTable | OK | OK | OK | OK | `—` | OK |
+| `unit_powerful_family_base_soldier` | PowerfulFamily | OK | OK | OK | OK | `—` | OK |

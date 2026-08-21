@@ -95,6 +95,11 @@ public:
     bool BeginOpponentBoardTransitionForVisualTest(int32 OpponentPlayerIndex);
     void EndOpponentBoardTransitionForVisualTest();
     bool RunOpponentBoardTransitionInvariantTest(int32 OpponentPlayerIndex);
+    // Gancho estritamente protegido pelo comando -FactionE2ETest. Ele permite
+    // que a automação atravesse a mesma transição privada de combate que a
+    // partida usa, sem encurtar temporizadores ou alterar regras normais.
+    bool StartFactionE2ECombatForTest();
+    bool ResolveFactionE2ERoundForTest();
     // Adaptadores de compatibilidade para comandos de fixture já existentes.
     // O fluxo principal usa exclusivamente a nomenclatura neutra acima.
     bool BeginAttackBoardTransitionForVisualTest(int32 OpponentPlayerIndex)
@@ -272,6 +277,8 @@ private:
     bool bMainMenuPlayTransitionTest = false;
     bool bDataLoadTest = false;
     FString StrategicUITestMode;
+    float StrategicUITestCaptureDelay = 1.2f;
+    FString StrategicUITestCapturePath;
     bool bMatchStarted = false;
     bool bWarCouncilCompletionScheduled = false;
     bool bCombatSnapshotActive = false;

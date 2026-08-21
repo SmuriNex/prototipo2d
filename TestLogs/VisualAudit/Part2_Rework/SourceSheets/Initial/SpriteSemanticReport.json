@@ -1,0 +1,15 @@
+{
+  "phase": "Initial",
+  "summary": {
+    "unit_identities": 59,
+    "unit_frames": 236,
+    "warnings": 1
+  },
+  "findings": [
+    {
+      "kind": "physical_unit",
+      "visual_id": "pharaoh_anubis_blade",
+      "warning": "Idle0<->Idle1:continuidade-equipamento=0.79"
+    }
+  ]
+}

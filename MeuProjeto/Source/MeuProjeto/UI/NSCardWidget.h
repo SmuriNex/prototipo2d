@@ -41,7 +41,13 @@ private:
     UPROPERTY(Transient) TObjectPtr<UTextBlock> FallbackGlyph;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> NameText;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> TypeText;
+    // A evolução precisa ser lida antes mesmo de abrir os detalhes da carta.
+    // Estes elementos são geométricos para não introduzir uma segunda linguagem
+    // de ilustração no protótipo: selo + cinco pips para NV 1 até NV 5.
+    UPROPERTY(Transient) TObjectPtr<UBorder> LevelBadgeOuter;
+    UPROPERTY(Transient) TObjectPtr<UBorder> LevelBadgeFill;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> LevelText;
+    UPROPERTY(Transient) TArray<TObjectPtr<UBorder>> LevelPips;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> CostText;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> DescriptionText;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> MergeText;

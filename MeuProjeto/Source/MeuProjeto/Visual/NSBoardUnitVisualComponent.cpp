@@ -182,15 +182,23 @@ void UNSBoardUnitVisualComponent::RefreshDefinition()
     const UNSVisualCatalogSubsystem* Catalog =
         GetWorld()->GetGameInstance()->GetSubsystem<UNSVisualCatalogSubsystem>();
     if (!Catalog) return;
-    const FNSVisualRegion& Region = Catalog->GetUnitVisual(Unit->GetVisualId(),
+    // A carta, o fantasma e a inspecao nascem do retrato canÃ´nico, que por
+    // contrato Ã© a pose Idle_0 da identidade resolvida. O tabuleiro tambÃ©m
+    // precisa iniciar dessa mesma regiÃ£o: GetUnitVisual pode apontar para um
+    // atlas estÃ¡tico legado durante um frame antes da animaÃ§Ã£o assumir.
+    // Isso era visÃ­vel como uma troca de personagem no deploy.
+    const FNSVisualRegion& SpawnRegion = Catalog->GetPortraitVisual(Unit->GetVisualId(),
         ResolveTheme(), Unit->GetVariant());
     const FNSUnitAnimationSet& AnimationSet = Catalog->GetUnitAnimation(Unit->GetVisualId(),
         ResolveTheme(), Unit->GetVariant());
-    UnitWidget->Configure(Region, AnimationSet,
+    const FNSVisualPresentationProfile& Presentation = Catalog->GetPresentationProfile(
+        Unit->GetVisualId(), ResolveTheme(), Unit->GetVariant());
+    UnitWidget->Configure(SpawnRegion, AnimationSet,
         Unit->GetUnitTeam() == ENSBoardUnitTeam::Enemy,
         RoleToText(Unit->GetCombatRole()), Unit->GetUnitLevel(),
         Unit->GetUnitKind() == ENSBoardUnitKind::Soldier,
-        ResolveDeterministicPhaseOffset(static_cast<uint32>(Unit->GetUniqueID())));
+        ResolveDeterministicPhaseOffset(static_cast<uint32>(Unit->GetUniqueID())),
+        Presentation);
     if (LastLevel == INDEX_NONE)
     {
         bFacingRight = Unit->GetUnitTeam() == ENSBoardUnitTeam::Player;

@@ -18,12 +18,24 @@ public:
         int32 Variant = 1) const;
     const FNSUnitAnimationSet& GetUnitAnimation(FName VisualId, ENSDeckTheme Theme,
         int32 Variant = 1) const;
+    const FNSVisualRegion& GetPortraitVisual(FName VisualId, ENSDeckTheme Theme,
+        int32 Variant = 1) const;
     const FNSVisualRegion& GetCardVisual(FName VisualId, ENSCardType Type,
         ENSDeckTheme Theme, int32 Variant = 1) const;
     const FNSVisualRegion& GetBaseVisual(ENSDeckTheme Theme) const;
     UTexture2D* GetArenaTexture(ENSDeckTheme Theme) const;
     const FNSVisualRegion& GetFallbackVisual() const { return FallbackVisual; }
-    const FNSVisualAssetSlots& GetAssetSlots(FName VisualId) const;
+    const FNSVisualAssetSlots& GetAssetSlots(FName VisualId,
+        ENSDeckTheme Theme = ENSDeckTheme::LandsOfPharaoh, int32 Variant = 1) const;
+    const FNSVisualPresentationProfile& GetPresentationProfile(FName VisualId,
+        ENSDeckTheme Theme = ENSDeckTheme::LandsOfPharaoh, int32 Variant = 1) const;
+    FName GetCanonicalVisualId(FName VisualId, ENSDeckTheme Theme,
+        int32 Variant = 1) const;
+    const TMap<FName, FName>& GetRegisteredVisualAliases() const { return VisualAliases; }
+    const TMap<FName, FNSVisualPresentationProfile>& GetPresentationProfiles() const
+    {
+        return PresentationProfiles;
+    }
     bool HasPrimaryArt() const { return bPrimaryArtReady; }
 
 private:
@@ -38,6 +50,16 @@ private:
     void AddAnimatedUnit(FName Id, UTexture2D* Texture, int32 Row,
         const FLinearColor& Accent, int32 TotalRows = 6);
     void AddFlipbookSlots(FName Id, const TCHAR* FactionFolder);
+    void EnsureCanonicalPresentation(FName Id);
+    void RegisterVisualAlias(FName AliasId, FName CanonicalId,
+        ENSVisualIdentityMode Mode, bool bSharedAppearanceAllowed);
+    FName ResolveVisualId(FName VisualId, ENSDeckTheme Theme, int32 Variant,
+        const TCHAR* Consumer) const;
+    void RebuildPortraitCatalog();
+    FNSVisualRegion MakePortraitRegion(const FNSVisualRegion& Source,
+        const FNSVisualPresentationProfile& Profile) const;
+    void LogFallbackOnce(const TCHAR* Consumer, FName VisualId,
+        ENSDeckTheme Theme, int32 Variant) const;
     static FNSVisualRegion MakeRegion(UTexture2D* Texture, int32 Column, int32 Row,
         int32 Columns, int32 Rows, const FLinearColor& Accent, bool bFallback = false);
 
@@ -68,6 +90,12 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> PharaohNewWarriorAnimations;
 
+    // Linhas individuais StyleLocked do elenco Faraó Parte 2. Cada textura é
+    // mantida pelo catálogo durante toda a partida para que carta, fantasma,
+    // tabuleiro e inspeção recortem os mesmos quatro quadros RGBA.
+    UPROPERTY(Transient)
+    TMap<FName, TObjectPtr<UTexture2D>> PharaohPart2Animations;
+
     UPROPERTY(Transient)
     TObjectPtr<UTexture2D> SteamNewWarriorAnimations;
 
@@ -90,7 +118,16 @@ private:
     TMap<FName, FNSUnitAnimationSet> UnitAnimations;
 
     UPROPERTY(Transient)
+    TMap<FName, FNSVisualRegion> PortraitVisuals;
+
+    UPROPERTY(Transient)
     TMap<FName, FNSVisualAssetSlots> AssetSlots;
+
+    UPROPERTY(Transient)
+    TMap<FName, FName> VisualAliases;
+
+    UPROPERTY(Transient)
+    TMap<FName, FNSVisualPresentationProfile> PresentationProfiles;
 
     FNSVisualRegion FallbackVisual;
     FNSVisualRegion PharaohBaseVisual;
@@ -98,5 +135,8 @@ private:
     FNSVisualRegion RoundTableBaseVisual;
     FNSVisualRegion PowerfulFamilyBaseVisual;
     FNSUnitAnimationSet EmptyAnimation;
+    FNSVisualPresentationProfile FallbackPresentation;
+    mutable TSet<FName> LoggedAliasResolutions;
+    mutable TSet<FString> LoggedFallbacks;
     bool bPrimaryArtReady = false;
 };

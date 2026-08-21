@@ -13,6 +13,27 @@
 
 namespace NSCardVisual
 {
+    FLinearColor LevelAccent(const int32 Level)
+    {
+        // Paleta de progressão contida: ela usa os mesmos acentos saturados e
+        // contornos escuros do restante da interface cartoon 2D, sem simular
+        // materiais, brilho realista ou uma arte paralela para cada nível.
+        switch (FMath::Clamp(Level, 1, 5))
+        {
+        case 1: return FLinearColor(0.76f, 0.55f, 0.20f); // bronze
+        case 2: return FLinearColor(0.30f, 0.76f, 0.48f); // jade
+        case 3: return FLinearColor(0.25f, 0.65f, 0.94f); // safira
+        case 4: return FLinearColor(0.68f, 0.38f, 0.92f); // ametista
+        default: return FLinearColor(0.98f, 0.77f, 0.24f); // ouro / maximo
+        }
+    }
+
+    FLinearColor LevelFill(const FLinearColor& Accent)
+    {
+        return FLinearColor(Accent.R * 0.28f, Accent.G * 0.28f,
+            Accent.B * 0.28f, 0.98f);
+    }
+
     FString V2RoleLabel(const ENSWarriorRole Role)
     {
         switch (Role)
@@ -77,10 +98,28 @@ void UNSCardWidget::NativeOnInitialized()
     NameText->SetAutoWrapText(true);
     NameText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 12));
 
+    // Selo de nível: o contorno e os cinco pips permanecem legíveis mesmo quando
+    // a carta estiver pequena na mão. A composição não depende de uma imagem nova.
+    LevelBadgeOuter = NSCardVisual::Add<UBorder>(WidgetTree, RootCanvas, TEXT("LevelBadgeOuter"),
+        FVector2D(10.0f, 151.0f), FVector2D(66.0f, 21.0f), 3);
+    LevelBadgeOuter->SetPadding(FMargin(2.0f));
+    LevelBadgeFill = NSCardVisual::Add<UBorder>(WidgetTree, RootCanvas, TEXT("LevelBadgeFill"),
+        FVector2D(12.0f, 153.0f), FVector2D(62.0f, 17.0f), 4);
+    LevelBadgeFill->SetPadding(FMargin(0.0f));
     LevelText = NSCardVisual::Add<UTextBlock>(WidgetTree, RootCanvas, TEXT("Level"),
-        FVector2D(10.0f, 151.0f), FVector2D(72.0f, 22.0f), 3);
-    LevelText->SetColorAndOpacity(FSlateColor(FLinearColor(0.95f, 0.77f, 0.24f)));
+        FVector2D(12.0f, 153.0f), FVector2D(62.0f, 17.0f), 5);
+    LevelText->SetJustification(ETextJustify::Center);
+    LevelText->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.95f, 0.78f)));
     LevelText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
+    LevelPips.Reset(5);
+    for (int32 PipIndex = 0; PipIndex < 5; ++PipIndex)
+    {
+        UBorder* Pip = NSCardVisual::Add<UBorder>(WidgetTree, RootCanvas,
+            *FString::Printf(TEXT("LevelPip_%d"), PipIndex + 1),
+            FVector2D(10.0f + PipIndex * 13.0f, 174.0f), FVector2D(10.0f, 4.0f), 3);
+        Pip->SetPadding(FMargin(0.0f));
+        LevelPips.Add(Pip);
+    }
     CostText = NSCardVisual::Add<UTextBlock>(WidgetTree, RootCanvas, TEXT("Cost"),
         FVector2D(98.0f, 151.0f), FVector2D(72.0f, 22.0f), 3);
     CostText->SetJustification(ETextJustify::Right);
@@ -88,7 +127,7 @@ void UNSCardWidget::NativeOnInitialized()
     CostText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
 
     DescriptionText = NSCardVisual::Add<UTextBlock>(WidgetTree, RootCanvas, TEXT("Description"),
-        FVector2D(12.0f, 176.0f), FVector2D(156.0f, 62.0f), 3);
+        FVector2D(12.0f, 182.0f), FVector2D(156.0f, 56.0f), 3);
     DescriptionText->SetAutoWrapText(true);
     DescriptionText->SetColorAndOpacity(FSlateColor(FLinearColor(0.77f, 0.80f, 0.79f)));
     DescriptionText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 8));
@@ -150,13 +189,16 @@ void UNSCardWidget::Configure(const FNSCardInstance* Card, const FNSCardDefiniti
     if (TypeText) TypeText->SetText(FText::Format(
         NSLOCTEXT("NSVisual", "CardTypeRarity", "{0} - {1}"),
         TypeLabel(Definition->Type), RarityLabel(Definition->Rarity)));
-    if (LevelText) LevelText->SetText(FText::FromString(Specialization
-        ? FString::Printf(TEXT("NV%d - %s%s"), Card->Level,
-            *(!Specialization->ShortName.IsEmpty() ? Specialization->ShortName
-                : Specialization->DisplayName), Card->Level >= 5 ? TEXT(" MAX") : TEXT(""))
-        : FString::Printf(TEXT("NV%d%s"), Card->Level,
-            Card->Level >= 3 && Definition->Type == ENSCardType::Warrior
-                ? TEXT(" - ESCOLHA") : TEXT(""))));
+    const int32 VisualLevel = FMath::Clamp(Card->Level, 1, 5);
+    const FLinearColor LevelAccent = NSCardVisual::LevelAccent(VisualLevel);
+    if (LevelBadgeOuter) LevelBadgeOuter->SetBrushColor(LevelAccent);
+    if (LevelBadgeFill) LevelBadgeFill->SetBrushColor(NSCardVisual::LevelFill(LevelAccent));
+    for (int32 PipIndex = 0; PipIndex < LevelPips.Num(); ++PipIndex)
+        if (LevelPips[PipIndex])
+            LevelPips[PipIndex]->SetBrushColor(PipIndex < VisualLevel
+                ? LevelAccent : FLinearColor(0.12f, 0.15f, 0.16f, 1.0f));
+    if (LevelText) LevelText->SetText(FText::FromString(FString::Printf(TEXT("NV %d%s"),
+        VisualLevel, VisualLevel >= 5 ? TEXT(" MAX") : TEXT(""))));
     if (CostText) CostText->SetText(FText::Format(NSLOCTEXT("NSVisual", "CardCost", "{0} OURO"),
         FText::AsNumber(Definition->GoldCost)));
     if (DescriptionText)
@@ -176,7 +218,7 @@ void UNSCardWidget::Configure(const FNSCardInstance* Card, const FNSCardDefiniti
         }
         if (Specialization)
             Description = FString::Printf(TEXT("%s\nCAMINHO: %s%s\n%s"), *Description,
-                *Specialization->DisplayName, Card->Level >= 5 ? TEXT(" | PODER MAXIMO ATIVO") : TEXT(""),
+                *Specialization->DisplayName, VisualLevel >= 5 ? TEXT(" | PODER MAXIMO ATIVO") : TEXT(""),
                 *Specialization->Description);
         const FString Synergy = SynergyHint(Definition->Ability);
         if (!Synergy.IsEmpty()) Description += TEXT("\nSINERGIA: ") + Synergy;
@@ -193,6 +235,11 @@ void UNSCardWidget::Configure(const FNSCardInstance* Card, const FNSCardDefiniti
         if (Portrait && Region.Texture)
         {
             NSVisualBrush::ApplyRegion(Portrait, Region);
+            const FNSVisualPresentationProfile& Presentation =
+                VisualCatalog->GetPresentationProfile(Definition->VisualId,
+                    Theme, Definition->UnitVariant);
+            Portrait->SetRenderTransformPivot(Presentation.PortraitPivot);
+            Portrait->SetRenderScale(Presentation.PortraitScale);
             Portrait->SetColorAndOpacity(FLinearColor::White);
         }
         bUseFallbackGlyph = Region.bFallback;

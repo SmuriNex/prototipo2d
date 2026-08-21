@@ -11,6 +11,7 @@
 #include "Styling/SlateBrush.h"
 #include "Styling/CoreStyle.h"
 #include "Visual/NSVisualBrush.h"
+#include "Visual/NSVisualValidation.h"
 
 namespace NSUnitWidget
 {
@@ -49,6 +50,66 @@ void UNSUnitVisualWidget::NativeOnInitialized()
     CharacterImage = NSUnitWidget::AddToCanvas<UImage>(WidgetTree, RootCanvas, TEXT("Character"),
         FVector2D(5.0f, 8.0f), FVector2D(150.0f, 150.0f), 1);
 
+    // Selo de evolucao deliberadamente geometrico: ele deixa NV1..NV5 claros
+    // sem introduzir uma segunda familia de ilustracao, arma ou silhueta.
+    // A arte da unidade continua sendo a identidade canonica do catalogo.
+    EvolutionBadge = NSUnitWidget::AddToCanvas<UBorder>(WidgetTree, RootCanvas,
+        TEXT("EvolutionBadge"), FVector2D(7.0f, 20.0f), FVector2D(44.0f, 18.0f), 7);
+    EvolutionBadge->SetBrushColor(FLinearColor(0.035f, 0.055f, 0.075f, 0.90f));
+    EvolutionBadge->SetPadding(FMargin(1.0f));
+    EvolutionBadge->SetVisibility(ESlateVisibility::Collapsed);
+
+    EvolutionBadgeAccent = NSUnitWidget::AddToCanvas<UBorder>(WidgetTree, RootCanvas,
+        TEXT("EvolutionBadgeAccent"), FVector2D(7.0f, 36.0f), FVector2D(44.0f, 2.0f), 8);
+    EvolutionBadgeAccent->SetVisibility(ESlateVisibility::Collapsed);
+
+    EvolutionBadgeText = NSUnitWidget::AddToCanvas<UTextBlock>(WidgetTree, RootCanvas,
+        TEXT("EvolutionBadgeText"), FVector2D(7.0f, 20.0f), FVector2D(44.0f, 18.0f), 9);
+    EvolutionBadgeText->SetJustification(ETextJustify::Center);
+    EvolutionBadgeText->SetShadowOffset(FVector2D(1.0f, 1.0f));
+    EvolutionBadgeText->SetShadowColorAndOpacity(FLinearColor::Black);
+    EvolutionBadgeText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 8));
+    EvolutionBadgeText->SetVisibility(ESlateVisibility::Collapsed);
+
+#if !UE_BUILD_SHIPPING
+    if (FNSVisualValidation::IsBoundsDebugEnabled())
+    {
+        // O contorno usa exatamente o mesmo slot, transformacao e pivô do
+        // sprite. Assim o modo de depuracao revela recortes e pivos fora do
+        // esperado sem alterar a camada de jogo nem interceptar o mouse.
+        BoundsDebugOverlay = NSUnitWidget::AddToCanvas<UCanvasPanel>(WidgetTree, RootCanvas,
+            TEXT("VisualBoundsDebugOverlay"), FVector2D(5.0f, 8.0f), FVector2D(150.0f, 150.0f), 99);
+        BoundsDebugOverlay->SetVisibility(ESlateVisibility::HitTestInvisible);
+
+        const FLinearColor BoundsColor(0.12f, 1.0f, 0.86f, 0.92f);
+        const FLinearColor PivotColor(1.0f, 0.36f, 0.08f, 0.96f);
+        const auto AddDebugLine = [this, &BoundsColor](const FName Name,
+            const FVector2D Position, const FVector2D Size)
+        {
+            UBorder* Line = NSUnitWidget::AddToCanvas<UBorder>(WidgetTree,
+                BoundsDebugOverlay, Name, Position, Size, 0);
+            Line->SetBrushColor(BoundsColor);
+            Line->SetVisibility(ESlateVisibility::HitTestInvisible);
+            return Line;
+        };
+        AddDebugLine(TEXT("BoundsTop"), FVector2D::ZeroVector, FVector2D(150.0f, 1.5f));
+        AddDebugLine(TEXT("BoundsBottom"), FVector2D(0.0f, 148.5f), FVector2D(150.0f, 1.5f));
+        AddDebugLine(TEXT("BoundsLeft"), FVector2D::ZeroVector, FVector2D(1.5f, 150.0f));
+        AddDebugLine(TEXT("BoundsRight"), FVector2D(148.5f, 0.0f), FVector2D(1.5f, 150.0f));
+
+        BoundsDebugPivotHorizontal = NSUnitWidget::AddToCanvas<UBorder>(WidgetTree,
+            BoundsDebugOverlay, TEXT("BoundsPivotHorizontal"), FVector2D::ZeroVector,
+            FVector2D(11.0f, 1.5f), 1);
+        BoundsDebugPivotHorizontal->SetBrushColor(PivotColor);
+        BoundsDebugPivotHorizontal->SetVisibility(ESlateVisibility::HitTestInvisible);
+        BoundsDebugPivotVertical = NSUnitWidget::AddToCanvas<UBorder>(WidgetTree,
+            BoundsDebugOverlay, TEXT("BoundsPivotVertical"), FVector2D::ZeroVector,
+            FVector2D(1.5f, 11.0f), 1);
+        BoundsDebugPivotVertical->SetBrushColor(PivotColor);
+        BoundsDebugPivotVertical->SetVisibility(ESlateVisibility::HitTestInvisible);
+    }
+#endif
+
     HealthBar = NSUnitWidget::AddToCanvas<UProgressBar>(WidgetTree, RootCanvas, TEXT("Health"),
         FVector2D(20.0f, 2.0f), FVector2D(120.0f, 8.0f), 5);
     HealthBar->SetFillColorAndOpacity(FLinearColor(0.16f, 0.84f, 0.32f));
@@ -66,6 +127,10 @@ void UNSUnitVisualWidget::NativeOnInitialized()
     LevelRoleText->SetShadowOffset(FVector2D(1.0f, 1.0f));
     LevelRoleText->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.85f));
     LevelRoleText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 8));
+    // O selo EvolutionBadge e o rótulo legado exibiam o mesmo NVx. Mantemos o
+    // widget legado apenas por compatibilidade de árvore, mas ele nunca volta
+    // a desenhar: há uma única fonte visual de nível no tabuleiro.
+    LevelRoleText->SetVisibility(ESlateVisibility::Collapsed);
 
     StatusText = NSUnitWidget::AddToCanvas<UTextBlock>(WidgetTree, RootCanvas, TEXT("Status"),
         FVector2D(5.0f, 170.0f), FVector2D(150.0f, 18.0f), 5);
@@ -88,13 +153,39 @@ void UNSUnitVisualWidget::Configure(const FNSVisualRegion& Region,
     const FText& RoleLabel, const int32 Level, const bool bSoldier,
     const float PhaseOffset)
 {
+    // Os consumidores legados nao possuem um perfil individual, portanto
+    // usam os mesmos valores neutros de escala/pivo definidos no contrato.
+    const FNSVisualPresentationProfile DefaultPresentation;
+    Configure(Region, AnimationSet, bEnemy, RoleLabel, Level, bSoldier,
+        PhaseOffset, DefaultPresentation);
+}
+
+void UNSUnitVisualWidget::Configure(const FNSVisualRegion& Region,
+    const FNSUnitAnimationSet& AnimationSet, const bool bEnemy,
+    const FText& RoleLabel, const int32 Level, const bool bSoldier,
+    const float PhaseOffset, const FNSVisualPresentationProfile& Presentation)
+{
+    const int32 PreviousLevel = CurrentUnitLevel;
+    const int32 ClampedLevel = FMath::Clamp(Level, 1, 5);
+    const bool bPromoted = bHasConfiguredUnitLevel && ClampedLevel > PreviousLevel;
+    CurrentUnitLevel = ClampedLevel;
+    EvolutionScaleMultiplier = ResolveEvolutionScaleMultiplier(CurrentUnitLevel);
+    EvolutionPulseRemaining = bPromoted ? 0.82f : 0.0f;
+    bHasConfiguredUnitLevel = true;
     bIsEnemy = bEnemy;
     bIsSoldier = bSoldier;
     StaticRegion = Region;
     CurrentRegion = Region;
     Frames = AnimationSet;
+    PresentationProfile = Presentation;
     AnimationPhaseOffset = FMath::Frac(FMath::Abs(PhaseOffset));
     CurrentFrame = INDEX_NONE;
+    // O primeiro desenho precisa permanecer no retrato/Idle_0 configurado
+    // acima. Sem esta guarda, o offset determinÃ­stico pode selecionar Idle_1
+    // no primeiro Tick e mostrar uma pose (ou um atlas legado) diferente da
+    // carta antes de a animaÃ§Ã£o realmente comeÃ§ar.
+    bAwaitingInitialIdlePresentation = Frames.IdleFrames.IsValidIndex(0) &&
+        Frames.IdleFrames[0].IsValid();
     if (CharacterImage && Region.Texture)
     {
         NSVisualBrush::ApplyRegion(CharacterImage, Region);
@@ -107,16 +198,73 @@ void UNSUnitVisualWidget::Configure(const FNSVisualRegion& Region,
         TargetRing->SetBrushColor(FLinearColor(Region.Accent.R, Region.Accent.G,
             Region.Accent.B, 0.18f));
     }
-    if (LevelRoleText)
+    if (LevelRoleText) LevelRoleText->SetVisibility(ESlateVisibility::Collapsed);
+    RefreshEvolutionPresentation();
+    if (bPromoted)
     {
-        LevelRoleText->SetVisibility(bSoldier
-            ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
-        if (!bSoldier)
-        {
-            LevelRoleText->SetText(FText::Format(
-                NSLOCTEXT("NSVisual", "UnitLevelCompact", "NV{0}"),
-                FText::AsNumber(Level)));
-        }
+        ShowFloatingText(FText::Format(
+            NSLOCTEXT("NSVisual", "UnitEvolutionFloating", "EVOLUCAO NV{0}"),
+            FText::AsNumber(CurrentUnitLevel)),
+            ResolveEvolutionAccent(CurrentUnitLevel, bIsEnemy), true);
+    }
+    RefreshOverlayVisibility();
+    RefreshBoundsDebugOverlay(CharacterImage ? CharacterImage->GetRenderTransform()
+        : FWidgetTransform());
+}
+
+float UNSUnitVisualWidget::ResolveEvolutionScaleMultiplier(const int32 Level)
+{
+    // Crescimento propositalmente moderado: comunica promocao sem deformar o
+    // enquadramento, a anatomia ou o atlas aprovado da unidade.
+    static constexpr float LevelScales[] = { 1.00f, 1.065f, 1.13f, 1.195f, 1.26f };
+    return LevelScales[FMath::Clamp(Level, 1, 5) - 1];
+}
+
+FLinearColor UNSUnitVisualWidget::ResolveEvolutionAccent(const int32 Level,
+    const bool bEnemy)
+{
+    // Paleta compartilhada da interface 2D cartoon: pedra -> turquesa ->
+    // ouro. A variacao inimiga preserva o nivel, apenas aquece o tom.
+    FLinearColor Accent;
+    switch (FMath::Clamp(Level, 1, 5))
+    {
+    case 1: Accent = FLinearColor(0.48f, 0.66f, 0.72f); break;
+    case 2: Accent = FLinearColor(0.18f, 0.82f, 0.74f); break;
+    case 3: Accent = FLinearColor(0.98f, 0.78f, 0.28f); break;
+    case 4: Accent = FLinearColor(1.00f, 0.55f, 0.18f); break;
+    default: Accent = FLinearColor(1.00f, 0.88f, 0.46f); break;
+    }
+    if (!bEnemy) return Accent;
+
+    constexpr float EnemyBlend = 0.34f;
+    return FLinearColor(
+        FMath::Lerp(Accent.R, 1.0f, EnemyBlend),
+        FMath::Lerp(Accent.G, 0.30f, EnemyBlend),
+        FMath::Lerp(Accent.B, 0.24f, EnemyBlend),
+        Accent.A);
+}
+
+FText UNSUnitVisualWidget::BuildEvolutionBadgeText(const int32 Level)
+{
+    return FText::Format(NSLOCTEXT("NSVisual", "UnitEvolutionBadge", "NV{0}"),
+        FText::AsNumber(FMath::Clamp(Level, 1, 5)));
+}
+
+void UNSUnitVisualWidget::RefreshEvolutionPresentation()
+{
+    const FLinearColor Accent = ResolveEvolutionAccent(CurrentUnitLevel, bIsEnemy);
+    if (EvolutionBadge)
+    {
+        EvolutionBadge->SetBrushColor(FLinearColor(0.035f, 0.055f, 0.075f, 0.90f));
+    }
+    if (EvolutionBadgeAccent)
+    {
+        EvolutionBadgeAccent->SetBrushColor(FLinearColor(Accent.R, Accent.G, Accent.B, 0.96f));
+    }
+    if (EvolutionBadgeText)
+    {
+        EvolutionBadgeText->SetText(BuildEvolutionBadgeText(CurrentUnitLevel));
+        EvolutionBadgeText->SetColorAndOpacity(FSlateColor(Accent));
     }
 }
 
@@ -174,12 +322,27 @@ void UNSUnitVisualWidget::SetStatuses(const bool bRooted, const bool bSlowed, co
 void UNSUnitVisualWidget::SetAnimation(const ENSVisualAnimation Animation, const float DeltaSeconds)
 {
     if (!CharacterImage) return;
-    if (Animation != CurrentAnimation)
+    const bool bPreserveInitialIdle = bAwaitingInitialIdlePresentation &&
+        Animation == ENSVisualAnimation::Idle && CurrentAnimation == ENSVisualAnimation::Idle;
+    if (bPreserveInitialIdle)
     {
-        CurrentAnimation = Animation;
-        AnimationTime = 0.0f;
+        // Configure ja aplicou SpawnRegion (o retrato derivado de Idle_0).
+        // Consuma a guarda sem avancar tempo/fase nesta primeira apresentaÃ§Ã£o.
+        // A proxima chamada retoma o offset determinÃ­stico normal, portanto as
+        // animaÃ§Ãµes posteriores e a dessicronizaÃ§Ã£o entre soldados permanecem.
+        bAwaitingInitialIdlePresentation = false;
+        CurrentFrame = 0;
     }
-    AnimationTime += DeltaSeconds;
+    else
+    {
+        bAwaitingInitialIdlePresentation = false;
+        if (Animation != CurrentAnimation)
+        {
+            CurrentAnimation = Animation;
+            AnimationTime = 0.0f;
+        }
+        AnimationTime += DeltaSeconds;
+    }
 
     const TArray<FNSVisualRegion>* Sequence = nullptr;
     float FramesPerSecond = 1.0f;
@@ -193,7 +356,7 @@ void UNSUnitVisualWidget::SetAnimation(const ENSVisualAnimation Animation, const
         Sequence = &Frames.IdleFrames;
         FramesPerSecond = Frames.IdleFramesPerSecond;
     }
-    if (Sequence && !Sequence->IsEmpty())
+    if (!bPreserveInitialIdle && Sequence && !Sequence->IsEmpty())
     {
         const int32 Frame = FMath::FloorToInt(
             (AnimationTime + AnimationPhaseOffset) * FramesPerSecond) % Sequence->Num();
@@ -207,7 +370,19 @@ void UNSUnitVisualWidget::SetAnimation(const ENSVisualAnimation Animation, const
 
     FVector2D Translation(0.0f, 0.0f);
     const float FacingSign = bFacingRight ? 1.0f : -1.0f;
-    FVector2D Scale(FacingSign, 1.0f);
+    float PromotionPulseScale = 1.0f;
+    if (EvolutionPulseRemaining > 0.0f)
+    {
+        constexpr float EvolutionPulseDuration = 0.82f;
+        const float Progress = 1.0f - FMath::Clamp(
+            EvolutionPulseRemaining / EvolutionPulseDuration, 0.0f, 1.0f);
+        PromotionPulseScale += FMath::Sin(Progress * PI) * 0.085f;
+        EvolutionPulseRemaining = FMath::Max(0.0f,
+            EvolutionPulseRemaining - FMath::Max(DeltaSeconds, 0.0f));
+    }
+    const float FinalEvolutionScale = EvolutionScaleMultiplier * PromotionPulseScale;
+    FVector2D Scale(FacingSign * PresentationProfile.BoardScale.X * FinalEvolutionScale,
+        PresentationProfile.BoardScale.Y * FinalEvolutionScale);
     float Angle = 0.0f;
     float Opacity = 1.0f;
     switch (CurrentAnimation)
@@ -219,11 +394,11 @@ void UNSUnitVisualWidget::SetAnimation(const ENSVisualAnimation Animation, const
     case ENSVisualAnimation::Attack:
         Translation.X = FacingSign *
             FMath::Sin(FMath::Min(AnimationTime / 0.22f, 1.0f) * PI) * 13.0f;
-        Scale.Y = 0.94f;
+        Scale.Y *= 0.94f;
         break;
     case ENSVisualAnimation::Hit:
         Translation.X = FMath::Sin(AnimationTime * 48.0f) * 4.0f;
-        Scale.Y = 0.92f;
+        Scale.Y *= 0.92f;
         CharacterImage->SetColorAndOpacity(FLinearColor(1.0f, 0.28f, 0.22f));
         break;
     case ENSVisualAnimation::Death:
@@ -233,8 +408,10 @@ void UNSUnitVisualWidget::SetAnimation(const ENSVisualAnimation Animation, const
         // dissipação limpa, dentro dos limites do sprite, e some por completo.
         const float Progress = FMath::Clamp(AnimationTime / 0.70f, 0.0f, 1.0f);
         Translation.Y = 12.0f * Progress;
-        Scale.X = FacingSign * (1.0f - Progress * 0.10f);
-        Scale.Y = 1.0f - Progress * 0.10f;
+        Scale.X = FacingSign * PresentationProfile.BoardScale.X * FinalEvolutionScale *
+            (1.0f - Progress * 0.10f);
+        Scale.Y = PresentationProfile.BoardScale.Y * FinalEvolutionScale *
+            (1.0f - Progress * 0.10f);
         Opacity = 1.0f - FMath::SmoothStep(0.05f, 0.70f, AnimationTime);
         break;
     }
@@ -249,8 +426,9 @@ void UNSUnitVisualWidget::SetAnimation(const ENSVisualAnimation Animation, const
     Transform.Translation = Translation;
     Transform.Scale = Scale;
     Transform.Angle = Angle;
-    CharacterImage->SetRenderTransformPivot(FVector2D(0.5f, 0.72f));
+    CharacterImage->SetRenderTransformPivot(PresentationProfile.BoardPivot);
     CharacterImage->SetRenderTransform(Transform);
+    RefreshBoundsDebugOverlay(Transform);
     RefreshOverlayVisibility();
 
     if (FloatingTime > 0.0f && FloatingText)
@@ -283,10 +461,15 @@ FString UNSUnitVisualWidget::BuildSpriteArtifactDiagnostic() const
         VisibleChildren += Child && Child->GetVisibility() != ESlateVisibility::Collapsed;
     }
     return FString::Printf(
-        TEXT("Texture=%s Presentation=UMGAtlasRegion Frame=%d SourceRect=(%.0f,%.0f)-(%.0f,%.0f) TextureSize=%.0fx%.0f Pivot=(0.50,0.72) Scale=(%.2f,%.2f) Direction=%s Material=SlateTextureBrush WidgetChildren=%d VisibleChildren=%d BodyVisible=%s"),
-        Texture ? *Texture->GetName() : TEXT("None"), CurrentFrame,
+        TEXT("Texture=%s Presentation=UMGAtlasRegion Identity=%s Canonical=%s Mode=%d Level=%d EvolutionScale=%.3f Frame=%d SourceRect=(%.0f,%.0f)-(%.0f,%.0f) TextureSize=%.0fx%.0f Pivot=(%.2f,%.2f) Scale=(%.2f,%.2f) Direction=%s Material=SlateTextureBrush WidgetChildren=%d VisibleChildren=%d BodyVisible=%s"),
+        Texture ? *Texture->GetName() : TEXT("None"),
+        *PresentationProfile.VisualId.ToString(),
+        *PresentationProfile.CanonicalVisualId.ToString(),
+        static_cast<int32>(PresentationProfile.IdentityMode), CurrentUnitLevel,
+        EvolutionScaleMultiplier, CurrentFrame,
         SourceMin.X, SourceMin.Y, SourceMax.X, SourceMax.Y,
-        TextureSize.X, TextureSize.Y, Transform.Scale.X, Transform.Scale.Y,
+        TextureSize.X, TextureSize.Y, PresentationProfile.BoardPivot.X,
+        PresentationProfile.BoardPivot.Y, Transform.Scale.X, Transform.Scale.Y,
         bFacingRight ? TEXT("Right") : TEXT("Left"), ChildCount, VisibleChildren,
         CharacterImage && CharacterImage->GetVisibility() != ESlateVisibility::Collapsed
             ? TEXT("true") : TEXT("false"));
@@ -336,6 +519,21 @@ bool UNSUnitVisualWidget::AreOverlayTransformsUnmirrored() const
         IsUnmirrored(StatusText);
 }
 
+bool UNSUnitVisualWidget::IsEvolutionPresentationActive() const
+{
+    const bool bVisible = !bIsSoldier && CurrentAnimation != ENSVisualAnimation::Death;
+    return CurrentUnitLevel >= 1 && CurrentUnitLevel <= 5 &&
+        FMath::IsNearlyEqual(EvolutionScaleMultiplier,
+            ResolveEvolutionScaleMultiplier(CurrentUnitLevel)) &&
+        EvolutionBadge && EvolutionBadgeAccent && EvolutionBadgeText &&
+        (EvolutionBadge->GetVisibility() == (bVisible
+            ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed)) &&
+        (EvolutionBadgeAccent->GetVisibility() == (bVisible
+            ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed)) &&
+        (EvolutionBadgeText->GetVisibility() == (bVisible
+            ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed));
+}
+
 void UNSUnitVisualWidget::RefreshOverlayVisibility()
 {
     const bool bDead = CurrentAnimation == ENSVisualAnimation::Death;
@@ -343,12 +541,48 @@ void UNSUnitVisualWidget::RefreshOverlayVisibility()
         ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
     if (ShieldBar) ShieldBar->SetVisibility(!bDead && LastShieldRatio > KINDA_SMALL_NUMBER
         ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
-    if (LevelRoleText) LevelRoleText->SetVisibility(!bDead && !bIsSoldier
-        ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+    if (LevelRoleText) LevelRoleText->SetVisibility(ESlateVisibility::Collapsed);
+    const ESlateVisibility EvolutionVisibility = !bDead && !bIsSoldier
+        ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
+    if (EvolutionBadge) EvolutionBadge->SetVisibility(EvolutionVisibility);
+    if (EvolutionBadgeAccent) EvolutionBadgeAccent->SetVisibility(EvolutionVisibility);
+    if (EvolutionBadgeText) EvolutionBadgeText->SetVisibility(EvolutionVisibility);
     if (StatusText) StatusText->SetVisibility(!bDead && bStatusVisible
         ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
     if (TargetRing) TargetRing->SetVisibility(!bDead && bSelected
         ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+}
+
+void UNSUnitVisualWidget::RefreshBoundsDebugOverlay(const FWidgetTransform& SpriteTransform)
+{
+#if !UE_BUILD_SHIPPING
+    if (!BoundsDebugOverlay) return;
+
+    BoundsDebugOverlay->SetRenderTransformPivot(PresentationProfile.BoardPivot);
+    BoundsDebugOverlay->SetRenderTransform(SpriteTransform);
+
+    constexpr float SpriteSize = 150.0f;
+    constexpr float PivotHalfExtent = 5.5f;
+    const FVector2D PivotPosition(
+        PresentationProfile.BoardPivot.X * SpriteSize,
+        PresentationProfile.BoardPivot.Y * SpriteSize);
+    if (BoundsDebugPivotHorizontal)
+    {
+        if (UCanvasPanelSlot* PivotSlot = Cast<UCanvasPanelSlot>(
+            BoundsDebugPivotHorizontal->Slot))
+        {
+            PivotSlot->SetPosition(PivotPosition - FVector2D(PivotHalfExtent, 0.75f));
+        }
+    }
+    if (BoundsDebugPivotVertical)
+    {
+        if (UCanvasPanelSlot* PivotSlot = Cast<UCanvasPanelSlot>(
+            BoundsDebugPivotVertical->Slot))
+        {
+            PivotSlot->SetPosition(PivotPosition - FVector2D(0.75f, PivotHalfExtent));
+        }
+    }
+#endif
 }
 
 bool UNSUnitVisualWidget::AreDeathOverlaysHidden() const
@@ -359,6 +593,7 @@ bool UNSUnitVisualWidget::AreDeathOverlaysHidden() const
         return Widget && Widget->GetVisibility() == ESlateVisibility::Collapsed;
     };
     return Hidden(HealthBar) && Hidden(ShieldBar) && Hidden(LevelRoleText) &&
+        Hidden(EvolutionBadge) && Hidden(EvolutionBadgeAccent) && Hidden(EvolutionBadgeText) &&
         Hidden(StatusText) && Hidden(TargetRing);
 }
 
@@ -372,6 +607,5 @@ bool UNSUnitVisualWidget::AreLivingCoreOverlaysVisible() const
 {
     return CurrentAnimation != ENSVisualAnimation::Death && HealthBar &&
         HealthBar->GetVisibility() == ESlateVisibility::HitTestInvisible &&
-        LevelRoleText && (bIsSoldier ||
-            LevelRoleText->GetVisibility() == ESlateVisibility::HitTestInvisible);
+        IsEvolutionPresentationActive();
 }

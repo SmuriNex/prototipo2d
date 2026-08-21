@@ -3,6 +3,8 @@
 #include "Blueprint/WidgetTree.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Components/Border.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -11,6 +13,11 @@
 
 namespace
 {
+    constexpr FLinearColor PanelInk(0.028f, 0.055f, 0.066f, 0.985f);
+    constexpr FLinearColor Teal(0.38f, 0.94f, 0.82f, 1.0f);
+    constexpr FLinearColor Ready(0.30f, 0.92f, 0.60f, 1.0f);
+    constexpr FLinearColor Quiet(0.67f, 0.77f, 0.77f, 1.0f);
+
     UTextBlock* AddLine(UWidgetTree* Tree, UVerticalBox* Box, const FName Name,
         const int32 Size, const FLinearColor& Color, const FMargin& Padding = FMargin())
     {
@@ -22,6 +29,17 @@ namespace
             Slot->SetPadding(Padding);
         return Line;
     }
+
+    FString StatusLine(const FNSSynergyStatus& Status)
+    {
+        const FString State = Status.bActive ? TEXT("ATIVA") :
+            FString::Printf(TEXT("FALTA %d"), FMath::Max(0, Status.Required - Status.Current));
+        FString Line = FString::Printf(TEXT("%s  %d/%d  |  %s"), *Status.DisplayName,
+            Status.Current, Status.Required, *State);
+        if (!Status.Description.IsEmpty())
+            Line += FString::Printf(TEXT("\n%s"), *Status.Description);
+        return Line;
+    }
 }
 
 void UNSSynergyPanelWidget::NativeOnInitialized()
@@ -29,54 +47,115 @@ void UNSSynergyPanelWidget::NativeOnInitialized()
     Super::NativeOnInitialized();
     if (!WidgetTree || WidgetTree->RootWidget) return;
     Background = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("SynergyBackground"));
-    Background->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.024f, 0.050f, 0.054f, 0.98f),
-        6.0f, FLinearColor(0.22f, 0.70f, 0.68f, 0.82f), 1.0f));
-    Background->SetPadding(FMargin(7.0f, 5.0f));
+    Background->SetBrush(FSlateRoundedBoxBrush(PanelInk, 6.0f,
+        FLinearColor(0.22f, 0.70f, 0.68f, 0.82f), 1.0f));
+    Background->SetPadding(FMargin(8.0f, 6.0f));
     WidgetTree->RootWidget = Background;
+
     UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("SynergyLines"));
     Background->SetContent(Box);
-    Title = AddLine(WidgetTree, Box, TEXT("SynergyTitle"), 9,
-        FLinearColor(0.48f, 0.96f, 0.82f));
-    Text = AddLine(WidgetTree, Box, TEXT("SynergyText"), 8,
-        FLinearColor(0.82f, 0.91f, 0.86f), FMargin(0.0f, 3.0f));
-    Footer = AddLine(WidgetTree, Box, TEXT("SynergyFooter"), 7,
-        FLinearColor(0.54f, 0.70f, 0.69f), FMargin(0.0f, 4.0f, 0.0f, 0.0f));
+    UHorizontalBox* Header = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("SynergyHeader"));
+    Box->AddChildToVerticalBox(Header);
+    Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("SynergyTitle"));
+    Title->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 10));
+    Title->SetColorAndOpacity(FSlateColor(Teal));
+    if (UHorizontalBoxSlot* TitleSlot = Header->AddChildToHorizontalBox(Title))
+        TitleSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    ActiveBadge = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("SynergyActiveBadge"));
+    ActiveBadge->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.08f, 0.20f, 0.16f, 1.0f),
+        4.0f, FLinearColor(Ready.R, Ready.G, Ready.B, 0.72f), 0.8f));
+    ActiveBadge->SetPadding(FMargin(5.0f, 1.0f));
+    ActiveBadgeText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("SynergyActiveBadgeText"));
+    ActiveBadgeText->SetJustification(ETextJustify::Center);
+    ActiveBadgeText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
+    ActiveBadgeText->SetColorAndOpacity(FSlateColor(Ready));
+    ActiveBadge->SetContent(ActiveBadgeText);
+    Header->AddChildToHorizontalBox(ActiveBadge);
+
+    Text = AddLine(WidgetTree, Box, TEXT("SynergyText"), 9,
+        FLinearColor(0.86f, 0.92f, 0.88f), FMargin(0.0f, 4.0f, 0.0f, 0.0f));
+    Footer = AddLine(WidgetTree, Box, TEXT("SynergyFooter"), 8,
+        Quiet, FMargin(0.0f, 4.0f, 0.0f, 0.0f));
 }
 
 void UNSSynergyPanelWidget::RefreshFrom(const UNSCombatCoordinatorComponent* Coordinator)
 {
-    if (!Title || !Text || !Footer) return;
+    if (!Title || !ActiveBadge || !ActiveBadgeText || !Text || !Footer) return;
     Title->SetText(FText::FromString(TEXT("SINERGIAS DA EQUIPE")));
-    FString Lines;
-    int32 ActiveCount = 0;
+    ActiveCount = 0;
+    TArray<FNSSynergyStatus> Relevant;
+    const FNSSynergyStatus* ClosestInactive = nullptr;
+    FString NextName;
+    int32 BestMissing = MAX_int32;
     if (Coordinator)
     {
         for (const FNSSynergyStatus& Status : Coordinator->GetSynergyStatuses())
         {
-            if (Status.bActive) ++ActiveCount;
-            const FString State = Status.bActive ? TEXT("ATIVA") :
-                FString::Printf(TEXT("FALTA %d"), FMath::Max(0, Status.Required - Status.Current));
-            Lines += FString::Printf(TEXT("%s  %d/%d  -  %s"), *Status.DisplayName,
-                Status.Current, Status.Required, *State);
-            if (!Status.Description.IsEmpty())
-                Lines += FString::Printf(TEXT("\n%s"), *Status.Description);
-            Lines += TEXT("\n");
+            if (Status.bActive)
+            {
+                ++ActiveCount;
+                Relevant.Add(Status);
+                continue;
+            }
+            const int32 Missing = FMath::Max(0, Status.Required - Status.Current);
+            if (Status.Current > 0 && Missing < BestMissing)
+            {
+                BestMissing = Missing;
+                NextName = Status.DisplayName;
+                ClosestInactive = &Status;
+            }
         }
     }
-    if (Lines.IsEmpty())
-        Lines = TEXT("Combine Guerreiros no tabuleiro para ativar bonus.");
-    Text->SetText(FText::FromString(Lines.TrimEnd()));
-    Footer->SetText(FText::FromString(ActiveCount > 0
-        ? FString::Printf(TEXT("%d bonus em vigor"), ActiveCount)
-        : TEXT("Posicione Guerreiros compativeis")));
-    Background->SetBrush(FSlateRoundedBoxBrush(ActiveCount > 0
-        ? FLinearColor(0.035f, 0.090f, 0.075f, 0.98f)
-        : FLinearColor(0.024f, 0.050f, 0.054f, 0.98f), 6.0f,
-        ActiveCount > 0 ? FLinearColor(0.30f, 0.92f, 0.60f, 0.90f)
+
+    if (ClosestInactive)
+        Relevant.Add(*ClosestInactive);
+
+    Relevant.Sort([](const FNSSynergyStatus& A, const FNSSynergyStatus& B)
+    {
+        if (A.bActive != B.bActive) return A.bActive;
+        const int32 AMissing = FMath::Max(0, A.Required - A.Current);
+        const int32 BMissing = FMath::Max(0, B.Required - B.Current);
+        return AMissing < BMissing;
+    });
+    // O painel do HUD e uma leitura rapida. A ficha completa continua na
+    // inspecao; aqui mostramos bonus ativos e, no maximo, dois proximos.
+    const int32 VisibleCount = FMath::Min(3, Relevant.Num());
+    TArray<FString> Lines;
+    for (int32 Index = 0; Index < VisibleCount; ++Index)
+        Lines.Add(StatusLine(Relevant[Index]));
+    if (Relevant.Num() > VisibleCount)
+        Lines.Add(FString::Printf(TEXT("+%d sinergias adicionais"), Relevant.Num() - VisibleCount));
+    const bool bEmptyState = Lines.IsEmpty();
+    if (bEmptyState)
+        Lines.Add(TEXT("Nenhuma sinergia em formacao."));
+    Text->SetText(FText::FromString(FString::Join(Lines, TEXT("\n\n"))));
+
+    const bool bHasActive = ActiveCount > 0;
+    ActiveBadgeText->SetText(FText::FromString(bHasActive
+        ? FString::Printf(TEXT("%d ATIVAS"), ActiveCount) : TEXT("0 ATIVAS")));
+    ActiveBadgeText->SetColorAndOpacity(FSlateColor(bHasActive ? Ready : Teal));
+    ActiveBadge->SetBrush(FSlateRoundedBoxBrush(bHasActive
+        ? FLinearColor(0.07f, 0.19f, 0.13f, 1.0f) : FLinearColor(0.05f, 0.12f, 0.14f, 1.0f),
+        4.0f, bHasActive ? FLinearColor(Ready.R, Ready.G, Ready.B, 0.72f)
+            : FLinearColor(Teal.R, Teal.G, Teal.B, 0.58f), 0.8f));
+    Footer->SetText(FText::FromString(bHasActive
+        ? (NextName.IsEmpty() ? TEXT("Bonus em vigor nesta rodada")
+            : FString::Printf(TEXT("Proxima: %s"), *NextName))
+        : (bEmptyState ? TEXT("Combine guerreiros compativeis.")
+            : TEXT("Posicione mais guerreiros para formar uma combinacao."))));
+    Background->SetBrush(FSlateRoundedBoxBrush(bHasActive
+        ? FLinearColor(0.030f, 0.092f, 0.075f, 0.985f) : PanelInk, 6.0f,
+        bHasActive ? FLinearColor(0.30f, 0.92f, 0.60f, 0.90f)
             : FLinearColor(0.22f, 0.70f, 0.68f, 0.82f), 1.0f));
 }
 
 FString UNSSynergyPanelWidget::GetRenderedText() const
 {
     return Text ? Text->GetText().ToString() : FString();
+}
+
+FString UNSSynergyPanelWidget::GetSummaryText() const
+{
+    return FString::Printf(TEXT("%s\n%s"), Title ? *Title->GetText().ToString() : TEXT(""),
+        Footer ? *Footer->GetText().ToString() : TEXT(""));
 }

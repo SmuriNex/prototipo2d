@@ -1,5 +1,6 @@
 #include "UI/NSBoardHUDWidget.h"
 
+#include "MeuProjeto.h"
 #include "Base/NSBaseProgressionComponent.h"
 #include "Blueprint/WidgetTree.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
@@ -27,6 +28,12 @@
 #include "UI/NSDeckOptionWidget.h"
 #include "UI/NSEntityInspectionPanel.h"
 #include "UI/NSSynergyPanelWidget.h"
+#include "UI/Combat/NSCombatResultWidget.h"
+#include "UI/Match/NSBaseInfoWidget.h"
+#include "UI/Match/NSMatchTopBarWidget.h"
+#include "UI/Match/NSStandingsWidget.h"
+#include "UI/Strategy/NSDoctrineRouletteWidget.h"
+#include "UI/Strategy/NSWarCouncilWidget.h"
 #include "Visual/NSVisualCatalogSubsystem.h"
 #include "Visual/NSVisualBrush.h"
 #include "Visual/NSBoardUnitVisualComponent.h"
@@ -91,6 +98,12 @@ void UNSBoardHUDWidget::NativeOnInitialized()
 
     BuildGameLayer();
     BuildDeckSelectionLayer();
+}
+
+void UNSBoardHUDWidget::NativeConstruct()
+{
+    Super::NativeConstruct();
+    UE_LOG(LogNSUI, Display, TEXT("[UI-V2] NSBoardHUDWidget NativeConstruct"));
 }
 
 bool UNSBoardHUDWidget::IsMatchHudFactionPanelRemoved() const
@@ -398,6 +411,47 @@ void UNSBoardHUDWidget::BuildGameLayer()
     StrategicButtons[5]->OnClicked.AddDynamic(this, &UNSBoardHUDWidget::OnStrategicChoice5);
     StrategicButtons[6]->OnClicked.AddDynamic(this, &UNSBoardHUDWidget::OnStrategicChoice6);
     StrategicButtons[7]->OnClicked.AddDynamic(this, &UNSBoardHUDWidget::OnStrategicChoice7);
+
+    // A apresentacao estrategica ativa nao reutiliza mais o pool generico de
+    // botoes acima. Widgets dedicados preservam esse pool apenas como fallback
+    // de compatibilidade enquanto o HUD Canvas legado continua disponivel.
+    DoctrineRouletteWidget = NSBoardUMG::Add<UNSDoctrineRouletteWidget>(WidgetTree, GameLayer,
+        TEXT("DoctrineRouletteWidget"), 120);
+    UE_LOG(LogNSUI, Display, TEXT("[UI-V2] DoctrineRoulette Created"));
+    DoctrineRouletteWidget->OnDoctrineConfirmed.AddDynamic(this,
+        &UNSBoardHUDWidget::HandleDoctrineConfirmed);
+    WarCouncilWidget = NSBoardUMG::Add<UNSWarCouncilWidget>(WidgetTree, GameLayer,
+        TEXT("WarCouncilWidget"), 121);
+    UE_LOG(LogNSUI, Display, TEXT("[UI-V2] WarCouncil Created"));
+    WarCouncilWidget->OnRewardConfirmed.AddDynamic(this,
+        &UNSBoardHUDWidget::HandleCouncilRewardConfirmed);
+
+    MatchTopBarWidget = NSBoardUMG::Add<UNSMatchTopBarWidget>(WidgetTree, GameLayer,
+        TEXT("MatchTopBarWidget"), 18);
+    StandingsWidget = NSBoardUMG::Add<UNSStandingsWidget>(WidgetTree, GameLayer,
+        TEXT("StandingsWidget"), 18);
+    BaseInfoWidget = NSBoardUMG::Add<UNSBaseInfoWidget>(WidgetTree, GameLayer,
+        TEXT("BaseInfoWidget"), 36);
+    CombatResultWidget = NSBoardUMG::Add<UNSCombatResultWidget>(WidgetTree, GameLayer,
+        TEXT("CombatResultWidget"), 115);
+    UE_LOG(LogNSUI, Display, TEXT("[UI-V2] CombatResult Created"));
+    CombatResultWidget->SetVisibility(ESlateVisibility::Collapsed);
+
+    // A geometria antiga continua existindo para o fallback Canvas/testes de
+    // compatibilidade, mas nao e desenhada junto com os widgets extraidos.
+    const TArray<UWidget*> LegacyMatchWidgets = { TopBar.Get(), RoundStatusBlock.Get(), PhaseStatusBlock.Get(),
+        EconomyStatusBlock.Get(), OpponentStatusBlock.Get(), RoundText.Get(),
+        PhaseTimerText.Get(), EconomyText.Get(), OpponentText.Get(), StandingsPanel.Get(),
+        StandingsTitle.Get(), BasePanel.Get(), BaseText.Get() };
+    for (UWidget* Legacy : LegacyMatchWidgets)
+        if (Legacy) Legacy->SetVisibility(ESlateVisibility::Collapsed);
+    for (UBorder* Legacy : StandingRows) if (Legacy) Legacy->SetVisibility(ESlateVisibility::Collapsed);
+    for (UBorder* Legacy : StandingSigils) if (Legacy) Legacy->SetVisibility(ESlateVisibility::Collapsed);
+    for (UTextBlock* Legacy : StandingSigilLabels) if (Legacy) Legacy->SetVisibility(ESlateVisibility::Collapsed);
+    for (UTextBlock* Legacy : StandingNames) if (Legacy) Legacy->SetVisibility(ESlateVisibility::Collapsed);
+    for (UTextBlock* Legacy : StandingHealthValues) if (Legacy) Legacy->SetVisibility(ESlateVisibility::Collapsed);
+    for (UTextBlock* Legacy : StandingStates) if (Legacy) Legacy->SetVisibility(ESlateVisibility::Collapsed);
+    for (UProgressBar* Legacy : StandingHealth) if (Legacy) Legacy->SetVisibility(ESlateVisibility::Collapsed);
 }
 
 void UNSBoardHUDWidget::BuildDeckSelectionLayer()
@@ -479,11 +533,18 @@ void UNSBoardHUDWidget::Refresh(const FNSBoardScreenLayout& Layout,
         : FLinearColor(0.62f, 0.40f, 0.12f);
     ArenaFrame->SetBrushColor(ArenaAccent * FLinearColor(0.66f, 0.66f, 0.66f, 1.0f));
 
-    RefreshTopBar(VisualLayout, Controller, MatchState);
+    if (MatchTopBarWidget) MatchTopBarWidget->Refresh(VisualLayout, Controller, MatchState);
+    else RefreshTopBar(VisualLayout, Controller, MatchState);
     RefreshWorldPresentations(VisualLayout);
     RefreshVisualEffects(VisualLayout);
     RefreshSpriteArtifactDebug(VisualLayout, Controller);
-    RefreshStandings(VisualLayout, MatchState);
+    if (StandingsWidget)
+    {
+        const int32 ObservedPlayer = PresentationMode && PresentationMode->IsScoutingBoard()
+            ? PresentationMode->GetScoutedPlayerIndex() : INDEX_NONE;
+        StandingsWidget->Refresh(VisualLayout, MatchState, ObservedPlayer);
+    }
+    else RefreshStandings(VisualLayout, MatchState);
     RefreshHand(VisualLayout, Controller);
     RefreshBase(VisualLayout, Controller);
     RefreshInformationRail(VisualLayout, Controller);
@@ -507,6 +568,11 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
     if (StrategicTitle) StrategicTitle->SetVisibility(ESlateVisibility::Collapsed);
     if (StrategicSubtitle) StrategicSubtitle->SetVisibility(ESlateVisibility::Collapsed);
     if (!Controller || !MatchState) return;
+    if (!bUseLegacyStrategicPresentation)
+    {
+        RefreshExtractedStrategyWidgets(Layout, Controller, MatchState);
+        return;
+    }
     const ENSMatchPhase Phase = MatchState->GetMatchPhase();
     if (Phase != ENSMatchPhase::WarCouncil)
     {
@@ -568,10 +634,10 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
         const int32 Columns = Count <= 2 ? Count : (Count <= 6 ? 3 : 4);
         const int32 Rows = FMath::DivideAndRoundUp(Count, Columns);
         const float Gap = 12.0f * Scale;
-        const float Padding = 24.0f * Scale;
+        const float CardPadding = 24.0f * Scale;
         const float Top = 108.0f * Scale;
         const float Footer = 20.0f * Scale;
-        const float Width = (ModalSize.X - Padding * 2.0f - Gap * (Columns - 1)) / Columns;
+        const float Width = (ModalSize.X - CardPadding * 2.0f - Gap * (Columns - 1)) / Columns;
         const float Height = (ModalSize.Y - Top - Footer - Gap * (Rows - 1)) / Rows;
         for (int32 Index = 0; Index < Count && Index < StrategicButtons.Num(); ++Index)
         {
@@ -584,7 +650,7 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
                 ? FLinearColor(Accent.R * 0.32f, Accent.G * 0.32f, Accent.B * 0.32f, 1.0f)
                 : FLinearColor(0.055f, 0.070f, 0.080f, 0.96f));
             NSBoardUMG::Place(StrategicButtons[Index], ModalOrigin + FVector2D(
-                Padding + (Index % Columns) * (Width + Gap),
+                CardPadding + (Index % Columns) * (Width + Gap),
                 Top + (Index / Columns) * (Height + Gap)), FVector2D(Width, Height));
             StrategicButtons[Index]->SetVisibility(ESlateVisibility::Visible);
         }
@@ -1111,6 +1177,116 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
         return;
     }
 #endif // 0 -- specializations NV3 retired
+}
+
+void UNSBoardHUDWidget::RefreshExtractedStrategyWidgets(const FNSBoardScreenLayout& Layout,
+    ANSBoardPlayerController* Controller, const ANSMatchGameState* MatchState)
+{
+    if (!MatchState) return;
+    const ENSMatchPhase Phase = MatchState->GetMatchPhase();
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (DoctrineRouletteWidget)
+    {
+        NSBoardUMG::Place(DoctrineRouletteWidget, FVector2D::ZeroVector,
+            FVector2D(Layout.ViewWidth, Layout.ViewHeight));
+        if (Phase == ENSMatchPhase::Doctrine && Mode && Mode->GetDoctrineComponent())
+        {
+            UNSDoctrineComponent* Doctrine = Mode->GetDoctrineComponent();
+            const FNSDoctrinePlayerState& DoctrineState = Doctrine->GetPlayerState(0);
+            if (!DoctrineState.CategoryId.IsNone() && LoggedDoctrineCategoryId != DoctrineState.CategoryId)
+            {
+                LoggedDoctrineCategoryId = DoctrineState.CategoryId;
+                UE_LOG(LogNSUI, Display, TEXT("[UI-V2] Showing Doctrine Roulette Category=%s"),
+                    *DoctrineState.CategoryId.ToString());
+            }
+            DoctrineRouletteWidget->Refresh(Layout, DoctrineState,
+                Doctrine->GetPendingOptions(0), MatchState->GetRemainingPhaseTime(),
+                Doctrine->HasPendingChoice(0));
+        }
+        else
+        {
+            DoctrineRouletteWidget->SetVisibility(ESlateVisibility::Collapsed);
+        }
+    }
+    if (WarCouncilWidget)
+    {
+        NSBoardUMG::Place(WarCouncilWidget, FVector2D::ZeroVector,
+            FVector2D(Layout.ViewWidth, Layout.ViewHeight));
+        if (Phase == ENSMatchPhase::WarCouncil)
+        {
+            const FNSCouncilPublicState& CouncilState = MatchState->GetCouncilPublicState();
+            if (CouncilState.PickPhase != ENSCouncilPickPhase::None &&
+                LoggedCouncilIndex != CouncilState.CouncilIndex)
+            {
+                LoggedCouncilIndex = CouncilState.CouncilIndex;
+                UE_LOG(LogNSUI, Display,
+                    TEXT("[UI-V2] Showing WarCouncil V2 AlivePlayers=%d Options=%d CurrentPicker=%d"),
+                    MatchState->CountAlivePlayers(), CouncilState.Options.Num(),
+                    CouncilState.GetCurrentPlayerIndex());
+            }
+            WarCouncilWidget->Refresh(Layout, CouncilState,
+                MatchState->GetMatchPlayers(), MatchState->GetRemainingPhaseTime());
+        }
+        else
+        {
+            WarCouncilWidget->SetVisibility(ESlateVisibility::Collapsed);
+        }
+    }
+    if (CombatResultWidget)
+    {
+        if (Phase == ENSMatchPhase::Resolution && Mode && Mode->GetCombatSummary() &&
+            Mode->GetCombatSummary()->HasSummary())
+        {
+            const FNSCombatSummary& Summary = Mode->GetCombatSummary()->GetLastSummary();
+            if (DisplayedCombatSummaryRound != Summary.Round)
+            {
+                DisplayedCombatSummaryRound = Summary.Round;
+                const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+                    ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+                CombatResultWidget->PresentSummary(Summary, Catalog);
+            }
+            CombatResultWidget->SetFooterHint(FString::Printf(TEXT("Proxima fase em %ds"),
+                FMath::Max(0, FMath::CeilToInt(MatchState->GetRemainingPhaseTime()))));
+            const float Scale = Layout.PixelScale;
+            const float Width = FMath::Clamp(Layout.ArenaBox.GetSize().X * 0.39f,
+                360.0f * Scale, 540.0f * Scale);
+            const float Height = (CombatResultWidget->IsExpanded() ? 310.0f : 190.0f) * Scale;
+            NSBoardUMG::Place(CombatResultWidget,
+                Layout.ArenaBox.Min + FVector2D((Layout.ArenaBox.GetSize().X - Width) * 0.5f,
+                    34.0f * Scale), FVector2D(Width, Height));
+            CombatResultWidget->SetVisibility(ESlateVisibility::Visible);
+        }
+        else
+        {
+            CombatResultWidget->SetVisibility(ESlateVisibility::Collapsed);
+        }
+    }
+}
+
+void UNSBoardHUDWidget::HandleDoctrineConfirmed(const FName DoctrineId)
+{
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    FString OutMessage;
+    const bool bAccepted = Mode && Mode->ChooseLocalDoctrine(DoctrineId, OutMessage);
+    if (bAccepted)
+    {
+        UE_LOG(LogNSUI, Display, TEXT("[UI-V2] Doctrine selected %s"), *DoctrineId.ToString());
+    }
+    const FString Message = bAccepted
+        ? (OutMessage.IsEmpty() ? TEXT("Doutrina confirmada.") : OutMessage)
+        : (OutMessage.IsEmpty() ? TEXT("Esta Doutrina nao esta mais disponivel.") : OutMessage);
+    if (DoctrineRouletteWidget) DoctrineRouletteWidget->SetStatusMessage(Message);
+}
+
+void UNSBoardHUDWidget::HandleCouncilRewardConfirmed(const int32 OptionIndex)
+{
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    FString OutMessage;
+    const bool bAccepted = Mode && Mode->ChooseCouncilReward(OptionIndex, OutMessage);
+    const FString Message = bAccepted
+        ? (OutMessage.IsEmpty() ? TEXT("Recompensa confirmada.") : OutMessage)
+        : (OutMessage.IsEmpty() ? TEXT("Esta recompensa nao esta mais disponivel.") : OutMessage);
+    if (WarCouncilWidget) WarCouncilWidget->SetStatusMessage(Message);
 }
 
 void UNSBoardHUDWidget::HandleStrategicChoice(const int32 Index)
@@ -2046,6 +2222,47 @@ void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
     Controller->GetMousePosition(MouseX, MouseY);
     const bool bHovered = Layout.BaseBox.IsInside(FVector2D(MouseX, MouseY) / CurrentViewportScale);
     const bool bConfirming = Controller->IsBaseUpgradeConfirmationPending();
+    if (BaseInfoWidget)
+    {
+        const UNSCardCatalogSubsystem* CardCatalog = GetGameInstance()
+            ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+        const FNSDeckDefinition* DeckDefinition = CardCatalog ? CardCatalog->FindDeck(Theme) : nullptr;
+        FNSBaseInfoData Data;
+        Data.DisplayName = DeckDefinition && !DeckDefinition->BaseName.IsEmpty()
+            ? DeckDefinition->BaseName : TEXT("BASE");
+        Data.Level = Level;
+        Data.SoldierCount = Base ? Base->GetSoldierCount() : 5;
+        Data.SoldierMultiplier = Base ? Base->GetSoldierStatMultiplier() : 1.0f;
+        Data.UpgradeCost = Cost;
+        const ANSBoardPlayerState* PlayerState = Controller->GetPlayerState<ANSBoardPlayerState>();
+        Data.Gold = PlayerState ? PlayerState->GetGold() : 0;
+        Data.Accent = BaseAccent;
+        Data.bHovered = bHovered;
+        Data.bConfirmationPending = bConfirming;
+        Data.bReadOnly = Mode && (Mode->IsScoutingBoard() || Mode->IsShowingOpponentBoardSnapshot());
+        if (CardCatalog)
+        {
+            if (Data.bReadOnly)
+            {
+                if (const FNSBaseLevelDefinition* PresentedLevel =
+                    CardCatalog->GetBalance().BaseLevels.FindByPredicate([Level](const FNSBaseLevelDefinition& Entry)
+                    { return Entry.Level == Level; }))
+                {
+                    Data.SoldierCount = PresentedLevel->SoldierCount;
+                    Data.SoldierMultiplier = PresentedLevel->SoldierStatMultiplier;
+                }
+            }
+            if (const FNSRarityDistributionV2* Current =
+                CardCatalog->GetBalance().FindV2RarityDistribution(Level))
+            {
+                Data.CommonWeight = Current->Common;
+                Data.UncommonWeight = Current->Uncommon;
+                Data.RareWeight = Current->Rare;
+            }
+        }
+        BaseInfoWidget->Refresh(Layout, Data);
+        return;
+    }
     const float TooltipWidth = FMath::Clamp(Layout.ArenaBox.GetSize().X * 0.19f,
         190.0f * Layout.PixelScale, 286.0f * Layout.PixelScale);
     const float TooltipHeight = 112.0f * Layout.PixelScale;
@@ -2225,13 +2442,20 @@ void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
     }
     const FNSVisualRegion& Region = Catalog->GetCardVisual(DraggedDefinition->VisualId,
         DraggedDefinition->Type, Controller->GetSelectedDeckTheme(), DraggedDefinition->UnitVariant);
+    const FNSVisualPresentationProfile& Presentation = Catalog->GetPresentationProfile(
+        DraggedDefinition->VisualId, Controller->GetSelectedDeckTheme(),
+        DraggedDefinition->UnitVariant);
     NSVisualBrush::ApplyRegion(DragGhost, Region);
+    DragGhost->SetRenderTransformPivot(Presentation.PortraitPivot);
+    DragGhost->SetRenderScale(Presentation.PortraitScale);
     NSBoardUMG::Place(DragGhost, VisualMouse - FVector2D(55.0f, 70.0f), FVector2D(110.0f, 120.0f));
     DragGhost->SetVisibility(ESlateVisibility::HitTestInvisible);
     if (Controller->HasValidHoveredCell())
     {
         const FBox2D Cell = Layout.GetCellBox(Controller->GetHoveredRow(), Controller->GetHoveredColumn());
         NSVisualBrush::ApplyRegion(PlacementPreview, Region);
+        PlacementPreview->SetRenderTransformPivot(Presentation.PortraitPivot);
+        PlacementPreview->SetRenderScale(Presentation.PortraitScale);
         NSBoardUMG::Place(PlacementPreview, Cell.Min + FVector2D(Cell.GetSize().X * 0.08f, -Cell.GetSize().Y * 0.22f),
             FVector2D(Cell.GetSize().X * 0.84f, Cell.GetSize().Y * 1.16f));
         PlacementPreview->SetVisibility(ESlateVisibility::HitTestInvisible);

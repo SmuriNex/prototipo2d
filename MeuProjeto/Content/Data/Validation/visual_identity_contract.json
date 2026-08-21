@@ -1,21 +1,638 @@
 {
-  "schema_version": 1,
+  "schema_version": 6,
+  "style_family_id": "dimensional_collision_2d_cartoon_v1",
+  "style_family_label": "Dimensional Collision — cartoon 2D com contorno escuro, cel shading simples e leitura clara em escala de jogo",
+  "human_visual_review_policy": "REVIEW_REQUIRED",
+  "runtime_promotion_registry": {
+    "contract_status": "PART2_REWORK_FINAL_TARGET",
+    "manual_art_review_status": "REVIEW_REQUIRED",
+    "required_faction_count": 4,
+    "required_identities_per_faction": 16,
+    "required_warriors_per_faction": 15,
+    "required_temporary_alias_count": 0,
+    "reviewed_at": "2026-08-16",
+    "policy_note": "Este e o alvo de wiring da Parte 2 para as quatro faccoes. O gate valida fonte, identidade e caminhos de runtime; a aprovacao artistica continua REVIEW_REQUIRED e exige inspecao humana.",
+    "pharaoh": {
+      "status": "PART2_REWORK_FINAL_TARGET",
+      "faction_id": "pharaoh",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "base_soldier_visual_id": "unit_pharaoh_base_soldier",
+      "base_soldier_status": "APPROVED_SHARED_BASE_ALLOWED",
+      "required_identity_count": 16,
+      "required_promoted_count": 15,
+      "required_temporary_alias_count": 0,
+      "required_runtime_rows": [
+        {"visual_id": "pharaoh_nakhtu_aa", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_nakhtu_aa_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "pharaoh_nakhtu_aa_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "pharaoh_sobek_scale", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_sobek_scale_AnimationRow_StyleLocked_V1.png", "runtime_texture_name": "pharaoh_sobek_scale_AnimationRow_StyleLocked_V1", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "pharaoh_necropolis_sentinel", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_necropolis_sentinel_AnimationRow_StyleLocked_V1.png", "runtime_texture_name": "pharaoh_necropolis_sentinel_AnimationRow_StyleLocked_V1", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "pharaoh_medjay_warrior", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_medjay_warrior_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "pharaoh_medjay_warrior_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "pharaoh_tahtib_master", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_tahtib_master_AnimationRow_StyleLocked_V1.png", "runtime_texture_name": "pharaoh_tahtib_master_AnimationRow_StyleLocked_V1", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "pharaoh_desert_champion", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_desert_champion_AnimationRow_StyleLocked_V1.png", "runtime_texture_name": "pharaoh_desert_champion_AnimationRow_StyleLocked_V1", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "pharaoh_bastet_assassin", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_bastet_assassin_AnimationRow_StyleLocked_V1.png", "runtime_texture_name": "pharaoh_bastet_assassin_AnimationRow_StyleLocked_V1", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "pharaoh_anubis_hunter", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_anubis_hunter_AnimationRow_StyleLocked_V1.png", "runtime_texture_name": "pharaoh_anubis_hunter_AnimationRow_StyleLocked_V1", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "pharaoh_anubis_blade", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_anubis_blade_AnimationRow_StyleLocked_V1.png", "runtime_texture_name": "pharaoh_anubis_blade_AnimationRow_StyleLocked_V1", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "pharaoh_amon_follower", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_amon_follower_AnimationRow_StyleLocked_V1.png", "runtime_texture_name": "pharaoh_amon_follower_AnimationRow_StyleLocked_V1", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "pharaoh_heka_priest", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_heka_priest_AnimationRow_StyleLocked_V1.png", "runtime_texture_name": "pharaoh_heka_priest_AnimationRow_StyleLocked_V1", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "pharaoh_embalmer", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_embalmer_AnimationRow_StyleLocked_V1.png", "runtime_texture_name": "pharaoh_embalmer_AnimationRow_StyleLocked_V1", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "pharaoh_ra_archer", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_ra_archer_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "pharaoh_ra_archer_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "pharaoh_horus_eye", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_horus_eye_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "pharaoh_horus_eye_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "pharaoh_sun_priestess", "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_sun_priestess_AnimationRow_StyleLocked_V1.png", "runtime_texture_name": "pharaoh_sun_priestess_AnimationRow_StyleLocked_V1", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true}
+      ],
+      "legacy_runtime_promotion_history": [
+        {
+          "visual_id": "pharaoh_sobek_scale",
+          "provenance_path": "Docs/ArtReferences/Part2/Pharaoh/pharaoh_sobek_scale_AnimationRow_StyleLocked_RGBA_Candidate_V4.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2/pharaoh_sobek_scale_AnimationRow_StyleLocked_V1.png",
+          "runtime_texture_name": "pharaoh_sobek_scale_AnimationRow_StyleLocked_V1",
+          "runtime_status": "RUNTIME_PROMOTED"
+        },
+        {
+          "visual_id": "pharaoh_necropolis_sentinel",
+          "provenance_path": "Docs/ArtReferences/Part2/Pharaoh/pharaoh_necropolis_sentinel_AnimationRow_StyleLocked_RGBA_Candidate_V1.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2/pharaoh_necropolis_sentinel_AnimationRow_StyleLocked_V1.png",
+          "runtime_texture_name": "pharaoh_necropolis_sentinel_AnimationRow_StyleLocked_V1",
+          "runtime_status": "RUNTIME_PROMOTED"
+        },
+        {
+          "visual_id": "pharaoh_tahtib_master",
+          "provenance_path": "Docs/ArtReferences/Part2/Pharaoh/pharaoh_tahtib_master_AnimationRow_StyleLocked_RGBA_Candidate_V2.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2/pharaoh_tahtib_master_AnimationRow_StyleLocked_V1.png",
+          "runtime_texture_name": "pharaoh_tahtib_master_AnimationRow_StyleLocked_V1",
+          "runtime_status": "RUNTIME_PROMOTED"
+        },
+        {
+          "visual_id": "pharaoh_desert_champion",
+          "provenance_path": "Docs/ArtReferences/Part2/Pharaoh/pharaoh_desert_champion_AnimationRow_StyleLocked_RGBA_Candidate_V1.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2/pharaoh_desert_champion_AnimationRow_StyleLocked_V1.png",
+          "runtime_texture_name": "pharaoh_desert_champion_AnimationRow_StyleLocked_V1",
+          "runtime_status": "RUNTIME_PROMOTED"
+        },
+        {
+          "visual_id": "pharaoh_bastet_assassin",
+          "provenance_path": "Docs/ArtReferences/Part2/Pharaoh/pharaoh_bastet_assassin_AnimationRow_StyleLocked_RGBA_Candidate_V1.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2/pharaoh_bastet_assassin_AnimationRow_StyleLocked_V1.png",
+          "runtime_texture_name": "pharaoh_bastet_assassin_AnimationRow_StyleLocked_V1",
+          "runtime_status": "RUNTIME_PROMOTED"
+        },
+        {
+          "visual_id": "pharaoh_anubis_hunter",
+          "provenance_path": "Docs/ArtReferences/Part2/Pharaoh/pharaoh_anubis_hunter_AnimationRow_StyleLocked_RGBA_Candidate_V1.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2/pharaoh_anubis_hunter_AnimationRow_StyleLocked_V1.png",
+          "runtime_texture_name": "pharaoh_anubis_hunter_AnimationRow_StyleLocked_V1",
+          "runtime_status": "RUNTIME_PROMOTED"
+        },
+        {
+          "visual_id": "pharaoh_anubis_blade",
+          "provenance_path": "Docs/ArtReferences/Part2/Pharaoh/pharaoh_anubis_blade_AnimationRow_StyleLocked_RGBA_Candidate_V1.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2/pharaoh_anubis_blade_AnimationRow_StyleLocked_V1.png",
+          "runtime_texture_name": "pharaoh_anubis_blade_AnimationRow_StyleLocked_V1",
+          "runtime_status": "RUNTIME_PROMOTED"
+        },
+        {
+          "visual_id": "pharaoh_amon_follower",
+          "provenance_path": "Docs/ArtReferences/Part2/Pharaoh/pharaoh_amon_follower_AnimationRow_StyleLocked_RGBA_Candidate_V1.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2/pharaoh_amon_follower_AnimationRow_StyleLocked_V1.png",
+          "runtime_texture_name": "pharaoh_amon_follower_AnimationRow_StyleLocked_V1",
+          "runtime_status": "RUNTIME_PROMOTED"
+        },
+        {
+          "visual_id": "pharaoh_heka_priest",
+          "provenance_path": "Docs/ArtReferences/Part2/Pharaoh/pharaoh_heka_priest_AnimationRow_StyleLocked_RGBA_Candidate_V1.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2/pharaoh_heka_priest_AnimationRow_StyleLocked_V1.png",
+          "runtime_texture_name": "pharaoh_heka_priest_AnimationRow_StyleLocked_V1",
+          "runtime_status": "RUNTIME_PROMOTED"
+        },
+        {
+          "visual_id": "pharaoh_embalmer",
+          "provenance_path": "Docs/ArtReferences/Part2/Pharaoh/pharaoh_embalmer_AnimationRow_StyleLocked_RGBA_Candidate_V2.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2/pharaoh_embalmer_AnimationRow_StyleLocked_V1.png",
+          "runtime_texture_name": "pharaoh_embalmer_AnimationRow_StyleLocked_V1",
+          "runtime_status": "RUNTIME_PROMOTED"
+        },
+        {
+          "visual_id": "pharaoh_sun_priestess",
+          "provenance_path": "MeuProjeto/Saved/Diagnostics/VisualPart2/Generated/Pharaoh/pharaoh_sun_priestess_AnimationRow_StyleLocked_RGBA_Candidate_V1.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2/pharaoh_sun_priestess_AnimationRow_StyleLocked_V1.png",
+          "runtime_texture_name": "pharaoh_sun_priestess_AnimationRow_StyleLocked_V1",
+          "runtime_status": "RUNTIME_PROMOTED"
+        },
+        {
+          "visual_id": "pharaoh_nakhtu_aa",
+          "provenance_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_nakhtu_aa_AnimationRow_StyleLocked_V2.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_nakhtu_aa_AnimationRow_StyleLocked_V2.png",
+          "runtime_texture_name": "pharaoh_nakhtu_aa_AnimationRow_StyleLocked_V2",
+          "runtime_status": "RUNTIME_PROMOTED"
+        },
+        {
+          "visual_id": "pharaoh_medjay_warrior",
+          "provenance_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_medjay_warrior_AnimationRow_StyleLocked_V2.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_medjay_warrior_AnimationRow_StyleLocked_V2.png",
+          "runtime_texture_name": "pharaoh_medjay_warrior_AnimationRow_StyleLocked_V2",
+          "runtime_status": "RUNTIME_PROMOTED"
+        },
+        {
+          "visual_id": "pharaoh_ra_archer",
+          "provenance_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_ra_archer_AnimationRow_StyleLocked_V2.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_ra_archer_AnimationRow_StyleLocked_V2.png",
+          "runtime_texture_name": "pharaoh_ra_archer_AnimationRow_StyleLocked_V2",
+          "runtime_status": "RUNTIME_PROMOTED"
+        },
+        {
+          "visual_id": "pharaoh_horus_eye",
+          "provenance_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_horus_eye_AnimationRow_StyleLocked_V2.png",
+          "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_horus_eye_AnimationRow_StyleLocked_V2.png",
+          "runtime_texture_name": "pharaoh_horus_eye_AnimationRow_StyleLocked_V2",
+          "runtime_status": "RUNTIME_PROMOTED"
+        }
+      ],
+      "pending_with_temporary_alias": [],
+      "temporary_alias_targets": [],
+      "legacy_base_soldier_status": "REVIEW_REQUIRED_OUTSIDE_THIS_PROMOTION_BATCH",
+      "permanently_rejected_asset_batches": [
+        "Docs/ArtReferences/Part2/Pharaoh/Pharaoh_Animation_Batch_A_*"
+      ],
+      "evidence": "Docs/Asset_Provenance.md#candidatos-individuais-do-faraó"
+    },
+    "steam": {
+      "status": "PART2_REWORK_FINAL_TARGET",
+      "faction_id": "steam",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "base_soldier_visual_id": "unit_steam_base_soldier",
+      "base_soldier_status": "APPROVED_SHARED_BASE_ALLOWED",
+      "required_identity_count": 16,
+      "required_promoted_count": 15,
+      "required_temporary_alias_count": 0,
+      "required_runtime_rows": [
+        {"visual_id": "steam_armored_guard", "runtime_source_path": "Art/Units/Steam/Part2_Rework/steam_armored_guard_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "steam_armored_guard_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "steam_bastion_automaton", "runtime_source_path": "Art/Units/Steam/Part2_Rework/steam_bastion_automaton_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "steam_bastion_automaton_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "steam_coal_colossus", "runtime_source_path": "Art/Units/Steam/Units_Steam_Animation_StyleLocked_V4.png", "runtime_texture_name": "Units_Steam_Animation_StyleLocked_V4", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "steam_boiler_worker", "runtime_source_path": "Art/Units/Steam/Units_Steam_Animation_StyleLocked_V4.png", "runtime_texture_name": "Units_Steam_Animation_StyleLocked_V4", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "steam_pneumatic_hammer", "runtime_source_path": "Art/Units/Steam/Part2_Rework/steam_pneumatic_hammer_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "steam_pneumatic_hammer_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "steam_gear_duelist", "runtime_source_path": "Art/Units/Steam/Part2_Rework/steam_gear_duelist_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "steam_gear_duelist_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "steam_soot_saboteur", "runtime_source_path": "Art/Units/Steam/Units_Steam_NewWarriors_Isolated_V2.png", "runtime_texture_name": "Units_Steam_NewWarriors_Isolated_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "steam_pneumatic_agent", "runtime_source_path": "Art/Units/Steam/Part2_Rework/steam_pneumatic_agent_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "steam_pneumatic_agent_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "steam_coil_hunter", "runtime_source_path": "Art/Units/Steam/Part2_Rework/steam_coil_hunter_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "steam_coil_hunter_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "steam_tesla_engineer", "runtime_source_path": "Art/Units/Steam/Units_Steam_NewWarriors_Isolated_V2.png", "runtime_texture_name": "Units_Steam_NewWarriors_Isolated_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "steam_field_medic", "runtime_source_path": "Art/Units/Steam/Units_Steam_NewWarriors_Isolated_V2.png", "runtime_texture_name": "Units_Steam_NewWarriors_Isolated_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "steam_field_mechanic", "runtime_source_path": "Art/Units/Steam/Part2_Rework/steam_field_mechanic_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "steam_field_mechanic_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "steam_pressure_rifleman", "runtime_source_path": "Art/Units/Steam/Units_Steam_Animation_StyleLocked_V4.png", "runtime_texture_name": "Units_Steam_Animation_StyleLocked_V4", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "steam_rail_gunner", "runtime_source_path": "Art/Units/Steam/Units_Steam_NewWarriors_Isolated_V2.png", "runtime_texture_name": "Units_Steam_NewWarriors_Isolated_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "steam_tesla_conductor", "runtime_source_path": "Art/Units/Steam/Part2_Rework/steam_tesla_conductor_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "steam_tesla_conductor_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true}
+      ],
+      "pending_with_temporary_alias": [],
+      "temporary_alias_targets": []
+    },
+    "round_table": {
+      "status": "PART2_REWORK_FINAL_TARGET",
+      "faction_id": "round_table",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "base_soldier_visual_id": "unit_round_table_base_soldier",
+      "base_soldier_status": "APPROVED_SHARED_BASE_ALLOWED",
+      "required_identity_count": 16,
+      "required_promoted_count": 15,
+      "required_temporary_alias_count": 0,
+      "required_runtime_rows": [
+        {"visual_id": "round_table_guardian", "runtime_source_path": "Art/Units/RoundTable/Part2_Rework/round_table_guardian_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "round_table_guardian_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "round_table_iron_knight", "runtime_source_path": "Art/Units/RoundTable/Part2_Rework/round_table_iron_knight_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "round_table_iron_knight_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "round_table_grail_knight", "runtime_source_path": "Art/Units/RoundTable/Part2_Rework/round_table_grail_knight_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "round_table_grail_knight_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "round_table_sir_gawain", "runtime_source_path": "Art/Units/RoundTable/Units_RoundTable_Animation_StyleLocked_V3.png", "runtime_texture_name": "Units_RoundTable_Animation_StyleLocked_V3", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "round_table_sir_lancelot", "runtime_source_path": "Art/Units/RoundTable/Units_RoundTable_Animation_StyleLocked_V3.png", "runtime_texture_name": "Units_RoundTable_Animation_StyleLocked_V3", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "round_table_sir_percival", "runtime_source_path": "Art/Units/RoundTable/Units_RoundTable_NewWarriors_StyleLocked_V3.png", "runtime_texture_name": "Units_RoundTable_NewWarriors_StyleLocked_V3", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "round_table_black_knight", "runtime_source_path": "Art/Units/RoundTable/Units_RoundTable_NewWarriors_StyleLocked_V3.png", "runtime_texture_name": "Units_RoundTable_NewWarriors_StyleLocked_V3", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "round_table_avalon_hunter", "runtime_source_path": "Art/Units/RoundTable/Part2_Rework/round_table_avalon_hunter_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "round_table_avalon_hunter_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "round_table_mist_blade", "runtime_source_path": "Art/Units/RoundTable/Part2_Rework/round_table_mist_blade_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "round_table_mist_blade_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "round_table_grail_bearer", "runtime_source_path": "Art/Units/RoundTable/Part2_Rework/round_table_grail_bearer_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "round_table_grail_bearer_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "round_table_avalon_priestess", "runtime_source_path": "Art/Units/RoundTable/Part2_Rework/round_table_avalon_priestess_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "round_table_avalon_priestess_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "round_table_merlin", "runtime_source_path": "Art/Units/RoundTable/Units_RoundTable_Animation_StyleLocked_V3.png", "runtime_texture_name": "Units_RoundTable_Animation_StyleLocked_V3", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "round_table_camelot_archer", "runtime_source_path": "Art/Units/RoundTable/Part2_Rework/round_table_camelot_archer_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "round_table_camelot_archer_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true},
+        {"visual_id": "round_table_royal_archer", "runtime_source_path": "Art/Units/RoundTable/Units_RoundTable_NewWarriors_StyleLocked_V3.png", "runtime_texture_name": "Units_RoundTable_NewWarriors_StyleLocked_V3", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "round_table_avalon_mage", "runtime_source_path": "Art/Units/RoundTable/Part2_Rework/round_table_avalon_mage_AnimationRow_StyleLocked_V2.png", "runtime_texture_name": "round_table_avalon_mage_AnimationRow_StyleLocked_V2", "runtime_status": "PART2_REWORK_RUNTIME_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": true}
+      ],
+      "pending_with_temporary_alias": [],
+      "temporary_alias_targets": []
+    },
+    "powerful_family": {
+      "status": "PART2_REWORK_FINAL_TARGET",
+      "faction_id": "powerful_family",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "base_soldier_visual_id": "unit_powerful_family_base_soldier",
+      "base_soldier_status": "CANONICAL_BASE_ROW_REQUIRED",
+      "required_identity_count": 16,
+      "required_promoted_count": 15,
+      "required_temporary_alias_count": 0,
+      "required_runtime_rows": [
+        {"visual_id": "powerful_family_don", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "powerful_family_bodyguard", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "powerful_family_giant", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "powerful_family_caporegime", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "powerful_family_executor", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "powerful_family_alley_brawler", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "powerful_family_infiltrator", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "powerful_family_shadow_rat", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "powerful_family_professional_killer", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "powerful_family_medic", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "powerful_family_loan_shark", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "powerful_family_consigliere", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "powerful_family_gunslinger", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "powerful_family_shotgunner", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false},
+        {"visual_id": "powerful_family_dock_gunner", "runtime_source_path": "Art/Units/PowerfulFamily/Units_PowerfulFamily_Rats_Animation_StyleLocked_V2.png", "runtime_texture_name": "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2", "runtime_status": "CANONICAL_RUNTIME_SOURCE_REQUIRED", "manual_review_status": "REVIEW_REQUIRED", "requires_part2_rework_path": false}
+      ],
+      "pending_with_temporary_alias": [],
+      "temporary_alias_targets": []
+    }
+  },
   "factions": [
+    {
+      "faction_id": "pharaoh",
+      "required_species": "human",
+      "strict": true,
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "required_visual_ids": [
+        "unit_pharaoh_base_soldier",
+        "pharaoh_nakhtu_aa",
+        "pharaoh_sobek_scale",
+        "pharaoh_necropolis_sentinel",
+        "pharaoh_medjay_warrior",
+        "pharaoh_tahtib_master",
+        "pharaoh_desert_champion",
+        "pharaoh_bastet_assassin",
+        "pharaoh_anubis_hunter",
+        "pharaoh_anubis_blade",
+        "pharaoh_amon_follower",
+        "pharaoh_heka_priest",
+        "pharaoh_embalmer",
+        "pharaoh_ra_archer",
+        "pharaoh_horus_eye",
+        "pharaoh_sun_priestess"
+      ],
+      "design_reference": "Exército humano religioso-militar inspirado no Egito antigo; símbolos divinos são indumentária, nunca anatomia literal de animal."
+    },
+    {
+      "faction_id": "steam",
+      "required_species": "mixed_human_construct",
+      "strict": true,
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "required_visual_ids": [
+        "unit_steam_base_soldier",
+        "steam_armored_guard",
+        "steam_bastion_automaton",
+        "steam_coal_colossus",
+        "steam_boiler_worker",
+        "steam_pneumatic_hammer",
+        "steam_gear_duelist",
+        "steam_soot_saboteur",
+        "steam_pneumatic_agent",
+        "steam_coil_hunter",
+        "steam_tesla_engineer",
+        "steam_field_medic",
+        "steam_field_mechanic",
+        "steam_pressure_rifleman",
+        "steam_rail_gunner",
+        "steam_tesla_conductor"
+      ],
+      "design_reference": "Sociedade industrial/mecânica: silhuetas humanas e construtos devem comunicar função com ferramentas, pressão, metal ou energia, sem abandonar o cartoon 2D comum."
+    },
+    {
+      "faction_id": "round_table",
+      "required_species": "human",
+      "strict": true,
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "required_visual_ids": [
+        "unit_round_table_base_soldier",
+        "round_table_guardian",
+        "round_table_iron_knight",
+        "round_table_grail_knight",
+        "round_table_sir_gawain",
+        "round_table_sir_lancelot",
+        "round_table_sir_percival",
+        "round_table_black_knight",
+        "round_table_avalon_hunter",
+        "round_table_mist_blade",
+        "round_table_grail_bearer",
+        "round_table_avalon_priestess",
+        "round_table_merlin",
+        "round_table_camelot_archer",
+        "round_table_royal_archer",
+        "round_table_avalon_mage"
+      ],
+      "design_reference": "Reino medieval e ordens de cavalaria: cada papel deve ser legível por silhueta/equipamento, dentro da mesma família cartoon 2D."
+    },
     {
       "faction_id": "powerful_family",
       "required_species": "anthropomorphic_rat",
       "strict": true,
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
       "required_visual_ids": [
-        "unit_powerful_family_base_soldier"
+        "unit_powerful_family_base_soldier",
+        "powerful_family_don",
+        "powerful_family_bodyguard",
+        "powerful_family_giant",
+        "powerful_family_caporegime",
+        "powerful_family_executor",
+        "powerful_family_alley_brawler",
+        "powerful_family_infiltrator",
+        "powerful_family_shadow_rat",
+        "powerful_family_professional_killer",
+        "powerful_family_medic",
+        "powerful_family_loan_shark",
+        "powerful_family_consigliere",
+        "powerful_family_gunslinger",
+        "powerful_family_shotgunner",
+        "powerful_family_dock_gunner"
       ],
-      "design_reference": "A Poderosa Familia e uma faccao de ratos antropomorficos; roupas e armas podem comunicar mafia, mas a silhueta deve continuar inequivocamente murina."
+      "design_reference": "Facção de ratos antropomórficos: roupas e armas podem comunicar máfia, mas a silhueta deve continuar inequivocamente murina."
     }
   ],
   "sources": [
     {
-      "source_id": "powerful_family_rat_roster_stylelocked_v2",
+      "source_id": "pharaoh_core_base_soldier_atlas",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "BASE_SOLDIER_PENDING_REVIEW",
+      "texture_names": [
+        "T_Pharaoh_UnitAnimation",
+        "Units_Pharaoh_Animation_Isolated_V2",
+        "Units_Pharaoh"
+      ],
+      "visual_ids": ["unit_pharaoh_base_soldier"]
+    },
+    {
+      "source_id": "pharaoh_part2_sobek_scale_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_sobek_scale_AnimationRow_StyleLocked_V1.png",
+      "texture_names": ["pharaoh_sobek_scale_AnimationRow_StyleLocked_V1"],
+      "visual_ids": ["pharaoh_sobek_scale"]
+    },
+    {
+      "source_id": "pharaoh_part2_necropolis_sentinel_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_necropolis_sentinel_AnimationRow_StyleLocked_V1.png",
+      "texture_names": ["pharaoh_necropolis_sentinel_AnimationRow_StyleLocked_V1"],
+      "visual_ids": ["pharaoh_necropolis_sentinel"]
+    },
+    {
+      "source_id": "pharaoh_part2_tahtib_master_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_tahtib_master_AnimationRow_StyleLocked_V1.png",
+      "texture_names": ["pharaoh_tahtib_master_AnimationRow_StyleLocked_V1"],
+      "visual_ids": ["pharaoh_tahtib_master"]
+    },
+    {
+      "source_id": "pharaoh_part2_desert_champion_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_desert_champion_AnimationRow_StyleLocked_V1.png",
+      "texture_names": ["pharaoh_desert_champion_AnimationRow_StyleLocked_V1"],
+      "visual_ids": ["pharaoh_desert_champion"]
+    },
+    {
+      "source_id": "pharaoh_part2_bastet_assassin_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_bastet_assassin_AnimationRow_StyleLocked_V1.png",
+      "texture_names": ["pharaoh_bastet_assassin_AnimationRow_StyleLocked_V1"],
+      "visual_ids": ["pharaoh_bastet_assassin"]
+    },
+    {
+      "source_id": "pharaoh_part2_anubis_hunter_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_anubis_hunter_AnimationRow_StyleLocked_V1.png",
+      "texture_names": ["pharaoh_anubis_hunter_AnimationRow_StyleLocked_V1"],
+      "visual_ids": ["pharaoh_anubis_hunter"]
+    },
+    {
+      "source_id": "pharaoh_part2_anubis_blade_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_anubis_blade_AnimationRow_StyleLocked_V1.png",
+      "texture_names": ["pharaoh_anubis_blade_AnimationRow_StyleLocked_V1"],
+      "visual_ids": ["pharaoh_anubis_blade"]
+    },
+    {
+      "source_id": "pharaoh_part2_amon_follower_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_amon_follower_AnimationRow_StyleLocked_V1.png",
+      "texture_names": ["pharaoh_amon_follower_AnimationRow_StyleLocked_V1"],
+      "visual_ids": ["pharaoh_amon_follower"]
+    },
+    {
+      "source_id": "pharaoh_part2_heka_priest_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_heka_priest_AnimationRow_StyleLocked_V1.png",
+      "texture_names": ["pharaoh_heka_priest_AnimationRow_StyleLocked_V1"],
+      "visual_ids": ["pharaoh_heka_priest"]
+    },
+    {
+      "source_id": "pharaoh_part2_embalmer_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_embalmer_AnimationRow_StyleLocked_V1.png",
+      "texture_names": ["pharaoh_embalmer_AnimationRow_StyleLocked_V1"],
+      "visual_ids": ["pharaoh_embalmer"]
+    },
+    {
+      "source_id": "pharaoh_part2_sun_priestess_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_sun_priestess_AnimationRow_StyleLocked_V1.png",
+      "texture_names": ["pharaoh_sun_priestess_AnimationRow_StyleLocked_V1"],
+      "visual_ids": ["pharaoh_sun_priestess"]
+    },
+    {
+      "source_id": "pharaoh_part2_rework_nakhtu_aa_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_nakhtu_aa_AnimationRow_StyleLocked_V2.png",
+      "texture_names": ["pharaoh_nakhtu_aa_AnimationRow_StyleLocked_V2"],
+      "visual_ids": ["pharaoh_nakhtu_aa"]
+    },
+    {
+      "source_id": "pharaoh_part2_rework_medjay_warrior_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_medjay_warrior_AnimationRow_StyleLocked_V2.png",
+      "texture_names": ["pharaoh_medjay_warrior_AnimationRow_StyleLocked_V2"],
+      "visual_ids": ["pharaoh_medjay_warrior"]
+    },
+    {
+      "source_id": "pharaoh_part2_rework_ra_archer_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_ra_archer_AnimationRow_StyleLocked_V2.png",
+      "texture_names": ["pharaoh_ra_archer_AnimationRow_StyleLocked_V2"],
+      "visual_ids": ["pharaoh_ra_archer"]
+    },
+    {
+      "source_id": "pharaoh_part2_rework_horus_eye_animation_row",
+      "faction_id": "pharaoh",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "runtime_status": "RUNTIME_PROMOTED",
+      "runtime_source_path": "Art/Units/Pharaoh/Part2_Rework/pharaoh_horus_eye_AnimationRow_StyleLocked_V2.png",
+      "texture_names": ["pharaoh_horus_eye_AnimationRow_StyleLocked_V2"],
+      "visual_ids": ["pharaoh_horus_eye"]
+    },
+    {
+      "source_id": "steam_core_animation_atlas",
+      "faction_id": "steam",
+      "declared_species": "mixed_human_construct",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "texture_names": [
+        "T_Steam_UnitAnimation_StyleLocked_V4",
+        "Units_Steam_Animation_StyleLocked_V4",
+        "Units_Steam",
+        "steam_armored_guard_AnimationRow_StyleLocked_V2",
+        "steam_pneumatic_hammer_AnimationRow_StyleLocked_V2",
+        "steam_gear_duelist_AnimationRow_StyleLocked_V2"
+      ],
+      "visual_ids": [
+        "unit_steam_base_soldier",
+        "steam_armored_guard",
+        "steam_coal_colossus",
+        "steam_boiler_worker",
+        "steam_pneumatic_hammer",
+        "steam_gear_duelist",
+        "steam_pressure_rifleman"
+      ]
+    },
+    {
+      "source_id": "steam_new_warriors_animation_atlas",
+      "faction_id": "steam",
+      "declared_species": "mixed_human_construct",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "texture_names": [
+        "T_Steam_NewWarriorAnimation",
+        "Units_Steam_NewWarriors_Isolated_V2",
+        "steam_bastion_automaton_AnimationRow_StyleLocked_V2",
+        "steam_pneumatic_agent_AnimationRow_StyleLocked_V2",
+        "steam_coil_hunter_AnimationRow_StyleLocked_V2",
+        "steam_field_mechanic_AnimationRow_StyleLocked_V2",
+        "steam_tesla_conductor_AnimationRow_StyleLocked_V2"
+      ],
+      "visual_ids": [
+        "steam_bastion_automaton",
+        "steam_soot_saboteur",
+        "steam_pneumatic_agent",
+        "steam_coil_hunter",
+        "steam_tesla_engineer",
+        "steam_field_medic",
+        "steam_field_mechanic",
+        "steam_rail_gunner",
+        "steam_tesla_conductor"
+      ]
+    },
+    {
+      "source_id": "round_table_front_animation_atlas",
+      "faction_id": "round_table",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "texture_names": [
+        "Units_RoundTable_Animation_StyleLocked_V3",
+        "round_table_iron_knight_AnimationRow_StyleLocked_V2",
+        "round_table_grail_knight_AnimationRow_StyleLocked_V2",
+        "round_table_mist_blade_AnimationRow_StyleLocked_V2",
+        "round_table_grail_bearer_AnimationRow_StyleLocked_V2",
+        "round_table_avalon_priestess_AnimationRow_StyleLocked_V2"
+      ],
+      "visual_ids": [
+        "unit_round_table_base_soldier",
+        "round_table_iron_knight",
+        "round_table_grail_knight",
+        "round_table_sir_gawain",
+        "round_table_sir_lancelot",
+        "round_table_mist_blade",
+        "round_table_grail_bearer",
+        "round_table_avalon_priestess",
+        "round_table_merlin"
+      ]
+    },
+    {
+      "source_id": "round_table_rear_animation_atlas",
+      "faction_id": "round_table",
+      "declared_species": "human",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
+      "texture_names": [
+        "Units_RoundTable_NewWarriors_StyleLocked_V3",
+        "round_table_guardian_AnimationRow_StyleLocked_V2",
+        "round_table_avalon_hunter_AnimationRow_StyleLocked_V2",
+        "round_table_camelot_archer_AnimationRow_StyleLocked_V2",
+        "round_table_avalon_mage_AnimationRow_StyleLocked_V2"
+      ],
+      "visual_ids": [
+        "round_table_guardian",
+        "round_table_sir_percival",
+        "round_table_black_knight",
+        "round_table_avalon_hunter",
+        "round_table_camelot_archer",
+        "round_table_royal_archer",
+        "round_table_avalon_mage"
+      ]
+    },
+    {
+      "source_id": "powerful_family_rat_roster_animation_atlas",
       "faction_id": "powerful_family",
       "declared_species": "anthropomorphic_rat",
+      "style_family_id": "dimensional_collision_2d_cartoon_v1",
+      "manual_review_status": "REVIEW_REQUIRED",
       "texture_names": [
         "Units_PowerfulFamily_Rats_Animation_StyleLocked_V2"
       ],

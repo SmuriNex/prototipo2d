@@ -431,6 +431,7 @@ void ANSBoardHUD::UpdateInteractionLayout(const float ViewWidth, const float Vie
     {
         bLayoutReady = false;
         HandCardHitBoxes.Reset();
+        InspectionHitBox = FBox2D(ForceInit);
         DeckOptionHitBoxes.Reset();
         TArray<ENSDeckTheme> Themes;
         GetSelectableDeckThemes(Themes);
@@ -445,19 +446,40 @@ void ANSBoardHUD::UpdateInteractionLayout(const float ViewWidth, const float Vie
     CachedGridOrigin = Layout.GridOrigin;
     CachedGridCellSize = Layout.CellSize;
     BaseHitBox = Layout.BaseBox;
+    InspectionHitBox = Layout.InspectionBox;
     HandCardHitBoxes = Layout.HandCards;
     StandingHitBoxes.Reset(8);
+    StandingPlayerIndices.Reset(8);
     const float RowInset = 4.0f * Layout.PixelScale;
-    const float TitleHeight = 30.0f * Layout.PixelScale;
-    const float RowHeight = (Layout.StandingsBox.GetSize().Y - TitleHeight -
-        RowInset * 2.0f) / 8.0f;
+    const float TitleHeight = 23.0f * Layout.PixelScale;
+    const float RowGap = 2.0f * Layout.PixelScale;
+    const float AvailableHeight = FMath::Max(1.0f,
+        Layout.StandingsBox.GetSize().Y - TitleHeight - RowInset * 2.0f);
+    const float RowHeight = FMath::Max(24.0f * Layout.PixelScale,
+        (AvailableHeight - RowGap * 7.0f) / 8.0f);
     for (int32 Index = 0; Index < 8; ++Index)
     {
         const FVector2D Min(Layout.StandingsBox.Min.X + RowInset,
-            Layout.StandingsBox.Min.Y + TitleHeight + Index * RowHeight);
+            Layout.StandingsBox.Min.Y + TitleHeight + RowInset +
+                Index * (RowHeight + RowGap));
         StandingHitBoxes.Add(FBox2D(Min,
             FVector2D(Layout.StandingsBox.Max.X - RowInset,
-                Min.Y + RowHeight - 2.0f * Layout.PixelScale)));
+                Min.Y + RowHeight)));
+    }
+    if (const ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr)
+    {
+        TArray<const FNSMatchPlayerData*> OrderedPlayers;
+        for (const FNSMatchPlayerData& Player : MatchState->GetMatchPlayers())
+            OrderedPlayers.Add(&Player);
+        OrderedPlayers.Sort([](const FNSMatchPlayerData& A, const FNSMatchPlayerData& B)
+        {
+            if (A.bEliminated != B.bEliminated) return !A.bEliminated;
+            if (A.Health != B.Health) return A.Health > B.Health;
+            return A.PlayerIndex < B.PlayerIndex;
+        });
+        for (const FNSMatchPlayerData* Player : OrderedPlayers)
+            if (Player) StandingPlayerIndices.Add(Player->PlayerIndex);
     }
     bLayoutReady = true;
 }
@@ -470,7 +492,8 @@ bool ANSBoardHUD::HitTestStandingRow(const FVector2D& ScreenPosition,
     {
         if (StandingHitBoxes[Index].IsInside(ScreenPosition))
         {
-            OutPlayerIndex = Index;
+            OutPlayerIndex = StandingPlayerIndices.IsValidIndex(Index)
+                ? StandingPlayerIndices[Index] : Index;
             return true;
         }
     }
@@ -485,6 +508,12 @@ bool ANSBoardHUD::IsMatchHudFactionPanelRemoved() const
 bool ANSBoardHUD::IsRichInspectionVisible() const
 {
     return VerticalSliceWidget && VerticalSliceWidget->IsRichInspectionVisible();
+}
+
+bool ANSBoardHUD::HitTestRichInspection(const FVector2D& ScreenPosition) const
+{
+    return bLayoutReady && InspectionHitBox.bIsValid &&
+        IsRichInspectionVisible() && InspectionHitBox.IsInside(ScreenPosition);
 }
 
 void ANSBoardHUD::DrawDeckSelectionScreen(const float ViewWidth, const float ViewHeight, const float PixelScale)

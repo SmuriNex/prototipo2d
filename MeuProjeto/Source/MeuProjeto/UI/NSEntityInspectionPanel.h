@@ -10,6 +10,7 @@ class UImage;
 class UProgressBar;
 class UScrollBox;
 class UTextBlock;
+class UVerticalBox;
 
 UCLASS()
 class MEUPROJETO_API UNSEntityInspectionPanel : public UUserWidget
@@ -18,10 +19,11 @@ class MEUPROJETO_API UNSEntityInspectionPanel : public UUserWidget
 public:
     void ShowUnit(const ANSBoardUnit* Unit);
     void ClearEntity();
-    bool HasEntity() const { return InspectedInstanceId.IsValid(); }
+    bool HasEntity() const { return bHasInspectedEntity; }
     const FGuid& GetInspectedInstanceId() const { return InspectedInstanceId; }
-    // Pequenos acessores para o teste visual e para garantir que a inspecao
-    // continue sendo uma leitura completa, nao apenas um identificador da entidade.
+    // A ficha e somente uma leitura da entidade. Estes acessores existem para
+    // os testes de apresentacao e para impedir que uma futura simplificacao
+    // reduza a inspecao a apenas um identificador interno.
     FString GetRenderedTitle() const;
     FString GetRenderedIdentity() const;
     FString GetRenderedStats() const;
@@ -43,7 +45,16 @@ private:
     UPROPERTY(Transient) TObjectPtr<UTextBlock> Stats;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> TempoStats;
     UPROPERTY(Transient) TObjectPtr<UScrollBox> DetailsScroll;
-    UPROPERTY(Transient) TObjectPtr<UTextBlock> Details;
+    UPROPERTY(Transient) TObjectPtr<UVerticalBox> DetailsBox;
+    UPROPERTY(Transient) TObjectPtr<UBorder> CombatSection;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> CombatDetails;
+    UPROPERTY(Transient) TObjectPtr<UBorder> SynergySection;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> SynergyDetails;
+    UPROPERTY(Transient) TObjectPtr<UBorder> EffectsSection;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> EffectsDetails;
+    UPROPERTY(Transient) TObjectPtr<UBorder> ActionSection;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> ActionDetails;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> Footer;
     FGuid InspectedInstanceId;
+    bool bHasInspectedEntity = false;
 };

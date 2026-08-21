@@ -42,6 +42,10 @@ public:
     ANSBoardUnit* GetSelectedUnit() const;
     UNSBoardInteractionComponent* GetInteractionComponent() const { return InteractionComponent; }
     void ClearEntitySelection();
+    // Mantém o hit-test de produção encapsulado, mas permite ao roteiro E2E
+    // provar o mesmo clique de inspeção quando iniciado explicitamente por
+    // -FactionE2ETest.
+    bool SelectEntityAtScreenPositionForTest(const FVector2D& ScreenPosition);
     bool IsSpriteArtifactDebugEnabled() const { return bSpriteArtifactDebug; }
     bool DebugShowsBody() const { return bDebugShowBody; }
     bool DebugShowsProjectiles() const { return bDebugShowProjectiles; }

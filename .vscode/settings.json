@@ -1,0 +1,32 @@
+{
+  "files.associations": {
+    "*.uproject": "json",
+    "*.uplugin": "json",
+    "*.Build.cs": "csharp",
+    "*.Target.cs": "csharp"
+  },
+  "files.exclude": {
+    "**/.vs": true,
+    "**/Binaries": true,
+    "**/DerivedDataCache": true,
+    "**/Intermediate": true
+  },
+  "files.watcherExclude": {
+    "**/.git/objects/**": true,
+    "**/.git/subtree-cache/**": true,
+    "**/.vs/**": true,
+    "**/Binaries/**": true,
+    "**/DerivedDataCache/**": true,
+    "**/Intermediate/**": true,
+    "**/Saved/**": true
+  },
+  "search.exclude": {
+    "**/.vs/**": true,
+    "**/Binaries/**": true,
+    "**/DerivedDataCache/**": true,
+    "**/Intermediate/**": true,
+    "**/Saved/**": true
+  },
+  "search.useIgnoreFiles": true,
+  "C_Cpp.errorSquiggles": "enabled"
+}

@@ -18,6 +18,62 @@ enum class ENSVisualAnimation : uint8
 };
 
 UENUM(BlueprintType)
+enum class ENSVisualIdentityMode : uint8
+{
+    Canonical,
+    ApprovedShared,
+    TemporaryPlaceholder,
+    RuntimeFallback
+};
+
+// Contrato de apresentacao de uma identidade logica. O VisualId continua sendo
+// a identidade de gameplay; CanonicalVisualId informa, sem ambiguidade, qual
+// arte esta sendo apresentada enquanto o elenco definitivo e produzido.
+USTRUCT(BlueprintType)
+struct FNSVisualPresentationProfile
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    FName VisualId = NAME_None;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    FName CanonicalVisualId = NAME_None;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    ENSVisualIdentityMode IdentityMode = ENSVisualIdentityMode::Canonical;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    bool bSharedAppearanceAllowed = false;
+
+    // Ajustes independentes por personagem, sem alterar as celulas do atlas.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    FVector2D BoardScale = FVector2D(1.0f, 1.0f);
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    FVector2D BoardPivot = FVector2D(0.5f, 0.72f);
+
+    // Recorte local dentro da regiao canonica: (0,0)-(1,1) preserva a arte.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    FVector2D PortraitCropMin = FVector2D::ZeroVector;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    FVector2D PortraitCropMax = FVector2D(1.0f, 1.0f);
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    FVector2D PortraitScale = FVector2D(1.0f, 1.0f);
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    FVector2D PortraitPivot = FVector2D(0.5f, 0.5f);
+
+    bool IsAlias() const
+    {
+        return !VisualId.IsNone() && !CanonicalVisualId.IsNone() &&
+            VisualId != CanonicalVisualId;
+    }
+};
+
+UENUM(BlueprintType)
 enum class ENSVisualGameplayEventType : uint8
 {
     FacingChanged,
