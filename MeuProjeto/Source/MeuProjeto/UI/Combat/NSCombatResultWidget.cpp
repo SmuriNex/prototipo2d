@@ -15,13 +15,13 @@
 
 namespace
 {
-    constexpr FLinearColor PanelInk(0.025f, 0.043f, 0.056f, 0.975f);
-    constexpr FLinearColor NeutralLine(0.24f, 0.38f, 0.43f, 0.95f);
-    constexpr FLinearColor Victory(0.30f, 0.92f, 0.56f, 1.0f);
-    constexpr FLinearColor Defeat(1.0f, 0.43f, 0.35f, 1.0f);
-    constexpr FLinearColor Gold(1.0f, 0.79f, 0.30f, 1.0f);
-    constexpr FLinearColor MainText(0.90f, 0.94f, 0.91f, 1.0f);
-    constexpr FLinearColor QuietText(0.66f, 0.76f, 0.78f, 1.0f);
+    constexpr FLinearColor CombatPanelInk(0.025f, 0.043f, 0.056f, 0.975f);
+    constexpr FLinearColor CombatNeutralLine(0.24f, 0.38f, 0.43f, 0.95f);
+    constexpr FLinearColor CombatVictory(0.30f, 0.92f, 0.56f, 1.0f);
+    constexpr FLinearColor CombatDefeat(1.0f, 0.43f, 0.35f, 1.0f);
+    constexpr FLinearColor CombatGold(1.0f, 0.79f, 0.30f, 1.0f);
+    constexpr FLinearColor CombatMainText(0.90f, 0.94f, 0.91f, 1.0f);
+    constexpr FLinearColor CombatQuietText(0.66f, 0.76f, 0.78f, 1.0f);
 
     UTextBlock* MakeText(UWidgetTree* Tree, const FName Name, const int32 Size,
         const FLinearColor& Color, const ETextJustify::Type Justify = ETextJustify::Left)
@@ -42,7 +42,7 @@ namespace
             4.0f, FLinearColor(0.22f, 0.36f, 0.41f, 0.82f), 0.8f));
         Metric->SetPadding(FMargin(6.0f, 3.0f));
         OutText = MakeText(Tree, *FString::Printf(TEXT("%sText"), *Name.ToString()), 9,
-            MainText, ETextJustify::Center);
+            CombatMainText, ETextJustify::Center);
         Metric->SetContent(OutText);
         if (UHorizontalBoxSlot* Slot = Parent->AddChildToHorizontalBox(Metric))
         {
@@ -67,7 +67,8 @@ void UNSCombatResultWidget::NativeOnInitialized()
     if (!WidgetTree || WidgetTree->RootWidget) return;
 
     Background = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("CombatResultBackground"));
-    Background->SetBrush(FSlateRoundedBoxBrush(PanelInk, 8.0f, NeutralLine, 1.25f));
+    Background->SetBrush(FSlateRoundedBoxBrush(CombatPanelInk, 8.0f,
+        CombatNeutralLine, 1.25f));
     Background->SetPadding(FMargin(8.0f));
     WidgetTree->RootWidget = Background;
     UVerticalBox* Root = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("CombatResultRoot"));
@@ -76,13 +77,15 @@ void UNSCombatResultWidget::NativeOnInitialized()
     Header = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("CombatResultHeader"));
     Header->SetPadding(FMargin(7.0f, 5.0f));
     Header->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.060f, 0.090f, 0.105f, 0.98f),
-        5.0f, NeutralLine, 0.8f));
+        5.0f, CombatNeutralLine, 0.8f));
     Root->AddChildToVerticalBox(Header);
     UVerticalBox* HeaderBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("CombatResultHeaderBox"));
     Header->SetContent(HeaderBox);
-    Title = MakeText(WidgetTree, TEXT("CombatResultTitle"), 13, Gold, ETextJustify::Center);
+    Title = MakeText(WidgetTree, TEXT("CombatResultTitle"), 13, CombatGold,
+        ETextJustify::Center);
     HeaderBox->AddChildToVerticalBox(Title);
-    Subtitle = MakeText(WidgetTree, TEXT("CombatResultSubtitle"), 9, QuietText, ETextJustify::Center);
+    Subtitle = MakeText(WidgetTree, TEXT("CombatResultSubtitle"), 9, CombatQuietText,
+        ETextJustify::Center);
     if (UVerticalBoxSlot* SubtitleSlot = HeaderBox->AddChildToVerticalBox(Subtitle))
         SubtitleSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
 
@@ -105,13 +108,14 @@ void UNSCombatResultWidget::NativeOnInitialized()
     DetailButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("CombatResultDetailButton"));
     DetailButton->SetBackgroundColor(FLinearColor(0.10f, 0.22f, 0.25f, 1.0f));
     DetailButton->OnClicked.AddDynamic(this, &UNSCombatResultWidget::HandleDetailButtonClicked);
-    DetailButtonText = MakeText(WidgetTree, TEXT("CombatResultDetailButtonText"), 9, MainText,
+    DetailButtonText = MakeText(WidgetTree, TEXT("CombatResultDetailButtonText"), 9,
+        CombatMainText,
         ETextJustify::Center);
     DetailButton->SetContent(DetailButtonText);
     if (UVerticalBoxSlot* DetailSlot = Root->AddChildToVerticalBox(DetailButton))
         DetailSlot->SetPadding(FMargin(52.0f, 5.0f, 52.0f, 0.0f));
 
-    Footer = MakeText(WidgetTree, TEXT("CombatResultFooter"), 8, QuietText,
+    Footer = MakeText(WidgetTree, TEXT("CombatResultFooter"), 8, CombatQuietText,
         ETextJustify::Center);
     if (UVerticalBoxSlot* FooterSlot = Root->AddChildToVerticalBox(Footer))
         FooterSlot->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 0.0f));
@@ -188,7 +192,7 @@ void UNSCombatResultWidget::RefreshPresentation()
     if (!bHasSummary || !Title || !Subtitle || !LifeMetricText || !DamageMetricText ||
         !EliminationMetricText || !Footer || !Background || !Header) return;
 
-    const FLinearColor Accent = CurrentSummary.bPlayerWon ? Victory : Defeat;
+    const FLinearColor Accent = CurrentSummary.bPlayerWon ? CombatVictory : CombatDefeat;
     const FLinearColor Ink = CurrentSummary.bPlayerWon
         ? FLinearColor(0.022f, 0.083f, 0.060f, 0.975f)
         : FLinearColor(0.105f, 0.035f, 0.043f, 0.975f);
@@ -262,7 +266,8 @@ void UNSCombatResultWidget::RebuildPerformanceRows()
 
     if (RankedIndices.IsEmpty())
     {
-        UTextBlock* Empty = MakeText(WidgetTree, TEXT("CombatResultNoWarrior"), 9, QuietText,
+        UTextBlock* Empty = MakeText(WidgetTree, TEXT("CombatResultNoWarrior"), 9,
+            CombatQuietText,
             ETextJustify::Center);
         Empty->SetText(FText::FromString(TEXT("Nenhum guerreiro do jogador participou deste combate.")));
         PerformanceRows->AddChildToVerticalBox(Empty);
@@ -276,7 +281,7 @@ void UNSCombatResultWidget::RebuildPerformanceRows()
         const FNSCombatantPerformance& Performance = CurrentSummary.Units[UnitIndex];
         UBorder* Row = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(),
             *FString::Printf(TEXT("CombatResultRow%d"), DisplayIndex));
-        const FLinearColor RowAccent = DisplayIndex == 0 ? Gold : NeutralLine;
+        const FLinearColor RowAccent = DisplayIndex == 0 ? CombatGold : CombatNeutralLine;
         Row->SetBrush(FSlateRoundedBoxBrush(DisplayIndex == 0
             ? FLinearColor(0.16f, 0.125f, 0.050f, 0.98f) : FLinearColor(0.045f, 0.072f, 0.083f, 0.98f),
             4.0f, RowAccent, DisplayIndex == 0 ? 1.0f : 0.65f));
@@ -289,12 +294,12 @@ void UNSCombatResultWidget::RebuildPerformanceRows()
         const FString Name = PerformanceNames.IsValidIndex(UnitIndex)
             ? PerformanceNames[UnitIndex] : ReadableFallback(Performance.CardId);
         UTextBlock* RowTitle = MakeText(WidgetTree, *FString::Printf(TEXT("CombatResultRowTitle%d"), DisplayIndex),
-            10, DisplayIndex == 0 ? Gold : MainText);
+            10, DisplayIndex == 0 ? CombatGold : CombatMainText);
         RowTitle->SetText(FText::FromString(FString::Printf(TEXT("%s%s"),
             DisplayIndex == 0 ? TEXT("MVP  |  ") : TEXT(""), *Name)));
         RowBox->AddChildToVerticalBox(RowTitle);
         UTextBlock* RowStats = MakeText(WidgetTree, *FString::Printf(TEXT("CombatResultRowStats%d"), DisplayIndex),
-            9, QuietText);
+            9, CombatQuietText);
         RowStats->SetText(FText::FromString(FString::Printf(
             TEXT("DANO %.0f  |  RECEBIDO %.0f  |  CURA %.0f  |  ELIM. %d"),
             Performance.DamageDealt, Performance.DamageReceived, Performance.HealingDone,

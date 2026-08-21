@@ -1916,6 +1916,41 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
     if (bAwaitingDeckSelection && !SelectDeck(AutomatedDeckTheme))
     { Fail(TEXT("selecao automatica de Faccao falhou")); return; }
 
+    // Estes roteiros exercitam interacoes exclusivas da Preparacao. A selecao
+    // automatica de Faccao abre a Doutrina primeiro, como ocorre na partida
+    // real; atravesse essa etapa pelo fluxo publico e retome no frame seguinte
+    // para que o HUD atualize suas hitboxes antes das entradas simuladas.
+    const bool bRequiresPreparation = Test == TEXT("SellCardTest") ||
+        Test == TEXT("BoardScoutingTest");
+    if (bRequiresPreparation)
+    {
+        ANSMatchGameState* MatchState = GetWorld()
+            ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+        if (MatchState && MatchState->GetMatchPhase() == ENSMatchPhase::Doctrine)
+        {
+            UNSDoctrineComponent* Doctrine = Mode->GetDoctrineComponent();
+            const TArray<FNSDoctrineDefinition>* Options = Doctrine
+                ? &Doctrine->GetPendingOptions(0) : nullptr;
+            FString ChoiceMessage;
+            if (!Options || Options->IsEmpty() ||
+                !Mode->ChooseLocalDoctrine((*Options)[0].DoctrineId, ChoiceMessage))
+            {
+                Fail(TEXT("nao foi possivel resolver a Doutrina antes da Preparacao"));
+                return;
+            }
+
+            FTimerHandle RetryTimer;
+            GetWorldTimerManager().SetTimer(RetryTimer, this,
+                &ANSBoardPlayerController::RunAutomatedNewSystemsTest, 0.08f, false);
+            return;
+        }
+        if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+        {
+            Fail(TEXT("fase de Preparacao indisponivel apos a selecao de Doutrina"));
+            return;
+        }
+    }
+
     if (Test == TEXT("BaseInteractionVisualTest"))
     {
         ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
@@ -2098,7 +2133,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         DeckComponent->ClearHandForTest();
 
         // Exercita o fluxo real de venda: botao direito na carta descarta sem Ouro.
-        DeckComponent->AddCardToHandForTest(TEXT("pharaoh_medjay_guard"));
+        DeckComponent->AddCardToHandForTest(TEXT("pharaoh_medjay_warrior"));
         ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
         FVector2D HandCardCenter;
         const int32 HandDiscardBefore = DeckComponent->GetDiscardPileCount();
@@ -2131,7 +2166,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
 
         const int32 DirectHandDiscardBefore = DeckComponent->GetDiscardPileCount();
         const int32 DirectGoldBeforeHandSale = TestPlayerState->GetGold();
-        if (!DeckComponent->AddCardToHandForTest(TEXT("pharaoh_medjay_guard")) ||
+        if (!DeckComponent->AddCardToHandForTest(TEXT("pharaoh_medjay_warrior")) ||
             !CardActions->TrySellHandCard(0, Message) || !DeckComponent->GetHand().IsEmpty() ||
             DeckComponent->GetDiscardPileCount() != DirectHandDiscardBefore + 1 ||
             TestPlayerState->GetGold() != DirectGoldBeforeHandSale)
@@ -2174,7 +2209,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         Mode->GetCombatCoordinator()->RecalculateSynergies();
         Mode->GetCombatCoordinator()->RecalculateSynergies();
         const bool bAppliedOnce = Archer->GetActiveSynergyCount() == 1 &&
-            FMath::IsNearlyEqual(Archer->GetSynergyDamageTakenMultiplier(), 0.90f, 0.001f);
+            FMath::IsNearlyEqual(Archer->GetSynergyDamageTakenMultiplier(), 0.92f, 0.001f);
         Archer->SetGridCell(4, 3);
         Mode->GetCombatCoordinator()->RecalculateSynergies();
         const bool bRemoved = Archer->GetActiveSynergyCount() == 0 &&
@@ -2184,7 +2219,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         Guard->Destroy(); Archer->Destroy();
         if (!bAppliedOnce || !bRemoved)
         { Fail(TEXT("aplicacao, nao-acumulo ou remocao falhou")); return; }
-        Pass(TEXT("AppliedOnce=true RemovedWhenFar=true NoFrameStack=true Value=-10% VisualFeedback=true SourcesIdentified=true"));
+        Pass(TEXT("AppliedOnce=true RemovedWhenFar=true NoFrameStack=true DamageTaken=-8% VisualFeedback=true SourcesIdentified=true"));
         return;
     }
 

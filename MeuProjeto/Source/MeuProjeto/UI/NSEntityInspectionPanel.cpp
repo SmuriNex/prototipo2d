@@ -25,15 +25,15 @@ namespace
     // A ficha usa a identidade neutra do HUD: azul-carvao para leitura, dourado
     // para identidade/raridade e teal apenas para informacao estrategica. Ela
     // nunca herda a cor inteira da faccao, que tornava a tela cansativa.
-    constexpr FLinearColor PanelInk(0.025f, 0.042f, 0.055f, 0.985f);
-    constexpr FLinearColor PanelLine(0.21f, 0.35f, 0.39f, 0.98f);
-    constexpr FLinearColor SectionInk(0.042f, 0.071f, 0.085f, 0.98f);
-    constexpr FLinearColor QuietText(0.66f, 0.75f, 0.77f, 1.0f);
-    constexpr FLinearColor BodyText(0.90f, 0.93f, 0.89f, 1.0f);
-    constexpr FLinearColor LabelText(0.42f, 0.88f, 0.84f, 1.0f);
-    constexpr FLinearColor Gold(1.0f, 0.79f, 0.31f, 1.0f);
-    constexpr FLinearColor Positive(0.32f, 0.90f, 0.57f, 1.0f);
-    constexpr FLinearColor Negative(1.0f, 0.46f, 0.35f, 1.0f);
+    constexpr FLinearColor InspectionPanelInk(0.025f, 0.042f, 0.055f, 0.985f);
+    constexpr FLinearColor InspectionPanelLine(0.21f, 0.35f, 0.39f, 0.98f);
+    constexpr FLinearColor InspectionSectionInk(0.042f, 0.071f, 0.085f, 0.98f);
+    constexpr FLinearColor InspectionQuietText(0.66f, 0.75f, 0.77f, 1.0f);
+    constexpr FLinearColor InspectionBodyText(0.90f, 0.93f, 0.89f, 1.0f);
+    constexpr FLinearColor InspectionLabelText(0.42f, 0.88f, 0.84f, 1.0f);
+    constexpr FLinearColor InspectionGold(1.0f, 0.79f, 0.31f, 1.0f);
+    constexpr FLinearColor InspectionPositive(0.32f, 0.90f, 0.57f, 1.0f);
+    constexpr FLinearColor InspectionNegative(1.0f, 0.46f, 0.35f, 1.0f);
 
     UTextBlock* MakeLine(UWidgetTree* Tree, UVerticalBox* Box, const FName Name,
         const int32 Size, const FLinearColor& Color, const FMargin& Padding = FMargin())
@@ -48,7 +48,8 @@ namespace
     }
 
     UBorder* MakeSection(UWidgetTree* Tree, UVerticalBox* Parent, const FName Name,
-        const FLinearColor& Fill = SectionInk, const FLinearColor& Border = PanelLine)
+        const FLinearColor& Fill = InspectionSectionInk,
+        const FLinearColor& Border = InspectionPanelLine)
     {
         UBorder* Section = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), Name);
         Section->SetBrush(FSlateRoundedBoxBrush(Fill, 5.0f, Border, 0.85f));
@@ -70,7 +71,7 @@ namespace
         MakeLine(Tree, Box, *FString::Printf(TEXT("%sHeading"), *Name.ToString()), 9,
             Accent)->SetText(FText::FromString(Heading));
         OutDetails = MakeLine(Tree, Box, *FString::Printf(TEXT("%sText"), *Name.ToString()), 9,
-            QuietText, FMargin(0.0f, 2.0f, 0.0f, 0.0f));
+            InspectionQuietText, FMargin(0.0f, 2.0f, 0.0f, 0.0f));
         return Section;
     }
 
@@ -306,7 +307,8 @@ void UNSEntityInspectionPanel::NativeOnInitialized()
     if (!WidgetTree || WidgetTree->RootWidget) return;
 
     Background = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("InspectBackground"));
-    Background->SetBrush(FSlateRoundedBoxBrush(PanelInk, 8.0f, PanelLine, 1.35f));
+    Background->SetBrush(FSlateRoundedBoxBrush(InspectionPanelInk, 8.0f,
+        InspectionPanelLine, 1.35f));
     Background->SetPadding(FMargin(8.0f));
     WidgetTree->RootWidget = Background;
     UVerticalBox* Root = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("InspectRoot"));
@@ -332,20 +334,23 @@ void UNSEntityInspectionPanel::NativeOnInitialized()
     UVerticalBox* HeaderText = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("InspectHeaderText"));
     if (UHorizontalBoxSlot* HeaderSlot = HeaderRow->AddChildToHorizontalBox(HeaderText))
         HeaderSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-    Title = MakeLine(WidgetTree, HeaderText, TEXT("InspectTitle"), 14, Gold);
-    Identity = MakeLine(WidgetTree, HeaderText, TEXT("InspectIdentity"), 9, QuietText,
+    Title = MakeLine(WidgetTree, HeaderText, TEXT("InspectTitle"), 14, InspectionGold);
+    Identity = MakeLine(WidgetTree, HeaderText, TEXT("InspectIdentity"), 9,
+        InspectionQuietText,
         FMargin(0.0f, 2.0f, 0.0f, 0.0f));
 
     UBorder* VitalSection = MakeSection(WidgetTree, Root, TEXT("InspectVitals"),
         FLinearColor(0.032f, 0.068f, 0.072f, 0.98f), FLinearColor(0.24f, 0.70f, 0.61f, 0.58f));
     UVerticalBox* Vitals = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("InspectVitalLines"));
     VitalSection->SetContent(Vitals);
-    MakeLine(WidgetTree, Vitals, TEXT("InspectVitalHeading"), 9, LabelText)->SetText(FText::FromString(TEXT("RESISTENCIA")));
-    HealthLabel = MakeLine(WidgetTree, Vitals, TEXT("InspectHealth"), 10, BodyText,
+    MakeLine(WidgetTree, Vitals, TEXT("InspectVitalHeading"), 9,
+        InspectionLabelText)->SetText(FText::FromString(TEXT("RESISTENCIA")));
+    HealthLabel = MakeLine(WidgetTree, Vitals, TEXT("InspectHealth"), 10,
+        InspectionBodyText,
         FMargin(0.0f, 2.0f, 0.0f, 0.0f));
     HealthBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), TEXT("InspectHealthBar"));
     HealthBar->SetPercent(1.0f);
-    HealthBar->SetFillColorAndOpacity(Positive);
+    HealthBar->SetFillColorAndOpacity(InspectionPositive);
     if (UVerticalBoxSlot* HealthBarSlot = Vitals->AddChildToVerticalBox(HealthBar))
         HealthBarSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 3.0f));
     ShieldLabel = MakeLine(WidgetTree, Vitals, TEXT("InspectShield"), 9,
@@ -360,7 +365,8 @@ void UNSEntityInspectionPanel::NativeOnInitialized()
         FLinearColor(0.038f, 0.056f, 0.072f, 0.98f), FLinearColor(0.28f, 0.42f, 0.52f, 0.52f));
     UVerticalBox* AttributeBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("InspectAttributeBox"));
     AttributeSection->SetContent(AttributeBox);
-    MakeLine(WidgetTree, AttributeBox, TEXT("InspectAttributeHeading"), 9, LabelText)->SetText(FText::FromString(TEXT("ATRIBUTOS")));
+    MakeLine(WidgetTree, AttributeBox, TEXT("InspectAttributeHeading"), 9,
+        InspectionLabelText)->SetText(FText::FromString(TEXT("ATRIBUTOS")));
     UHorizontalBox* StatColumns = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("InspectStatColumns"));
     if (UVerticalBoxSlot* ColumnsSlot = AttributeBox->AddChildToVerticalBox(StatColumns))
         ColumnsSlot->SetPadding(FMargin(0.0f, 2.0f));
@@ -370,8 +376,10 @@ void UNSEntityInspectionPanel::NativeOnInitialized()
         PowerSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
     if (UHorizontalBoxSlot* TempoSlot = StatColumns->AddChildToHorizontalBox(TempoColumn))
         TempoSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-    Stats = MakeLine(WidgetTree, PowerColumn, TEXT("InspectStats"), 9, BodyText);
-    TempoStats = MakeLine(WidgetTree, TempoColumn, TEXT("InspectTempoStats"), 9, BodyText);
+    Stats = MakeLine(WidgetTree, PowerColumn, TEXT("InspectStats"), 9,
+        InspectionBodyText);
+    TempoStats = MakeLine(WidgetTree, TempoColumn, TEXT("InspectTempoStats"), 9,
+        InspectionBodyText);
 
     UBorder* DetailsSection = MakeSection(WidgetTree, Root, TEXT("InspectDetailsSection"),
         FLinearColor(0.028f, 0.046f, 0.060f, 0.985f), FLinearColor(0.20f, 0.36f, 0.40f, 0.58f));
@@ -381,9 +389,9 @@ void UNSEntityInspectionPanel::NativeOnInitialized()
     DetailsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("InspectDetailLines"));
     DetailsScroll->AddChild(DetailsBox);
     CombatSection = MakeDetailSection(WidgetTree, DetailsBox, TEXT("InspectCombatSection"),
-        TEXT("REGISTRO DO COMBATE"), Gold, CombatDetails);
+        TEXT("REGISTRO DO COMBATE"), InspectionGold, CombatDetails);
     SynergySection = MakeDetailSection(WidgetTree, DetailsBox, TEXT("InspectSynergySection"),
-        TEXT("SINERGIAS"), LabelText, SynergyDetails);
+        TEXT("SINERGIAS"), InspectionLabelText, SynergyDetails);
     EffectsSection = MakeDetailSection(WidgetTree, DetailsBox, TEXT("InspectEffectsSection"),
         TEXT("EFEITOS ATIVOS"), FLinearColor(0.55f, 0.72f, 1.0f), EffectsDetails);
     ActionSection = MakeDetailSection(WidgetTree, DetailsBox, TEXT("InspectActionSection"),
@@ -426,8 +434,8 @@ void UNSEntityInspectionPanel::ShowUnit(const ANSBoardUnit* Unit)
     HealthLabel->SetText(FText::FromString(FString::Printf(TEXT("VIDA  %.0f / %.0f"),
         S.CurrentHealth, S.MaxHealth)));
     HealthBar->SetPercent(HealthPercent);
-    HealthBar->SetFillColorAndOpacity(HealthPercent > 0.50f ? Positive
-        : (HealthPercent > 0.25f ? Gold : Negative));
+    HealthBar->SetFillColorAndOpacity(HealthPercent > 0.50f ? InspectionPositive
+        : (HealthPercent > 0.25f ? InspectionGold : InspectionNegative));
     ShieldLabel->SetText(FText::FromString(FString::Printf(TEXT("ESCUDO  %.0f"), S.Shield)));
     ShieldBar->SetPercent(S.MaxHealth > KINDA_SMALL_NUMBER
         ? FMath::Clamp(S.Shield / S.MaxHealth, 0.0f, 1.0f) : 0.0f);

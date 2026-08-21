@@ -13,10 +13,10 @@
 
 namespace
 {
-    constexpr FLinearColor PanelInk(0.028f, 0.055f, 0.066f, 0.985f);
-    constexpr FLinearColor Teal(0.38f, 0.94f, 0.82f, 1.0f);
-    constexpr FLinearColor Ready(0.30f, 0.92f, 0.60f, 1.0f);
-    constexpr FLinearColor Quiet(0.67f, 0.77f, 0.77f, 1.0f);
+    constexpr FLinearColor SynergyPanelInk(0.028f, 0.055f, 0.066f, 0.985f);
+    constexpr FLinearColor SynergyTeal(0.38f, 0.94f, 0.82f, 1.0f);
+    constexpr FLinearColor SynergyReady(0.30f, 0.92f, 0.60f, 1.0f);
+    constexpr FLinearColor SynergyQuiet(0.67f, 0.77f, 0.77f, 1.0f);
 
     UTextBlock* AddLine(UWidgetTree* Tree, UVerticalBox* Box, const FName Name,
         const int32 Size, const FLinearColor& Color, const FMargin& Padding = FMargin())
@@ -47,7 +47,7 @@ void UNSSynergyPanelWidget::NativeOnInitialized()
     Super::NativeOnInitialized();
     if (!WidgetTree || WidgetTree->RootWidget) return;
     Background = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("SynergyBackground"));
-    Background->SetBrush(FSlateRoundedBoxBrush(PanelInk, 6.0f,
+    Background->SetBrush(FSlateRoundedBoxBrush(SynergyPanelInk, 6.0f,
         FLinearColor(0.22f, 0.70f, 0.68f, 0.82f), 1.0f));
     Background->SetPadding(FMargin(8.0f, 6.0f));
     WidgetTree->RootWidget = Background;
@@ -58,24 +58,24 @@ void UNSSynergyPanelWidget::NativeOnInitialized()
     Box->AddChildToVerticalBox(Header);
     Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("SynergyTitle"));
     Title->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 10));
-    Title->SetColorAndOpacity(FSlateColor(Teal));
+    Title->SetColorAndOpacity(FSlateColor(SynergyTeal));
     if (UHorizontalBoxSlot* TitleSlot = Header->AddChildToHorizontalBox(Title))
         TitleSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
     ActiveBadge = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("SynergyActiveBadge"));
     ActiveBadge->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.08f, 0.20f, 0.16f, 1.0f),
-        4.0f, FLinearColor(Ready.R, Ready.G, Ready.B, 0.72f), 0.8f));
+        4.0f, FLinearColor(SynergyReady.R, SynergyReady.G, SynergyReady.B, 0.72f), 0.8f));
     ActiveBadge->SetPadding(FMargin(5.0f, 1.0f));
     ActiveBadgeText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("SynergyActiveBadgeText"));
     ActiveBadgeText->SetJustification(ETextJustify::Center);
     ActiveBadgeText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
-    ActiveBadgeText->SetColorAndOpacity(FSlateColor(Ready));
+    ActiveBadgeText->SetColorAndOpacity(FSlateColor(SynergyReady));
     ActiveBadge->SetContent(ActiveBadgeText);
     Header->AddChildToHorizontalBox(ActiveBadge);
 
     Text = AddLine(WidgetTree, Box, TEXT("SynergyText"), 9,
         FLinearColor(0.86f, 0.92f, 0.88f), FMargin(0.0f, 4.0f, 0.0f, 0.0f));
     Footer = AddLine(WidgetTree, Box, TEXT("SynergyFooter"), 8,
-        Quiet, FMargin(0.0f, 4.0f, 0.0f, 0.0f));
+        SynergyQuiet, FMargin(0.0f, 4.0f, 0.0f, 0.0f));
 }
 
 void UNSSynergyPanelWidget::RefreshFrom(const UNSCombatCoordinatorComponent* Coordinator)
@@ -133,18 +133,19 @@ void UNSSynergyPanelWidget::RefreshFrom(const UNSCombatCoordinatorComponent* Coo
     const bool bHasActive = ActiveCount > 0;
     ActiveBadgeText->SetText(FText::FromString(bHasActive
         ? FString::Printf(TEXT("%d ATIVAS"), ActiveCount) : TEXT("0 ATIVAS")));
-    ActiveBadgeText->SetColorAndOpacity(FSlateColor(bHasActive ? Ready : Teal));
+    ActiveBadgeText->SetColorAndOpacity(FSlateColor(bHasActive ? SynergyReady : SynergyTeal));
     ActiveBadge->SetBrush(FSlateRoundedBoxBrush(bHasActive
         ? FLinearColor(0.07f, 0.19f, 0.13f, 1.0f) : FLinearColor(0.05f, 0.12f, 0.14f, 1.0f),
-        4.0f, bHasActive ? FLinearColor(Ready.R, Ready.G, Ready.B, 0.72f)
-            : FLinearColor(Teal.R, Teal.G, Teal.B, 0.58f), 0.8f));
+        4.0f, bHasActive
+            ? FLinearColor(SynergyReady.R, SynergyReady.G, SynergyReady.B, 0.72f)
+            : FLinearColor(SynergyTeal.R, SynergyTeal.G, SynergyTeal.B, 0.58f), 0.8f));
     Footer->SetText(FText::FromString(bHasActive
         ? (NextName.IsEmpty() ? TEXT("Bonus em vigor nesta rodada")
             : FString::Printf(TEXT("Proxima: %s"), *NextName))
         : (bEmptyState ? TEXT("Combine guerreiros compativeis.")
             : TEXT("Posicione mais guerreiros para formar uma combinacao."))));
     Background->SetBrush(FSlateRoundedBoxBrush(bHasActive
-        ? FLinearColor(0.030f, 0.092f, 0.075f, 0.985f) : PanelInk, 6.0f,
+        ? FLinearColor(0.030f, 0.092f, 0.075f, 0.985f) : SynergyPanelInk, 6.0f,
         bHasActive ? FLinearColor(0.30f, 0.92f, 0.60f, 0.90f)
             : FLinearColor(0.22f, 0.70f, 0.68f, 0.82f), 1.0f));
 }

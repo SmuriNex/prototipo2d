@@ -1150,7 +1150,7 @@ bool UNSPrototypeTestRunner::RunBaseEconomyRulesTest(FString& OutDetails) const
     Deck->ClearHandForTest();
     const int32 HandDiscardBefore = Deck->GetDiscardPileCount();
     const int32 GoldBeforeHandSale = State->GetGold();
-    const bool bPreparedHandSale = Deck->AddCardToHandForTest(TEXT("pharaoh_medjay_guard"));
+    const bool bPreparedHandSale = Deck->AddCardToHandForTest(TEXT("pharaoh_medjay_warrior"));
     const bool bHandSale = bPreparedHandSale && Actions->TrySellHandCard(0, Message) &&
         Deck->GetHand().IsEmpty() && Deck->GetDiscardPileCount() == HandDiscardBefore + 1 &&
         State->GetGold() == GoldBeforeHandSale;
@@ -1162,7 +1162,7 @@ bool UNSPrototypeTestRunner::RunBaseEconomyRulesTest(FString& OutDetails) const
 
     State->AddGold(100);
     Deck->ClearHandForTest();
-    const FName WarriorId(TEXT("pharaoh_medjay_guard"));
+    const FName WarriorId(TEXT("pharaoh_medjay_warrior"));
     const FNSCardDefinition* WarriorDefinition = Deck->GetCardDefinition(WarriorId);
     bool bPaidUnitMerge = WarriorDefinition && Deck->AddCardToHandForTest(WarriorId) &&
         Deck->AddCardToHandForTest(WarriorId) && Actions->TryDeployWarrior(0, 0, 0, Message);
@@ -2917,8 +2917,9 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     if (!Mode || !Coordinator || !SummaryService || !Deck)
     { OutDetails = TEXT("Combat summary services unavailable"); return false; }
     Deck->InitializeDeck(ENSDeckTheme::LandsOfPharaoh);
-    const FNSCardDefinition* WarriorDef = Deck->GetCardDefinition(TEXT("pharaoh_bastet_assassin"));
-    if (!WarriorDef)
+    const FNSCardDefinition* MedjayDef = Deck->GetCardDefinition(TEXT("pharaoh_medjay_warrior"));
+    const FNSCardDefinition* ArcherDef = Deck->GetCardDefinition(TEXT("pharaoh_ra_archer"));
+    if (!MedjayDef || !ArcherDef)
     { OutDetails = TEXT("Summary fixtures unavailable"); return false; }
 
     ANSBoardUnit* Source = PC->GetWorld()->SpawnActor<ANSBoardUnit>();
@@ -2927,12 +2928,11 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     if (!Source || !Ally || !Enemy)
     { OutDetails = TEXT("Could not spawn summary fixtures"); return false; }
     Source->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
-        0, 2, WarriorDef->UnitVariant, 3, 1, WarriorDef->VisualId,
-        WarriorDef->Ability, FGuid::NewGuid(), WarriorDef->CardId);
-    Source->AddSynergyModifier(TEXT("summary_synergy"), 1.05f);
+        0, 2, MedjayDef->UnitVariant, 3, 1, MedjayDef->VisualId,
+        MedjayDef->Ability, FGuid::NewGuid(), MedjayDef->CardId);
     Ally->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
-        1, 2, WarriorDef->UnitVariant, 1, 1, WarriorDef->VisualId,
-        WarriorDef->Ability, FGuid::NewGuid(), WarriorDef->CardId);
+        1, 2, ArcherDef->UnitVariant, 1, 1, ArcherDef->VisualId,
+        ArcherDef->Ability, FGuid::NewGuid(), ArcherDef->CardId);
     Enemy->InitializeUnit(ENSBoardUnitKind::Enemy, ENSBoardUnitTeam::Enemy,
         0, 5, 1, 1, 1, TEXT("unit_enemy_raider"));
     Coordinator->RegisterUnit(Source);
@@ -2959,7 +2959,7 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     // Especializacoes foram removidas do resumo; a existencia do combatente
     // no resultado e a garantia de que o schema unitario continua valido.
     const bool bSpecializationRemoved = SourceResult != nullptr;
-    const bool bSynergy = Result.RelevantSynergies.Contains(TEXT("BASTET + CONTROLE"));
+    const bool bSynergy = Result.RelevantSynergies.Contains(TEXT("MEDJAY + ARQUEIRO"));
     SummaryService->ResetSummary();
     const bool bPanelCanClose = !SummaryService->HasSummary();
 
