@@ -37,7 +37,6 @@
 #include "UI/NSBoardHUDWidget.h"
 #include "Visual/NSBoardArenaActor.h"
 #include "Visual/NSVisualEffectSubsystem.h"
-#include "Visual/NSBoardUnitVisualComponent.h"
 
 namespace
 {
@@ -145,8 +144,8 @@ bool ANSBoardGameMode::TryUpgradeBase(ANSBoardPlayerState* PlayerState)
     TArray<ANSBoardUnit*> UpgradedUnits;
     CombatCoordinator->GetUnits(UpgradedUnits);
     for (ANSBoardUnit* Unit : UpgradedUnits)
-        if (Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Player && Unit->GetVisualComponent())
-            Unit->GetVisualComponent()->NotifyBaseUpgrade();
+        if (Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Player)
+            Unit->NotifyBaseUpgradeVisualEvent();
     return true;
 }
 

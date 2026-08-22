@@ -26,6 +26,70 @@ enum class ENSVisualIdentityMode : uint8
     RuntimeFallback
 };
 
+// Tecnologia usada para apresentar uma identidade visual. VisualId permanece
+// independente deste modo: trocar o backend nunca troca a identidade logica.
+UENUM(BlueprintType)
+enum class ENSVisualRepresentationMode : uint8
+{
+    Legacy2D,
+    PrototypePrimitive3D,
+    FinalCharacter3D
+};
+
+// Snapshot minimo, somente de leitura, do estado que uma representacao precisa
+// observar. Nao contem stats de combate nem referencias a Widget/Paper2D/meshes.
+USTRUCT(BlueprintType)
+struct FNSUnitPresentationContext
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly)
+    FGuid EntityInstanceId;
+
+    UPROPERTY(BlueprintReadOnly)
+    FName VisualId = NAME_None;
+
+    // Posicao logica continua 2D. O backend decide como converte-la para mundo.
+    UPROPERTY(BlueprintReadOnly)
+    FVector2D BoardPosition = FVector2D::ZeroVector;
+
+    UPROPERTY(BlueprintReadOnly)
+    FName TeamOrSide = NAME_None;
+
+    UPROPERTY(BlueprintReadOnly)
+    FName FactionId = NAME_None;
+
+    UPROPERTY(BlueprintReadOnly)
+    FName UnitType = NAME_None;
+
+    UPROPERTY(BlueprintReadOnly)
+    int32 Level = 1;
+
+    UPROPERTY(BlueprintReadOnly)
+    bool bSelected = false;
+
+    UPROPERTY(BlueprintReadOnly)
+    bool bAlive = true;
+
+    bool HasStableIdentity() const
+    {
+        return EntityInstanceId.IsValid() && !VisualId.IsNone();
+    }
+
+    bool HasSameIdentity(const FNSUnitPresentationContext& Other) const
+    {
+        return EntityInstanceId == Other.EntityInstanceId && VisualId == Other.VisualId;
+    }
+
+    bool HasSameObservedState(const FNSUnitPresentationContext& Other) const
+    {
+        return HasSameIdentity(Other) && BoardPosition.Equals(Other.BoardPosition) &&
+            TeamOrSide == Other.TeamOrSide && FactionId == Other.FactionId &&
+            UnitType == Other.UnitType && Level == Other.Level &&
+            bSelected == Other.bSelected && bAlive == Other.bAlive;
+    }
+};
+
 // Contrato de apresentacao de uma identidade logica. O VisualId continua sendo
 // a identidade de gameplay; CanonicalVisualId informa, sem ambiguidade, qual
 // arte esta sendo apresentada enquanto o elenco definitivo e produzido.
@@ -96,7 +160,9 @@ enum class ENSVisualGameplayEventType : uint8
     StatusStackChanged,
     DisplacementPush,
     DisplacementPull,
-    ActionMissed
+    ActionMissed,
+    ShieldGained,
+    BaseUpgraded
 };
 
 USTRUCT(BlueprintType)

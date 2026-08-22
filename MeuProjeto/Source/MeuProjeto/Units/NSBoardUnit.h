@@ -61,6 +61,7 @@ public:
         bool bCritical, float MaxDefenseReduction);
     void HealUnit(float Amount, ANSBoardUnit* HealingSource = nullptr);
     void ApplyShield(float Amount);
+    void NotifyBaseUpgradeVisualEvent() const;
     void ApplyTemporaryBuff(float MoveMultiplier, float AttackIntervalMultiplier,
         float Duration, float MaxHealthDrainPerSecond = 0.0f);
     void ApplyPermanentAttackMultiplier(float Multiplier);
@@ -317,7 +318,8 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Combat V2")
     TObjectPtr<UNSStatusEffectComponent> StatusEffectComponent;
 
-    void ApplyDamageInternal(float Damage, bool bApplyLegacyDefense = true);
+    void ApplyDamageInternal(float Damage, bool bApplyLegacyDefense = true,
+        bool bCritical = false, float LegacyPresentationDamage = -1.0f);
     FVector2D GetFormationOffset() const;
     void RebuildPermanentModifiers();
     void EmitVisualGameplayEvent(ENSVisualGameplayEventType Type, float Value = 0.0f,

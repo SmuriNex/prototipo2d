@@ -1,5 +1,6 @@
 #include "Visual/NSBoardUnitVisualComponent.h"
 
+#include "Cards/NSCardCatalogSubsystem.h"
 #include "Core/NSMatchGameState.h"
 #include "Units/NSBoardUnit.h"
 #include "Visual/NSUnitVisualWidget.h"
@@ -8,6 +9,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Visual/NSVisualEffectSubsystem.h"
+#include "Visual/NSVisualRepresentationSubsystem.h"
 #include "Board/NSBoardPlayerController.h"
 #include "Components/SceneComponent.h"
 
@@ -39,6 +41,21 @@ void UNSBoardUnitVisualComponent::BeginPlay()
         LastLogicalPosition = FVector2D(UnitOwner->GetVisualColumn(), UnitOwner->GetVisualRow());
     }
     UpdateWorldAnchor();
+    SyncPresentationContext();
+}
+
+void UNSBoardUnitVisualComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    if (bPresentationRegistered)
+    {
+        if (UNSVisualRepresentationSubsystem* Presentation = GetWorld()
+            ? GetWorld()->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr)
+        {
+            Presentation->UnregisterPresentation(this);
+        }
+    }
+    bPresentationRegistered = false;
+    Super::EndPlay(EndPlayReason);
 }
 
 void UNSBoardUnitVisualComponent::TickComponent(const float DeltaTime, const ELevelTick TickType,
@@ -49,6 +66,7 @@ void UNSBoardUnitVisualComponent::TickComponent(const float DeltaTime, const ELe
     if (!Unit || !UnitWidget) return;
 
     UpdateWorldAnchor();
+    SyncPresentationContext();
     if (LastVisualId != Unit->GetVisualId() || LastLevel != Unit->GetUnitLevel())
     {
         RefreshDefinition();
@@ -179,6 +197,7 @@ void UNSBoardUnitVisualComponent::RefreshDefinition()
     // SpawnActor chama BeginPlay antes de InitializeUnit; aguarde o VisualId definitivo
     // para não piscar o fallback magenta no primeiro frame.
     if (Unit->GetVisualId().IsNone()) return;
+    SyncPresentationContext();
     const UNSVisualCatalogSubsystem* Catalog =
         GetWorld()->GetGameInstance()->GetSubsystem<UNSVisualCatalogSubsystem>();
     if (!Catalog) return;
@@ -206,6 +225,135 @@ void UNSBoardUnitVisualComponent::RefreshDefinition()
     }
     LastVisualId = Unit->GetVisualId();
     LastLevel = Unit->GetUnitLevel();
+}
+
+void UNSBoardUnitVisualComponent::HandlePresentationEvent(
+    const FNSVisualGameplayEvent& Event)
+{
+    ++ReceivedPresentationEvents;
+    switch (Event.Type)
+    {
+    case ENSVisualGameplayEventType::AttackStarted:
+        NotifyAttack();
+        break;
+    case ENSVisualGameplayEventType::DamageReceived:
+    {
+        const bool bCritical = Event.Context.Contains(TEXT("Critical"),
+            ESearchCase::IgnoreCase) || Event.Context.Contains(TEXT("Critico"),
+            ESearchCase::IgnoreCase);
+        NotifyDamage(Event.Value, bCritical);
+        break;
+    }
+    case ENSVisualGameplayEventType::Healed:
+    case ENSVisualGameplayEventType::ShieldGained:
+        NotifyHeal(Event.Value);
+        break;
+    case ENSVisualGameplayEventType::Died:
+        NotifyDeath();
+        SyncPresentationContext();
+        break;
+    case ENSVisualGameplayEventType::Evolved:
+        RefreshDefinition();
+        break;
+    case ENSVisualGameplayEventType::BaseUpgraded:
+        NotifyBaseUpgrade();
+        break;
+    default:
+        // Todos os eventos atravessam o contrato uma vez; o Legacy2D reage
+        // somente aos que ja possuem apresentacao equivalente nesta fase.
+        break;
+    }
+}
+
+FNSUnitPresentationContext UNSBoardUnitVisualComponent::GetPresentationContext() const
+{
+    FNSUnitPresentationContext Context;
+    const ANSBoardUnit* Unit = UnitOwner.Get();
+    if (!Unit)
+    {
+        return Context;
+    }
+
+    Context.EntityInstanceId = PresentationEntityInstanceId;
+    Context.VisualId = Unit->GetVisualId();
+    Context.BoardPosition = FVector2D(Unit->GetVisualColumn(), Unit->GetVisualRow());
+    Context.TeamOrSide = Unit->GetUnitTeam() == ENSBoardUnitTeam::Player
+        ? FName(TEXT("Player")) : FName(TEXT("Enemy"));
+    switch (Unit->GetUnitKind())
+    {
+    case ENSBoardUnitKind::Soldier:
+        Context.UnitType = TEXT("Soldier");
+        break;
+    case ENSBoardUnitKind::Warrior:
+        Context.UnitType = TEXT("Warrior");
+        break;
+    case ENSBoardUnitKind::Enemy:
+        Context.UnitType = TEXT("Enemy");
+        break;
+    default:
+        Context.UnitType = TEXT("Unknown");
+        break;
+    }
+    Context.Level = Unit->GetUnitLevel();
+    Context.bAlive = Unit->IsUnitAlive();
+    if (const ANSBoardPlayerController* Controller = GetWorld()
+        ? Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr)
+    {
+        Context.bSelected = Controller->GetSelectedUnit() == Unit;
+    }
+
+    if (const UWorld* World = GetWorld())
+    {
+        if (const UGameInstance* GameInstance = World->GetGameInstance())
+        {
+            if (const UNSCardCatalogSubsystem* Catalog =
+                GameInstance->GetSubsystem<UNSCardCatalogSubsystem>())
+            {
+                if (const FNSCardDefinition* Definition = Catalog->FindCard(Unit->GetCardId()))
+                {
+                    Context.FactionId = Definition->FactionId;
+                }
+            }
+        }
+    }
+    if (Context.FactionId.IsNone())
+    {
+        const FString VisualToken = Context.VisualId.ToString();
+        if (VisualToken.Contains(TEXT("pharaoh"), ESearchCase::IgnoreCase))
+        {
+            Context.FactionId = TEXT("pharaoh");
+        }
+        else if (VisualToken.Contains(TEXT("steam"), ESearchCase::IgnoreCase))
+        {
+            Context.FactionId = TEXT("steam");
+        }
+        else if (VisualToken.Contains(TEXT("round_table"), ESearchCase::IgnoreCase))
+        {
+            Context.FactionId = TEXT("round_table");
+        }
+        else if (VisualToken.Contains(TEXT("powerful_family"), ESearchCase::IgnoreCase))
+        {
+            Context.FactionId = TEXT("powerful_family");
+        }
+        else switch (ResolveTheme())
+        {
+        case ENSDeckTheme::LandsOfPharaoh:
+            Context.FactionId = TEXT("pharaoh");
+            break;
+        case ENSDeckTheme::SteamAge:
+            Context.FactionId = TEXT("steam");
+            break;
+        case ENSDeckTheme::RoundTable:
+            Context.FactionId = TEXT("round_table");
+            break;
+        case ENSDeckTheme::PowerfulFamily:
+            Context.FactionId = TEXT("powerful_family");
+            break;
+        default:
+            break;
+        }
+    }
+    return Context;
 }
 
 void UNSBoardUnitVisualComponent::NotifyDamage(const float Amount, const bool bCritical)
@@ -296,6 +444,52 @@ void UNSBoardUnitVisualComponent::UpdateWorldAnchor()
     if (!Unit) return;
     Unit->SetActorLocation(ANSBoardArenaActor::BoardToWorld(
         Unit->GetVisualColumn(), Unit->GetVisualRow()));
+}
+
+void UNSBoardUnitVisualComponent::SyncPresentationContext()
+{
+    const ANSBoardUnit* Unit = UnitOwner.Get();
+    if (!Unit || Unit->GetVisualId().IsNone())
+    {
+        return;
+    }
+
+    // SourceCardInstanceId e a identidade autoritativa compartilhada por todas
+    // as unidades. O fallback abaixo e apenas defensivo para atores antigos que
+    // ainda nao tenham passado por InitializeUnit.
+    if (!PresentationEntityInstanceId.IsValid())
+    {
+        PresentationEntityInstanceId = Unit->GetSourceCardInstanceId().IsValid()
+            ? Unit->GetSourceCardInstanceId() : FGuid::NewGuid();
+    }
+
+    UNSVisualRepresentationSubsystem* Presentation = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr;
+    if (!Presentation)
+    {
+        return;
+    }
+
+    const FNSUnitPresentationContext Context = GetPresentationContext();
+    if (!bPresentationRegistrationAttempted)
+    {
+        bPresentationRegistrationAttempted = true;
+        bPresentationRegistered = Presentation->RegisterPresentation(this, Context);
+        if (bPresentationRegistered)
+        {
+            LastPresentationContext = Context;
+            bHasLastPresentationContext = true;
+        }
+    }
+    else if (bPresentationRegistered && (!bHasLastPresentationContext ||
+        !LastPresentationContext.HasSameObservedState(Context)))
+    {
+        if (Presentation->UpdatePresentation(this, Context))
+        {
+            LastPresentationContext = Context;
+            bHasLastPresentationContext = true;
+        }
+    }
 }
 
 void UNSBoardUnitVisualComponent::LogSpriteArtifactDiagnostics(const TCHAR* Stage) const

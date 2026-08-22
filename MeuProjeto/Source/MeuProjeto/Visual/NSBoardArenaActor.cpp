@@ -3,6 +3,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/SceneComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Visual/NSBoardSpaceMapper.h"
 
 ANSBoardArenaActor::ANSBoardArenaActor()
 {
@@ -27,10 +28,20 @@ void ANSBoardArenaActor::ActivateForController(APlayerController* Controller)
 
 FVector ANSBoardArenaActor::BoardToWorld(const float Column, const float Row, const float Depth)
 {
-    constexpr float BoardLeft = -535.0f;
-    constexpr float BoardTop = 198.0f;
-    constexpr float ColumnStep = 152.8f;
-    constexpr float RowStep = 95.0f;
-    return FVector(BoardLeft + Column * ColumnStep, Depth, BoardTop - Row * RowStep);
+    return BoardToWorld(FVector2D(Column, Row), Depth);
 }
 
+FVector ANSBoardArenaActor::BoardToWorld(
+    const FVector2D& BoardPosition, const float Depth)
+{
+    return FNSBoardSpaceMapper::BoardToWorld(BoardPosition,
+        FNSBoardSpaceMapper::GetLegacy2DConfig(), Depth);
+}
+
+FVector2D ANSBoardArenaActor::WorldToBoard(
+    const FVector& WorldPosition, float* OutDepth)
+{
+    return FNSBoardSpaceMapper::WorldToBoard(WorldPosition,
+        FNSBoardSpaceMapper::GetLegacy2DConfig(),
+        ENSBoardColumnOrientation::Native, OutDepth);
+}

@@ -254,7 +254,7 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
                     Effects->EmitNamed(TEXT("critical_impact"), ENSVisualEffectType::Critical,
                         TargetPosition, TargetPosition, 0.48f, 0.0f, 1.25f, true);
             }
-            if (VisualComponent) VisualComponent->NotifyAttack();
+            EmitVisualGameplayEvent(ENSVisualGameplayEventType::AttackStarted);
             if (Ability == ENSCardAbility::DesertChariotPush && Target->IsUnitAlive())
             {
                 const bool bControlled = Target->IsRooted() || Target->IsSlowed();
@@ -631,7 +631,11 @@ void ANSBoardUnit::InitializeUnit(const ENSBoardUnitKind NewKind, const ENSBoard
     static_cast<void>(bNewSpecializationChosen);
     SpecializationId = NAME_None;
     bSpecializationChosen = false;
-    SourceCardInstanceId = NewSourceCardInstanceId;
+    // Toda entidade apresentavel precisa compartilhar a mesma identidade entre
+    // estado e eventos. Guerreiros trazem o GUID da carta; soldados recebem um
+    // GUID autoritativo uma unica vez e ele e replicado como o campo existente.
+    SourceCardInstanceId = NewSourceCardInstanceId.IsValid()
+        ? NewSourceCardInstanceId : FGuid::NewGuid();
     CombatRandomSeed = HashCombine(GetTypeHash(CardId),
         HashCombine(GetTypeHash(GridRow), GetTypeHash(GridColumn))) & 0x7fffffff;
     CombatRandom.Initialize(FMath::Max(1, CombatRandomSeed));
@@ -685,7 +689,6 @@ bool ANSBoardUnit::UpgradeToLevel(const int32 NewLevel)
     RebuildPermanentModifiers();
     Health = MaxHealth;
     bAlive = true;
-    if (VisualComponent) VisualComponent->RefreshDefinition();
     EmitVisualGameplayEvent(ENSVisualGameplayEventType::Evolved,
         static_cast<float>(UnitLevel), TEXT("WarriorLevel"));
     return true;
@@ -961,7 +964,7 @@ void ANSBoardUnit::ReceiveUnitDamage(const float Damage, ANSBoardUnit* DamageSou
 
     const float DurabilityBefore = Health + Shield;
     const bool bWasAlive = bAlive;
-    ApplyDamageInternal(EffectiveDamage);
+    ApplyDamageInternal(EffectiveDamage, true, bCritical, EffectiveDamage);
     const float AppliedDamage = FMath::Max(0.0f, DurabilityBefore - (Health + Shield));
     CombatDamageReceived += AppliedDamage;
     DamageSource->CombatDamageDealt += AppliedDamage;
@@ -972,7 +975,6 @@ void ANSBoardUnit::ReceiveUnitDamage(const float Damage, ANSBoardUnit* DamageSou
         ++DamageSource->CombatEliminations;
         if (CombatCoordinator.IsValid()) CombatCoordinator->NotifyUnitDied(this, DamageSource);
     }
-    if (VisualComponent) VisualComponent->NotifyDamage(EffectiveDamage, bCritical);
 }
 
 void ANSBoardUnit::ReceiveStatusDamage(const float Damage, AActor* StatusSource)
@@ -981,7 +983,7 @@ void ANSBoardUnit::ReceiveStatusDamage(const float Damage, AActor* StatusSource)
     ANSBoardUnit* SourceUnit = Cast<ANSBoardUnit>(StatusSource);
     const float DurabilityBefore = Health + Shield;
     const bool bWasAlive = bAlive;
-    ApplyDamageInternal(Damage, false);
+    ApplyDamageInternal(Damage, false, false);
     const float AppliedDamage = FMath::Max(0.0f, DurabilityBefore - (Health + Shield));
     CombatDamageReceived += AppliedDamage;
     if (StatusEffectComponent) StatusEffectComponent->OnDamageReceived(AppliedDamage);
@@ -998,7 +1000,6 @@ void ANSBoardUnit::ReceiveStatusDamage(const float Damage, AActor* StatusSource)
         if (SourceUnit) ++SourceUnit->CombatEliminations;
         if (CombatCoordinator.IsValid()) CombatCoordinator->NotifyUnitDied(this, SourceUnit);
     }
-    if (VisualComponent) VisualComponent->NotifyDamage(AppliedDamage);
 }
 
 float ANSBoardUnit::ReceiveV2ActionDamage(const float RawDamage,
@@ -1011,7 +1012,7 @@ float ANSBoardUnit::ReceiveV2ActionDamage(const float RawDamage,
         DefenseV2 + PermanentDefenseBonus + StatusDefense, MaxDefenseReduction);
     const float DurabilityBefore = Health + Shield;
     const bool bWasAlive = bAlive;
-    ApplyDamageInternal(EffectiveDamage, false);
+    ApplyDamageInternal(EffectiveDamage, false, bCritical);
     const float AppliedDamage = FMath::Max(0.0f, DurabilityBefore - (Health + Shield));
     CombatDamageReceived += AppliedDamage;
     DamageSource->CombatDamageDealt += AppliedDamage;
@@ -1025,12 +1026,13 @@ float ANSBoardUnit::ReceiveV2ActionDamage(const float RawDamage,
     if (StatusEffectComponent) StatusEffectComponent->OnDamageReceived(AppliedDamage);
     if (DamageSource->StatusEffectComponent)
         DamageSource->StatusEffectComponent->OnDamageDealt(AppliedDamage);
-    if (VisualComponent) VisualComponent->NotifyDamage(AppliedDamage, bCritical);
     return AppliedDamage;
 }
 
-void ANSBoardUnit::ApplyDamageInternal(float Damage, const bool bApplyLegacyDefense)
+void ANSBoardUnit::ApplyDamageInternal(float Damage, const bool bApplyLegacyDefense,
+    const bool bCritical, const float LegacyPresentationDamage)
 {
+    const float DurabilityBefore = Health + Shield;
     if (bApplyLegacyDefense)
     {
         Damage *= 1.0f - FMath::Clamp(PermanentDefenseBonus, 0.0f, 0.85f);
@@ -1044,7 +1046,11 @@ void ANSBoardUnit::ApplyDamageInternal(float Damage, const bool bApplyLegacyDefe
         ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
         Effects->EmitNamed(TEXT("hit_feedback"), ENSVisualEffectType::Impact,
             FVector2D(VisualColumn, VisualRow), FVector2D(VisualColumn, VisualRow), 0.24f);
-    EmitVisualGameplayEvent(ENSVisualGameplayEventType::DamageReceived, Damage);
+    const float AppliedDamage = FMath::Max(0.0f, DurabilityBefore - (Health + Shield));
+    const float PresentationDamage = LegacyPresentationDamage >= 0.0f
+        ? LegacyPresentationDamage : AppliedDamage;
+    EmitVisualGameplayEvent(ENSVisualGameplayEventType::DamageReceived, PresentationDamage,
+        bCritical ? TEXT("Critical") : FString());
     if (Health <= 0.0f)
     {
         if (Ability == ENSCardAbility::KhepriScarab && !bReviveConsumed)
@@ -1062,7 +1068,6 @@ void ANSBoardUnit::ApplyDamageInternal(float Damage, const bool bApplyLegacyDefe
         bInCombat = false;
         if (StatusEffectComponent) StatusEffectComponent->OnOwnerDeath();
         CurrentTarget.Reset();
-        if (VisualComponent) VisualComponent->NotifyDeath();
         if (UNSVisualEffectSubsystem* Effects = GetWorld()
             ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
             Effects->EmitNamed(TEXT("unit_death"), ENSVisualEffectType::Death,
@@ -1101,13 +1106,19 @@ void ANSBoardUnit::ApplyShield(const float Amount)
     if (Amount > 0.0f)
     {
         Shield += Amount;
-        if (VisualComponent)
-            VisualComponent->NotifyHeal(Amount);
+        EmitVisualGameplayEvent(ENSVisualGameplayEventType::ShieldGained, Amount,
+            TEXT("Shield"));
         if (UNSVisualEffectSubsystem* Effects = GetWorld()
             ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
             Effects->EmitNamed(TEXT("shield_gain"), ENSVisualEffectType::Shield,
                 FVector2D(VisualColumn, VisualRow), FVector2D(VisualColumn, VisualRow), 0.62f);
     }
+}
+
+void ANSBoardUnit::NotifyBaseUpgradeVisualEvent() const
+{
+    EmitVisualGameplayEvent(ENSVisualGameplayEventType::BaseUpgraded,
+        static_cast<float>(UnitLevel), TEXT("BaseUpgrade"));
 }
 
 void ANSBoardUnit::ApplyTemporaryBuff(const float MoveMultiplier,
@@ -1276,8 +1287,6 @@ void ANSBoardUnit::HealUnit(const float Amount, ANSBoardUnit* HealingSource)
         Health = FMath::Min(MaxHealth, Health + Amount);
         const float AppliedHealing = Health - Before;
         if (HealingSource) HealingSource->CombatHealingDone += AppliedHealing;
-        if (VisualComponent && AppliedHealing > 0.0f)
-            VisualComponent->NotifyHeal(AppliedHealing);
         if (AppliedHealing > 0.0f)
             if (UNSVisualEffectSubsystem* Effects = GetWorld()
                 ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
@@ -1514,7 +1523,7 @@ void ANSBoardUnit::ExecuteCombatV2Action(ANSBoardUnit* Target)
         AttackCooldown = 1.0f / ActionsPerSecond;
         ++CombatAttackCount;
         bAttackedDuringCombat = true;
-        if (VisualComponent) VisualComponent->NotifyAttack();
+        EmitVisualGameplayEvent(ENSVisualGameplayEventType::AttackStarted);
     };
 
     const FVector2D Start(VisualColumn, VisualRow);

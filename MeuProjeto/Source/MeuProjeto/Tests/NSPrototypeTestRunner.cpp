@@ -35,8 +35,10 @@
 #include "UI/NSCardWidget.h"
 #include "UI/NSEntityInspectionPanel.h"
 #include "Visual/NSBoardUnitVisualComponent.h"
+#include "Visual/NSBoardSpaceMapper.h"
 #include "Visual/NSVisualCatalogSubsystem.h"
 #include "Visual/NSVisualEffectSubsystem.h"
+#include "Visual/NSVisualRepresentationSubsystem.h"
 #include "Visual/NSVisualValidation.h"
 #include "Dom/JsonObject.h"
 #include "Misc/FileHelper.h"
@@ -188,6 +190,8 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
         RequestedTest = TEXT("FactionE2ETest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("ArchitectureSeparationTest")))
         RequestedTest = TEXT("ArchitectureSeparationTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("Phase1VisualArchitectureTest")))
+        RequestedTest = TEXT("Phase1VisualArchitectureTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("RoundTableDataTest")))
         RequestedTest = TEXT("RoundTableDataTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("FourFactionDataTest")) ||
@@ -265,6 +269,8 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunCombatV2FoundationTest(Details);
     else if (RequestedTest == TEXT("ArchitectureSeparationTest"))
         bSuccess = RunArchitectureSeparationTest(Details);
+    else if (RequestedTest == TEXT("Phase1VisualArchitectureTest"))
+        bSuccess = RunPhase1VisualArchitectureTest(Details);
     else if (RequestedTest == TEXT("RoundTableDataTest"))
         bSuccess = RunRoundTableDataTest(Details);
     else if (RequestedTest == TEXT("FourFactionDataTest"))
@@ -301,6 +307,8 @@ void UNSPrototypeTestRunner::RunRequestedTest()
     FString Marker = RequestedTest.ToUpper();
     if (RequestedTest == TEXT("RoundTableDataTest"))
         Marker = TEXT("ROUND_TABLE_DATA_TEST");
+    else if (RequestedTest == TEXT("Phase1VisualArchitectureTest"))
+        Marker = TEXT("PHASE1_VISUAL_ARCHITECTURE_TEST");
     else if (RequestedTest == TEXT("DoctrineDataTest"))
         Marker = TEXT("DOCTRINE_DATA_TEST");
     else if (RequestedTest == TEXT("CouncilV2DataTest"))
@@ -1808,6 +1816,237 @@ bool UNSPrototypeTestRunner::RunArchitectureSeparationTest(FString& OutDetails) 
         CouncilCatalog && CouncilCatalog->IsValid() ? TEXT("true") : TEXT("false"),
         bMarketDetached ? TEXT("true") : TEXT("false"));
     return bValid;
+}
+
+bool UNSPrototypeTestRunner::RunPhase1VisualArchitectureTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UWorld* World = PC ? PC->GetWorld() : nullptr;
+    UNSVisualRepresentationSubsystem* Representation = World
+        ? World->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr;
+    UNSVisualEffectSubsystem* Effects = World
+        ? World->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr;
+    if (!World || !Representation || !Effects)
+    {
+        OutDetails = TEXT("World, visual representation, or visual event service unavailable");
+        return false;
+    }
+
+    const bool bLegacy2DDefault =
+        UNSVisualRepresentationSubsystem::GetDefaultRepresentationMode() ==
+            ENSVisualRepresentationMode::Legacy2D &&
+        Representation->GetRequestedRepresentationMode() ==
+            ENSVisualRepresentationMode::Legacy2D &&
+        Representation->GetEffectiveRepresentationMode() ==
+            ENSVisualRepresentationMode::Legacy2D;
+    const bool bOnlyLegacyImplemented =
+        UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::Legacy2D) &&
+        !UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::PrototypePrimitive3D) &&
+        !UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::FinalCharacter3D);
+    Representation->SetRequestedRepresentationMode(
+        ENSVisualRepresentationMode::PrototypePrimitive3D);
+    const bool bUnimplementedModeFallsBack =
+        Representation->GetRequestedRepresentationMode() ==
+            ENSVisualRepresentationMode::PrototypePrimitive3D &&
+        Representation->GetEffectiveRepresentationMode() ==
+            ENSVisualRepresentationMode::Legacy2D;
+    // O teste nunca deixa estado global diferente do backend aprovado da Fase 1.
+    Representation->SetRequestedRepresentationMode(
+        ENSVisualRepresentationMode::Legacy2D);
+
+    const FNSBoardSpaceMappingConfig& Mapping =
+        FNSBoardSpaceMapper::GetLegacy2DConfig();
+    const FVector LegacyOrigin = FNSBoardSpaceMapper::BoardToWorld(
+        FVector2D::ZeroVector, Mapping);
+    const FVector SampleWorld = FNSBoardSpaceMapper::BoardToWorld(
+        FVector2D(1.0f, 2.0f), Mapping, 3.0f);
+    const bool bLegacyBoardToWorld =
+        LegacyOrigin.Equals(FVector(-535.0f, 0.0f, 198.0f), KINDA_SMALL_NUMBER) &&
+        SampleWorld.Equals(FVector(-382.2f, 3.0f, 8.0f), KINDA_SMALL_NUMBER);
+    float RecoveredDepth = 0.0f;
+    const FVector2D RecoveredBoard = FNSBoardSpaceMapper::WorldToBoard(
+        SampleWorld, Mapping, ENSBoardColumnOrientation::Native, &RecoveredDepth);
+    const bool bInverseMapping = RecoveredBoard.Equals(
+        FVector2D(1.0f, 2.0f), KINDA_SMALL_NUMBER) &&
+        FMath::IsNearlyEqual(RecoveredDepth, 3.0f, KINDA_SMALL_NUMBER);
+    const FVector2D NativePosition(0.0f, 2.0f);
+    const FVector2D MirroredPosition = FNSBoardSpaceMapper::ApplyColumnOrientation(
+        NativePosition, ENSBoardColumnOrientation::Mirrored, Mapping);
+    const FVector2D MirrorRoundTrip = FNSBoardSpaceMapper::ApplyColumnOrientation(
+        MirroredPosition, ENSBoardColumnOrientation::Mirrored, Mapping);
+    const bool bMirrorMapping = MirroredPosition.Equals(
+        FVector2D(7.0f, 2.0f), KINDA_SMALL_NUMBER) &&
+        MirrorRoundTrip.Equals(NativePosition, KINDA_SMALL_NUMBER) &&
+        NSFormationTransform::ToAttackerColumn(0) == 7 &&
+        NSFormationTransform::ToAttackerColumn(3) == 4 &&
+        NSFormationTransform::ToHomeColumn(7) == 0 &&
+        NSFormationTransform::ToHomeColumn(4) == 3 &&
+        FNSBoardSpaceMapper::BoardToWorld(NativePosition, Mapping, 0.0f,
+            ENSBoardColumnOrientation::Mirrored).Equals(
+                FNSBoardSpaceMapper::BoardToWorld(MirroredPosition, Mapping),
+                KINDA_SMALL_NUMBER);
+
+    const int32 PresentationsBefore = Representation->GetActivePresentationCount();
+    const FGuid EntityInstanceId = FGuid::NewGuid();
+    const FName StableVisualId(TEXT("pharaoh_medjay_warrior"));
+    ANSBoardUnit* Unit = World->SpawnActor<ANSBoardUnit>();
+    if (!Unit)
+    {
+        OutDetails = TEXT("Could not spawn the Phase 1 presentation fixture");
+        return false;
+    }
+    Unit->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
+        1, 2, 1, 1, 1, StableVisualId, ENSCardAbility::None,
+        EntityInstanceId, StableVisualId);
+    UNSBoardUnitVisualComponent* Backend = Unit->GetVisualComponent();
+    const FNSUnitPresentationContext InitialContext = Backend
+        ? Backend->GetPresentationContext() : FNSUnitPresentationContext();
+    FNSUnitPresentationContext RegisteredContext;
+    const bool bMinimalContextComplete =
+        InitialContext.BoardPosition.Equals(FVector2D(2.0f, 1.0f),
+            KINDA_SMALL_NUMBER) && InitialContext.TeamOrSide == TEXT("Player") &&
+        InitialContext.FactionId == TEXT("pharaoh") &&
+        InitialContext.UnitType == TEXT("Warrior") && InitialContext.Level == 1 &&
+        !InitialContext.bSelected && InitialContext.bAlive;
+    const bool bCreatedAndBound = Backend && InitialContext.HasStableIdentity() &&
+        Backend->GetRepresentationMode() == ENSVisualRepresentationMode::Legacy2D &&
+        InitialContext.EntityInstanceId == EntityInstanceId &&
+        InitialContext.VisualId == StableVisualId &&
+        Representation->GetActivePresentationCount() == PresentationsBefore + 1 &&
+        Representation->GetPresentationCountForEntity(EntityInstanceId) == 1 &&
+        Representation->FindPresentationContext(EntityInstanceId, RegisteredContext) &&
+        RegisteredContext.HasSameIdentity(InitialContext);
+
+    FNSUnitPresentationContext UpdatedContext = InitialContext;
+    UpdatedContext.BoardPosition = FVector2D(4.0f, 3.0f);
+    UpdatedContext.Level = 2;
+    UpdatedContext.bSelected = true;
+    const bool bUpdateAccepted = Backend &&
+        Representation->UpdatePresentation(Backend, UpdatedContext);
+    FNSUnitPresentationContext StoredUpdatedContext;
+    const bool bIdentityStable = bUpdateAccepted &&
+        Representation->FindPresentationContext(EntityInstanceId, StoredUpdatedContext) &&
+        StoredUpdatedContext.HasSameIdentity(InitialContext) &&
+        StoredUpdatedContext.BoardPosition.Equals(UpdatedContext.BoardPosition,
+            KINDA_SMALL_NUMBER) && StoredUpdatedContext.Level == 2 &&
+        StoredUpdatedContext.bSelected;
+    Representation->SetRequestedRepresentationMode(
+        ENSVisualRepresentationMode::FinalCharacter3D);
+    FNSUnitPresentationContext ContextAfterModeRequest;
+    const bool bIdentityStableAcrossBackendRequest =
+        Representation->GetEffectiveRepresentationMode() ==
+            ENSVisualRepresentationMode::Legacy2D &&
+        Representation->FindPresentationContext(EntityInstanceId, ContextAfterModeRequest) &&
+        ContextAfterModeRequest.HasSameIdentity(InitialContext);
+    Representation->SetRequestedRepresentationMode(
+        ENSVisualRepresentationMode::Legacy2D);
+
+    // Registrar novamente o mesmo backend atualiza; outro backend para o mesmo
+    // EntityInstanceId e recusado. Em ambos os casos a cardinalidade fica 1.
+    const bool bIdempotentRegister = Backend &&
+        Representation->RegisterPresentation(Backend, UpdatedContext) &&
+        Representation->GetActivePresentationCount() == PresentationsBefore + 1 &&
+        Representation->GetPresentationCountForEntity(EntityInstanceId) == 1;
+    UNSBoardUnitVisualComponent* DuplicateBackend =
+        NewObject<UNSBoardUnitVisualComponent>(Unit, TEXT("Phase1DuplicateBackend"));
+    const bool bDuplicateRejected = DuplicateBackend &&
+        !Representation->RegisterPresentation(DuplicateBackend, UpdatedContext) &&
+        Representation->GetActivePresentationCount() == PresentationsBefore + 1 &&
+        Representation->GetPresentationCountForEntity(EntityInstanceId) == 1;
+
+    const uint64 EntityEventsBefore =
+        Representation->GetDeliveredEventCount(EntityInstanceId);
+    const uint64 BackendEventsBefore = Backend
+        ? Backend->GetReceivedPresentationEventCount() : 0;
+    const uint64 TotalEventsBefore = Representation->GetTotalDeliveredEventCount();
+    FNSVisualGameplayEvent Event;
+    Event.Type = ENSVisualGameplayEventType::AttackStarted;
+    Event.EntityInstanceId = EntityInstanceId;
+    Event.VisualId = StableVisualId;
+    Event.BoardPosition = UpdatedContext.BoardPosition;
+    Event.Context = TEXT("Phase1ExactlyOnce");
+    Effects->EmitGameplayEvent(Event);
+    const bool bEventDeliveredExactlyOnce = Backend &&
+        Representation->GetDeliveredEventCount(EntityInstanceId) ==
+            EntityEventsBefore + 1 &&
+        Backend->GetReceivedPresentationEventCount() == BackendEventsBefore + 1 &&
+        Representation->GetTotalDeliveredEventCount() == TotalEventsBefore + 1;
+
+    // Soldados nao recebem um CardInstanceId externo. InitializeUnit deve
+    // atribuir e compartilhar um GUID autoritativo para lifecycle e eventos.
+    ANSBoardUnit* Soldier = World->SpawnActor<ANSBoardUnit>();
+    if (!Soldier)
+    {
+        Representation->UnregisterPresentation(Backend);
+        Unit->Destroy();
+        OutDetails = TEXT("Could not spawn the Phase 1 soldier identity fixture");
+        return false;
+    }
+    Soldier->InitializeUnit(ENSBoardUnitKind::Soldier, ENSBoardUnitTeam::Enemy,
+        2, 6, 1, 1, 4, TEXT("unit_steam_base_soldier"),
+        ENSCardAbility::None, FGuid(), NAME_None);
+    UNSBoardUnitVisualComponent* SoldierBackend = Soldier->GetVisualComponent();
+    const FNSUnitPresentationContext SoldierContext = SoldierBackend
+        ? SoldierBackend->GetPresentationContext() : FNSUnitPresentationContext();
+    const uint64 SoldierEventsBefore = SoldierBackend
+        ? SoldierBackend->GetReceivedPresentationEventCount() : 0;
+    Soldier->NotifyBaseUpgradeVisualEvent();
+    const bool bSoldierIdentityAndEvent = SoldierBackend &&
+        Soldier->GetSourceCardInstanceId().IsValid() &&
+        SoldierContext.EntityInstanceId == Soldier->GetSourceCardInstanceId() &&
+        SoldierContext.FactionId == TEXT("steam") &&
+        Representation->GetPresentationCountForEntity(
+            Soldier->GetSourceCardInstanceId()) == 1 &&
+        SoldierBackend->GetReceivedPresentationEventCount() == SoldierEventsBefore + 1;
+    const bool bSoldierDestroyed = Soldier->Destroy() &&
+        Representation->GetPresentationCountForEntity(
+            SoldierContext.EntityInstanceId) == 0;
+
+    // Mesmo numa regressao que aceite a duplicata, o teste nao deixa fixture
+    // registrada para os demais testes da mesma execucao.
+    Representation->UnregisterPresentation(DuplicateBackend);
+    const bool bDestroyRequested = Unit->Destroy();
+    const bool bNoOrphanAfterDestroy = bDestroyRequested &&
+        Representation->GetActivePresentationCount() == PresentationsBefore &&
+        Representation->GetPresentationCountForEntity(EntityInstanceId) == 0;
+    if (!bNoOrphanAfterDestroy)
+    {
+        Representation->UnregisterPresentation(Backend);
+    }
+    const uint64 TotalAfterDestroy = Representation->GetTotalDeliveredEventCount();
+    Effects->EmitGameplayEvent(Event);
+    const bool bNoDeliveryAfterDestroy =
+        Representation->GetTotalDeliveredEventCount() == TotalAfterDestroy;
+
+    OutDetails = FString::Printf(
+        TEXT("DefaultLegacy2D=%s DeclaredModesSafe=%s FallbackLegacy2D=%s BoardToWorld=%s Inverse=%s Mirror=%s ContextComplete=%s IdentityStable=%s BackendRequestIdentityStable=%s CreateBind=%s Update=%s DuplicateFree=%s EventExactlyOnce=%s SoldierIdentityEvent=%s DestroyNoOrphan=%s PostDestroySilent=%s"),
+        bLegacy2DDefault ? TEXT("true") : TEXT("false"),
+        bOnlyLegacyImplemented ? TEXT("true") : TEXT("false"),
+        bUnimplementedModeFallsBack ? TEXT("true") : TEXT("false"),
+        bLegacyBoardToWorld ? TEXT("true") : TEXT("false"),
+        bInverseMapping ? TEXT("true") : TEXT("false"),
+        bMirrorMapping ? TEXT("true") : TEXT("false"),
+        bMinimalContextComplete ? TEXT("true") : TEXT("false"),
+        bIdentityStable ? TEXT("true") : TEXT("false"),
+        bIdentityStableAcrossBackendRequest ? TEXT("true") : TEXT("false"),
+        bCreatedAndBound ? TEXT("true") : TEXT("false"),
+        bUpdateAccepted ? TEXT("true") : TEXT("false"),
+        bIdempotentRegister && bDuplicateRejected ? TEXT("true") : TEXT("false"),
+        bEventDeliveredExactlyOnce ? TEXT("true") : TEXT("false"),
+        bSoldierIdentityAndEvent && bSoldierDestroyed ? TEXT("true") : TEXT("false"),
+        bNoOrphanAfterDestroy ? TEXT("true") : TEXT("false"),
+        bNoDeliveryAfterDestroy ? TEXT("true") : TEXT("false"));
+    return bLegacy2DDefault && bOnlyLegacyImplemented &&
+        bUnimplementedModeFallsBack && bLegacyBoardToWorld && bInverseMapping &&
+        bMirrorMapping && bMinimalContextComplete && bIdentityStable &&
+        bIdentityStableAcrossBackendRequest &&
+        bCreatedAndBound && bUpdateAccepted && bIdempotentRegister &&
+        bDuplicateRejected && bEventDeliveredExactlyOnce &&
+        bSoldierIdentityAndEvent && bSoldierDestroyed && bNoOrphanAfterDestroy &&
+        bNoDeliveryAfterDestroy;
 }
 
 bool UNSPrototypeTestRunner::RunRoundTableDataTest(FString& OutDetails) const

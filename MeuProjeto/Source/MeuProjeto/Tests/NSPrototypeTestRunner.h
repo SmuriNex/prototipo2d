@@ -19,6 +19,7 @@ public:
 private:
     void RunRequestedTest();
     bool RunArchitectureSeparationTest(FString& OutDetails) const;
+    bool RunPhase1VisualArchitectureTest(FString& OutDetails) const;
     bool RunRoundTableDataTest(FString& OutDetails) const;
     bool RunFourFactionDataTest(FString& OutDetails) const;
     bool RunDoctrineDataTest(FString& OutDetails) const;
