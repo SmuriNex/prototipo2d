@@ -33,6 +33,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/Texture2D.h"
 #include "Camera/CameraComponent.h"
+#include "Components/WidgetComponent.h"
 #include "TimerManager.h"
 #include "Telemetry/NSLocalTelemetrySubsystem.h"
 #include "Units/NSBoardUnit.h"
@@ -41,6 +42,9 @@
 #include "Visual/NSBoardUnitVisualComponent.h"
 #include "Visual/NSBoardArenaActor.h"
 #include "Visual/NSBoardSpaceMapper.h"
+#include "Visual/NSPrototypePrimitiveProfiles.h"
+#include "Visual/NSPrototypePrimitiveUnitComponent.h"
+#include "Visual/NSPrototypePrimitiveWorldWidget.h"
 #include "Visual/NSVisualCatalogSubsystem.h"
 #include "Visual/NSVisualEffectSubsystem.h"
 #include "Visual/NSVisualRepresentationSubsystem.h"
@@ -202,6 +206,11 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
         RequestedTest = TEXT("Phase1VisualArchitectureTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("Phase2FullscreenArchitectureTest")))
         RequestedTest = TEXT("Phase2FullscreenArchitectureTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("Phase3PrimitivePresentationTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("Phase3PrimitiveTest")))
+        RequestedTest = TEXT("Phase3PrimitivePresentationTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("Phase3LegacyRegressionTest")))
+        RequestedTest = TEXT("Phase3LegacyRegressionTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("RoundTableDataTest")))
         RequestedTest = TEXT("RoundTableDataTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("FourFactionDataTest")) ||
@@ -283,6 +292,10 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunPhase1VisualArchitectureTest(Details);
     else if (RequestedTest == TEXT("Phase2FullscreenArchitectureTest"))
         bSuccess = RunPhase2FullscreenArchitectureTest(Details);
+    else if (RequestedTest == TEXT("Phase3PrimitivePresentationTest"))
+        bSuccess = RunPhase3PrimitivePresentationTest(Details);
+    else if (RequestedTest == TEXT("Phase3LegacyRegressionTest"))
+        bSuccess = RunPhase3LegacyRegressionTest(Details);
     else if (RequestedTest == TEXT("RoundTableDataTest"))
         bSuccess = RunRoundTableDataTest(Details);
     else if (RequestedTest == TEXT("FourFactionDataTest"))
@@ -323,6 +336,10 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         Marker = TEXT("PHASE1_VISUAL_ARCHITECTURE_TEST");
     else if (RequestedTest == TEXT("Phase2FullscreenArchitectureTest"))
         Marker = TEXT("PHASE2_FULLSCREEN_ARCHITECTURE_TEST");
+    else if (RequestedTest == TEXT("Phase3PrimitivePresentationTest"))
+        Marker = TEXT("PHASE3_PRIMITIVE_PRESENTATION_TEST");
+    else if (RequestedTest == TEXT("Phase3LegacyRegressionTest"))
+        Marker = TEXT("PHASE3_LEGACY_REGRESSION_TEST");
     else if (RequestedTest == TEXT("DoctrineDataTest"))
         Marker = TEXT("DOCTRINE_DATA_TEST");
     else if (RequestedTest == TEXT("CouncilV2DataTest"))
@@ -1846,30 +1863,32 @@ bool UNSPrototypeTestRunner::RunPhase1VisualArchitectureTest(FString& OutDetails
         return false;
     }
 
-    const bool bLegacy2DDefault =
+    const FString WorldPackage = World->GetOutermost()->GetName();
+    const bool bLegacyMapActive = WorldPackage.Contains(
+        TEXT("L_Board2D"), ESearchCase::IgnoreCase) &&
+        !WorldPackage.Contains(TEXT("L_Board25D_Prototype"),
+            ESearchCase::IgnoreCase);
+    const bool bBackendRouting =
+        UNSVisualRepresentationSubsystem::ResolveRepresentationModeForMap(
+            TEXT("/Game/Core/L_Board2D")) ==
+                ENSVisualRepresentationMode::Legacy2D &&
+        UNSVisualRepresentationSubsystem::ResolveRepresentationModeForMap(
+            TEXT("/Game/Core/L_Board25D_Prototype")) ==
+                ENSVisualRepresentationMode::PrototypePrimitive3D;
+    const bool bLegacy2DDefault = bLegacyMapActive &&
         UNSVisualRepresentationSubsystem::GetDefaultRepresentationMode() ==
             ENSVisualRepresentationMode::Legacy2D &&
         Representation->GetRequestedRepresentationMode() ==
             ENSVisualRepresentationMode::Legacy2D &&
         Representation->GetEffectiveRepresentationMode() ==
             ENSVisualRepresentationMode::Legacy2D;
-    const bool bOnlyLegacyImplemented =
+    const bool bTransitionalModesImplemented =
         UNSVisualRepresentationSubsystem::IsModeImplemented(
             ENSVisualRepresentationMode::Legacy2D) &&
-        !UNSVisualRepresentationSubsystem::IsModeImplemented(
+        UNSVisualRepresentationSubsystem::IsModeImplemented(
             ENSVisualRepresentationMode::PrototypePrimitive3D) &&
         !UNSVisualRepresentationSubsystem::IsModeImplemented(
             ENSVisualRepresentationMode::FinalCharacter3D);
-    Representation->SetRequestedRepresentationMode(
-        ENSVisualRepresentationMode::PrototypePrimitive3D);
-    const bool bUnimplementedModeFallsBack =
-        Representation->GetRequestedRepresentationMode() ==
-            ENSVisualRepresentationMode::PrototypePrimitive3D &&
-        Representation->GetEffectiveRepresentationMode() ==
-            ENSVisualRepresentationMode::Legacy2D;
-    // O teste nunca deixa estado global diferente do backend aprovado da Fase 1.
-    Representation->SetRequestedRepresentationMode(
-        ENSVisualRepresentationMode::Legacy2D);
 
     const FNSBoardSpaceMappingConfig& Mapping =
         FNSBoardSpaceMapper::GetLegacy2DConfig();
@@ -1951,6 +1970,8 @@ bool UNSPrototypeTestRunner::RunPhase1VisualArchitectureTest(FString& OutDetails
         ENSVisualRepresentationMode::FinalCharacter3D);
     FNSUnitPresentationContext ContextAfterModeRequest;
     const bool bIdentityStableAcrossBackendRequest =
+        Representation->GetRequestedRepresentationMode() ==
+            ENSVisualRepresentationMode::Legacy2D &&
         Representation->GetEffectiveRepresentationMode() ==
             ENSVisualRepresentationMode::Legacy2D &&
         Representation->FindPresentationContext(EntityInstanceId, ContextAfterModeRequest) &&
@@ -2036,10 +2057,11 @@ bool UNSPrototypeTestRunner::RunPhase1VisualArchitectureTest(FString& OutDetails
         Representation->GetTotalDeliveredEventCount() == TotalAfterDestroy;
 
     OutDetails = FString::Printf(
-        TEXT("DefaultLegacy2D=%s DeclaredModesSafe=%s FallbackLegacy2D=%s BoardToWorld=%s Inverse=%s Mirror=%s ContextComplete=%s IdentityStable=%s BackendRequestIdentityStable=%s CreateBind=%s Update=%s DuplicateFree=%s EventExactlyOnce=%s SoldierIdentityEvent=%s DestroyNoOrphan=%s PostDestroySilent=%s"),
+        TEXT("LegacyMap=%s BackendRouting=%s DefaultLegacy2D=%s LegacyAndPrimitiveImplemented=%s FinalCharacter3D=false BoardToWorld=%s Inverse=%s Mirror=%s ContextComplete=%s IdentityStable=%s BackendRequestIdentityStable=%s CreateBind=%s Update=%s DuplicateFree=%s EventExactlyOnce=%s SoldierIdentityEvent=%s DestroyNoOrphan=%s PostDestroySilent=%s"),
+        bLegacyMapActive ? TEXT("true") : TEXT("false"),
+        bBackendRouting ? TEXT("true") : TEXT("false"),
         bLegacy2DDefault ? TEXT("true") : TEXT("false"),
-        bOnlyLegacyImplemented ? TEXT("true") : TEXT("false"),
-        bUnimplementedModeFallsBack ? TEXT("true") : TEXT("false"),
+        bTransitionalModesImplemented ? TEXT("true") : TEXT("false"),
         bLegacyBoardToWorld ? TEXT("true") : TEXT("false"),
         bInverseMapping ? TEXT("true") : TEXT("false"),
         bMirrorMapping ? TEXT("true") : TEXT("false"),
@@ -2053,8 +2075,8 @@ bool UNSPrototypeTestRunner::RunPhase1VisualArchitectureTest(FString& OutDetails
         bSoldierIdentityAndEvent && bSoldierDestroyed ? TEXT("true") : TEXT("false"),
         bNoOrphanAfterDestroy ? TEXT("true") : TEXT("false"),
         bNoDeliveryAfterDestroy ? TEXT("true") : TEXT("false"));
-    return bLegacy2DDefault && bOnlyLegacyImplemented &&
-        bUnimplementedModeFallsBack && bLegacyBoardToWorld && bInverseMapping &&
+    return bLegacyMapActive && bBackendRouting && bLegacy2DDefault &&
+        bTransitionalModesImplemented && bLegacyBoardToWorld && bInverseMapping &&
         bMirrorMapping && bMinimalContextComplete && bIdentityStable &&
         bIdentityStableAcrossBackendRequest &&
         bCreatedAndBound && bUpdateAccepted && bIdempotentRegister &&
@@ -2166,10 +2188,14 @@ bool UNSPrototypeTestRunner::RunPhase2FullscreenArchitectureTest(FString& OutDet
 
     UNSVisualRepresentationSubsystem* Representation =
         World->GetSubsystem<UNSVisualRepresentationSubsystem>();
-    const bool bLegacyBackendPreserved = Representation &&
+    const bool bPrototypeBackendActive = Representation &&
+        Representation->GetRequestedRepresentationMode() ==
+            ENSVisualRepresentationMode::PrototypePrimitive3D &&
         Representation->GetEffectiveRepresentationMode() ==
-            ENSVisualRepresentationMode::Legacy2D &&
-        !UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::PrototypePrimitive3D &&
+        UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::Legacy2D) &&
+        UNSVisualRepresentationSubsystem::IsModeImplemented(
             ENSVisualRepresentationMode::PrototypePrimitive3D) &&
         !UNSVisualRepresentationSubsystem::IsModeImplemented(
             ENSVisualRepresentationMode::FinalCharacter3D);
@@ -2178,7 +2204,7 @@ bool UNSPrototypeTestRunner::RunPhase2FullscreenArchitectureTest(FString& OutDet
             FParse::Param(FCommandLine::Get(), TEXT("BoardDebugGrid"));
 
     OutDetails = FString::Printf(
-        TEXT("Map=%s LegacyMap=%s PrototypeMap=%s Arena=%d Blockout=%s Camera=%s Overlay=%s Mapper=%s Projection=%d/5 Picking=%d/5 OutsideRejected=%s Centered=%s Legacy2D=%s Primitive3D=false DebugGrid=%s Viewport=%dx%d"),
+        TEXT("Map=%s LegacyMap=%s PrototypeMap=%s Arena=%d Blockout=%s Camera=%s Overlay=%s Mapper=%s Projection=%d/5 Picking=%d/5 OutsideRejected=%s Centered=%s PrototypePrimitive3D=%s FinalCharacter3D=false DebugGrid=%s Viewport=%dx%d"),
         bCorrectMap ? TEXT("true") : TEXT("false"),
         bLegacyMapExists ? TEXT("true") : TEXT("false"),
         bPrototypeMapExists ? TEXT("true") : TEXT("false"), ArenaCount,
@@ -2188,13 +2214,802 @@ bool UNSPrototypeTestRunner::RunPhase2FullscreenArchitectureTest(FString& OutDet
         bMapperValid ? TEXT("true") : TEXT("false"), ProjectionCount, PickingCount,
         bOutsideRejected ? TEXT("true") : TEXT("false"),
         bCentered ? TEXT("true") : TEXT("false"),
-        bLegacyBackendPreserved ? TEXT("true") : TEXT("false"),
+        bPrototypeBackendActive ? TEXT("true") : TEXT("false"),
         bDebugGridContract ? TEXT("true") : TEXT("false"),
         ViewportSize.X, ViewportSize.Y);
     return bCorrectMap && bLegacyMapExists && bPrototypeMapExists && bArenaValid &&
         bCameraValid && bMapperValid && bViewportValid && ProjectionCount == 5 &&
         PickingCount == 5 && bOutsideRejected && bCentered && bOverlayValid &&
-        bLegacyBackendPreserved && bDebugGridContract;
+        bPrototypeBackendActive && bDebugGridContract;
+}
+
+bool UNSPrototypeTestRunner::RunPhase3PrimitivePresentationTest(
+    FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UWorld* World = PC ? PC->GetWorld() : nullptr;
+    UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+    ANSBoardGameMode* Mode = World
+        ? World->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    UNSVisualRepresentationSubsystem* Representation = World
+        ? World->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr;
+    UNSPrototypePrimitiveProfileSubsystem* Profiles = GI
+        ? GI->GetSubsystem<UNSPrototypePrimitiveProfileSubsystem>() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    UNSBoardInteractionComponent* Interaction = PC
+        ? PC->GetInteractionComponent() : nullptr;
+    ANSBoardArenaActor* Arena = Mode ? Mode->GetVisualArena() : nullptr;
+    UNSBoardStateComponent* BoardState = Mode ? Mode->GetBoardState() : nullptr;
+    UNSDeckComponent* Deck = PC ? PC->GetDeckComponent() : nullptr;
+    UNSCardActionComponent* CardActions = PC
+        ? PC->GetCardActionComponent() : nullptr;
+    ANSMatchGameState* MatchState = World
+        ? World->GetGameState<ANSMatchGameState>() : nullptr;
+    ANSBoardPlayerState* PlayerState = PC
+        ? PC->GetPlayerState<ANSBoardPlayerState>() : nullptr;
+    if (!PC || !World || !Representation || !Profiles || !Catalog ||
+        !Interaction || !Arena || !BoardState || !Deck || !CardActions ||
+        !MatchState || !PlayerState)
+    {
+        OutDetails = TEXT("Phase 3 world, representation, profiles, catalog, input, board, deck, or arena unavailable");
+        return false;
+    }
+
+    const FString WorldPackage = World->GetOutermost()->GetName();
+    const bool bPrototypeMapActive = WorldPackage.Contains(
+        TEXT("L_Board25D_Prototype"), ESearchCase::IgnoreCase);
+    const bool bBackendRouting =
+        UNSVisualRepresentationSubsystem::ResolveRepresentationModeForMap(
+            TEXT("/Game/Core/L_Board2D")) ==
+                ENSVisualRepresentationMode::Legacy2D &&
+        UNSVisualRepresentationSubsystem::ResolveRepresentationModeForMap(
+            TEXT("/Game/Core/L_Board25D_Prototype")) ==
+                ENSVisualRepresentationMode::PrototypePrimitive3D;
+    const bool bBackendModes =
+        UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::Legacy2D) &&
+        UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::PrototypePrimitive3D) &&
+        !UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::FinalCharacter3D) &&
+        Representation->GetRequestedRepresentationMode() ==
+            ENSVisualRepresentationMode::PrototypePrimitive3D &&
+        Representation->GetEffectiveRepresentationMode() ==
+            ENSVisualRepresentationMode::PrototypePrimitive3D;
+
+    TArray<FNSPrimitiveProfileAuditRow> AuditRows;
+    FString AuditSummary;
+    const bool bProfileAudit = Profiles->IsConfigValid() &&
+        Profiles->RunCatalogAudit(Catalog, AuditRows, AuditSummary) &&
+        AuditRows.Num() == 64;
+    bool bAuditRowsExplicit = AuditRows.Num() == 64;
+    for (const FNSPrimitiveProfileAuditRow& Row : AuditRows)
+    {
+        bAuditRowsExplicit &= !Row.UnitId.IsNone() && !Row.VisualId.IsNone() &&
+            !Row.FactionId.IsNone() && !Row.Role.IsEmpty() &&
+            !Row.ProfileId.IsNone() && Row.Status == TEXT("OK");
+    }
+
+    struct FExpectedFaction
+    {
+        ENSDeckTheme Theme;
+        FName FactionId;
+    };
+    const FExpectedFaction ExpectedFactions[] = {
+        { ENSDeckTheme::LandsOfPharaoh, TEXT("pharaoh") },
+        { ENSDeckTheme::SteamAge, TEXT("steam") },
+        { ENSDeckTheme::RoundTable, TEXT("round_table") },
+        { ENSDeckTheme::PowerfulFamily, TEXT("powerful_family") }
+    };
+    TSet<FString> PaletteSignatures;
+    bool bFactionPalettes = true;
+    for (const FExpectedFaction& Expected : ExpectedFactions)
+    {
+        const FNSPrototypeFactionPalette* Palette =
+            Profiles->FindPalette(Expected.FactionId);
+        bFactionPalettes &= Palette && Palette->IsValid() &&
+            Palette->Theme == Expected.Theme &&
+            UNSPrototypePrimitiveProfileSubsystem::ResolveFactionId(Expected.Theme) ==
+                Expected.FactionId &&
+            UNSPrototypePrimitiveProfileSubsystem::ResolveTheme(Expected.FactionId) ==
+                Expected.Theme;
+        if (Palette)
+        {
+            PaletteSignatures.Add(FString::Printf(
+                TEXT("%.4f,%.4f,%.4f|%.4f,%.4f,%.4f|%.4f,%.4f,%.4f"),
+                Palette->Primary.R, Palette->Primary.G, Palette->Primary.B,
+                Palette->Secondary.R, Palette->Secondary.G, Palette->Secondary.B,
+                Palette->Accent.R, Palette->Accent.G, Palette->Accent.B));
+        }
+    }
+    bFactionPalettes &= PaletteSignatures.Num() == 4;
+
+    struct FExpectedRole
+    {
+        ENSPrototypePrimitiveRole Role;
+        ENSPrototypeRoleAccessory Accessory;
+    };
+    const FExpectedRole ExpectedRoles[] = {
+        { ENSPrototypePrimitiveRole::Soldier,
+            ENSPrototypeRoleAccessory::SoldierSpear },
+        { ENSPrototypePrimitiveRole::Tank,
+            ENSPrototypeRoleAccessory::Shield },
+        { ENSPrototypePrimitiveRole::Duelist,
+            ENSPrototypeRoleAccessory::ShortBlade },
+        { ENSPrototypePrimitiveRole::Assassin,
+            ENSPrototypeRoleAccessory::TwinBlades },
+        { ENSPrototypePrimitiveRole::Support,
+            ENSPrototypeRoleAccessory::StaffOrb },
+        { ENSPrototypePrimitiveRole::Marksman,
+            ENSPrototypeRoleAccessory::LongWeapon }
+    };
+    bool bRoleGeometry = true;
+    for (const FExpectedRole& Expected : ExpectedRoles)
+    {
+        const FNSPrototypeRoleStyle* Style =
+            Profiles->FindRoleStyle(Expected.Role);
+        bRoleGeometry &= Style && Style->IsValid() &&
+            Style->Role == Expected.Role &&
+            Style->Accessory == Expected.Accessory;
+    }
+
+    const FNSPrototypePrimitiveTuning& Tuning = Profiles->GetTuning();
+    const float SoldierToWarriorRatio = Tuning.WarriorHeight > 0.0f
+        ? Tuning.SoldierHeight / Tuning.WarriorHeight : 0.0f;
+    const bool bGlobalScale = Tuning.IsValid() &&
+        SoldierToWarriorRatio >= 0.80f && SoldierToWarriorRatio <= 0.85f;
+
+    bool bProfilesDeterministic = true;
+    int32 ResolvedWarriors = 0;
+    bool SeenVariants[5] = { false, false, false, false, false };
+    TMap<FString, int32> WarriorsPerFactionRole;
+    TMap<FString, TSet<FString>> IdentitySignaturesPerFactionRole;
+    for (const FExpectedFaction& Expected : ExpectedFactions)
+    {
+        TArray<const FNSCardDefinition*> Cards;
+        Catalog->GetCardsForDeck(Expected.Theme, Cards, true);
+        for (const FNSCardDefinition* Card : Cards)
+        {
+            if (!Card || Card->Type != ENSCardType::Warrior) continue;
+            FNSPrototypePrimitiveVisualProfile First;
+            FNSPrototypePrimitiveVisualProfile Second;
+            const bool bFirst = Profiles->ResolveWarriorProfile(*Card, First);
+            const bool bSecond = Profiles->ResolveWarriorProfile(*Card, Second);
+            const ENSPrototypePrimitiveRole ExpectedRole =
+                UNSPrototypePrimitiveProfileSubsystem::ResolveWarriorRole(
+                    Card->PrimaryRole, Card->CombatRole);
+            bProfilesDeterministic &= bFirst && bSecond && First.IsValid() &&
+                Second.IsValid() && First.VisualId == Card->VisualId &&
+                First.FactionId == Expected.FactionId && First.Role == ExpectedRole &&
+                First.ProfileId == Second.ProfileId &&
+                First.IdentityAccessory == Second.IdentityAccessory &&
+                First.VariantIndex == Second.VariantIndex &&
+                First.BodyScale.Equals(Second.BodyScale) &&
+                First.PrimaryColor.Equals(Second.PrimaryColor) &&
+                First.SecondaryColor.Equals(Second.SecondaryColor) &&
+                First.AccentColor.Equals(Second.AccentColor) &&
+                First.VariantIndex >= 0 && First.VariantIndex < 5;
+            if (First.VariantIndex >= 0 && First.VariantIndex < 5)
+                SeenVariants[First.VariantIndex] = true;
+            const FString GroupKey = FString::Printf(TEXT("%s|%s"),
+                *Expected.FactionId.ToString(),
+                UNSPrototypePrimitiveProfileSubsystem::GetRoleName(ExpectedRole));
+            const FString IdentitySignature = FString::Printf(TEXT("%d|%d"),
+                static_cast<int32>(First.IdentityAccessory), First.VariantIndex);
+            ++WarriorsPerFactionRole.FindOrAdd(GroupKey);
+            IdentitySignaturesPerFactionRole.FindOrAdd(GroupKey).Add(
+                IdentitySignature);
+            ++ResolvedWarriors;
+        }
+    }
+    int32 UsedVariants = 0;
+    for (const bool bSeen : SeenVariants) UsedVariants += bSeen ? 1 : 0;
+    bool bIdentityUniqueWithinRole = WarriorsPerFactionRole.Num() == 20 &&
+        IdentitySignaturesPerFactionRole.Num() == 20;
+    for (const TPair<FString, int32>& Group : WarriorsPerFactionRole)
+    {
+        const TSet<FString>* Signatures =
+            IdentitySignaturesPerFactionRole.Find(Group.Key);
+        bIdentityUniqueWithinRole &= Group.Value == 3 && Signatures &&
+            Signatures->Num() == 3;
+    }
+    bProfilesDeterministic &= ResolvedWarriors == 60 && UsedVariants == 3 &&
+        bIdentityUniqueWithinRole;
+
+    FNSPrototypePrimitiveVisualProfile FallbackProfile;
+    const bool bFallbackExplicit = !Profiles->ResolveProfile(
+        TEXT("phase3_missing_visual"), TEXT("missing_faction"),
+        ENSPrototypePrimitiveRole::Fallback, false, FallbackProfile) &&
+        FallbackProfile.bFallback && !FallbackProfile.ProfileId.IsNone() &&
+        FallbackProfile.AccentColor.Equals(FLinearColor(1.0f, 0.0f, 1.0f, 1.0f));
+
+    bool bFormationDeterministic = true;
+    bool bFormationBounded = true;
+    bool bFormationSeparated = true;
+    const FNSPrototypeRoleStyle* SoldierStyle =
+        Profiles->FindRoleStyle(ENSPrototypePrimitiveRole::Soldier);
+    constexpr float PrototypeCellSize = 180.0f;
+    const float SoldierBodyRadius = SoldierStyle
+        ? Tuning.BodyRadius * SoldierStyle->BodyRadiusScale : 0.0f;
+    const float SoldierVisualBaseRadius = SoldierBodyRadius + 3.0f;
+    const float MaxNormalizedCenter = 0.5f -
+        SoldierVisualBaseRadius / PrototypeCellSize;
+    TSet<int32> ConfiguredSoldierCounts;
+    int32 MaxConfiguredSoldierCount = 1;
+    for (const FNSBaseLevelDefinition& BaseLevel : Catalog->GetBalance().BaseLevels)
+    {
+        if (BaseLevel.SoldierCount <= 0) continue;
+        ConfiguredSoldierCounts.Add(BaseLevel.SoldierCount);
+        MaxConfiguredSoldierCount = FMath::Max(MaxConfiguredSoldierCount,
+            BaseLevel.SoldierCount);
+    }
+    float ConfiguredMinimumDistance = TNumericLimits<float>::Max();
+    for (int32 Count = 1; Count <= MaxConfiguredSoldierCount; ++Count)
+    {
+        TSet<FString> UniqueOffsets;
+        bool bAnyNonZero = false;
+        FVector2D Sum = FVector2D::ZeroVector;
+        for (int32 Index = 0; Index < Count; ++Index)
+        {
+            const FVector2D First =
+                UNSPrototypePrimitiveUnitComponent::ResolveSoldierFormationOffset(
+                    Index, Count);
+            const FVector2D Second =
+                UNSPrototypePrimitiveUnitComponent::ResolveSoldierFormationOffset(
+                    Index, Count);
+            bFormationDeterministic &= First.Equals(Second, KINDA_SMALL_NUMBER);
+            bFormationBounded &= SoldierVisualBaseRadius > 0.0f &&
+                FMath::Abs(First.X) <= MaxNormalizedCenter + KINDA_SMALL_NUMBER &&
+                FMath::Abs(First.Y) <= MaxNormalizedCenter + KINDA_SMALL_NUMBER;
+            bAnyNonZero |= !First.IsNearlyZero(KINDA_SMALL_NUMBER);
+            Sum += First;
+            UniqueOffsets.Add(FString::Printf(TEXT("%.4f,%.4f"), First.X, First.Y));
+            if (ConfiguredSoldierCounts.Contains(Count))
+            {
+                for (int32 OtherIndex = 0; OtherIndex < Index; ++OtherIndex)
+                {
+                    const FVector2D Other =
+                        UNSPrototypePrimitiveUnitComponent::ResolveSoldierFormationOffset(
+                            OtherIndex, Count);
+                    ConfiguredMinimumDistance = FMath::Min(
+                        ConfiguredMinimumDistance,
+                        FVector2D::Distance(First, Other) * PrototypeCellSize);
+                }
+            }
+        }
+        bFormationSeparated &= Count == 1
+            ? UniqueOffsets.Num() == 1
+            : bAnyNonZero && UniqueOffsets.Num() == Count;
+        bFormationBounded &= (Sum / static_cast<float>(Count)).Size() <= 0.08f;
+    }
+    const bool bFormationPhysicalClearance = SoldierStyle &&
+        ConfiguredSoldierCounts.Num() > 0 &&
+        FMath::IsNearlyEqual(SoldierBodyRadius, 31.0f * 0.76f, 0.01f) &&
+        SoldierVisualBaseRadius < Tuning.BaseRadius &&
+        ConfiguredMinimumDistance + 0.1f >= SoldierVisualBaseRadius * 2.0f;
+
+    const FNSBoardSpaceMappingConfig& Mapping =
+        FNSBoardSpaceMapper::GetPrototype25DConfig();
+    const FVector2D SampleBoard(4.0f, 3.0f);
+    const FVector SampleWorld = FNSBoardSpaceMapper::BoardToWorld(
+        SampleBoard, Mapping);
+    const FVector2D SampleRoundTrip = FNSBoardSpaceMapper::WorldToBoard(
+        SampleWorld, Mapping);
+    const bool bMapper = SampleRoundTrip.Equals(SampleBoard, 0.001f) &&
+        Arena->MapBoardToWorld(SampleBoard).Equals(SampleWorld, 0.001f);
+
+    TArray<const FNSCardDefinition*> PharaohCards;
+    Catalog->GetCardsForDeck(ENSDeckTheme::LandsOfPharaoh, PharaohCards, true);
+    const FNSCardDefinition* FixtureCard = nullptr;
+    for (const FNSCardDefinition* Card : PharaohCards)
+    {
+        if (Card && Card->Type == ENSCardType::Warrior &&
+            Card->Ability != ENSCardAbility::KhepriScarab)
+        {
+            FixtureCard = Card;
+            break;
+        }
+    }
+    if (!FixtureCard)
+    {
+        OutDetails = TEXT("No active Pharaoh warrior available for the Phase 3 fixture");
+        return false;
+    }
+
+    int32 FixtureRow = INDEX_NONE;
+    int32 FixtureColumn = INDEX_NONE;
+    for (int32 Column = NSBoardGrid::PlayerColumns - 1;
+        Column >= 0 && FixtureColumn == INDEX_NONE; --Column)
+    {
+        for (int32 Row = 0; Row < NSBoardGrid::Rows; ++Row)
+        {
+            if (BoardState->IsCellFree(Row, Column))
+            {
+                FixtureRow = Row;
+                FixtureColumn = Column;
+                break;
+            }
+        }
+    }
+    if (FixtureColumn == INDEX_NONE)
+    {
+        OutDetails = TEXT("No free player cell available for the Phase 3 input fixture");
+        return false;
+    }
+
+    // Stage the authoritative hand-to-deployed merge state. The test process
+    // exits immediately afterwards, so this isolated deck fixture cannot leak
+    // into a user match.
+    Deck->InitializeDeck(ENSDeckTheme::LandsOfPharaoh);
+    Deck->ClearHandForTest();
+    const bool bMergeFixtureStaged =
+        Deck->AddCardToHandForTest(FixtureCard->CardId) &&
+        Deck->AddCardToHandForTest(FixtureCard->CardId);
+    FNSCardInstance DeployedFixture;
+    const bool bDeployedFixtureStaged = bMergeFixtureStaged &&
+        Deck->MoveWarriorFromHandToBoard(0, DeployedFixture) &&
+        DeployedFixture.InstanceId.IsValid() && Deck->GetHand().Num() == 1;
+    if (!bDeployedFixtureStaged)
+    {
+        OutDetails = TEXT("Could not stage the real Phase 3 deployed merge fixture");
+        return false;
+    }
+    MatchState->SetPhase(ENSMatchPhase::Preparation, 30.0f);
+    if (!PlayerState->CanAfford(FixtureCard->GoldCost))
+        PlayerState->AddGold(FixtureCard->GoldCost - PlayerState->GetGold());
+
+    Interaction->ClearSelection();
+    const int32 PresentationsBefore = Representation->GetActivePresentationCount();
+    const FGuid WarriorId = DeployedFixture.InstanceId;
+    ANSBoardUnit* Warrior = World->SpawnActor<ANSBoardUnit>();
+    if (!Warrior)
+    {
+        OutDetails = TEXT("Could not spawn the Phase 3 warrior fixture");
+        return false;
+    }
+    Warrior->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
+        FixtureRow, FixtureColumn, FixtureCard->UnitVariant, 1, 1,
+        FixtureCard->VisualId,
+        FixtureCard->Ability, WarriorId, FixtureCard->CardId);
+    const bool bBoardRegistered = BoardState->RegisterUnit(Warrior);
+    UNSPrototypePrimitiveUnitComponent* WarriorBackend =
+        Warrior->GetPrimitiveVisualComponent();
+    UNSBoardUnitVisualComponent* WarriorLegacy = Warrior->GetVisualComponent();
+    if (WarriorBackend) WarriorBackend->SyncNowForTest();
+    UWidgetComponent* PrimitiveWorldUIComponent = nullptr;
+    UNSPrototypePrimitiveWorldWidget* PrimitiveWorldUI = nullptr;
+    TArray<UWidgetComponent*> WarriorWidgetComponents;
+    Warrior->GetComponents<UWidgetComponent>(WarriorWidgetComponents);
+    for (UWidgetComponent* WidgetComponent : WarriorWidgetComponents)
+    {
+        if (UNSPrototypePrimitiveWorldWidget* Widget = WidgetComponent
+            ? Cast<UNSPrototypePrimitiveWorldWidget>(WidgetComponent->GetWidget())
+            : nullptr)
+        {
+            PrimitiveWorldUIComponent = WidgetComponent;
+            PrimitiveWorldUI = Widget;
+            break;
+        }
+    }
+
+    FNSUnitPresentationContext WarriorContext;
+    const FNSPrototypePrimitiveVisualProfile WarriorProfile = WarriorBackend
+        ? WarriorBackend->GetResolvedProfile()
+        : FNSPrototypePrimitiveVisualProfile();
+    const bool bWarriorCreation = WarriorBackend && WarriorLegacy &&
+        bBoardRegistered &&
+        WarriorBackend->IsBackendEnabled() &&
+        WarriorBackend->IsPresentationRegistered() &&
+        WarriorBackend->HasCompletePrimitiveHierarchy() && PrimitiveWorldUI &&
+        PrimitiveWorldUIComponent && PrimitiveWorldUIComponent->IsVisible() &&
+        WarriorBackend->IsDummyVisible() && WarriorBackend->IsBodyPickable() &&
+        !WarriorLegacy->IsBackendEnabled() && WarriorProfile.IsValid() &&
+        WarriorProfile.VisualId == FixtureCard->VisualId &&
+        WarriorProfile.FactionId == FixtureCard->FactionId &&
+        Representation->GetActivePresentationCount() == PresentationsBefore + 1 &&
+        Representation->GetPresentationCountForEntity(WarriorId) == 1 &&
+        Representation->FindPresentationContext(WarriorId, WarriorContext) &&
+        WarriorContext.EntityInstanceId == WarriorId &&
+        WarriorContext.VisualId == FixtureCard->VisualId &&
+        WarriorContext.CardId == FixtureCard->CardId &&
+        WarriorContext.GridPosition.Equals(FVector2D(
+            FixtureColumn, FixtureRow)) &&
+        WarriorContext.FactionId == FixtureCard->FactionId &&
+        WarriorContext.UnitType == TEXT("Warrior") &&
+        !WarriorContext.PrimaryRole.IsNone() &&
+        FMath::IsNearlyEqual(WarriorContext.HealthRatio, 1.0f, 0.001f);
+    const bool bInitialWorldPosition = Warrior->GetActorLocation().Equals(
+        FNSBoardSpaceMapper::BoardToWorld(WarriorContext.BoardPosition, Mapping),
+        0.1f);
+
+    const FGuid SoldierId = FGuid::NewGuid();
+    const FName SoldierVisualId =
+        UNSPrototypePrimitiveProfileSubsystem::GetBaseSoldierVisualId(
+            ENSDeckTheme::LandsOfPharaoh);
+    ANSBoardUnit* Soldier = World->SpawnActor<ANSBoardUnit>();
+    if (!Soldier)
+    {
+        Warrior->Destroy();
+        OutDetails = TEXT("Could not spawn the Phase 3 soldier fixture");
+        return false;
+    }
+    Soldier->InitializeUnit(ENSBoardUnitKind::Soldier, ENSBoardUnitTeam::Enemy,
+        3, 5, 1, 1, 1, SoldierVisualId, ENSCardAbility::None, SoldierId,
+        NAME_None);
+    Soldier->ConfigureFormation(4, 5);
+    UNSPrototypePrimitiveUnitComponent* SoldierBackend =
+        Soldier->GetPrimitiveVisualComponent();
+    UNSBoardUnitVisualComponent* SoldierLegacy = Soldier->GetVisualComponent();
+    if (SoldierBackend) SoldierBackend->SyncNowForTest();
+    FNSUnitPresentationContext SoldierContext;
+    const FVector2D ExpectedSoldierBoard = FVector2D(
+        Soldier->GetVisualColumn(), Soldier->GetVisualRow()) -
+        Soldier->GetGameplayFormationOffset() +
+        UNSPrototypePrimitiveUnitComponent::ResolveSoldierFormationOffset(4, 5);
+    const FNSPrototypePrimitiveVisualProfile SoldierProfile = SoldierBackend
+        ? SoldierBackend->GetResolvedProfile()
+        : FNSPrototypePrimitiveVisualProfile();
+    const bool bSoldierCreation = SoldierBackend && SoldierLegacy &&
+        SoldierBackend->IsBackendEnabled() &&
+        SoldierBackend->IsPresentationRegistered() &&
+        SoldierBackend->HasCompletePrimitiveHierarchy() &&
+        SoldierBackend->IsDummyVisible() && SoldierBackend->IsBodyPickable() &&
+        !SoldierLegacy->IsBackendEnabled() && SoldierProfile.IsValid() &&
+        SoldierProfile.bSoldier &&
+        SoldierProfile.Role == ENSPrototypePrimitiveRole::Soldier &&
+        SoldierProfile.RoleAccessory == ENSPrototypeRoleAccessory::SoldierSpear &&
+        SoldierBackend->GetResolvedBoardPosition().Equals(ExpectedSoldierBoard,
+            KINDA_SMALL_NUMBER) &&
+        Soldier->GetActorLocation().Equals(
+            FNSBoardSpaceMapper::BoardToWorld(ExpectedSoldierBoard, Mapping), 0.1f) &&
+        Representation->GetActivePresentationCount() == PresentationsBefore + 2 &&
+        Representation->GetPresentationCountForEntity(SoldierId) == 1 &&
+        Representation->FindPresentationContext(SoldierId, SoldierContext) &&
+        SoldierContext.FormationIndex == 4 && SoldierContext.FormationCount == 5 &&
+        SoldierContext.BoardPosition.Equals(ExpectedSoldierBoard,
+            KINDA_SMALL_NUMBER);
+
+    const FVector2D SoldierCombatDisplacement(0.41f, -0.27f);
+    Soldier->VisualColumn += SoldierCombatDisplacement.X;
+    Soldier->VisualRow += SoldierCombatDisplacement.Y;
+    if (SoldierBackend) SoldierBackend->SyncNowForTest();
+    const FVector2D ExpectedMovedSoldierBoard = ExpectedSoldierBoard +
+        SoldierCombatDisplacement;
+    FNSUnitPresentationContext MovedSoldierContext;
+    const bool bSoldierCombatMovement = SoldierBackend &&
+        SoldierBackend->GetResolvedBoardPosition().Equals(
+            ExpectedMovedSoldierBoard, KINDA_SMALL_NUMBER) &&
+        Soldier->GetActorLocation().Equals(FNSBoardSpaceMapper::BoardToWorld(
+            ExpectedMovedSoldierBoard, Mapping), 0.1f) &&
+        Representation->FindPresentationContext(SoldierId, MovedSoldierContext) &&
+        MovedSoldierContext.GridPosition.Equals(FVector2D(5.0f, 3.0f)) &&
+        MovedSoldierContext.BoardPosition.Equals(ExpectedMovedSoldierBoard,
+            KINDA_SMALL_NUMBER);
+
+    FVector2D WarriorScreen = FVector2D::ZeroVector;
+    const bool bProjectedForClick = PC->ProjectWorldLocationToScreen(
+        Warrior->GetActorLocation() + FVector(0.0f, 0.0f, 52.0f),
+        WarriorScreen, false);
+    const bool bDirectClick = bProjectedForClick &&
+        Interaction->SelectEntityAtScreenPosition(PC, WarriorScreen) &&
+        PC->GetSelectedUnit() == Warrior;
+    if (WarriorBackend) WarriorBackend->SyncNowForTest();
+    FNSUnitPresentationContext SelectedContext;
+    const bool bSelection = bDirectClick && WarriorBackend &&
+        WarriorBackend->IsSelectionIndicatorVisible() &&
+        Representation->FindPresentationContext(WarriorId, SelectedContext) &&
+        SelectedContext.bSelected;
+
+    Interaction->ClearSelection();
+    if (WarriorBackend)
+    {
+        WarriorBackend->SyncNowForTest();
+        WarriorBackend->SetHovered(true);
+    }
+    FNSUnitPresentationContext HoverContext;
+    const bool bHover = WarriorBackend &&
+        WarriorBackend->IsHoverIndicatorVisible() &&
+        !WarriorBackend->IsSelectionIndicatorVisible() &&
+        Representation->FindPresentationContext(WarriorId, HoverContext) &&
+        HoverContext.bHovered;
+    if (WarriorBackend) WarriorBackend->SetHovered(false);
+
+    Interaction->ClearSelection();
+    const FVector2D CellFallbackBoardPosition(
+        static_cast<float>(FixtureColumn) + 0.40f,
+        static_cast<float>(FixtureRow) + 0.40f);
+    FVector2D CellFallbackScreen = FVector2D::ZeroVector;
+    int32 FallbackRow = INDEX_NONE;
+    int32 FallbackColumn = INDEX_NONE;
+    const bool bFallbackCellProjected = Arena->ProjectBoardPositionToScreen(
+        PC, CellFallbackBoardPosition, CellFallbackScreen) &&
+        Arena->ScreenToBoardCell(PC, CellFallbackScreen,
+            FallbackRow, FallbackColumn) &&
+        FallbackRow == FixtureRow && FallbackColumn == FixtureColumn;
+    const bool bBoardCellFallbackSelection = bFallbackCellProjected &&
+        Interaction->SelectEntityAtScreenPosition(PC, CellFallbackScreen) &&
+        PC->GetSelectedUnit() == Warrior;
+    Interaction->ClearSelection();
+
+    Warrior->SetGridCell(1, 6);
+    if (WarriorBackend) WarriorBackend->SyncNowForTest();
+    FNSUnitPresentationContext MovedContext;
+    const bool bPositionUpdate = WarriorBackend &&
+        Representation->FindPresentationContext(WarriorId, MovedContext) &&
+        MovedContext.GridPosition.Equals(FVector2D(6.0f, 1.0f)) &&
+        MovedContext.BoardPosition.Equals(FVector2D(6.0f, 1.0f)) &&
+        Warrior->GetActorLocation().Equals(
+            FNSBoardSpaceMapper::BoardToWorld(MovedContext.BoardPosition, Mapping),
+            0.1f);
+
+    const float HealthBeforeDamage = Warrior->GetHealth();
+    Warrior->ReceiveStatusDamage(Warrior->GetMaxHealth() * 0.25f, nullptr);
+    if (WarriorBackend) WarriorBackend->SyncNowForTest();
+    FNSUnitPresentationContext DamagedContext;
+    const float DamagedHealthRatio = Warrior->GetMaxHealth() > 0.0f
+        ? Warrior->GetHealth() / Warrior->GetMaxHealth() : 0.0f;
+    const bool bDamageVitals = PrimitiveWorldUI && Warrior->IsUnitAlive() &&
+        Warrior->GetHealth() < HealthBeforeDamage && DamagedHealthRatio > 0.0f &&
+        Representation->FindPresentationContext(WarriorId, DamagedContext) &&
+        FMath::IsNearlyEqual(DamagedContext.HealthRatio,
+            DamagedHealthRatio, 0.001f) &&
+        FMath::IsNearlyEqual(PrimitiveWorldUI->GetPresentedHealth(),
+            DamagedHealthRatio, 0.001f);
+    Warrior->HealUnit(Warrior->GetMaxHealth() * 0.10f, nullptr);
+    if (WarriorBackend) WarriorBackend->SyncNowForTest();
+    FNSUnitPresentationContext HealedContext;
+    const float HealedHealthRatio = Warrior->GetMaxHealth() > 0.0f
+        ? Warrior->GetHealth() / Warrior->GetMaxHealth() : 0.0f;
+    const bool bHealVitals = PrimitiveWorldUI &&
+        HealedHealthRatio > DamagedHealthRatio && HealedHealthRatio <= 1.0f &&
+        Representation->FindPresentationContext(WarriorId, HealedContext) &&
+        FMath::IsNearlyEqual(HealedContext.HealthRatio,
+            HealedHealthRatio, 0.001f) &&
+        FMath::IsNearlyEqual(PrimitiveWorldUI->GetPresentedHealth(),
+            HealedHealthRatio, 0.001f);
+    const bool bVitalsUpdate = bDamageVitals && bHealVitals;
+
+    const uint64 EventsBeforeEvolution =
+        Representation->GetDeliveredEventCount(WarriorId);
+    const int32 PresentationsBeforeEvolution =
+        Representation->GetActivePresentationCount();
+    const int32 GoldBeforeMerge = PlayerState->GetGold();
+    const int32 HandBeforeMerge = Deck->GetHand().Num();
+    FString MergeMessage;
+    const bool bRealMerge = CardActions->TryMergeIntoUnit(
+        0, Warrior, MergeMessage);
+    if (WarriorBackend) WarriorBackend->SyncNowForTest();
+    FNSUnitPresentationContext EvolvedContext;
+    const FNSCardInstance* DeployedAfterMerge =
+        Deck->FindDeployedCard(WarriorId);
+    const bool bEvolutionNoDuplicate = bRealMerge && WarriorBackend &&
+        Warrior->GetSourceCardInstanceId() == WarriorId &&
+        WarriorBackend->GetPresentedLevel() == 2 &&
+        HandBeforeMerge == 1 && Deck->GetHand().IsEmpty() &&
+        DeployedAfterMerge && DeployedAfterMerge->Level == 2 &&
+        DeployedAfterMerge->CopiesRepresented == 2 &&
+        PlayerState->GetGold() == GoldBeforeMerge - FixtureCard->GoldCost &&
+        Representation->GetActivePresentationCount() ==
+            PresentationsBeforeEvolution &&
+        Representation->GetPresentationCountForEntity(WarriorId) == 1 &&
+        Representation->GetDeliveredEventCount(WarriorId) ==
+            EventsBeforeEvolution + 1 &&
+        Representation->FindPresentationContext(WarriorId, EvolvedContext) &&
+        EvolvedContext.EntityInstanceId == WarriorId && EvolvedContext.Level == 2;
+
+    const uint64 EventsBeforeShield =
+        Representation->GetDeliveredEventCount(WarriorId);
+    const uint64 BackendEventsBeforeShield = WarriorBackend
+        ? WarriorBackend->GetReceivedPresentationEventCount() : 0;
+    Warrior->ApplyShield(12.0f);
+    if (WarriorBackend) WarriorBackend->SyncNowForTest();
+    const bool bEventExactlyOnce = WarriorBackend &&
+        Representation->GetDeliveredEventCount(WarriorId) ==
+            EventsBeforeShield + 1 &&
+        WarriorBackend->GetReceivedPresentationEventCount() ==
+            BackendEventsBeforeShield + 1;
+
+    // Fixture controlado: valida o contrato visual de morte sem iniciar combate
+    // nem introduzir alteracoes nas regras autoritativas de dano.
+    Warrior->Health = 0.0f;
+    Warrior->bAlive = false;
+    const uint64 EventsBeforeDeath =
+        Representation->GetDeliveredEventCount(WarriorId);
+    Warrior->EmitVisualGameplayEvent(ENSVisualGameplayEventType::Died);
+    if (WarriorBackend) WarriorBackend->SyncNowForTest();
+    FNSUnitPresentationContext DeadContext;
+    const bool bDeathVisualRemoved = WarriorBackend &&
+        !WarriorBackend->IsDummyVisible() && !WarriorBackend->IsBodyPickable() &&
+        PrimitiveWorldUIComponent && !PrimitiveWorldUIComponent->IsVisible() &&
+        Representation->GetDeliveredEventCount(WarriorId) == EventsBeforeDeath + 1 &&
+        Representation->GetPresentationCountForEntity(WarriorId) == 1 &&
+        Representation->FindPresentationContext(WarriorId, DeadContext) &&
+        !DeadContext.bAlive;
+
+    Warrior->ResetForPreparation();
+    if (WarriorBackend) WarriorBackend->SyncNowForTest();
+    FNSUnitPresentationContext RevivedContext;
+    const bool bRecycleRevive = WarriorBackend && PrimitiveWorldUI &&
+        PrimitiveWorldUIComponent && Warrior->IsUnitAlive() &&
+        Warrior->GetSourceCardInstanceId() == WarriorId &&
+        WarriorBackend->IsPresentationRegistered() &&
+        WarriorBackend->IsDummyVisible() && WarriorBackend->IsBodyPickable() &&
+        PrimitiveWorldUIComponent->IsVisible() &&
+        FMath::IsNearlyEqual(PrimitiveWorldUI->GetPresentedHealth(), 1.0f,
+            0.001f) &&
+        Representation->GetPresentationCountForEntity(WarriorId) == 1 &&
+        Representation->FindPresentationContext(WarriorId, RevivedContext) &&
+        RevivedContext.EntityInstanceId == WarriorId && RevivedContext.bAlive &&
+        FMath::IsNearlyEqual(RevivedContext.HealthRatio, 1.0f, 0.001f);
+
+    Interaction->ClearSelection();
+    BoardState->UnregisterUnit(Warrior);
+    FNSCardInstance RemovedDeployedFixture;
+    const bool bDeckFixtureCleaned = Deck->RemoveDeployedCardForSale(
+        WarriorId, RemovedDeployedFixture);
+    const bool bSoldierDestroyed = Soldier->Destroy();
+    const bool bWarriorDestroyed = Warrior->Destroy();
+    const bool bDestroyCleanup = bDeckFixtureCleaned && bSoldierDestroyed &&
+        bWarriorDestroyed &&
+        Representation->GetPresentationCountForEntity(SoldierId) == 0 &&
+        Representation->GetPresentationCountForEntity(WarriorId) == 0 &&
+        Representation->GetActivePresentationCount() == PresentationsBefore;
+
+    const bool bSuccess = bPrototypeMapActive && bBackendRouting && bBackendModes &&
+        bProfileAudit && bAuditRowsExplicit && bFactionPalettes && bRoleGeometry &&
+        bGlobalScale && bProfilesDeterministic && bIdentityUniqueWithinRole &&
+        bFallbackExplicit &&
+        bFormationDeterministic && bFormationBounded && bFormationSeparated &&
+        bFormationPhysicalClearance &&
+        bMapper && bWarriorCreation && bInitialWorldPosition && bSoldierCreation &&
+        bSoldierCombatMovement && bSelection && bHover &&
+        bBoardCellFallbackSelection && bPositionUpdate && bVitalsUpdate &&
+        bEvolutionNoDuplicate && bEventExactlyOnce && bDeathVisualRemoved &&
+        bRecycleRevive && bDestroyCleanup;
+    OutDetails = FString::Printf(
+        TEXT("Map25D=%s BackendRouting=%s Modes=%s FinalCharacter3D=false Profiles=%s Rows=%d/64 AuditRows=%s Factions=%s Roles=%s Deterministic=%s IdentityGroups20x3=%s WarriorVariants=%d/3 FallbackExplicit=%s Scale=%.3f Formation=%s/%s/%s PhysicalConfigured=%s ConfiguredCounts=%d MaxCount=%d MinDistance=%.2f BaseDiameter=%.2f Mapper=%s WarriorOnePresentation=%s SoldierOnePresentation=%s SoldierCombatMovement=%s DirectClickSelection=%s BoardCellFallback=%s Hover=%s PositionUpdate=%s VitalsDamageHeal=%s RealMergeNoDuplicate=%s EventExactlyOnce=%s DeathNoGhost=%s RecycleRevive=%s DestroyCleanup=%s Audit={%s}"),
+        bPrototypeMapActive ? TEXT("true") : TEXT("false"),
+        bBackendRouting ? TEXT("true") : TEXT("false"),
+        bBackendModes ? TEXT("true") : TEXT("false"),
+        bProfileAudit ? TEXT("true") : TEXT("false"), AuditRows.Num(),
+        bAuditRowsExplicit ? TEXT("true") : TEXT("false"),
+        bFactionPalettes ? TEXT("true") : TEXT("false"),
+        bRoleGeometry ? TEXT("true") : TEXT("false"),
+        bProfilesDeterministic ? TEXT("true") : TEXT("false"),
+        bIdentityUniqueWithinRole ? TEXT("true") : TEXT("false"), UsedVariants,
+        bFallbackExplicit ? TEXT("true") : TEXT("false"), SoldierToWarriorRatio,
+        bFormationDeterministic ? TEXT("deterministic") : TEXT("invalid"),
+        bFormationBounded ? TEXT("bounded") : TEXT("out_of_cell"),
+        bFormationSeparated ? TEXT("separated") : TEXT("overlap"),
+        bFormationPhysicalClearance ? TEXT("true") : TEXT("false"),
+        ConfiguredSoldierCounts.Num(), MaxConfiguredSoldierCount,
+        ConfiguredMinimumDistance, SoldierVisualBaseRadius * 2.0f,
+        bMapper ? TEXT("true") : TEXT("false"),
+        bWarriorCreation && bInitialWorldPosition ? TEXT("true") : TEXT("false"),
+        bSoldierCreation ? TEXT("true") : TEXT("false"),
+        bSoldierCombatMovement ? TEXT("true") : TEXT("false"),
+        bSelection ? TEXT("true") : TEXT("false"),
+        bBoardCellFallbackSelection ? TEXT("true") : TEXT("false"),
+        bHover ? TEXT("true") : TEXT("false"),
+        bPositionUpdate ? TEXT("true") : TEXT("false"),
+        bVitalsUpdate ? TEXT("true") : TEXT("false"),
+        bEvolutionNoDuplicate ? TEXT("true") : TEXT("false"),
+        bEventExactlyOnce ? TEXT("true") : TEXT("false"),
+        bDeathVisualRemoved ? TEXT("true") : TEXT("false"),
+        bRecycleRevive ? TEXT("true") : TEXT("false"),
+        bDestroyCleanup ? TEXT("true") : TEXT("false"), *AuditSummary);
+    return bSuccess;
+}
+
+bool UNSPrototypeTestRunner::RunPhase3LegacyRegressionTest(
+    FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UWorld* World = PC ? PC->GetWorld() : nullptr;
+    UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+    UNSVisualRepresentationSubsystem* Representation = World
+        ? World->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!PC || !World || !Representation || !Catalog)
+    {
+        OutDetails = TEXT("Legacy regression world, representation, or catalog unavailable");
+        return false;
+    }
+
+    const FString WorldPackage = World->GetOutermost()->GetName();
+    const bool bLegacyMapActive = WorldPackage.Contains(
+        TEXT("L_Board2D"), ESearchCase::IgnoreCase) &&
+        !WorldPackage.Contains(TEXT("L_Board25D_Prototype"),
+            ESearchCase::IgnoreCase);
+    const bool bRouting =
+        UNSVisualRepresentationSubsystem::ResolveRepresentationModeForMap(
+            TEXT("/Game/Core/L_Board2D")) ==
+                ENSVisualRepresentationMode::Legacy2D &&
+        UNSVisualRepresentationSubsystem::ResolveRepresentationModeForMap(
+            TEXT("/Game/Core/L_Board25D_Prototype")) ==
+                ENSVisualRepresentationMode::PrototypePrimitive3D;
+    const bool bLegacyMode = Representation->GetRequestedRepresentationMode() ==
+            ENSVisualRepresentationMode::Legacy2D &&
+        Representation->GetEffectiveRepresentationMode() ==
+            ENSVisualRepresentationMode::Legacy2D &&
+        UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::Legacy2D) &&
+        UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::PrototypePrimitive3D) &&
+        !UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::FinalCharacter3D);
+
+    TArray<const FNSCardDefinition*> Cards;
+    Catalog->GetCardsForDeck(ENSDeckTheme::LandsOfPharaoh, Cards, true);
+    const FNSCardDefinition* FixtureCard = nullptr;
+    for (const FNSCardDefinition* Card : Cards)
+    {
+        if (Card && Card->Type == ENSCardType::Warrior)
+        {
+            FixtureCard = Card;
+            break;
+        }
+    }
+    if (!FixtureCard)
+    {
+        OutDetails = TEXT("No active warrior available for Legacy2D regression");
+        return false;
+    }
+
+    const int32 PresentationsBefore = Representation->GetActivePresentationCount();
+    const FGuid EntityId = FGuid::NewGuid();
+    ANSBoardUnit* Unit = World->SpawnActor<ANSBoardUnit>();
+    if (!Unit)
+    {
+        OutDetails = TEXT("Could not spawn the Legacy2D regression fixture");
+        return false;
+    }
+    Unit->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
+        1, 2, FixtureCard->UnitVariant, 1, 1, FixtureCard->VisualId,
+        FixtureCard->Ability, EntityId, FixtureCard->CardId);
+    UNSBoardUnitVisualComponent* Legacy = Unit->GetVisualComponent();
+    UNSPrototypePrimitiveUnitComponent* Primitive =
+        Unit->GetPrimitiveVisualComponent();
+    if (Legacy) Legacy->RefreshDefinition();
+    if (Primitive) Primitive->SyncNowForTest();
+
+    FNSUnitPresentationContext Context;
+    const bool bExactlyOneLegacy = Legacy && Primitive && Legacy->IsBackendEnabled() &&
+        !Primitive->IsBackendEnabled() && !Primitive->HasCompletePrimitiveHierarchy() &&
+        Representation->GetActivePresentationCount() == PresentationsBefore + 1 &&
+        Representation->GetPresentationCountForEntity(EntityId) == 1 &&
+        Representation->FindPresentationContext(EntityId, Context) &&
+        Context.EntityInstanceId == EntityId && Context.VisualId == FixtureCard->VisualId &&
+        Context.CardId == FixtureCard->CardId && Context.UnitType == TEXT("Warrior") &&
+        Context.bAlive;
+
+    const uint64 EventsBefore = Representation->GetDeliveredEventCount(EntityId);
+    const uint64 BackendEventsBefore = Legacy
+        ? Legacy->GetReceivedPresentationEventCount() : 0;
+    Unit->NotifyBaseUpgradeVisualEvent();
+    const bool bLegacyEventExactlyOnce = Legacy &&
+        Representation->GetDeliveredEventCount(EntityId) == EventsBefore + 1 &&
+        Legacy->GetReceivedPresentationEventCount() == BackendEventsBefore + 1;
+
+    const bool bDestroyRequested = Unit->Destroy();
+    const bool bNoOrphan = bDestroyRequested &&
+        Representation->GetPresentationCountForEntity(EntityId) == 0 &&
+        Representation->GetActivePresentationCount() == PresentationsBefore;
+    const bool bSuccess = bLegacyMapActive && bRouting && bLegacyMode &&
+        bExactlyOneLegacy && bLegacyEventExactlyOnce && bNoOrphan;
+    OutDetails = FString::Printf(
+        TEXT("LegacyMap=%s Routing=%s EffectiveLegacy2D=%s LegacyBackend=%s PrimitiveBackendDisabled=%s ExactlyOnePresentation=%s EventExactlyOnce=%s DestroyNoOrphan=%s FinalCharacter3D=false"),
+        bLegacyMapActive ? TEXT("true") : TEXT("false"),
+        bRouting ? TEXT("true") : TEXT("false"),
+        bLegacyMode ? TEXT("true") : TEXT("false"),
+        Legacy && Legacy->IsBackendEnabled() ? TEXT("true") : TEXT("false"),
+        Primitive && !Primitive->IsBackendEnabled() ? TEXT("true") : TEXT("false"),
+        bExactlyOneLegacy ? TEXT("true") : TEXT("false"),
+        bLegacyEventExactlyOnce ? TEXT("true") : TEXT("false"),
+        bNoOrphan ? TEXT("true") : TEXT("false"));
+    return bSuccess;
 }
 
 bool UNSPrototypeTestRunner::RunRoundTableDataTest(FString& OutDetails) const

@@ -21,6 +21,8 @@ private:
     bool RunArchitectureSeparationTest(FString& OutDetails) const;
     bool RunPhase1VisualArchitectureTest(FString& OutDetails) const;
     bool RunPhase2FullscreenArchitectureTest(FString& OutDetails) const;
+    bool RunPhase3PrimitivePresentationTest(FString& OutDetails) const;
+    bool RunPhase3LegacyRegressionTest(FString& OutDetails) const;
     bool RunRoundTableDataTest(FString& OutDetails) const;
     bool RunFourFactionDataTest(FString& OutDetails) const;
     bool RunDoctrineDataTest(FString& OutDetails) const;

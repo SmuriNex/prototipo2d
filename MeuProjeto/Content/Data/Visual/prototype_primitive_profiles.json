@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "global": {
+    "warrior_height": 112.0,
+    "soldier_height": 92.0,
+    "body_radius": 31.0,
+    "base_radius": 42.0,
+    "accessory_scale": 1.0,
+    "world_ui_height": 142.0
+  },
+  "factions": [
+    {
+      "faction_id": "pharaoh",
+      "theme": "LandsOfPharaoh",
+      "primary": [0.82, 0.48, 0.07, 1.0],
+      "secondary": [0.02, 0.48, 0.55, 1.0],
+      "accent": [0.98, 0.78, 0.26, 1.0]
+    },
+    {
+      "faction_id": "steam",
+      "theme": "SteamAge",
+      "primary": [0.56, 0.23, 0.08, 1.0],
+      "secondary": [0.32, 0.39, 0.44, 1.0],
+      "accent": [1.0, 0.35, 0.04, 1.0]
+    },
+    {
+      "faction_id": "round_table",
+      "theme": "RoundTable",
+      "primary": [0.62, 0.70, 0.78, 1.0],
+      "secondary": [0.04, 0.18, 0.55, 1.0],
+      "accent": [0.24, 0.58, 1.0, 1.0]
+    },
+    {
+      "faction_id": "powerful_family",
+      "theme": "PowerfulFamily",
+      "primary": [0.28, 0.34, 0.08, 1.0],
+      "secondary": [0.27, 0.13, 0.05, 1.0],
+      "accent": [0.76, 0.22, 0.05, 1.0]
+    }
+  ],
+  "roles": [
+    {
+      "role": "Soldier",
+      "accessory": "SoldierSpear",
+      "body_radius_scale": 0.76,
+      "body_height_scale": 1.0,
+      "accessory_scale": 0.78
+    },
+    {
+      "role": "Tank",
+      "accessory": "Shield",
+      "body_radius_scale": 1.18,
+      "body_height_scale": 0.98,
+      "accessory_scale": 1.08
+    },
+    {
+      "role": "Duelist",
+      "accessory": "ShortBlade",
+      "body_radius_scale": 1.0,
+      "body_height_scale": 1.02,
+      "accessory_scale": 1.0
+    },
+    {
+      "role": "Assassin",
+      "accessory": "TwinBlades",
+      "body_radius_scale": 0.84,
+      "body_height_scale": 1.08,
+      "accessory_scale": 0.88
+    },
+    {
+      "role": "Support",
+      "accessory": "StaffOrb",
+      "body_radius_scale": 0.96,
+      "body_height_scale": 1.0,
+      "accessory_scale": 1.04
+    },
+    {
+      "role": "Marksman",
+      "accessory": "LongWeapon",
+      "body_radius_scale": 0.94,
+      "body_height_scale": 1.0,
+      "accessory_scale": 1.12
+    }
+  ]
+}

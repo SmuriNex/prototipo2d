@@ -31,6 +31,18 @@ void UNSBoardUnitVisualComponent::BeginPlay()
 {
     Super::BeginPlay();
     UnitOwner = Cast<ANSBoardUnit>(GetOwner());
+    const UNSVisualRepresentationSubsystem* Representation = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr;
+    bBackendEnabled = Representation &&
+        Representation->GetEffectiveRepresentationMode() ==
+            ENSVisualRepresentationMode::Legacy2D;
+    if (!bBackendEnabled)
+    {
+        SetWidget(nullptr);
+        SetVisibility(false);
+        SetComponentTickEnabled(false);
+        return;
+    }
     UnitWidget = CreateWidget<UNSUnitVisualWidget>(GetWorld(), UNSUnitVisualWidget::StaticClass());
     if (UnitWidget)
     {
@@ -277,7 +289,9 @@ FNSUnitPresentationContext UNSBoardUnitVisualComponent::GetPresentationContext()
 
     Context.EntityInstanceId = PresentationEntityInstanceId;
     Context.VisualId = Unit->GetVisualId();
+    Context.CardId = Unit->GetCardId();
     Context.BoardPosition = FVector2D(Unit->GetVisualColumn(), Unit->GetVisualRow());
+    Context.GridPosition = FVector2D(Unit->GetGridColumn(), Unit->GetGridRow());
     Context.TeamOrSide = Unit->GetUnitTeam() == ENSBoardUnitTeam::Player
         ? FName(TEXT("Player")) : FName(TEXT("Enemy"));
     switch (Unit->GetUnitKind())
@@ -296,7 +310,23 @@ FNSUnitPresentationContext UNSBoardUnitVisualComponent::GetPresentationContext()
         break;
     }
     Context.Level = Unit->GetUnitLevel();
+    Context.FormationIndex = Unit->GetFormationIndex();
+    Context.FormationCount = Unit->GetFormationCount();
+    Context.HealthRatio = Unit->GetMaxHealth() > 0.0f
+        ? Unit->GetHealth() / Unit->GetMaxHealth() : 0.0f;
+    Context.ShieldRatio = Unit->GetMaxHealth() > 0.0f
+        ? Unit->GetShield() / Unit->GetMaxHealth() : 0.0f;
     Context.bAlive = Unit->IsUnitAlive();
+    Context.bFacingRight = bFacingRight;
+    switch (Unit->GetPrimaryRoleV2())
+    {
+    case ENSWarriorRole::Tank: Context.PrimaryRole = TEXT("Tank"); break;
+    case ENSWarriorRole::Duelist: Context.PrimaryRole = TEXT("Duelist"); break;
+    case ENSWarriorRole::Assassin: Context.PrimaryRole = TEXT("Assassin"); break;
+    case ENSWarriorRole::Support: Context.PrimaryRole = TEXT("Support"); break;
+    case ENSWarriorRole::Marksman: Context.PrimaryRole = TEXT("Marksman"); break;
+    default: break;
+    }
     if (const ANSBoardPlayerController* Controller = GetWorld()
         ? Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr)
     {

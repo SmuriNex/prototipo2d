@@ -248,6 +248,13 @@ private:
     void StartStrategicUITest();
     void CaptureStrategicUITest();
     void FinishStrategicUITest();
+    // Galeria transitória da Fase 3. Todo o fluxo fica protegido por
+    // -Phase3VisualAudit e usa as mesmas unidades/dados do runtime.
+    void StartPhase3VisualAudit();
+    void PreparePhase3VisualAuditStep();
+    void CapturePhase3VisualAuditStep();
+    void VerifyPhase3VisualAuditCapture();
+    void FinishPhase3VisualAudit(bool bSuccess, const FString& Reason);
 
     FTimerHandle PhaseTimer;
     FTimerHandle CouncilConfirmationTimer;
@@ -278,9 +285,16 @@ private:
     bool bDeckSelectionScreenTest = false;
     bool bMainMenuPlayTransitionTest = false;
     bool bDataLoadTest = false;
+    bool bPhase3VisualAudit = false;
     FString StrategicUITestMode;
     float StrategicUITestCaptureDelay = 1.2f;
     FString StrategicUITestCapturePath;
+    int32 Phase3VisualAuditStep = 0;
+    int32 Phase3VisualAuditSingleStep = INDEX_NONE;
+    int32 Phase3VisualAuditVerifyAttempts = 0;
+    float Phase3VisualAuditCaptureDelay = 0.9f;
+    FString Phase3VisualAuditOutputDirectory;
+    FString Phase3VisualAuditCapturePath;
     bool bMatchStarted = false;
     bool bWarCouncilCompletionScheduled = false;
     bool bCombatSnapshotActive = false;

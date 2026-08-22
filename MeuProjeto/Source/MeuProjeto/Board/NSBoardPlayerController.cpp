@@ -1089,6 +1089,18 @@ bool ANSBoardPlayerController::SelectDeck(const ENSDeckTheme DeckTheme)
     return true;
 }
 
+void ANSBoardPlayerController::RefreshPhase3VisualAuditDeckMessage()
+{
+    if (!FParse::Param(FCommandLine::Get(), TEXT("Phase3VisualAudit")) ||
+        !DeckComponent)
+    {
+        return;
+    }
+
+    InteractionMessage = FString::Printf(TEXT("Faccao exibida: %s"),
+        *DeckComponent->GetSelectedDeckName().ToString());
+}
+
 bool ANSBoardPlayerController::ChooseDeckAtScreenPosition(const FVector2D& ScreenPosition)
 {
     ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
@@ -1905,6 +1917,30 @@ void ANSBoardPlayerController::RunAutomatedMergeTransactionTest()
     {
         Fail(TEXT("PlayerState unavailable")); return;
     }
+    ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (MatchState && MatchState->GetMatchPhase() == ENSMatchPhase::Doctrine)
+    {
+        UNSDoctrineComponent* Doctrine = Mode ? Mode->GetDoctrineComponent() : nullptr;
+        const TArray<FNSDoctrineDefinition>* Options = Doctrine
+            ? &Doctrine->GetPendingOptions(0) : nullptr;
+        FString ChoiceMessage;
+        if (!Mode || !Options || Options->IsEmpty() ||
+            !Mode->ChooseLocalDoctrine((*Options)[0].DoctrineId, ChoiceMessage))
+        {
+            Fail(TEXT("Could not resolve Doctrine before Preparation")); return;
+        }
+        FTimerHandle RetryTimer;
+        GetWorldTimerManager().SetTimer(RetryTimer, this,
+            &ANSBoardPlayerController::RunAutomatedMergeTransactionTest, 0.08f, false);
+        return;
+    }
+    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+    {
+        Fail(TEXT("Expected Preparation before deployed merge")); return;
+    }
     State->AddGold(50);
     DeckComponent->ClearHandForTest();
     const FName MergePair = GetAutomatedWarriorFixture(DeckComponent->GetSelectedDeckTheme(), 0);
@@ -2424,7 +2460,9 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         FVector2D EmptyCenter;
         if (!Panel || !Unit || !BoardHUD ||
             !BoardHUD->GetPlayerCellCenter(1, 1, UnitCenter) ||
-            !BoardHUD->GetPlayerCellCenter(0, 0, EmptyCenter))
+            // Na camera inclinada, (0,0) pode ficar oculto pelo corpo do dummy
+            // em (1,1). Use a extremidade oposta, realmente visivel e vazia.
+            !BoardHUD->GetPlayerCellCenter(NSBoardGrid::Rows - 1, 0, EmptyCenter))
         { Fail(TEXT("painel ou hitbox indisponivel")); return; }
         bool bLinearLevelFixture = true;
         if (bEntityInspectionUXTest)
@@ -2465,6 +2503,11 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         const bool bEnemyFallback = Panel->GetRenderedTitle().Contains(TEXT("INVASOR INIMIGO")) &&
             Panel->GetRenderedIdentity().Contains(TEXT("FORCA INVASORA")) &&
             !Panel->GetRenderedTitle().Contains(TEXT("None"));
+        // PrototypePrimitive3D possui um proxy fisico real. Remova-o da cena
+        // antes de destruir as fixtures para que o clique vazio no mesmo frame
+        // nao acerte um corpo que o Chaos ainda esta finalizando.
+        BaseSoldier->SetActorEnableCollision(false);
+        GenericEnemy->SetActorEnableCollision(false);
         BaseSoldier->Destroy();
         GenericEnemy->Destroy();
         if (bEntityInspectionVisualTest)
@@ -2516,12 +2559,29 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         MatchState->SetPhase(ENSMatchPhase::Preparation, 30.0f);
         SetMouseLocation(FMath::RoundToInt(EmptyCenter.X), FMath::RoundToInt(EmptyCenter.Y));
         HandleLeftMousePressed();
-        const bool bClickOutsideCleared = !GetSelectedUnit();
+        const ANSBoardUnit* SelectedAfterEmptyClick = GetSelectedUnit();
+        const bool bClickOutsideCleared = !SelectedAfterEmptyClick;
         Panel->ClearEntity();
         if (!bCombatSelection || !bUnitShown || !bRichUnitReadout ||
             !bSoldierFallback || !bEnemyFallback || !bClickOutsideCleared ||
             Panel->HasEntity())
-        { Fail(TEXT("selecao read-only, conteudo ou fechamento falhou")); return; }
+        {
+            UE_LOG(LogNSUI, Error,
+                TEXT("ENTITY_INSPECTION_TEST_TRACE: CombatSelection=%s UnitShown=%s RichReadout=%s SoldierFallback=%s EnemyFallback=%s ClickOutsideCleared=%s PanelCleared=%s RemainingVisual=%s RemainingCell=%d,%d EmptyScreen=(%.1f,%.1f)"),
+                bCombatSelection ? TEXT("true") : TEXT("false"),
+                bUnitShown ? TEXT("true") : TEXT("false"),
+                bRichUnitReadout ? TEXT("true") : TEXT("false"),
+                bSoldierFallback ? TEXT("true") : TEXT("false"),
+                bEnemyFallback ? TEXT("true") : TEXT("false"),
+                bClickOutsideCleared ? TEXT("true") : TEXT("false"),
+                !Panel->HasEntity() ? TEXT("true") : TEXT("false"),
+                SelectedAfterEmptyClick
+                    ? *SelectedAfterEmptyClick->GetVisualId().ToString() : TEXT("None"),
+                SelectedAfterEmptyClick ? SelectedAfterEmptyClick->GetGridRow() : INDEX_NONE,
+                SelectedAfterEmptyClick ? SelectedAfterEmptyClick->GetGridColumn() : INDEX_NONE,
+                EmptyCenter.X, EmptyCenter.Y);
+            Fail(TEXT("selecao read-only, conteudo ou fechamento falhou")); return;
+        }
         Pass(TEXT("UnitOnly=true RichReadout=true SoldierFallback=true EnemyFallback=true PortraitFrame=true CombatStats=true CombatReadOnly=true ScoutingCompatible=true EscapeClose=true ClickOutsideClose=true EmptyClickContinuesNormally=true"));
         return;
     }

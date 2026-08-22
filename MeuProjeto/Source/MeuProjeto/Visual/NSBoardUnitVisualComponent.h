@@ -40,6 +40,7 @@ public:
     {
         return ReceivedPresentationEvents;
     }
+    bool IsBackendEnabled() const { return bBackendEnabled; }
     void NotifyDamage(float Amount, bool bCritical = false);
     void NotifyHeal(float Amount);
     void NotifyAttack();
@@ -84,4 +85,5 @@ private:
     bool bPresentationRegistrationAttempted = false;
     bool bPresentationRegistered = false;
     bool bHasLastPresentationContext = false;
+    bool bBackendEnabled = false;
 };

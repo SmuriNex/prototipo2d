@@ -57,8 +57,8 @@ struct FNSBoardScreenLayout
         const float StandingsTop = Safe + StatusHeight + Gap;
         const float StandingsBottom = Result.SynergyBox.Min.Y - Gap;
         Result.StandingsBox = FBox2D(
-            FVector2D(Result.ViewWidth - Safe - SideWidth, StandingsTop),
-            FVector2D(Result.ViewWidth - Safe,
+            FVector2D(Safe, StandingsTop),
+            FVector2D(Safe + SideWidth,
                 FMath::Max(StandingsTop + 240.0f * Result.PixelScale, StandingsBottom)));
 
         const float HandHeight = FMath::Clamp(Result.ViewHeight * 0.235f,
@@ -99,10 +99,10 @@ struct FNSBoardScreenLayout
         }
         Result.DeckPileBox = FBox2D(ForceInit);
 
-        // Context-only base target: it occupies a small left safe island and
-        // does not reserve space from the combat centre.
+        // Context-only base target stays beside (not underneath) the restored
+        // left standings overlay and reserves no space from the world arena.
         const FVector2D BaseSize(132.0f * Result.PixelScale, 118.0f * Result.PixelScale);
-        const FVector2D BaseMin(Safe,
+        const FVector2D BaseMin(Safe + SideWidth + Gap,
             FMath::Max(StandingsTop, Result.HandBox.Min.Y - BaseSize.Y - Gap));
         Result.BaseBox = FBox2D(BaseMin, BaseMin + BaseSize);
 

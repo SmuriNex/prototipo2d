@@ -49,9 +49,15 @@ struct FNSUnitPresentationContext
     UPROPERTY(BlueprintReadOnly)
     FName VisualId = NAME_None;
 
+    UPROPERTY(BlueprintReadOnly)
+    FName CardId = NAME_None;
+
     // Posicao logica continua 2D. O backend decide como converte-la para mundo.
     UPROPERTY(BlueprintReadOnly)
     FVector2D BoardPosition = FVector2D::ZeroVector;
+
+    UPROPERTY(BlueprintReadOnly)
+    FVector2D GridPosition = FVector2D::ZeroVector;
 
     UPROPERTY(BlueprintReadOnly)
     FName TeamOrSide = NAME_None;
@@ -63,13 +69,37 @@ struct FNSUnitPresentationContext
     FName UnitType = NAME_None;
 
     UPROPERTY(BlueprintReadOnly)
+    FName PrimaryRole = NAME_None;
+
+    UPROPERTY(BlueprintReadOnly)
+    FName SecondaryRole = NAME_None;
+
+    UPROPERTY(BlueprintReadOnly)
     int32 Level = 1;
+
+    UPROPERTY(BlueprintReadOnly)
+    int32 FormationIndex = 0;
+
+    UPROPERTY(BlueprintReadOnly)
+    int32 FormationCount = 1;
+
+    UPROPERTY(BlueprintReadOnly)
+    float HealthRatio = 1.0f;
+
+    UPROPERTY(BlueprintReadOnly)
+    float ShieldRatio = 0.0f;
 
     UPROPERTY(BlueprintReadOnly)
     bool bSelected = false;
 
     UPROPERTY(BlueprintReadOnly)
     bool bAlive = true;
+
+    UPROPERTY(BlueprintReadOnly)
+    bool bHovered = false;
+
+    UPROPERTY(BlueprintReadOnly)
+    bool bFacingRight = true;
 
     bool HasStableIdentity() const
     {
@@ -83,10 +113,18 @@ struct FNSUnitPresentationContext
 
     bool HasSameObservedState(const FNSUnitPresentationContext& Other) const
     {
-        return HasSameIdentity(Other) && BoardPosition.Equals(Other.BoardPosition) &&
+        return HasSameIdentity(Other) && CardId == Other.CardId &&
+            BoardPosition.Equals(Other.BoardPosition) &&
+            GridPosition.Equals(Other.GridPosition) &&
             TeamOrSide == Other.TeamOrSide && FactionId == Other.FactionId &&
-            UnitType == Other.UnitType && Level == Other.Level &&
-            bSelected == Other.bSelected && bAlive == Other.bAlive;
+            UnitType == Other.UnitType && PrimaryRole == Other.PrimaryRole &&
+            SecondaryRole == Other.SecondaryRole && Level == Other.Level &&
+            FormationIndex == Other.FormationIndex &&
+            FormationCount == Other.FormationCount &&
+            FMath::IsNearlyEqual(HealthRatio, Other.HealthRatio, 0.001f) &&
+            FMath::IsNearlyEqual(ShieldRatio, Other.ShieldRatio, 0.001f) &&
+            bSelected == Other.bSelected && bAlive == Other.bAlive &&
+            bHovered == Other.bHovered && bFacingRight == Other.bFacingRight;
     }
 };
 

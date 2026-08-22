@@ -7,6 +7,7 @@
 
 class UNSCombatCoordinatorComponent;
 class UNSBoardUnitVisualComponent;
+class UNSPrototypePrimitiveUnitComponent;
 class UNSStatusEffectComponent;
 class USceneComponent;
 enum class ENSVisualGameplayEventType : uint8;
@@ -114,6 +115,10 @@ public:
     const FGuid& GetSourceCardInstanceId() const { return SourceCardInstanceId; }
     int32 GetFormationIndex() const { return FormationIndex; }
     int32 GetFormationCount() const { return FormationCount; }
+    // Exposes the existing authoritative formation offset read-only so a
+    // presentation backend can replace its layout without duplicating gameplay
+    // math or discarding combat movement already accumulated in VisualPosition.
+    FVector2D GetGameplayFormationOffset() const { return GetFormationOffset(); }
     float GetVisualRow() const { return VisualRow; }
     float GetVisualColumn() const { return VisualColumn; }
     float GetHealth() const { return Health; }
@@ -152,6 +157,8 @@ public:
     float GetFacingTargetColumn() const;
     const TArray<FNSBuffInstance>& GetPermanentBuffs() const { return PermanentBuffs; }
     UNSBoardUnitVisualComponent* GetVisualComponent() const { return VisualComponent; }
+    UNSPrototypePrimitiveUnitComponent* GetPrimitiveVisualComponent() const
+        { return PrimitiveVisualComponent; }
     UNSStatusEffectComponent* GetStatusEffectComponent() const { return StatusEffectComponent; }
     ENSCombatDesignVersion GetCombatDesignVersion() const { return CombatDesignVersion; }
     ENSWarriorRole GetPrimaryRoleV2() const { return PrimaryRoleV2; }
@@ -314,6 +321,9 @@ private:
 
     UPROPERTY(VisibleAnywhere, Category = "Visual")
     TObjectPtr<UNSBoardUnitVisualComponent> VisualComponent;
+
+    UPROPERTY(VisibleAnywhere, Category = "Visual")
+    TObjectPtr<UNSPrototypePrimitiveUnitComponent> PrimitiveVisualComponent;
 
     UPROPERTY(VisibleAnywhere, Category = "Combat V2")
     TObjectPtr<UNSStatusEffectComponent> StatusEffectComponent;

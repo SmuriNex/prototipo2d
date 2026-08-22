@@ -5,9 +5,11 @@
 #include "Board/NSBoardPlayerController.h"
 #include "Board/NSBoardStateComponent.h"
 #include "Cards/NSCardActionComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "Units/NSBoardUnit.h"
 #include "Visual/NSVisualEffectSubsystem.h"
+#include "Visual/NSPrototypePrimitiveUnitComponent.h"
 
 UNSBoardInteractionComponent::UNSBoardInteractionComponent()
 {
@@ -29,6 +31,11 @@ bool UNSBoardInteractionComponent::SelectEntityAtScreenPosition(
     ANSBoardPlayerController* Controller, const FVector2D& ScreenPosition)
 {
     if (!Controller) return false;
+    if (ANSBoardUnit* DirectUnit = ResolvePrimitiveHit(Controller, ScreenPosition))
+    {
+        return SelectResolvedUnit(Controller, DirectUnit,
+            FVector2D(DirectUnit->GetVisualColumn(), DirectUnit->GetVisualRow()));
+    }
     ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(Controller->GetHUD());
     ANSBoardGameMode* Mode = Controller->GetWorld()
         ? Controller->GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
@@ -39,6 +46,14 @@ bool UNSBoardInteractionComponent::SelectEntityAtScreenPosition(
     ANSBoardUnit* Unit = State->FindUnitAt(Row, Column, ENSBoardUnitTeam::Player);
     if (!Unit) Unit = State->FindUnitAt(Row, Column, ENSBoardUnitTeam::Enemy);
     if (!Unit) return false;
+    return SelectResolvedUnit(Controller, Unit, FVector2D(Column, Row));
+}
+
+bool UNSBoardInteractionComponent::SelectResolvedUnit(
+    ANSBoardPlayerController* Controller, ANSBoardUnit* Unit,
+    const FVector2D& EventBoardPosition)
+{
+    if (!Controller || !IsValid(Unit) || !Unit->IsUnitAlive()) return false;
     SelectedUnit = Unit;
     if (UNSVisualEffectSubsystem* Effects = Controller->GetWorld()
         ->GetSubsystem<UNSVisualEffectSubsystem>())
@@ -47,10 +62,33 @@ bool UNSBoardInteractionComponent::SelectEntityAtScreenPosition(
         Event.Type = ENSVisualGameplayEventType::EntitySelected;
         Event.EntityInstanceId = Unit->GetSourceCardInstanceId();
         Event.VisualId = Unit->GetVisualId();
-        Event.BoardPosition = FVector2D(Column, Row);
+        Event.BoardPosition = EventBoardPosition;
         Effects->EmitGameplayEvent(Event);
     }
     return true;
+}
+
+ANSBoardUnit* UNSBoardInteractionComponent::ResolvePrimitiveHit(
+    ANSBoardPlayerController* Controller, const FVector2D& ScreenPosition) const
+{
+    if (!Controller) return nullptr;
+    FHitResult Hit;
+    if (!Controller->GetHitResultAtScreenPosition(ScreenPosition,
+        ECC_Visibility, true, Hit))
+    {
+        return nullptr;
+    }
+    ANSBoardUnit* Unit = Cast<ANSBoardUnit>(Hit.GetActor());
+    const UNSPrototypePrimitiveUnitComponent* Primitive = Unit
+        ? Unit->GetPrimitiveVisualComponent() : nullptr;
+    if (!Primitive || !Primitive->IsBackendEnabled() ||
+        !Primitive->IsBodyPickable() || !Unit->IsUnitAlive())
+    {
+        return nullptr;
+    }
+    const UPrimitiveComponent* HitComponent = Hit.GetComponent();
+    return HitComponent && HitComponent->ComponentHasTag(
+        TEXT("PrototypePrimitiveUnitPickProxy")) ? Unit : nullptr;
 }
 
 void UNSBoardInteractionComponent::HandleSellInput(ANSBoardPlayerController* Controller,

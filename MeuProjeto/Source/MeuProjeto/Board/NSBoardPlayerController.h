@@ -37,6 +37,9 @@ public:
     bool IsAwaitingDeckSelection() const { return bAwaitingDeckSelection; }
     ENSDeckTheme GetSelectedDeckTheme() const { return SelectedDeckTheme; }
     bool SelectDeck(ENSDeckTheme DeckTheme);
+    // Mantem a mensagem do HUD coerente com a fixture exibida sem alterar o
+    // deck real do jogador. Fora de -Phase3VisualAudit, este gancho nao age.
+    void RefreshPhase3VisualAuditDeckMessage();
     bool TryUpgradeBase();
     bool IsBaseUpgradeConfirmationPending() const { return bBaseUpgradeConfirmationPending; }
     ANSBoardUnit* GetSelectedUnit() const;

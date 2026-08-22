@@ -40,6 +40,7 @@
 #include "Visual/NSBoardUnitVisualComponent.h"
 #include "Visual/NSUnitVisualWidget.h"
 #include "Visual/NSVisualEffectSubsystem.h"
+#include "Visual/NSVisualRepresentationSubsystem.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Combat/NSCombatSummaryComponent.h"
 #include "Strategy/NSDoctrineComponent.h"
@@ -1943,6 +1944,17 @@ void UNSBoardHUDWidget::RefreshWorldPresentations(const FNSBoardScreenLayout& La
     const ANSBoardPlayerController* LocalController = Cast<ANSBoardPlayerController>(GetOwningPlayer());
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     if (!Mode || !GameLayer) return;
+
+    const UNSVisualRepresentationSubsystem* Representation = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr;
+    if (Representation && Representation->GetEffectiveRepresentationMode() !=
+        ENSVisualRepresentationMode::Legacy2D)
+    {
+        for (auto& Entry : UnitPresentations)
+            if (Entry.Value) Entry.Value->RemoveFromParent();
+        UnitPresentations.Reset();
+        return;
+    }
 
     TArray<ANSBoardUnit*> Units;
     if (Mode->GetCombatCoordinator()) Mode->GetCombatCoordinator()->GetUnits(Units);

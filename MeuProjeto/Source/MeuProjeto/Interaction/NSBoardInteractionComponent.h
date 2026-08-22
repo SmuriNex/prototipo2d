@@ -24,6 +24,11 @@ public:
     ANSBoardUnit* GetSelectedUnit() const { return SelectedUnit.Get(); }
 
 private:
+    bool SelectResolvedUnit(ANSBoardPlayerController* Controller,
+        ANSBoardUnit* Unit, const FVector2D& EventBoardPosition);
+    ANSBoardUnit* ResolvePrimitiveHit(ANSBoardPlayerController* Controller,
+        const FVector2D& ScreenPosition) const;
+
     TWeakObjectPtr<ANSBoardUnit> SelectedUnit;
     FGuid PendingSaleInstanceId;
 };

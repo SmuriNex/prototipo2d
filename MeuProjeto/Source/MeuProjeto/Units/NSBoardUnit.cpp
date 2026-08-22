@@ -9,6 +9,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Components/SceneComponent.h"
 #include "Visual/NSBoardUnitVisualComponent.h"
+#include "Visual/NSPrototypePrimitiveUnitComponent.h"
 #include "Visual/NSVisualEffectSubsystem.h"
 
 ANSBoardUnit::ANSBoardUnit()
@@ -20,6 +21,9 @@ ANSBoardUnit::ANSBoardUnit()
     SetRootComponent(SceneRoot);
     VisualComponent = CreateDefaultSubobject<UNSBoardUnitVisualComponent>(TEXT("UnitVisual"));
     VisualComponent->SetupAttachment(SceneRoot);
+    PrimitiveVisualComponent = CreateDefaultSubobject<UNSPrototypePrimitiveUnitComponent>(
+        TEXT("PrototypePrimitiveVisual"));
+    PrimitiveVisualComponent->SetupAttachment(SceneRoot);
     StatusEffectComponent = CreateDefaultSubobject<UNSStatusEffectComponent>(TEXT("StatusEffectsV2"));
 }
 
@@ -672,6 +676,7 @@ void ANSBoardUnit::InitializeUnit(const ENSBoardUnitKind NewKind, const ENSBoard
     bAlive = true;
     bInCombat = false;
     if (VisualComponent) VisualComponent->RefreshDefinition();
+    if (PrimitiveVisualComponent) PrimitiveVisualComponent->RefreshPresentation();
 }
 
 bool ANSBoardUnit::UpgradeToLevel(const int32 NewLevel)

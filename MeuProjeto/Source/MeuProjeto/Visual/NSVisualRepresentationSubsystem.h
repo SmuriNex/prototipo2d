@@ -21,6 +21,8 @@ public:
     static ENSVisualRepresentationMode GetDefaultRepresentationMode();
     static bool IsModeImplemented(ENSVisualRepresentationMode Mode);
     static const TCHAR* GetRepresentationModeName(ENSVisualRepresentationMode Mode);
+    static ENSVisualRepresentationMode ResolveRepresentationModeForMap(
+        const FString& MapName);
 
     void SetRequestedRepresentationMode(ENSVisualRepresentationMode Mode);
     ENSVisualRepresentationMode GetRequestedRepresentationMode() const

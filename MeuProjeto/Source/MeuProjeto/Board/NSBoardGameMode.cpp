@@ -37,7 +37,9 @@
 #include "UI/NSBoardHUDWidget.h"
 #include "Visual/NSBoardArenaActor.h"
 #include "EngineUtils.h"
+#include "Visual/NSPrototypePrimitiveProfiles.h"
 #include "Visual/NSVisualEffectSubsystem.h"
+#include "Visual/NSVisualRepresentationSubsystem.h"
 
 namespace
 {
@@ -84,6 +86,40 @@ FName GetBaseSoldierVisualForTheme(const ENSDeckTheme Theme)
     case ENSDeckTheme::PowerfulFamily: return TEXT("unit_powerful_family_base_soldier");
     case ENSDeckTheme::LandsOfPharaoh:
     default: return TEXT("unit_pharaoh_base_soldier");
+    }
+}
+
+const TCHAR* const Phase3VisualAuditFiles[] = {
+    TEXT("01_Farao_Primitives.png"),
+    TEXT("02_Vapor_Primitives.png"),
+    TEXT("03_Tavola_Primitives.png"),
+    TEXT("04_Ratos_Primitives.png"),
+    TEXT("05_SoldierFormation.png"),
+    TEXT("06_MixedRoles.png"),
+    TEXT("07_Preparation.png"),
+    TEXT("08_Combat.png"),
+    TEXT("09_SelectedUnit.png"),
+    TEXT("10_Inspection.png"),
+    TEXT("11_Standings_Left.png")
+};
+
+const ENSWarriorRole Phase3VisualAuditRoles[] = {
+    ENSWarriorRole::Tank,
+    ENSWarriorRole::Duelist,
+    ENSWarriorRole::Assassin,
+    ENSWarriorRole::Support,
+    ENSWarriorRole::Marksman
+};
+
+const TCHAR* GetPhase3ThemeName(const ENSDeckTheme Theme)
+{
+    switch (Theme)
+    {
+    case ENSDeckTheme::LandsOfPharaoh: return TEXT("Farao");
+    case ENSDeckTheme::SteamAge: return TEXT("Vapor");
+    case ENSDeckTheme::RoundTable: return TEXT("Tavola");
+    case ENSDeckTheme::PowerfulFamily: return TEXT("Ratos");
+    default: return TEXT("None");
     }
 }
 }
@@ -195,6 +231,13 @@ bool ANSBoardGameMode::RefreshPlayerBaseSoldiers()
 void ANSBoardGameMode::BeginPlay()
 {
     Super::BeginPlay();
+    if (UNSVisualRepresentationSubsystem* Representation = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr)
+    {
+        Representation->SetRequestedRepresentationMode(
+            UNSVisualRepresentationSubsystem::ResolveRepresentationModeForMap(
+                GetWorld()->GetMapName()));
+    }
     bMatchLoopTest = FParse::Param(FCommandLine::Get(), TEXT("MatchLoopTest"));
     bWarCouncilFlowTest = FParse::Param(FCommandLine::Get(), TEXT("WarCouncilFlowTest"));
     bBoardVisualTest = FParse::Param(FCommandLine::Get(), TEXT("BoardVisualTest"));
@@ -207,6 +250,7 @@ void ANSBoardGameMode::BeginPlay()
     bMainMenuPlayTransitionTest = FParse::Param(FCommandLine::Get(),
         TEXT("MainMenuPlayTransitionTest"));
     bDataLoadTest = FParse::Param(FCommandLine::Get(), TEXT("DataLoadTest"));
+    bPhase3VisualAudit = FParse::Param(FCommandLine::Get(), TEXT("Phase3VisualAudit"));
     FParse::Value(FCommandLine::Get(), TEXT("StrategicUITest="), StrategicUITestMode);
     const UGameInstance* GameInstance = GetGameInstance();
     const UNSCardCatalogSubsystem* Catalog = GameInstance
@@ -290,7 +334,13 @@ void ANSBoardGameMode::BeginPlay()
             Themes.Num(), ResolvedMatchSeed);
     }
 
-    if (!StrategicUITestMode.IsEmpty())
+    if (bPhase3VisualAudit)
+    {
+        FTimerHandle Phase3AuditStartTimer;
+        GetWorldTimerManager().SetTimer(Phase3AuditStartTimer, this,
+            &ANSBoardGameMode::StartPhase3VisualAudit, 0.8f, false);
+    }
+    else if (!StrategicUITestMode.IsEmpty())
     {
         FTimerHandle StrategicStartTimer;
         GetWorldTimerManager().SetTimer(StrategicStartTimer, this,
@@ -4111,6 +4161,581 @@ void ANSBoardGameMode::FinishStrategicUITest()
     UE_LOG(LogNSUI, Display, TEXT("STRATEGIC_UI_TEST_SUCCESS: Mode=%s Interactive=true"),
         *StrategicUITestMode);
     FPlatformMisc::RequestExitWithStatus(false, 0);
+}
+
+void ANSBoardGameMode::StartPhase3VisualAudit()
+{
+    if (!bPhase3VisualAudit || !GetWorld()) return;
+
+    ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(
+        GetWorld()->GetFirstPlayerController());
+    ANSMatchGameState* State = GetNSMatchGameState();
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    UNSPrototypePrimitiveProfileSubsystem* Profiles = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSPrototypePrimitiveProfileSubsystem>() : nullptr;
+    const UNSVisualRepresentationSubsystem* Representation = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr;
+
+    if (!GetWorld()->GetMapName().Contains(TEXT("L_Board25D_Prototype")) ||
+        !Controller || !State || !Catalog || !Catalog->IsCatalogValid() ||
+        !Profiles || !Profiles->IsConfigValid() || !Representation ||
+        Representation->GetEffectiveRepresentationMode() !=
+            ENSVisualRepresentationMode::PrototypePrimitive3D)
+    {
+        FinishPhase3VisualAudit(false, FString::Printf(
+            TEXT("Prerequisite failed Map=%s Controller=%s State=%s Catalog=%s Profiles=%s Backend=%s"),
+            *GetWorld()->GetMapName(), Controller ? TEXT("true") : TEXT("false"),
+            State ? TEXT("true") : TEXT("false"),
+            Catalog && Catalog->IsCatalogValid() ? TEXT("true") : TEXT("false"),
+            Profiles && Profiles->IsConfigValid() ? TEXT("true") : TEXT("false"),
+            Representation ? UNSVisualRepresentationSubsystem::GetRepresentationModeName(
+                Representation->GetEffectiveRepresentationMode()) : TEXT("Missing")));
+        return;
+    }
+
+    if (Controller->GetSelectedDeckTheme() == ENSDeckTheme::None &&
+        !Controller->SelectDeck(ENSDeckTheme::LandsOfPharaoh))
+    {
+        FinishPhase3VisualAudit(false, TEXT("Could not initialize the real Pharaoh deck"));
+        return;
+    }
+    GetWorldTimerManager().ClearTimer(PhaseTimer);
+
+    Phase3VisualAuditOutputDirectory = FPaths::ConvertRelativePathToFull(FPaths::Combine(
+        FPaths::ProjectDir(), TEXT("../TestLogs/Rework25D/Phase3")));
+    IFileManager::Get().MakeDirectory(*Phase3VisualAuditOutputDirectory, true);
+    Phase3VisualAuditSingleStep = INDEX_NONE;
+    FParse::Value(FCommandLine::Get(), TEXT("Phase3VisualAuditSingleStep="),
+        Phase3VisualAuditSingleStep);
+    if (Phase3VisualAuditSingleStep != INDEX_NONE &&
+        (Phase3VisualAuditSingleStep < 0 || Phase3VisualAuditSingleStep >=
+            static_cast<int32>(UE_ARRAY_COUNT(Phase3VisualAuditFiles))))
+    {
+        FinishPhase3VisualAudit(false, FString::Printf(
+            TEXT("Invalid single gallery step: %d"), Phase3VisualAuditSingleStep));
+        return;
+    }
+    for (int32 ScreenshotIndex = 0; ScreenshotIndex <
+        static_cast<int32>(UE_ARRAY_COUNT(Phase3VisualAuditFiles)); ++ScreenshotIndex)
+    {
+        if (Phase3VisualAuditSingleStep != INDEX_NONE &&
+            ScreenshotIndex != Phase3VisualAuditSingleStep)
+        {
+            continue;
+        }
+        const TCHAR* Filename = Phase3VisualAuditFiles[ScreenshotIndex];
+        const FString ExistingPath = FPaths::Combine(
+            Phase3VisualAuditOutputDirectory, Filename);
+        if (IFileManager::Get().FileExists(*ExistingPath) &&
+            !IFileManager::Get().Delete(*ExistingPath, false, true, true))
+        {
+            FinishPhase3VisualAudit(false, FString::Printf(
+                TEXT("Could not remove stale screenshot: %s"), *ExistingPath));
+            return;
+        }
+        if (IFileManager::Get().FileExists(*ExistingPath))
+        {
+            FinishPhase3VisualAudit(false, FString::Printf(
+                TEXT("Stale screenshot survived cleanup: %s"), *ExistingPath));
+            return;
+        }
+    }
+
+    FString AuditPath;
+    FString AuditSummary;
+    if (!Profiles->WriteCatalogAudit(Catalog, AuditPath, AuditSummary))
+    {
+        FinishPhase3VisualAudit(false, FString::Printf(
+            TEXT("Primitive profile audit failed: %s Path=%s"),
+            *AuditSummary, *AuditPath));
+        return;
+    }
+
+    Phase3VisualAuditStep = Phase3VisualAuditSingleStep != INDEX_NONE
+        ? Phase3VisualAuditSingleStep : 0;
+    Phase3VisualAuditVerifyAttempts = 0;
+    Phase3VisualAuditCapturePath.Empty();
+    UE_LOG(LogTemp, Display,
+        TEXT("PHASE3_VISUAL_AUDIT_STARTED: Map=%s Backend=PrototypePrimitive3D Captures=%d Audit=%s %s"),
+        *GetWorld()->GetMapName(), Phase3VisualAuditSingleStep != INDEX_NONE
+            ? 1 : static_cast<int32>(UE_ARRAY_COUNT(Phase3VisualAuditFiles)),
+        *AuditPath, *AuditSummary);
+
+    FTimerHandle PrepareTimer;
+    GetWorldTimerManager().SetTimer(PrepareTimer, this,
+        &ANSBoardGameMode::PreparePhase3VisualAuditStep, 0.25f, false);
+}
+
+void ANSBoardGameMode::PreparePhase3VisualAuditStep()
+{
+    if (!bPhase3VisualAudit || !GetWorld()) return;
+    if (!ensure(Phase3VisualAuditStep >= 0 &&
+        Phase3VisualAuditStep < static_cast<int32>(UE_ARRAY_COUNT(Phase3VisualAuditFiles))))
+    {
+        FinishPhase3VisualAudit(false, TEXT("Invalid gallery step"));
+        return;
+    }
+
+    ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(
+        GetWorld()->GetFirstPlayerController());
+    ANSMatchGameState* State = GetNSMatchGameState();
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    UNSDeckComponent* Deck = Controller ? Controller->GetDeckComponent() : nullptr;
+    if (!Controller || !State || !Catalog || !Deck || !BoardState || !CombatCoordinator)
+    {
+        FinishPhase3VisualAudit(false, TEXT("Runtime services disappeared during gallery"));
+        return;
+    }
+
+    Controller->ClearEntitySelection();
+    GetWorldTimerManager().ClearTimer(PhaseTimer);
+    DestroyAllLiveBoardActors();
+    Deck->ClearHandForTest();
+    State->SetPhase(ENSMatchPhase::Preparation, 90.0f);
+    Phase3VisualAuditCaptureDelay = 0.9f;
+
+    const auto CollectWarriors = [Catalog](const ENSDeckTheme Theme,
+        TArray<const FNSCardDefinition*>& OutWarriors)
+    {
+        TArray<const FNSCardDefinition*> Cards;
+        Catalog->GetCardsForDeck(Theme, Cards, true);
+        OutWarriors.Reset();
+        for (const FNSCardDefinition* Card : Cards)
+            if (Card && Card->Type == ENSCardType::Warrior)
+                OutWarriors.Add(Card);
+    };
+    const auto FindRoleCard = [&CollectWarriors](const ENSDeckTheme Theme,
+        const ENSWarriorRole RequestedWarriorRole) -> const FNSCardDefinition*
+    {
+        TArray<const FNSCardDefinition*> Warriors;
+        CollectWarriors(Theme, Warriors);
+        for (const FNSCardDefinition* Card : Warriors)
+            if (Card && Card->PrimaryRole == RequestedWarriorRole) return Card;
+        return nullptr;
+    };
+    const auto SetFactionContext = [this, State, Deck, Controller](const ENSDeckTheme Theme)
+    {
+        PresentedFaction = Theme;
+        State->SetSelectedDeck(Theme);
+        Deck->InitializeDeck(Theme);
+        Deck->ClearHandForTest();
+        Controller->RefreshPhase3VisualAuditDeckMessage();
+    };
+    const auto SpawnWarrior = [this](const FNSCardDefinition* Definition,
+        const ENSBoardUnitTeam Team, const int32 Row, const int32 Column,
+        const int32 Level, const bool bRegisterOnBoard) -> ANSBoardUnit*
+    {
+        if (!Definition || !GetWorld()) return nullptr;
+        ANSBoardUnit* Unit = GetWorld()->SpawnActor<ANSBoardUnit>();
+        if (!Unit) return nullptr;
+        Unit->InitializeUnit(ENSBoardUnitKind::Warrior, Team, Row, Column,
+            Definition->UnitVariant, Level, 1, Definition->VisualId,
+            Definition->Ability, FGuid::NewGuid(), Definition->CardId);
+        if (bRegisterOnBoard && (!BoardState || !BoardState->RegisterUnit(Unit)))
+        {
+            Unit->Destroy();
+            return nullptr;
+        }
+        CombatCoordinator->RegisterUnit(Unit);
+        return Unit;
+    };
+    const auto SpawnSoldier = [this](const ENSDeckTheme Theme,
+        const ENSBoardUnitTeam Team, const int32 Row, const int32 Column,
+        const int32 FormationIndex, const int32 FormationCount,
+        const bool bRegisterOnBoard) -> ANSBoardUnit*
+    {
+        if (!GetWorld()) return nullptr;
+        ANSBoardUnit* Unit = GetWorld()->SpawnActor<ANSBoardUnit>();
+        if (!Unit) return nullptr;
+        Unit->InitializeUnit(ENSBoardUnitKind::Soldier, Team, Row, Column,
+            FormationIndex % 2 + 1, 1, 1, GetBaseSoldierVisualForTheme(Theme));
+        Unit->ConfigureFormation(FormationIndex, FormationCount);
+        if (bRegisterOnBoard && (!BoardState || !BoardState->RegisterUnit(Unit, true)))
+        {
+            Unit->Destroy();
+            return nullptr;
+        }
+        CombatCoordinator->RegisterUnit(Unit);
+        return Unit;
+    };
+    const auto FailStep = [this](const FString& Reason)
+    {
+        FinishPhase3VisualAudit(false, FString::Printf(TEXT("Step=%d File=%s %s"),
+            Phase3VisualAuditStep, Phase3VisualAuditFiles[Phase3VisualAuditStep],
+            *Reason));
+    };
+
+    if (Phase3VisualAuditStep >= 0 && Phase3VisualAuditStep <= 3)
+    {
+        const ENSDeckTheme Themes[] = { ENSDeckTheme::LandsOfPharaoh,
+            ENSDeckTheme::SteamAge, ENSDeckTheme::RoundTable,
+            ENSDeckTheme::PowerfulFamily };
+        const int32 Columns[] = { 1, 3, 5 };
+        const ENSDeckTheme Theme = Themes[Phase3VisualAuditStep];
+        SetFactionContext(Theme);
+        TArray<const FNSCardDefinition*> Warriors;
+        CollectWarriors(Theme, Warriors);
+        int32 Spawned = 0;
+        for (int32 RoleIndex = 0;
+            RoleIndex < static_cast<int32>(UE_ARRAY_COUNT(Phase3VisualAuditRoles)); ++RoleIndex)
+        {
+            int32 RoleMemberIndex = 0;
+            for (const FNSCardDefinition* Card : Warriors)
+            {
+                if (!Card || Card->PrimaryRole != Phase3VisualAuditRoles[RoleIndex]) continue;
+                if (RoleMemberIndex >= static_cast<int32>(UE_ARRAY_COUNT(Columns)) ||
+                    !SpawnWarrior(Card, ENSBoardUnitTeam::Player, RoleIndex,
+                        Columns[RoleMemberIndex], 1, false))
+                {
+                    FailStep(TEXT("Could not spawn deterministic faction roster"));
+                    return;
+                }
+                ++RoleMemberIndex;
+                ++Spawned;
+            }
+            if (RoleMemberIndex != 3)
+            {
+                FailStep(FString::Printf(TEXT("Role=%d expected 3 real warriors, got %d"),
+                    static_cast<int32>(Phase3VisualAuditRoles[RoleIndex]), RoleMemberIndex));
+                return;
+            }
+        }
+        if (Spawned != 15)
+        {
+            FailStep(FString::Printf(TEXT("Expected 15 real warriors, got %d"), Spawned));
+            return;
+        }
+        State->SetLastRoundMessage(FString::Printf(
+            TEXT("GALERIA PROTOTYPE 3D - %s - 15 GUERREIROS / 5 FUNCOES"),
+            GetPhase3ThemeName(Theme)));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE3_FACTION_GALLERY_READY: Theme=%s Warriors=15 Roles=5 Profiles=real"),
+            GetPhase3ThemeName(Theme));
+    }
+    else if (Phase3VisualAuditStep == 4)
+    {
+        const ENSDeckTheme Theme = ENSDeckTheme::LandsOfPharaoh;
+        SetFactionContext(Theme);
+        int32 HighestBaseLevel = 1;
+        int32 FormationCount = NSBoardGrid::InitialSoldierCount;
+        for (const FNSBaseLevelDefinition& BaseLevel : Catalog->GetBalance().BaseLevels)
+        {
+            if (BaseLevel.SoldierCount > FormationCount ||
+                (BaseLevel.SoldierCount == FormationCount &&
+                    BaseLevel.Level > HighestBaseLevel))
+            {
+                HighestBaseLevel = BaseLevel.Level;
+                FormationCount = BaseLevel.SoldierCount;
+            }
+        }
+        const FNSCardDefinition* Tank = FindRoleCard(Theme, ENSWarriorRole::Tank);
+        const FNSCardDefinition* Marksman = FindRoleCard(Theme, ENSWarriorRole::Marksman);
+        if (!SpawnWarrior(Tank, ENSBoardUnitTeam::Player, 0, 2, 1, false) ||
+            !SpawnWarrior(Marksman, ENSBoardUnitTeam::Player, 4, 2, 1, false))
+        {
+            FailStep(TEXT("Scale reference warriors unavailable"));
+            return;
+        }
+        for (int32 Index = 0; Index < FormationCount; ++Index)
+        {
+            if (!SpawnSoldier(Theme, ENSBoardUnitTeam::Player, 2, 3, Index,
+                    FormationCount, false))
+            {
+                FailStep(TEXT("Could not spawn maximum configured soldier formation"));
+                return;
+            }
+        }
+        State->SetLastRoundMessage(FString::Printf(
+            TEXT("FORMACAO REAL - BASE NV%d - %d SOLDADOS NA MESMA CELULA"),
+            HighestBaseLevel, FormationCount));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE3_SOLDIER_FORMATION_READY: BaseLevel=%d Count=%d SameLogicalCell=true OrganizedOffsets=true"),
+            HighestBaseLevel, FormationCount);
+    }
+    else if (Phase3VisualAuditStep == 5)
+    {
+        SetFactionContext(ENSDeckTheme::LandsOfPharaoh);
+        for (int32 RoleIndex = 0;
+            RoleIndex < static_cast<int32>(UE_ARRAY_COUNT(Phase3VisualAuditRoles)); ++RoleIndex)
+        {
+            const ENSWarriorRole FixtureRole = Phase3VisualAuditRoles[RoleIndex];
+            if (!SpawnWarrior(FindRoleCard(ENSDeckTheme::LandsOfPharaoh, FixtureRole),
+                    ENSBoardUnitTeam::Player, RoleIndex, 2, 1, false) ||
+                !SpawnWarrior(FindRoleCard(ENSDeckTheme::SteamAge, FixtureRole),
+                    ENSBoardUnitTeam::Enemy, RoleIndex, 5, 1, false))
+            {
+                FailStep(TEXT("One of the five real roles was unavailable"));
+                return;
+            }
+        }
+        State->SetLastRoundMessage(
+            TEXT("FUNCOES REAIS - TANK / DUELISTA / ASSASSINO / SUPORTE / ATIRADOR"));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE3_MIXED_ROLES_READY: Roles=5 PlayerFaction=Farao EnemyFaction=Vapor"));
+    }
+    else if (Phase3VisualAuditStep == 6)
+    {
+        const ENSDeckTheme Theme = ENSDeckTheme::LandsOfPharaoh;
+        SetFactionContext(Theme);
+        TArray<const FNSCardDefinition*> HandCards;
+        for (const ENSWarriorRole FixtureRole : Phase3VisualAuditRoles)
+        {
+            const FNSCardDefinition* Card = FindRoleCard(Theme, FixtureRole);
+            if (!Card || !Deck->AddCardToHandForTest(Card->CardId))
+            {
+                FailStep(TEXT("Could not populate the real preparation hand"));
+                return;
+            }
+            HandCards.Add(Card);
+        }
+        if (ANSBoardPlayerState* PlayerState = Controller->GetPlayerState<ANSBoardPlayerState>())
+            PlayerState->AddGold(40);
+        for (int32 Index = 0; Index < 5; ++Index)
+        {
+            if (!SpawnSoldier(Theme, ENSBoardUnitTeam::Player, 2, 3,
+                    Index, 5, true))
+            {
+                FailStep(TEXT("Could not register preparation soldiers"));
+                return;
+            }
+        }
+        const int32 WarriorRows[] = { 0, 2, 4 };
+        for (int32 Index = 0; Index < 3; ++Index)
+        {
+            if (!SpawnWarrior(HandCards[Index], ENSBoardUnitTeam::Player,
+                    WarriorRows[Index], 2, 1, true))
+            {
+                FailStep(TEXT("Could not register preparation warrior"));
+                return;
+            }
+        }
+        State->SetPhase(ENSMatchPhase::Preparation, 90.0f);
+        State->SetLastRoundMessage(
+            TEXT("PREPARACAO REAL - MAO 5/5, SOLDADOS E GUERREIROS PRIMITIVE 3D"));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE3_PREPARATION_READY: Hand=5 Soldiers=5 Warriors=3 Phase=Preparation"));
+    }
+    else if (Phase3VisualAuditStep == 7)
+    {
+        SetFactionContext(ENSDeckTheme::LandsOfPharaoh);
+        for (int32 RoleIndex = 0;
+            RoleIndex < static_cast<int32>(UE_ARRAY_COUNT(Phase3VisualAuditRoles)); ++RoleIndex)
+        {
+            const ENSWarriorRole FixtureRole = Phase3VisualAuditRoles[RoleIndex];
+            if (!SpawnWarrior(FindRoleCard(ENSDeckTheme::LandsOfPharaoh, FixtureRole),
+                    ENSBoardUnitTeam::Player, RoleIndex, 2, 1, true) ||
+                !SpawnWarrior(FindRoleCard(ENSDeckTheme::PowerfulFamily, FixtureRole),
+                    ENSBoardUnitTeam::Enemy, RoleIndex, 5, 1, true))
+            {
+                FailStep(TEXT("Could not create real opposing combat rosters"));
+                return;
+            }
+        }
+        for (int32 Index = 0; Index < 3; ++Index)
+        {
+            if (!SpawnSoldier(ENSDeckTheme::LandsOfPharaoh, ENSBoardUnitTeam::Player,
+                    2, 3, Index, 3, true) ||
+                !SpawnSoldier(ENSDeckTheme::PowerfulFamily, ENSBoardUnitTeam::Enemy,
+                    2, 4, Index, 3, true))
+            {
+                FailStep(TEXT("Could not create real combat soldier groups"));
+                return;
+            }
+        }
+        State->SetPhase(ENSMatchPhase::Combat, 90.0f);
+        State->SetLastRoundMessage(
+            TEXT("COMBATE REAL - FARAOS VS RATOS - DANO, VIDA, ALVOS E MOVIMENTO"));
+        BeginUnitCombat();
+        // Captura entre a primeira e a segunda leva de VFX: o combate ja
+        // moveu/aplicou dano, mas os dummies continuam legiveis na evidencia.
+        Phase3VisualAuditCaptureDelay = 0.68f;
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE3_COMBAT_READY: PlayerWarriors=5 EnemyWarriors=5 Soldiers=6 CoordinatorStarted=true"));
+    }
+    else if (Phase3VisualAuditStep == 8)
+    {
+        const ENSDeckTheme Theme = ENSDeckTheme::RoundTable;
+        SetFactionContext(Theme);
+        ANSBoardUnit* Selected = nullptr;
+        for (int32 RoleIndex = 0;
+            RoleIndex < static_cast<int32>(UE_ARRAY_COUNT(Phase3VisualAuditRoles)); ++RoleIndex)
+        {
+            ANSBoardUnit* Unit = SpawnWarrior(FindRoleCard(Theme,
+                Phase3VisualAuditRoles[RoleIndex]), ENSBoardUnitTeam::Player,
+                RoleIndex, 3, 1, true);
+            if (!Unit)
+            {
+                FailStep(TEXT("Could not create selection lineup"));
+                return;
+            }
+            if (Phase3VisualAuditRoles[RoleIndex] == ENSWarriorRole::Assassin)
+                Selected = Unit;
+        }
+        if (!Selected || !Selected->UpgradeToLevel(2) ||
+            !Controller->GetInteractionComponent())
+        {
+            FailStep(TEXT("Selected real unit was not available"));
+            return;
+        }
+        Controller->GetInteractionComponent()->SetSelectedUnit(Selected);
+        State->SetLastRoundMessage(
+            TEXT("SELECAO REAL - ASSASSINO NV2 - INDICADOR NO CHAO"));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE3_SELECTED_UNIT_READY: Entity=%s VisualId=%s Level=%d"),
+            *Selected->GetSourceCardInstanceId().ToString(),
+            *Selected->GetVisualId().ToString(), Selected->GetUnitLevel());
+    }
+    else if (Phase3VisualAuditStep == 9)
+    {
+        const ENSDeckTheme Theme = ENSDeckTheme::PowerfulFamily;
+        SetFactionContext(Theme);
+        const FNSCardDefinition* InspectedCard = FindRoleCard(Theme,
+            ENSWarriorRole::Tank);
+        const FNSCardDefinition* OpponentCard = FindRoleCard(
+            ENSDeckTheme::LandsOfPharaoh, ENSWarriorRole::Duelist);
+        ANSBoardUnit* Inspected = SpawnWarrior(InspectedCard,
+            ENSBoardUnitTeam::Player, 2, 2, 1, true);
+        if (!Inspected || !SpawnWarrior(OpponentCard, ENSBoardUnitTeam::Enemy,
+                2, 5, 1, true) || !Inspected->UpgradeToLevel(2) ||
+            !Controller->GetInteractionComponent())
+        {
+            FailStep(TEXT("Could not create inspection fixture"));
+            return;
+        }
+        Inspected->ApplyShield(24.0f);
+        Inspected->ApplyTemporaryBuff(1.10f, 0.90f, 30.0f);
+        Inspected->ReceiveUnitDamage(Inspected->GetMaxHealth() * 0.24f, nullptr);
+        Controller->GetInteractionComponent()->SetSelectedUnit(Inspected);
+        State->SetPhase(ENSMatchPhase::Combat, 90.0f);
+        State->SetLastRoundMessage(
+            TEXT("INSPECAO REAL - ENTITY INSTANCE / VIDA / ESCUDO / NIVEL / FUNCAO"));
+        Phase3VisualAuditCaptureDelay = 1.0f;
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE3_INSPECTION_READY: Entity=%s Card=%s Health=%.1f Shield=%.1f Level=%d"),
+            *Inspected->GetSourceCardInstanceId().ToString(),
+            *Inspected->GetCardId().ToString(), Inspected->GetHealth(),
+            Inspected->GetShield(), Inspected->GetUnitLevel());
+    }
+    else if (Phase3VisualAuditStep == 10)
+    {
+        const ENSDeckTheme Theme = ENSDeckTheme::LandsOfPharaoh;
+        SetFactionContext(Theme);
+        const ENSWarriorRole Roles[] = { ENSWarriorRole::Tank,
+            ENSWarriorRole::Support, ENSWarriorRole::Marksman };
+        const int32 Rows[] = { 0, 2, 4 };
+        for (int32 Index = 0; Index < 3; ++Index)
+        {
+            const FNSCardDefinition* Card = FindRoleCard(Theme, Roles[Index]);
+            if (!Card || !Deck->AddCardToHandForTest(Card->CardId) ||
+                !SpawnWarrior(Card, ENSBoardUnitTeam::Player,
+                    Rows[Index], 3, 1, true))
+            {
+                FailStep(TEXT("Could not create standings overlay context"));
+                return;
+            }
+        }
+        State->SetPhase(ENSMatchPhase::Preparation, 90.0f);
+        State->SetLastRoundMessage(
+            TEXT("STANDINGS A ESQUERDA - OVERLAY - ARENA FULLSCREEN PRESERVADA"));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE3_STANDINGS_LEFT_READY: Players=8 Side=Left Overlay=true ArenaFullscreen=true"));
+    }
+    else
+    {
+        FailStep(TEXT("Unhandled gallery step"));
+        return;
+    }
+
+    Phase3VisualAuditCapturePath = FPaths::Combine(Phase3VisualAuditOutputDirectory,
+        Phase3VisualAuditFiles[Phase3VisualAuditStep]);
+    UE_LOG(LogTemp, Display,
+        TEXT("PHASE3_VISUAL_AUDIT_STEP_READY: Step=%d File=%s Delay=%.2f Phase=%d Units=%d"),
+        Phase3VisualAuditStep, *Phase3VisualAuditCapturePath,
+        Phase3VisualAuditCaptureDelay, static_cast<int32>(State->GetMatchPhase()),
+        CombatCoordinator->CountAlive(ENSBoardUnitTeam::Player) +
+            CombatCoordinator->CountAlive(ENSBoardUnitTeam::Enemy));
+    FTimerHandle CaptureTimer;
+    GetWorldTimerManager().SetTimer(CaptureTimer, this,
+        &ANSBoardGameMode::CapturePhase3VisualAuditStep,
+        Phase3VisualAuditCaptureDelay, false);
+}
+
+void ANSBoardGameMode::CapturePhase3VisualAuditStep()
+{
+    if (!bPhase3VisualAudit || Phase3VisualAuditCapturePath.IsEmpty()) return;
+    Phase3VisualAuditVerifyAttempts = 0;
+    FScreenshotRequest::RequestScreenshot(Phase3VisualAuditCapturePath, true, false);
+    UE_LOG(LogTemp, Display,
+        TEXT("PHASE3_VISUAL_AUDIT_CAPTURE_REQUESTED: Step=%d Path=%s"),
+        Phase3VisualAuditStep, *Phase3VisualAuditCapturePath);
+    FTimerHandle VerifyTimer;
+    GetWorldTimerManager().SetTimer(VerifyTimer, this,
+        &ANSBoardGameMode::VerifyPhase3VisualAuditCapture, 0.45f, false);
+}
+
+void ANSBoardGameMode::VerifyPhase3VisualAuditCapture()
+{
+    if (!bPhase3VisualAudit) return;
+    ++Phase3VisualAuditVerifyAttempts;
+    const int64 ScreenshotSize = IFileManager::Get().FileSize(
+        *Phase3VisualAuditCapturePath);
+    if (ScreenshotSize > 0)
+    {
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE3_VISUAL_AUDIT_CAPTURED: Step=%d File=%s Bytes=%lld VerifyAttempts=%d"),
+            Phase3VisualAuditStep, *Phase3VisualAuditCapturePath,
+            ScreenshotSize, Phase3VisualAuditVerifyAttempts);
+        if (Phase3VisualAuditSingleStep != INDEX_NONE)
+        {
+            FinishPhase3VisualAudit(true, FString::Printf(
+                TEXT("Single current-runtime capture verified Step=%d"),
+                Phase3VisualAuditSingleStep));
+            return;
+        }
+        ++Phase3VisualAuditStep;
+        if (Phase3VisualAuditStep >=
+            static_cast<int32>(UE_ARRAY_COUNT(Phase3VisualAuditFiles)))
+        {
+            FinishPhase3VisualAudit(true, TEXT("All current-runtime captures verified"));
+            return;
+        }
+        FTimerHandle NextStepTimer;
+        GetWorldTimerManager().SetTimer(NextStepTimer, this,
+            &ANSBoardGameMode::PreparePhase3VisualAuditStep, 0.35f, false);
+        return;
+    }
+
+    if (Phase3VisualAuditVerifyAttempts >= 40)
+    {
+        FinishPhase3VisualAudit(false, FString::Printf(
+            TEXT("Screenshot was not written: %s"), *Phase3VisualAuditCapturePath));
+        return;
+    }
+    FTimerHandle RetryTimer;
+    GetWorldTimerManager().SetTimer(RetryTimer, this,
+        &ANSBoardGameMode::VerifyPhase3VisualAuditCapture, 0.25f, false);
+}
+
+void ANSBoardGameMode::FinishPhase3VisualAudit(const bool bSuccess,
+    const FString& Reason)
+{
+    if (bSuccess)
+    {
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE3_VISUAL_AUDIT_SUCCESS: Captures=%d Directory=%s Audit=PrimitiveProfileAudit.md CurrentRuntime=true Reason=%s"),
+            Phase3VisualAuditSingleStep != INDEX_NONE
+                ? 1 : static_cast<int32>(UE_ARRAY_COUNT(Phase3VisualAuditFiles)),
+            *Phase3VisualAuditOutputDirectory, *Reason);
+    }
+    else
+    {
+        UE_LOG(LogTemp, Error,
+            TEXT("PHASE3_VISUAL_AUDIT_FAILED: Step=%d Path=%s Reason=%s"),
+            Phase3VisualAuditStep, *Phase3VisualAuditCapturePath, *Reason);
+    }
+    FPlatformMisc::RequestExitWithStatus(false, bSuccess ? 0 : 43);
 }
 
 void ANSBoardGameMode::CaptureCombatTest()

@@ -39,6 +39,8 @@ void UNSVisualRepresentationSubsystem::Deinitialize()
 void UNSVisualRepresentationSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
     Super::OnWorldBeginPlay(InWorld);
+    SetRequestedRepresentationMode(ResolveRepresentationModeForMap(
+        InWorld.GetMapName()));
     if (!bBackendLogWritten)
     {
         UE_LOG(LogTemp, Display, TEXT("NS Visual Representation Backend: %s"),
@@ -55,7 +57,17 @@ ENSVisualRepresentationMode UNSVisualRepresentationSubsystem::GetDefaultRepresen
 bool UNSVisualRepresentationSubsystem::IsModeImplemented(
     const ENSVisualRepresentationMode Mode)
 {
-    return Mode == ENSVisualRepresentationMode::Legacy2D;
+    return Mode == ENSVisualRepresentationMode::Legacy2D ||
+        Mode == ENSVisualRepresentationMode::PrototypePrimitive3D;
+}
+
+ENSVisualRepresentationMode
+UNSVisualRepresentationSubsystem::ResolveRepresentationModeForMap(
+    const FString& MapName)
+{
+    if (MapName.Contains(TEXT("L_Board25D_Prototype"), ESearchCase::IgnoreCase))
+        return ENSVisualRepresentationMode::PrototypePrimitive3D;
+    return ENSVisualRepresentationMode::Legacy2D;
 }
 
 const TCHAR* UNSVisualRepresentationSubsystem::GetRepresentationModeName(
@@ -77,6 +89,14 @@ const TCHAR* UNSVisualRepresentationSubsystem::GetRepresentationModeName(
 void UNSVisualRepresentationSubsystem::SetRequestedRepresentationMode(
     const ENSVisualRepresentationMode Mode)
 {
+    if (Presentations.Num() > 0 && Mode != EffectiveRepresentationMode)
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("NS Visual Representation mode change rejected after registration: Current=%s Requested=%s"),
+            GetRepresentationModeName(EffectiveRepresentationMode),
+            GetRepresentationModeName(Mode));
+        return;
+    }
     RequestedRepresentationMode = Mode;
     EffectiveRepresentationMode = ResolveEffectiveMode(Mode);
 }
