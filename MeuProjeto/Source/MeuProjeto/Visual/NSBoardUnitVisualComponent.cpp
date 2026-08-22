@@ -11,6 +11,7 @@
 #include "Visual/NSVisualEffectSubsystem.h"
 #include "Visual/NSVisualRepresentationSubsystem.h"
 #include "Board/NSBoardPlayerController.h"
+#include "Board/NSBoardGameMode.h"
 #include "Components/SceneComponent.h"
 
 UNSBoardUnitVisualComponent::UNSBoardUnitVisualComponent()
@@ -442,8 +443,12 @@ void UNSBoardUnitVisualComponent::UpdateWorldAnchor()
 {
     ANSBoardUnit* Unit = UnitOwner.Get();
     if (!Unit) return;
-    Unit->SetActorLocation(ANSBoardArenaActor::BoardToWorld(
-        Unit->GetVisualColumn(), Unit->GetVisualRow()));
+    const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const ANSBoardArenaActor* Arena = Mode ? Mode->GetVisualArena() : nullptr;
+    Unit->SetActorLocation(Arena
+        ? Arena->MapBoardToWorld(FVector2D(Unit->GetVisualColumn(), Unit->GetVisualRow()))
+        : ANSBoardArenaActor::BoardToWorld(Unit->GetVisualColumn(), Unit->GetVisualRow()));
 }
 
 void UNSBoardUnitVisualComponent::SyncPresentationContext()

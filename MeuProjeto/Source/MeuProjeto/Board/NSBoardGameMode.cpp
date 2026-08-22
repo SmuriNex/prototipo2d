@@ -36,6 +36,7 @@
 #include "Units/NSBoardUnit.h"
 #include "UI/NSBoardHUDWidget.h"
 #include "Visual/NSBoardArenaActor.h"
+#include "EngineUtils.h"
 #include "Visual/NSVisualEffectSubsystem.h"
 
 namespace
@@ -369,15 +370,36 @@ void ANSBoardGameMode::FinishBotParityTest()
 void ANSBoardGameMode::SetupVisualArena()
 {
     if (!GetWorld() || VisualArena) return;
-    FActorSpawnParameters Parameters;
-    Parameters.ObjectFlags |= RF_Transient;
-    Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-    VisualArena = GetWorld()->SpawnActor<ANSBoardArenaActor>(ANSBoardArenaActor::StaticClass(),
-        FVector::ZeroVector, FRotator::ZeroRotator, Parameters);
+    // A future arte do mapa may place a tuned rig directly. Until then the
+    // exact same actor is spawned as a transient fallback, with a profile
+    // selected from the current map rather than from gameplay state.
+    for (TActorIterator<ANSBoardArenaActor> It(GetWorld()); It; ++It)
+    {
+        VisualArena = *It;
+        break;
+    }
+    if (!VisualArena)
+    {
+        FActorSpawnParameters Parameters;
+        Parameters.ObjectFlags |= RF_Transient;
+        Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        VisualArena = GetWorld()->SpawnActor<ANSBoardArenaActor>(ANSBoardArenaActor::StaticClass(),
+            FVector::ZeroVector, FRotator::ZeroRotator, Parameters);
+    }
     if (VisualArena)
+    {
+        VisualArena->ConfigurePresentation(IsUsingFullscreen25DPresentation());
         VisualArena->ActivateForController(GetWorld()->GetFirstPlayerController());
+    }
     else
         UE_LOG(LogTemp, Warning, TEXT("VISUAL_ARENA_FALLBACK: camera actor could not be spawned"));
+}
+
+bool ANSBoardGameMode::IsUsingFullscreen25DPresentation() const
+{
+    if (FParse::Param(FCommandLine::Get(), TEXT("Force25DPresentation"))) return true;
+    const FString MapName = GetWorld() ? GetWorld()->GetMapName() : FString();
+    return MapName.Contains(TEXT("L_Board25D_Prototype"), ESearchCase::IgnoreCase);
 }
 
 bool ANSBoardGameMode::StartMatchWithSelectedDeck(const ENSDeckTheme DeckTheme)

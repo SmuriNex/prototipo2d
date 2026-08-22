@@ -35,6 +35,7 @@
 #include "UI/Strategy/NSDoctrineRouletteWidget.h"
 #include "UI/Strategy/NSWarCouncilWidget.h"
 #include "Visual/NSVisualCatalogSubsystem.h"
+#include "Visual/NSBoardArenaActor.h"
 #include "Visual/NSVisualBrush.h"
 #include "Visual/NSBoardUnitVisualComponent.h"
 #include "Visual/NSUnitVisualWidget.h"
@@ -90,6 +91,7 @@ void UNSBoardHUDWidget::NativeOnInitialized()
 
     ScreenBackground = NSBoardUMG::Add<UBorder>(WidgetTree, RootCanvas, TEXT("ScreenBackground"), -20);
     ScreenBackground->SetBrushColor(FLinearColor(0.012f, 0.018f, 0.024f, 1.0f));
+    ScreenBackground->SetVisibility(ESlateVisibility::HitTestInvisible);
     if (UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(ScreenBackground->Slot))
     {
         CanvasSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
@@ -118,6 +120,22 @@ bool UNSBoardHUDWidget::IsRichInspectionVisible() const
         InspectionPanel->GetVisibility() != ESlateVisibility::Collapsed;
 }
 
+bool UNSBoardHUDWidget::IsWorldBackdropHiddenForTest() const
+{
+    return bFullscreenArenaOverlayActive && ScreenBackground && ArenaFrame && ArenaImage &&
+        ScreenBackground->GetBrushColor().A <= KINDA_SMALL_NUMBER &&
+        ArenaFrame->GetVisibility() == ESlateVisibility::Collapsed &&
+        ArenaImage->GetVisibility() == ESlateVisibility::Collapsed && RootCanvas &&
+        RootCanvas->GetVisibility() == ESlateVisibility::SelfHitTestInvisible;
+}
+
+bool UNSBoardHUDWidget::HasPhase2OverlayWidgetsForTest() const
+{
+    return MatchTopBarWidget && StandingsWidget && HandPanel && SynergyPanel &&
+        InspectionPanel && DoctrineRouletteWidget && WarCouncilWidget &&
+        CombatResultWidget && BaseInfoWidget;
+}
+
 void UNSBoardHUDWidget::BuildGameLayer()
 {
     GameLayer = NSBoardUMG::Add<UCanvasPanel>(WidgetTree, RootCanvas, TEXT("GameLayer"), 0);
@@ -131,6 +149,7 @@ void UNSBoardHUDWidget::BuildGameLayer()
     ArenaFrame = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer, TEXT("ArenaFrame"), 0);
     ArenaFrame->SetBrushColor(FLinearColor(0.46f, 0.28f, 0.10f, 1.0f));
     ArenaFrame->SetPadding(FMargin(5.0f));
+    ArenaFrame->SetVisibility(ESlateVisibility::HitTestInvisible);
     ArenaImage = NSBoardUMG::Add<UImage>(WidgetTree, GameLayer, TEXT("ArenaImage"), 1);
     ArenaImage->SetVisibility(ESlateVisibility::HitTestInvisible);
 
@@ -504,8 +523,32 @@ void UNSBoardHUDWidget::Refresh(const FNSBoardScreenLayout& Layout,
     if (!RootCanvas || !Controller) return;
     CurrentController = Controller;
     CurrentViewportScale = FMath::Max(0.1f, UWidgetLayoutLibrary::GetViewportScale(this));
-    const FNSBoardScreenLayout VisualLayout = FNSBoardScreenLayout::Calculate(
-        Layout.ViewWidth / CurrentViewportScale, Layout.ViewHeight / CurrentViewportScale);
+    FNSBoardScreenLayout VisualLayout = FNSBoardScreenLayout::Calculate(
+        Layout.ViewWidth / CurrentViewportScale, Layout.ViewHeight / CurrentViewportScale,
+        Layout.bFullscreenArenaOverlay);
+    bFullscreenArenaOverlayActive = VisualLayout.bFullscreenArenaOverlay;
+    ScreenBackground->SetBrushColor(bFullscreenArenaOverlayActive
+        ? FLinearColor(0.0f, 0.0f, 0.0f, 0.0f)
+        : FLinearColor(0.012f, 0.018f, 0.024f, 1.0f));
+    ScreenBackground->SetVisibility(ESlateVisibility::HitTestInvisible);
+    ArenaFrame->SetVisibility(bFullscreenArenaOverlayActive
+        ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+    ArenaImage->SetVisibility(bFullscreenArenaOverlayActive
+        ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+    if (bFullscreenArenaOverlayActive)
+    {
+        const ANSBoardGameMode* PresentationMode = GetWorld()
+            ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+        FBox2D RawBase(ForceInit);
+        if (const ANSBoardArenaActor* Arena = PresentationMode
+                ? PresentationMode->GetVisualArena() : nullptr;
+            Arena && Arena->ProjectPlayerBaseBounds(Controller, RawBase))
+        {
+            VisualLayout.BaseBox = FBox2D(
+                RawBase.Min / CurrentViewportScale,
+                RawBase.Max / CurrentViewportScale);
+        }
+    }
     const bool bSelectingDeck = Controller->IsAwaitingDeckSelection();
     GameLayer->SetVisibility(bSelectingDeck ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
     DeckSelectionLayer->SetVisibility(bSelectingDeck
@@ -522,12 +565,15 @@ void UNSBoardHUDWidget::Refresh(const FNSBoardScreenLayout& Layout,
         ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     const ENSDeckTheme Theme = PresentationMode
         ? PresentationMode->GetPresentedFaction() : Controller->GetSelectedDeckTheme();
-    NSBoardUMG::Place(ArenaFrame, VisualLayout.ArenaBox);
-    const float Border = 5.0f * VisualLayout.PixelScale;
-    NSBoardUMG::Place(ArenaImage, VisualLayout.ArenaBox.Min + FVector2D(Border, Border),
-        VisualLayout.ArenaBox.GetSize() - FVector2D(Border * 2.0f, Border * 2.0f));
-    if (ArenaImage && VisualCatalog)
-        ArenaImage->SetBrushFromTexture(VisualCatalog->GetArenaTexture(Theme), true);
+    if (!bFullscreenArenaOverlayActive)
+    {
+        NSBoardUMG::Place(ArenaFrame, VisualLayout.ArenaBox);
+        const float Border = 5.0f * VisualLayout.PixelScale;
+        NSBoardUMG::Place(ArenaImage, VisualLayout.ArenaBox.Min + FVector2D(Border, Border),
+            VisualLayout.ArenaBox.GetSize() - FVector2D(Border * 2.0f, Border * 2.0f));
+        if (ArenaImage && VisualCatalog)
+            ArenaImage->SetBrushFromTexture(VisualCatalog->GetArenaTexture(Theme), true);
+    }
     const FLinearColor ArenaAccent = VisualCatalog
         ? VisualCatalog->GetBaseVisual(Theme).Accent
         : FLinearColor(0.62f, 0.40f, 0.12f);
@@ -1251,9 +1297,11 @@ void UNSBoardHUDWidget::RefreshExtractedStrategyWidgets(const FNSBoardScreenLayo
             const float Width = FMath::Clamp(Layout.ArenaBox.GetSize().X * 0.39f,
                 360.0f * Scale, 540.0f * Scale);
             const float Height = (CombatResultWidget->IsExpanded() ? 310.0f : 190.0f) * Scale;
+            const float ResultTop = Layout.bFullscreenArenaOverlay
+                ? Layout.StatusBox.Max.Y + 10.0f * Scale : 34.0f * Scale;
             NSBoardUMG::Place(CombatResultWidget,
                 Layout.ArenaBox.Min + FVector2D((Layout.ArenaBox.GetSize().X - Width) * 0.5f,
-                    34.0f * Scale), FVector2D(Width, Height));
+                    ResultTop), FVector2D(Width, Height));
             CombatResultWidget->SetVisibility(ESlateVisibility::Visible);
         }
         else
@@ -1451,6 +1499,43 @@ void UNSBoardHUDWidget::OnStrategicChoice5() { HandleStrategicChoice(5); }
 void UNSBoardHUDWidget::OnStrategicChoice6() { HandleStrategicChoice(6); }
 void UNSBoardHUDWidget::OnStrategicChoice7() { HandleStrategicChoice(7); }
 
+FVector2D UNSBoardHUDWidget::ResolveBoardScreenPosition(
+    const FNSBoardScreenLayout& Layout, const FVector2D& BoardPosition) const
+{
+    if (Layout.bFullscreenArenaOverlay)
+    {
+        const ANSBoardGameMode* Mode = GetWorld()
+            ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+        const ANSBoardArenaActor* Arena = Mode ? Mode->GetVisualArena() : nullptr;
+        FVector2D RawScreen;
+        if (Arena && Arena->ProjectBoardPositionToScreen(GetOwningPlayer(),
+            BoardPosition, RawScreen))
+        {
+            return RawScreen / FMath::Max(0.1f, CurrentViewportScale);
+        }
+    }
+    return Layout.GridOrigin + FVector2D((BoardPosition.X + 0.5f) * Layout.CellSize.X,
+        (BoardPosition.Y + 0.5f) * Layout.CellSize.Y);
+}
+
+FBox2D UNSBoardHUDWidget::ResolveBoardCellBox(const FNSBoardScreenLayout& Layout,
+    const int32 Row, const int32 Column) const
+{
+    if (Layout.bFullscreenArenaOverlay)
+    {
+        const ANSBoardGameMode* Mode = GetWorld()
+            ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+        const ANSBoardArenaActor* Arena = Mode ? Mode->GetVisualArena() : nullptr;
+        FBox2D RawBounds(ForceInit);
+        if (Arena && Arena->ProjectBoardCellBounds(GetOwningPlayer(), Row, Column, RawBounds))
+        {
+            return FBox2D(RawBounds.Min / FMath::Max(0.1f, CurrentViewportScale),
+                RawBounds.Max / FMath::Max(0.1f, CurrentViewportScale));
+        }
+    }
+    return Layout.GetCellBox(Row, Column);
+}
+
 void UNSBoardHUDWidget::RefreshVisualEffects(const FNSBoardScreenLayout& Layout)
 {
     for (int32 Index = 0; Index < EffectLines.Num(); ++Index)
@@ -1467,12 +1552,15 @@ void UNSBoardHUDWidget::RefreshVisualEffects(const FNSBoardScreenLayout& Layout)
     const float Now = GetWorld()->GetTimeSeconds();
     const ANSBoardPlayerController* DebugController = Cast<ANSBoardPlayerController>(GetOwningPlayer());
     const bool bDebugFiltering = DebugController && DebugController->IsSpriteArtifactDebugEnabled();
-    auto ToScreen = [&Layout](const FVector2D& Position)
+    auto ToScreen = [this, &Layout](const FVector2D& Position)
     {
-        return Layout.GridOrigin + FVector2D((Position.X + 0.5f) * Layout.CellSize.X,
-            (Position.Y + 0.5f) * Layout.CellSize.Y);
+        return ResolveBoardScreenPosition(Layout, Position);
     };
     int32 LineCursor = 0, BurstCursor = 0, LabelCursor = 0;
+    const float ArcCellHeight = Layout.bFullscreenArenaOverlay
+        ? FMath::Max(24.0f, ResolveBoardCellBox(Layout,
+            NSBoardGrid::CenterRow, NSBoardGrid::PlayerFrontColumn).GetSize().Y)
+        : Layout.CellSize.Y;
     auto DrawLine = [this, &LineCursor](const FVector2D& A, const FVector2D& B,
         const FLinearColor& Color, const float Width)
     {
@@ -1608,10 +1696,10 @@ void UNSBoardHUDWidget::RefreshVisualEffects(const FNSBoardScreenLayout& Layout)
         case ENSVisualEffectType::Mortar:
         {
             FVector2D Position = FMath::Lerp(Start, End, Progress);
-            Position.Y -= FMath::Sin(Progress * PI) * Effect.ArcHeight * Layout.CellSize.Y;
+            Position.Y -= FMath::Sin(Progress * PI) * Effect.ArcHeight * ArcCellHeight;
             const float PreviousProgress = FMath::Max(0.0f, Progress - 0.06f);
             FVector2D Previous = FMath::Lerp(Start, End, PreviousProgress);
-            Previous.Y -= FMath::Sin(PreviousProgress * PI) * Effect.ArcHeight * Layout.CellSize.Y;
+            Previous.Y -= FMath::Sin(PreviousProgress * PI) * Effect.ArcHeight * ArcCellHeight;
             const FLinearColor ShellColor = Effect.Tint.Equals(FLinearColor::White)
                 ? FLinearColor(0.95f, 0.42f, 0.12f) : Effect.Tint;
             DrawLine(Previous, Position, WithAlpha(ShellColor, 0.30f * Fade), 11.0f);
@@ -1874,12 +1962,27 @@ void UNSBoardHUDWidget::RefreshWorldPresentations(const FNSBoardScreenLayout& La
             CanvasSlot->SetZOrder(12);
             UnitPresentations.Add(Unit, Widget);
         }
-        const FVector2D Center = Layout.GridOrigin + FVector2D(
-            (Unit->GetVisualColumn() + 0.5f) * Layout.CellSize.X,
-            (Unit->GetVisualRow() + 0.5f) * Layout.CellSize.Y);
-        const float Width = Layout.CellSize.X * (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier ? 0.64f : 1.02f);
-        const float Height = Layout.CellSize.Y * (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier ? 1.02f : 1.42f);
-        NSBoardUMG::Place(Widget, Center - FVector2D(Width * 0.5f, Height * 0.72f),
+        const int32 Row = FMath::RoundToInt(Unit->GetVisualRow());
+        const int32 Column = FMath::RoundToInt(Unit->GetVisualColumn());
+        const FVector2D Center = ResolveBoardScreenPosition(Layout,
+            FVector2D(Unit->GetVisualColumn(), Unit->GetVisualRow()));
+        float Width = Layout.CellSize.X *
+            (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier ? 0.64f : 1.02f);
+        float Height = Layout.CellSize.Y *
+            (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier ? 1.02f : 1.42f);
+        if (Layout.bFullscreenArenaOverlay)
+        {
+            const FBox2D Cell = ResolveBoardCellBox(Layout, Row, Column);
+            const float ProjectedCellWidth = FMath::Max(54.0f, Cell.GetSize().X);
+            Width = ProjectedCellWidth *
+                (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier ? 0.58f : 0.84f);
+            Height = Width *
+                (Unit->GetUnitKind() == ENSBoardUnitKind::Soldier ? 1.28f : 1.46f);
+            if (UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(Widget->Slot))
+                CanvasSlot->SetZOrder(12 + FMath::Clamp(Row, 0, NSBoardGrid::Rows - 1));
+        }
+        const float VisualFootPivot = Layout.bFullscreenArenaOverlay ? 0.78f : 0.72f;
+        NSBoardUMG::Place(Widget, Center - FVector2D(Width * 0.5f, Height * VisualFootPivot),
             FVector2D(Width, Height));
         Widget->SetSelected(LocalController && LocalController->GetSelectedUnit() == Unit);
     }
@@ -2117,6 +2220,11 @@ void UNSBoardHUDWidget::RefreshHand(const FNSBoardScreenLayout& Layout,
     ANSBoardPlayerController* Controller)
 {
     NSBoardUMG::Place(HandPanel, Layout.HandBox);
+    HandPanel->SetBrush(FSlateRoundedBoxBrush(
+        Layout.bFullscreenArenaOverlay
+            ? FLinearColor(0.020f, 0.032f, 0.040f, 0.86f)
+            : FLinearColor(0.020f, 0.032f, 0.040f, 0.985f),
+        8.0f, FLinearColor(0.16f, 0.31f, 0.34f, 0.95f), 1.2f));
     UNSDeckComponent* Deck = Controller->GetDeckComponent();
     const ANSBoardPlayerState* State = Controller->GetPlayerState<ANSBoardPlayerState>();
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
@@ -2326,10 +2434,15 @@ void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
 void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
     ANSBoardPlayerController* Controller)
 {
+    const float InteractionTop = Layout.bFullscreenArenaOverlay
+        ? Layout.StatusBox.Max.Y + 4.0f * Layout.PixelScale
+        : Layout.ArenaBox.Min.Y + 5.0f * Layout.PixelScale;
+    const float InteractionWidthRatio = Layout.bFullscreenArenaOverlay ? 0.46f : 0.60f;
     NSBoardUMG::Place(InteractionText,
-        FVector2D(Layout.ArenaBox.Min.X + Layout.ArenaBox.GetSize().X * 0.20f,
-            Layout.ArenaBox.Min.Y + 5.0f * Layout.PixelScale),
-        FVector2D(Layout.ArenaBox.GetSize().X * 0.60f, 22.0f * Layout.PixelScale));
+        FVector2D(Layout.ArenaBox.Min.X + Layout.ArenaBox.GetSize().X *
+            ((1.0f - InteractionWidthRatio) * 0.5f), InteractionTop),
+        FVector2D(Layout.ArenaBox.GetSize().X * InteractionWidthRatio,
+            22.0f * Layout.PixelScale));
     InteractionText->SetText(FText::FromString(Controller->GetInteractionMessage()));
     InteractionText->SetVisibility(Controller->GetInteractionMessage().IsEmpty()
         ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
@@ -2380,9 +2493,26 @@ void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
     Controller->GetMousePosition(MouseX, MouseY);
     const FVector2D Mouse(MouseX, MouseY);
     const FVector2D VisualMouse = Mouse / CurrentViewportScale;
-    const FVector2D Local = VisualMouse - Layout.GridOrigin;
-    const int32 MouseColumn = FMath::FloorToInt(Local.X / Layout.CellSize.X);
-    const int32 MouseRow = FMath::FloorToInt(Local.Y / Layout.CellSize.Y);
+    int32 MouseColumn = INDEX_NONE;
+    int32 MouseRow = INDEX_NONE;
+    bool bMouseOnCell = false;
+    if (Layout.bFullscreenArenaOverlay)
+    {
+        const ANSBoardGameMode* PresentationMode = GetWorld()
+            ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+        const ANSBoardArenaActor* Arena = PresentationMode
+            ? PresentationMode->GetVisualArena() : nullptr;
+        bMouseOnCell = Arena && Arena->ScreenToBoardCell(Controller, Mouse,
+            MouseRow, MouseColumn);
+    }
+    else
+    {
+        const FVector2D Local = VisualMouse - Layout.GridOrigin;
+        MouseColumn = FMath::FloorToInt(Local.X / Layout.CellSize.X);
+        MouseRow = FMath::FloorToInt(Local.Y / Layout.CellSize.Y);
+        bMouseOnCell = MouseColumn >= 0 && MouseColumn < NSBoardGrid::TotalColumns &&
+            MouseRow >= 0 && MouseRow < NSBoardGrid::Rows;
+    }
     for (int32 Row = 0; Row < NSBoardGrid::Rows; ++Row)
     {
         for (int32 Column = 0; Column < NSBoardGrid::TotalColumns; ++Column)
@@ -2413,7 +2543,7 @@ void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
                         Board->FindUnitAt(Row, Column, ENSBoardUnitTeam::Player) != nullptr);
                 }
             }
-            const bool bHovered = MouseColumn == Column && MouseRow == Row;
+            const bool bHovered = bMouseOnCell && MouseColumn == Column && MouseRow == Row;
             FLinearColor Color = bValid
                 ? FLinearColor(0.12f, 0.86f, 0.46f, bHovered ? 0.42f : 0.12f)
                 : FLinearColor(0.92f, 0.16f, 0.12f, bHovered ? 0.42f : 0.09f);
@@ -2421,7 +2551,7 @@ void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
                 Column == Controller->GetUnitDragOriginalColumn())
                 Color = FLinearColor(1.0f, 0.70f, 0.15f, 0.40f);
             Highlight->SetBrushColor(Color);
-            NSBoardUMG::Place(Highlight, Layout.GetCellBox(Row, Column));
+            NSBoardUMG::Place(Highlight, ResolveBoardCellBox(Layout, Row, Column));
             Highlight->SetVisibility(ESlateVisibility::HitTestInvisible);
         }
     }
@@ -2452,7 +2582,8 @@ void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
     DragGhost->SetVisibility(ESlateVisibility::HitTestInvisible);
     if (Controller->HasValidHoveredCell())
     {
-        const FBox2D Cell = Layout.GetCellBox(Controller->GetHoveredRow(), Controller->GetHoveredColumn());
+        const FBox2D Cell = ResolveBoardCellBox(Layout,
+            Controller->GetHoveredRow(), Controller->GetHoveredColumn());
         NSVisualBrush::ApplyRegion(PlacementPreview, Region);
         PlacementPreview->SetRenderTransformPivot(Presentation.PortraitPivot);
         PlacementPreview->SetRenderScale(Presentation.PortraitScale);

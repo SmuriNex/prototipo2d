@@ -62,7 +62,7 @@ void ANSMainMenuGameMode::FinishAutomatedMenuTest()
     {
         FScreenshotRequest::RequestScreenshot(Screenshot, true, false);
         UE_LOG(LogTemp, Display,
-            TEXT("MAINMENUFLOWTEST_SUCCESS: Title=DimensionalCollision Actions=6 PlayDestination=L_Board2D Mouse=true Responsive=true"));
+            TEXT("MAINMENUFLOWTEST_SUCCESS: Title=DimensionalCollision Actions=6 PlayDestination=L_Board25D_Prototype LegacyFallback=L_Board2D Mouse=true Responsive=true"));
     }
     else
         UE_LOG(LogTemp, Error, TEXT("MAINMENUFLOWTEST_FAILED: WidgetReady=false"));

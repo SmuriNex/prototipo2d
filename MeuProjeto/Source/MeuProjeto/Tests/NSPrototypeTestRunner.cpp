@@ -2,6 +2,7 @@
 
 #include "Audio/NSPrototypeAudioSubsystem.h"
 #include "Board/NSBoardGameMode.h"
+#include "Board/NSBoardGrid.h"
 #include "Board/NSBoardHUD.h"
 #include "Board/NSBoardPlayerController.h"
 #include "Board/NSPersistentBoardState.h"
@@ -28,13 +29,17 @@
 #include "Strategy/NSWarCouncilV2Component.h"
 #include "Strategy/NSWarMarketComponent.h"
 #include "Engine/GameInstance.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/Texture2D.h"
+#include "Camera/CameraComponent.h"
 #include "TimerManager.h"
 #include "Telemetry/NSLocalTelemetrySubsystem.h"
 #include "Units/NSBoardUnit.h"
 #include "UI/NSCardWidget.h"
 #include "UI/NSEntityInspectionPanel.h"
 #include "Visual/NSBoardUnitVisualComponent.h"
+#include "Visual/NSBoardArenaActor.h"
 #include "Visual/NSBoardSpaceMapper.h"
 #include "Visual/NSVisualCatalogSubsystem.h"
 #include "Visual/NSVisualEffectSubsystem.h"
@@ -48,6 +53,9 @@
 #include "HighResScreenshot.h"
 #include "UnrealClient.h"
 #include "HAL/FileManager.h"
+#include "Misc/PackageName.h"
+#include "EngineUtils.h"
+#include "UI/NSBoardHUDWidget.h"
 #include "UObject/UnrealType.h"
 
 namespace
@@ -192,6 +200,8 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
         RequestedTest = TEXT("ArchitectureSeparationTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("Phase1VisualArchitectureTest")))
         RequestedTest = TEXT("Phase1VisualArchitectureTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("Phase2FullscreenArchitectureTest")))
+        RequestedTest = TEXT("Phase2FullscreenArchitectureTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("RoundTableDataTest")))
         RequestedTest = TEXT("RoundTableDataTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("FourFactionDataTest")) ||
@@ -271,6 +281,8 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunArchitectureSeparationTest(Details);
     else if (RequestedTest == TEXT("Phase1VisualArchitectureTest"))
         bSuccess = RunPhase1VisualArchitectureTest(Details);
+    else if (RequestedTest == TEXT("Phase2FullscreenArchitectureTest"))
+        bSuccess = RunPhase2FullscreenArchitectureTest(Details);
     else if (RequestedTest == TEXT("RoundTableDataTest"))
         bSuccess = RunRoundTableDataTest(Details);
     else if (RequestedTest == TEXT("FourFactionDataTest"))
@@ -309,6 +321,8 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         Marker = TEXT("ROUND_TABLE_DATA_TEST");
     else if (RequestedTest == TEXT("Phase1VisualArchitectureTest"))
         Marker = TEXT("PHASE1_VISUAL_ARCHITECTURE_TEST");
+    else if (RequestedTest == TEXT("Phase2FullscreenArchitectureTest"))
+        Marker = TEXT("PHASE2_FULLSCREEN_ARCHITECTURE_TEST");
     else if (RequestedTest == TEXT("DoctrineDataTest"))
         Marker = TEXT("DOCTRINE_DATA_TEST");
     else if (RequestedTest == TEXT("CouncilV2DataTest"))
@@ -2047,6 +2061,140 @@ bool UNSPrototypeTestRunner::RunPhase1VisualArchitectureTest(FString& OutDetails
         bDuplicateRejected && bEventDeliveredExactlyOnce &&
         bSoldierIdentityAndEvent && bSoldierDestroyed && bNoOrphanAfterDestroy &&
         bNoDeliveryAfterDestroy;
+}
+
+bool UNSPrototypeTestRunner::RunPhase2FullscreenArchitectureTest(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UWorld* World = PC ? PC->GetWorld() : nullptr;
+    ANSBoardGameMode* Mode = World ? World->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (!PC || !World || !Mode)
+    {
+        OutDetails = TEXT("World, controller, or NSBoardGameMode unavailable");
+        return false;
+    }
+
+    const FString WorldPackage = World->GetOutermost()->GetName();
+    const bool bCorrectMap = WorldPackage.Contains(
+        TEXT("L_Board25D_Prototype"), ESearchCase::IgnoreCase);
+    const bool bLegacyMapExists = FPackageName::DoesPackageExist(
+        TEXT("/Game/Core/L_Board2D"));
+    const bool bPrototypeMapExists = FPackageName::DoesPackageExist(
+        TEXT("/Game/Core/L_Board25D_Prototype"));
+
+    int32 ArenaCount = 0;
+    ANSBoardArenaActor* Arena = nullptr;
+    for (TActorIterator<ANSBoardArenaActor> It(World); It; ++It)
+    {
+        ++ArenaCount;
+        Arena = *It;
+    }
+    UCameraComponent* Camera = Arena ? Arena->GetBoardCamera() : nullptr;
+    const bool bArenaValid = ArenaCount == 1 && Arena && Arena->IsFullscreen25D() &&
+        Arena->HasFunctionalBlockout() && Arena->GetBoundaryRailCount() == 4 &&
+        Arena->GetDebugGridLineCount() ==
+            NSBoardGrid::TotalColumns + NSBoardGrid::Rows + 2 &&
+        !Arena->IsActorTickEnabled();
+    const FNSBoard25DCameraConfig* CameraConfig = Arena ? &Arena->GetCameraConfig() : nullptr;
+    const bool bCameraValid = Camera && CameraConfig &&
+        Camera->ProjectionMode == ECameraProjectionMode::Perspective &&
+        !Camera->bConstrainAspectRatio && PC->GetViewTarget() == Arena &&
+        Camera->GetComponentLocation().Equals(CameraConfig->CameraLocation, 0.1f) &&
+        FMath::IsNearlyEqual(Camera->FieldOfView, CameraConfig->FieldOfView, 0.1f) &&
+        !Camera->GetComponentRotation().ContainsNaN();
+
+    const FNSBoardSpaceMappingConfig& Mapping =
+        FNSBoardSpaceMapper::GetPrototype25DConfig();
+    const FVector WorldCenter = FNSBoardSpaceMapper::BoardToWorld(
+        FVector2D(3.5f, NSBoardGrid::CenterRow), Mapping);
+    const FVector2D RoundTripCenter = FNSBoardSpaceMapper::WorldToBoard(
+        WorldCenter, Mapping);
+    const bool bMapperValid = Mapping.CellSize.Equals(FVector2D(180.0f, 180.0f)) &&
+        Arena && Arena->GetBoardWorldSize().Equals(FVector2D(1440.0f, 900.0f)) &&
+        RoundTripCenter.Equals(FVector2D(3.5f, NSBoardGrid::CenterRow), 0.001f) &&
+        FMath::IsNearlyEqual(WorldCenter.X, 0.0f, 0.01f) &&
+        FMath::IsNearlyEqual(WorldCenter.Y, 0.0f, 0.01f) &&
+        FMath::IsNearlyEqual(WorldCenter.Z, 14.0f, 0.01f);
+
+    FIntPoint ViewportSize(0, 0);
+    if (GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)
+        ViewportSize = GEngine->GameViewport->Viewport->GetSizeXY();
+    const bool bViewportValid = ViewportSize.X >= 1200 && ViewportSize.Y >= 675;
+    const FIntPoint KnownCells[] = {
+        FIntPoint(0, 0), FIntPoint(NSBoardGrid::TotalColumns - 1, 0),
+        FIntPoint(0, NSBoardGrid::Rows - 1),
+        FIntPoint(NSBoardGrid::TotalColumns - 1, NSBoardGrid::Rows - 1),
+        FIntPoint(3, NSBoardGrid::CenterRow) };
+    int32 ProjectionCount = 0;
+    int32 PickingCount = 0;
+    FVector2D ProjectedCenter = FVector2D::ZeroVector;
+    for (const FIntPoint& Cell : KnownCells)
+    {
+        FVector2D Screen = FVector2D::ZeroVector;
+        const bool bProjected = Arena && Arena->ProjectBoardPositionToScreen(
+            PC, FVector2D(Cell.X, Cell.Y), Screen);
+        const bool bInsideViewport = bProjected && FMath::IsFinite(Screen.X) &&
+            FMath::IsFinite(Screen.Y) && Screen.X >= 0.0f && Screen.X < ViewportSize.X &&
+            Screen.Y >= 0.0f && Screen.Y < ViewportSize.Y;
+        if (bInsideViewport) ++ProjectionCount;
+        int32 PickedRow = INDEX_NONE;
+        int32 PickedColumn = INDEX_NONE;
+        if (bInsideViewport && Arena->ScreenToBoardCell(PC, Screen,
+            PickedRow, PickedColumn) && PickedRow == Cell.Y && PickedColumn == Cell.X)
+        {
+            ++PickingCount;
+        }
+        if (Cell.X == 3 && Cell.Y == NSBoardGrid::CenterRow)
+            ProjectedCenter = Screen;
+    }
+    FVector2D OutsideScreen;
+    int32 OutsideRow = INDEX_NONE;
+    int32 OutsideColumn = INDEX_NONE;
+    const bool bOutsideRejected = Arena &&
+        Arena->ProjectBoardPositionToScreen(PC,
+            FVector2D(NSBoardGrid::TotalColumns, NSBoardGrid::CenterRow), OutsideScreen) &&
+        !Arena->ScreenToBoardCell(PC, OutsideScreen, OutsideRow, OutsideColumn);
+    const bool bCentered = bViewportValid &&
+        FMath::Abs(ProjectedCenter.X - ViewportSize.X * 0.5f) <= ViewportSize.X * 0.12f &&
+        FMath::Abs(ProjectedCenter.Y - ViewportSize.Y * 0.5f) <= ViewportSize.Y * 0.12f;
+
+    ANSBoardHUD* HUD = Cast<ANSBoardHUD>(PC->GetHUD());
+    UNSBoardHUDWidget* HUDWidget = HUD ? HUD->GetVerticalSliceWidgetForTest() : nullptr;
+    const bool bOverlayValid = HUDWidget && HUDWidget->IsFullscreenArenaOverlayActive() &&
+        HUDWidget->IsWorldBackdropHiddenForTest() &&
+        HUDWidget->HasPhase2OverlayWidgetsForTest();
+
+    UNSVisualRepresentationSubsystem* Representation =
+        World->GetSubsystem<UNSVisualRepresentationSubsystem>();
+    const bool bLegacyBackendPreserved = Representation &&
+        Representation->GetEffectiveRepresentationMode() ==
+            ENSVisualRepresentationMode::Legacy2D &&
+        !UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::PrototypePrimitive3D) &&
+        !UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::FinalCharacter3D);
+    const bool bDebugGridContract = Arena &&
+        Arena->IsDebugGridVisible() ==
+            FParse::Param(FCommandLine::Get(), TEXT("BoardDebugGrid"));
+
+    OutDetails = FString::Printf(
+        TEXT("Map=%s LegacyMap=%s PrototypeMap=%s Arena=%d Blockout=%s Camera=%s Overlay=%s Mapper=%s Projection=%d/5 Picking=%d/5 OutsideRejected=%s Centered=%s Legacy2D=%s Primitive3D=false DebugGrid=%s Viewport=%dx%d"),
+        bCorrectMap ? TEXT("true") : TEXT("false"),
+        bLegacyMapExists ? TEXT("true") : TEXT("false"),
+        bPrototypeMapExists ? TEXT("true") : TEXT("false"), ArenaCount,
+        bArenaValid ? TEXT("true") : TEXT("false"),
+        bCameraValid ? TEXT("Perspective") : TEXT("invalid"),
+        bOverlayValid ? TEXT("true") : TEXT("false"),
+        bMapperValid ? TEXT("true") : TEXT("false"), ProjectionCount, PickingCount,
+        bOutsideRejected ? TEXT("true") : TEXT("false"),
+        bCentered ? TEXT("true") : TEXT("false"),
+        bLegacyBackendPreserved ? TEXT("true") : TEXT("false"),
+        bDebugGridContract ? TEXT("true") : TEXT("false"),
+        ViewportSize.X, ViewportSize.Y);
+    return bCorrectMap && bLegacyMapExists && bPrototypeMapExists && bArenaValid &&
+        bCameraValid && bMapperValid && bViewportValid && ProjectionCount == 5 &&
+        PickingCount == 5 && bOutsideRejected && bCentered && bOverlayValid &&
+        bLegacyBackendPreserved && bDebugGridContract;
 }
 
 bool UNSPrototypeTestRunner::RunRoundTableDataTest(FString& OutDetails) const

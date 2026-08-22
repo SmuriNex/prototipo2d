@@ -114,10 +114,10 @@ void UNSMainMenuWidget::ShowInformation(const FText& Heading, const FText& Body)
 }
 
 void UNSMainMenuWidget::HandlePlay()
-{ UGameplayStatics::OpenLevel(this, TEXT("/Game/Core/L_Board2D")); }
+{ UGameplayStatics::OpenLevel(this, TEXT("/Game/Core/L_Board25D_Prototype")); }
 
 void UNSMainMenuWidget::HandleTutorial()
-{ UGameplayStatics::OpenLevel(this, TEXT("/Game/Core/L_Board2D"), true, TEXT("Tutorial=1")); }
+{ UGameplayStatics::OpenLevel(this, TEXT("/Game/Core/L_Board25D_Prototype"), true, TEXT("Tutorial=1")); }
 
 bool UNSMainMenuWidget::TriggerPlayForAutomation()
 {

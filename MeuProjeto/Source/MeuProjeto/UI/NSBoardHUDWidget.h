@@ -38,6 +38,9 @@ public:
     bool IsVisualTreeReady() const { return RootCanvas != nullptr && ArenaImage != nullptr; }
     bool IsMatchHudFactionPanelRemoved() const;
     bool IsRichInspectionVisible() const;
+    bool IsFullscreenArenaOverlayActive() const { return bFullscreenArenaOverlayActive; }
+    bool IsWorldBackdropHiddenForTest() const;
+    bool HasPhase2OverlayWidgetsForTest() const;
     // Compatibilidade com testes/UI antigos: especializacoes NV3 nao possuem
     // mais painel ou estado interativo.
     bool IsSpecializationChoiceVisible() const { return false; }
@@ -67,6 +70,10 @@ private:
     void RefreshVisualEffects(const FNSBoardScreenLayout& Layout);
     void RefreshSpriteArtifactDebug(const FNSBoardScreenLayout& Layout,
         ANSBoardPlayerController* Controller);
+    FVector2D ResolveBoardScreenPosition(const FNSBoardScreenLayout& Layout,
+        const FVector2D& BoardPosition) const;
+    FBox2D ResolveBoardCellBox(const FNSBoardScreenLayout& Layout,
+        int32 Row, int32 Column) const;
     void RefreshStrategicOverlay(const FNSBoardScreenLayout& Layout,
         ANSBoardPlayerController* Controller, const ANSMatchGameState* MatchState);
     void RefreshExtractedStrategyWidgets(const FNSBoardScreenLayout& Layout,
@@ -167,6 +174,7 @@ private:
     FName LoggedDoctrineCategoryId = NAME_None;
     int32 LoggedCouncilIndex = INDEX_NONE;
     bool bCombatSummaryExpanded = false;
+    bool bFullscreenArenaOverlayActive = false;
     // Escolha local temporaria: a diretiva so e enviada ao GameMode depois
     // que um alvo valido for clicado. A fonte de verdade continua sendo o
     // UNSWarCouncilComponent no GameMode.

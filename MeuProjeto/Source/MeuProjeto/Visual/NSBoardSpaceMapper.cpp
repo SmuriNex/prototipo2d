@@ -28,6 +28,25 @@ const FNSBoardSpaceMappingConfig& FNSBoardSpaceMapper::GetLegacy2DConfig()
     return Legacy2DConfig;
 }
 
+const FNSBoardSpaceMappingConfig& FNSBoardSpaceMapper::GetPrototype25DConfig()
+{
+    static const FNSBoardSpaceMappingConfig Prototype25DConfig = []
+    {
+        FNSBoardSpaceMappingConfig Config;
+        // Cell centres span X=-630..630 and Y=-360..360. The resulting board
+        // footprint, including half-cell margins, is 1440 x 900 Unreal units.
+        Config.Origin = FVector(-630.0f, 360.0f, 0.0f);
+        Config.CellSize = FVector2D(180.0f, 180.0f);
+        Config.BoardRotation = FRotator(0.0f, 0.0f, 90.0f);
+        Config.GroundZ = 14.0f;
+        Config.DefaultDepth = 0.0f;
+        Config.RowOrientation = ENSBoardRowOrientation::TopToBottom;
+        Config.MirrorColumnSum = 7.0f;
+        return Config;
+    }();
+    return Prototype25DConfig;
+}
+
 FVector2D FNSBoardSpaceMapper::ApplyColumnOrientation(
     const FVector2D& BoardPosition,
     const ENSBoardColumnOrientation Orientation,

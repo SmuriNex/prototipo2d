@@ -79,6 +79,8 @@ public:
     UNSWarCouncilV2Component* GetWarCouncilV2() const { return WarCouncilV2; }
     UNSDoctrineComponent* GetDoctrineComponent() const { return Doctrine; }
     UNSMatchRandomComponent* GetMatchRandom() const { return MatchRandom; }
+    ANSBoardArenaActor* GetVisualArena() const { return VisualArena; }
+    bool IsUsingFullscreen25DPresentation() const;
 
     bool StartMatchWithSelectedDeck(ENSDeckTheme DeckTheme);
     bool TryUpgradeBase(ANSBoardPlayerState* PlayerState);

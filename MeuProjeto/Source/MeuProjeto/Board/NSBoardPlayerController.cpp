@@ -931,6 +931,36 @@ void ANSBoardPlayerController::RunAutomatedCardDragTest()
         UE_LOG(LogTemp, Error, TEXT("CARD_DRAG_TEST_FAILED: %s"), *Reason);
         FPlatformMisc::RequestExitWithStatus(false, 9);
     };
+
+    // The real match now opens Doctrine before Preparation. Exercise that
+    // transition instead of attempting board input through the modal overlay.
+    ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (MatchState && MatchState->GetMatchPhase() == ENSMatchPhase::Doctrine)
+    {
+        ANSBoardGameMode* Mode = GetWorld()->GetAuthGameMode<ANSBoardGameMode>();
+        UNSDoctrineComponent* Doctrine = Mode ? Mode->GetDoctrineComponent() : nullptr;
+        const TArray<FNSDoctrineDefinition>* Options = Doctrine
+            ? &Doctrine->GetPendingOptions(0) : nullptr;
+        FString ChoiceMessage;
+        if (!Mode || !Options || Options->IsEmpty() ||
+            !Mode->ChooseLocalDoctrine((*Options)[0].DoctrineId, ChoiceMessage))
+        {
+            Fail(TEXT("Could not resolve Doctrine before Preparation"));
+            return;
+        }
+
+        FTimerHandle RetryTimer;
+        GetWorldTimerManager().SetTimer(RetryTimer, this,
+            &ANSBoardPlayerController::RunAutomatedCardDragTest, 0.08f, false);
+        return;
+    }
+    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+    {
+        Fail(TEXT("Expected Preparation before card drag"));
+        return;
+    }
+
     ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
     if (!BoardHUD)
     {
@@ -978,6 +1008,33 @@ void ANSBoardPlayerController::RunAutomatedDragPreviewTest()
         UE_LOG(LogTemp, Error, TEXT("DRAG_PREVIEW_TEST_FAILED: %s"), *Reason);
         FPlatformMisc::RequestExitWithStatus(false, 10);
     };
+    ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (MatchState && MatchState->GetMatchPhase() == ENSMatchPhase::Doctrine)
+    {
+        ANSBoardGameMode* Mode = GetWorld()->GetAuthGameMode<ANSBoardGameMode>();
+        UNSDoctrineComponent* Doctrine = Mode ? Mode->GetDoctrineComponent() : nullptr;
+        const TArray<FNSDoctrineDefinition>* Options = Doctrine
+            ? &Doctrine->GetPendingOptions(0) : nullptr;
+        FString ChoiceMessage;
+        if (!Mode || !Options || Options->IsEmpty() ||
+            !Mode->ChooseLocalDoctrine((*Options)[0].DoctrineId, ChoiceMessage))
+        {
+            Fail(TEXT("Could not resolve Doctrine before Preparation"));
+            return;
+        }
+
+        FTimerHandle RetryTimer;
+        GetWorldTimerManager().SetTimer(RetryTimer, this,
+            &ANSBoardPlayerController::RunAutomatedDragPreviewTest, 0.08f, false);
+        return;
+    }
+    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+    {
+        Fail(TEXT("Expected Preparation before drag preview"));
+        return;
+    }
+
     ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
     if (!BoardHUD)
     {
@@ -1336,6 +1393,30 @@ void ANSBoardPlayerController::RunAutomatedUnitRepositionTest()
         Fail(TEXT("Required gameplay services unavailable"));
         return;
     }
+    if (MatchState->GetMatchPhase() == ENSMatchPhase::Doctrine)
+    {
+        UNSDoctrineComponent* Doctrine = Mode->GetDoctrineComponent();
+        const TArray<FNSDoctrineDefinition>* Options = Doctrine
+            ? &Doctrine->GetPendingOptions(0) : nullptr;
+        FString ChoiceMessage;
+        if (!Options || Options->IsEmpty() ||
+            !Mode->ChooseLocalDoctrine((*Options)[0].DoctrineId, ChoiceMessage))
+        {
+            Fail(TEXT("Could not resolve Doctrine before Preparation"));
+            return;
+        }
+
+        FTimerHandle RetryTimer;
+        GetWorldTimerManager().SetTimer(RetryTimer, this,
+            &ANSBoardPlayerController::RunAutomatedUnitRepositionTest, 0.08f, false);
+        return;
+    }
+    if (MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+    {
+        Fail(TEXT("Expected Preparation before unit reposition"));
+        return;
+    }
+
     int32 WarriorIndex = INDEX_NONE;
     for (int32 Index = 0; Index < DeckComponent->GetHand().Num(); ++Index)
     {
@@ -1921,7 +2002,8 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
     // real; atravesse essa etapa pelo fluxo publico e retome no frame seguinte
     // para que o HUD atualize suas hitboxes antes das entradas simuladas.
     const bool bRequiresPreparation = Test == TEXT("SellCardTest") ||
-        Test == TEXT("BoardScoutingTest");
+        Test == TEXT("BoardScoutingTest") ||
+        Test == TEXT("BaseInteractionVisualTest");
     if (bRequiresPreparation)
     {
         ANSMatchGameState* MatchState = GetWorld()

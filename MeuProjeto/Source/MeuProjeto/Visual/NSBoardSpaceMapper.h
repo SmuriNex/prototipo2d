@@ -66,6 +66,12 @@ class MEUPROJETO_API FNSBoardSpaceMapper final
 {
 public:
     static const FNSBoardSpaceMappingConfig& GetLegacy2DConfig();
+    /**
+     * Horizontal world-space board used by the 2.5D prototype. Logical cells
+     * are still FVector2D; the 90 degree roll only turns the mapper's legacy
+     * X/Z presentation plane into an X/Y ground plane.
+     */
+    static const FNSBoardSpaceMappingConfig& GetPrototype25DConfig();
 
     static FVector2D ApplyColumnOrientation(
         const FVector2D& BoardPosition,

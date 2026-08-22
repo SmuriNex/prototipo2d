@@ -19,6 +19,7 @@
 #include "UI/NSBoardHUDWidget.h"
 #include "UI/NSBoardScreenLayout.h"
 #include "Visual/NSVisualCatalogSubsystem.h"
+#include "Visual/NSBoardArenaActor.h"
 #include "Kismet/GameplayStatics.h"
 
 namespace BoardPalette
@@ -70,7 +71,11 @@ void ANSBoardHUD::DrawHUD()
     bLegacyHudRequested = FParse::Param(FCommandLine::Get(), TEXT("LegacyHUD"));
     if (!bLegacyHudRequested && EnsureVerticalSliceWidget())
     {
-        VerticalSliceWidget->Refresh(FNSBoardScreenLayout::Calculate(ViewWidth, ViewHeight),
+        const ANSBoardGameMode* Mode = GetWorld()
+            ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+        const bool bFullscreen25D = Mode && Mode->IsUsingFullscreen25DPresentation();
+        VerticalSliceWidget->Refresh(FNSBoardScreenLayout::Calculate(
+                ViewWidth, ViewHeight, bFullscreen25D),
             Cast<ANSBoardPlayerController>(GetOwningPlayerController()),
             GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr);
         return;
@@ -426,7 +431,10 @@ void ANSBoardHUD::GetSelectableDeckThemes(TArray<ENSDeckTheme>& OutThemes) const
 void ANSBoardHUD::UpdateInteractionLayout(const float ViewWidth, const float ViewHeight,
     const bool bDeckSelection)
 {
-    const FNSBoardScreenLayout Layout = FNSBoardScreenLayout::Calculate(ViewWidth, ViewHeight);
+    const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const FNSBoardScreenLayout Layout = FNSBoardScreenLayout::Calculate(
+        ViewWidth, ViewHeight, Mode && Mode->IsUsingFullscreen25DPresentation());
     if (bDeckSelection)
     {
         bLayoutReady = false;
@@ -446,6 +454,15 @@ void ANSBoardHUD::UpdateInteractionLayout(const float ViewWidth, const float Vie
     CachedGridOrigin = Layout.GridOrigin;
     CachedGridCellSize = Layout.CellSize;
     BaseHitBox = Layout.BaseBox;
+    if (Mode && Mode->IsUsingFullscreen25DPresentation())
+    {
+        FBox2D ProjectedBase(ForceInit);
+        if (const ANSBoardArenaActor* Arena = Mode->GetVisualArena();
+            Arena && Arena->ProjectPlayerBaseBounds(GetOwningPlayerController(), ProjectedBase))
+        {
+            BaseHitBox = ProjectedBase;
+        }
+    }
     InspectionHitBox = Layout.InspectionBox;
     HandCardHitBoxes = Layout.HandCards;
     StandingHitBoxes.Reset(8);
@@ -773,6 +790,14 @@ bool ANSBoardHUD::HitTestPlayerCell(const FVector2D& ScreenPosition, int32& OutR
 bool ANSBoardHUD::HitTestBoardCell(const FVector2D& ScreenPosition, int32& OutRow,
     int32& OutColumn) const
 {
+    const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (Mode && Mode->IsUsingFullscreen25DPresentation())
+    {
+        const ANSBoardArenaActor* Arena = Mode->GetVisualArena();
+        return Arena && Arena->ScreenToBoardCell(GetOwningPlayerController(),
+            ScreenPosition, OutRow, OutColumn);
+    }
     if (!bLayoutReady || CachedGridCellSize.X <= 0.0f || CachedGridCellSize.Y <= 0.0f)
     {
         return false;
@@ -807,6 +832,14 @@ bool ANSBoardHUD::GetBoardCellCenter(const int32 Row, const int32 Column,
         Row < 0 || Row >= NSBoardGrid::Rows)
     {
         return false;
+    }
+    const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (Mode && Mode->IsUsingFullscreen25DPresentation())
+    {
+        const ANSBoardArenaActor* Arena = Mode->GetVisualArena();
+        return Arena && Arena->ProjectBoardPositionToScreen(GetOwningPlayerController(),
+            FVector2D(Column, Row), OutCenter);
     }
     OutCenter = CachedGridOrigin + FVector2D(
         (static_cast<float>(Column) + 0.5f) * CachedGridCellSize.X,

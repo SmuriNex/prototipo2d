@@ -8,6 +8,7 @@ struct FNSBoardScreenLayout
     float ViewWidth = 1280.0f;
     float ViewHeight = 720.0f;
     float PixelScale = 1.0f;
+    bool bFullscreenArenaOverlay = false;
     FBox2D ArenaBox;
     FBox2D StatusBox;
     FBox2D StandingsBox;
@@ -21,8 +22,116 @@ struct FNSBoardScreenLayout
     FVector2D CellSize = FVector2D::ZeroVector;
     TArray<FBox2D> HandCards;
 
-    static FNSBoardScreenLayout Calculate(const float Width, const float Height)
+    static FNSBoardScreenLayout CalculateFullscreenOverlay(const float Width, const float Height)
     {
+        FNSBoardScreenLayout Result;
+        Result.ViewWidth = FMath::Max(1.0f, Width);
+        Result.ViewHeight = FMath::Max(1.0f, Height);
+        Result.PixelScale = FMath::Clamp(Result.ViewHeight / 720.0f, 1.0f, 1.5f);
+        Result.bFullscreenArenaOverlay = true;
+
+        // The arena is the viewport. Every remaining rectangle describes only
+        // a local HUD island layered above it; none reduces the world view.
+        Result.ArenaBox = FBox2D(FVector2D::ZeroVector,
+            FVector2D(Result.ViewWidth, Result.ViewHeight));
+        const float Safe = FMath::Clamp(Result.ViewWidth * 0.012f,
+            12.0f * Result.PixelScale, 24.0f * Result.PixelScale);
+        const float Gap = 10.0f * Result.PixelScale;
+        const float StatusHeight = 52.0f * Result.PixelScale;
+        const float StatusWidth = FMath::Clamp(Result.ViewWidth * 0.57f,
+            650.0f * Result.PixelScale, Result.ViewWidth - Safe * 2.0f);
+        Result.StatusBox = FBox2D(
+            FVector2D((Result.ViewWidth - StatusWidth) * 0.5f, Safe),
+            FVector2D((Result.ViewWidth + StatusWidth) * 0.5f, Safe + StatusHeight));
+
+        const float SideWidth = FMath::Clamp(Result.ViewWidth * 0.135f,
+            178.0f * Result.PixelScale, 245.0f * Result.PixelScale);
+        const float SynergyHeight = FMath::Clamp(Result.ViewHeight * 0.22f,
+            150.0f * Result.PixelScale, 210.0f * Result.PixelScale);
+        Result.SynergyBox = FBox2D(
+            FVector2D(Result.ViewWidth - Safe - SideWidth,
+                Result.ViewHeight - Safe - SynergyHeight),
+            FVector2D(Result.ViewWidth - Safe, Result.ViewHeight - Safe));
+        Result.InfoRailBox = Result.SynergyBox;
+
+        const float StandingsTop = Safe + StatusHeight + Gap;
+        const float StandingsBottom = Result.SynergyBox.Min.Y - Gap;
+        Result.StandingsBox = FBox2D(
+            FVector2D(Result.ViewWidth - Safe - SideWidth, StandingsTop),
+            FVector2D(Result.ViewWidth - Safe,
+                FMath::Max(StandingsTop + 240.0f * Result.PixelScale, StandingsBottom)));
+
+        const float HandHeight = FMath::Clamp(Result.ViewHeight * 0.235f,
+            172.0f * Result.PixelScale, 225.0f * Result.PixelScale);
+        const float HandWidth = FMath::Min(
+            FMath::Clamp(Result.ViewWidth * 0.56f,
+                720.0f * Result.PixelScale, 1000.0f * Result.PixelScale),
+            Result.SynergyBox.Min.X - Safe * 2.0f - Gap);
+        const float HandLeft = FMath::Max(Safe,
+            (Result.ViewWidth - HandWidth) * 0.5f);
+        Result.HandBox = FBox2D(
+            FVector2D(HandLeft, Result.ViewHeight - Safe - HandHeight),
+            FVector2D(HandLeft + HandWidth, Result.ViewHeight - Safe));
+        const float HandHeaderHeight = 40.0f * Result.PixelScale;
+        float CardHeight = FMath::Clamp(HandHeight - HandHeaderHeight -
+            10.0f * Result.PixelScale, 104.0f * Result.PixelScale,
+            HandHeight * 0.76f);
+        float CardWidth = CardHeight * 0.72f;
+        const float CardGap = 9.0f * Result.PixelScale;
+        const float AvailableCardsWidth = Result.HandBox.GetSize().X - 28.0f * Result.PixelScale;
+        const float DesiredCardsWidth = CardWidth * 5.0f + CardGap * 4.0f;
+        if (DesiredCardsWidth > AvailableCardsWidth)
+        {
+            CardWidth = FMath::Max(48.0f,
+                (AvailableCardsWidth - CardGap * 4.0f) / 5.0f);
+            CardHeight = CardWidth / 0.72f;
+        }
+        const float CardsWidth = CardWidth * 5.0f + CardGap * 4.0f;
+        const float CardsStartX = Result.HandBox.Min.X +
+            FMath::Max(12.0f * Result.PixelScale,
+                (Result.HandBox.GetSize().X - CardsWidth) * 0.5f);
+        const float CardsY = Result.HandBox.Min.Y + HandHeaderHeight + 2.0f * Result.PixelScale;
+        for (int32 Index = 0; Index < 5; ++Index)
+        {
+            const float X = CardsStartX + Index * (CardWidth + CardGap);
+            Result.HandCards.Add(FBox2D(FVector2D(X, CardsY),
+                FVector2D(X + CardWidth, CardsY + CardHeight)));
+        }
+        Result.DeckPileBox = FBox2D(ForceInit);
+
+        // Context-only base target: it occupies a small left safe island and
+        // does not reserve space from the combat centre.
+        const FVector2D BaseSize(132.0f * Result.PixelScale, 118.0f * Result.PixelScale);
+        const FVector2D BaseMin(Safe,
+            FMath::Max(StandingsTop, Result.HandBox.Min.Y - BaseSize.Y - Gap));
+        Result.BaseBox = FBox2D(BaseMin, BaseMin + BaseSize);
+
+        const float InspectWidth = FMath::Clamp(Result.ViewWidth * 0.245f,
+            310.0f * Result.PixelScale, 430.0f * Result.PixelScale);
+        const float InspectHeight = FMath::Clamp(Result.ViewHeight * 0.54f,
+            310.0f * Result.PixelScale, 520.0f * Result.PixelScale);
+        const FVector2D InspectMin(
+            Result.ViewWidth - Safe - InspectWidth,
+            FMath::Max(StandingsTop, (Result.ViewHeight - InspectHeight) * 0.5f));
+        Result.InspectionBox = FBox2D(InspectMin,
+            InspectMin + FVector2D(InspectWidth, InspectHeight));
+
+        // Fallback screen geometry for legacy helpers. In the 2.5D map the
+        // production path replaces this with camera projection/ray picking.
+        const float GridWidth = Result.ViewWidth * 0.66f;
+        const float GridHeight = Result.ViewHeight * 0.53f;
+        Result.GridOrigin = FVector2D((Result.ViewWidth - GridWidth) * 0.5f,
+            Result.ViewHeight * 0.16f);
+        Result.CellSize = FVector2D(GridWidth / NSBoardGrid::TotalColumns,
+            GridHeight / NSBoardGrid::Rows);
+        return Result;
+    }
+
+    static FNSBoardScreenLayout Calculate(const float Width, const float Height,
+        const bool bFullscreenArenaOverlay = false)
+    {
+        if (bFullscreenArenaOverlay)
+            return CalculateFullscreenOverlay(Width, Height);
         FNSBoardScreenLayout Result;
         Result.ViewWidth = FMath::Max(1.0f, Width);
         Result.ViewHeight = FMath::Max(1.0f, Height);
