@@ -1,4 +1,4 @@
-Log started at 08/22/2026 12:12:56 (2026-08-22T15:12:56Z)
+Log started at 08/22/2026 13:04:16 (2026-08-22T16:04:16Z)
 No project arugment provided while trying to parse Project File. Attempting fallback parsing to attempt to find a Project File.
 Resolved project argument D:\NexStudio\projetos\prototipo2d\MeuProjeto\MeuProjeto.uproject to D:\NexStudio\projetos\prototipo2d\MeuProjeto\MeuProjeto.uproject
 No config file at C:\ProgramData\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml
@@ -25,29 +25,58 @@ Found Universal CRT version 10.0.26100.0 at C:\Program Files (x86)\Windows Kits\
 Win64 Installed SDK(s): MinVersion_Sdk=10.0.19041.0, MaxVersion_Sdk=10.9.99999.0, CurrentVersion_Sdk=10.0.22621.0, Version_AutoSdk=10.0.22621.0, CurrentVersion_AutoSdk=
         Registering build platform: Win64 - buildable: True
     Registering build platform: UnrealBuildTool.VisionOSPlatformFactory
-Command line: "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" MeuProjetoEditor Win64 Development D:\NexStudio\projetos\prototipo2d\MeuProjeto\MeuProjeto.uproject -WaitMutex -NoUBA -MaxParallelActions=1
+Command line: "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" MeuProjetoEditor Win64 Development D:\NexStudio\projetos\prototipo2d\MeuProjeto\MeuProjeto.uproject -WaitMutex -NoUBA -MaxParallelActions=1 -NoAdaptiveUnity
 Log file: C:\Users\ruben\AppData\Local\UnrealBuildTool\Log.txt
 Deleting old log file: C:\Users\ruben\AppData\Local\UnrealBuildTool\Log-backup-2026.05.15-01.18.23.txt
 
 Using 'git status' to determine working set for adaptive non-unity build (D:\NexStudio\projetos\prototipo2d).
+Old command line arguments:
+
+New command line arguments:
+-NoAdaptiveUnity
+Creating makefile for MeuProjetoEditor (command line arguments changed)
+Skipping C:\Program Files\Epic Games\UE_5.7\Engine\Intermediate\Build\BuildRules\UE5Rules.dll: File is installed
+Skipping C:\Program Files\Epic Games\UE_5.7\Engine\Intermediate\Build\BuildRules\UE5ProgramRules.dll: File is installed
+Found VisualStudio2022 installation: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools (Product=Microsoft.VisualStudio.Product.BuildTools, Version=17.14.37301.10)
+Found VisualStudioUnsupported installation: C:\Program Files (x86)\Microsoft Visual Studio\2019\Community (Product=Microsoft.VisualStudio.Product.Community, Version=16.11.36227.6)
+Found VisualStudioUnsupported installation: C:\Program Files (x86)\Microsoft Visual Studio\2017\Community (Product=Microsoft.VisualStudio.Product.Community, Version=15.9.36227.7)
+Found Visual Studio toolchain: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207 (Family=14.44.35207, FamilyRank=0, Version=14.44.35227, HostArchitecture=x64, ReleaseChannel=Latest, Architecture=x64, Error=False, Redist=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Redist\MSVC\14.44.35112)
+Building UnrealEditor - MeuProjetoEditor - Win64 - Development
+Compiler: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe
+Linker: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\link.exe
+Library Manager: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\link.exe
+Resource Compiler: C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64\rc.exe
+Using EngineIncludeOrderVersion.Unreal5_7 for target MeuProjetoEditor.Target.cs
+UHT compiled-in object format Default
 Generated code is up to date.
+Found 5 shared PCH headers (listed in order of preference):
+	UnrealEd
+	Engine
+	Slate
+	CoreUObject
+	Core
+VerseVMBytecodeGenerator.Generate, generating CPP headers in: 'C:\Program Files\Epic Games\UE_5.7\Engine\Intermediate\Build\Win64\UnrealEditor\Inc\CoreUObject\VerseVMBytecode'
+	Writing out generated header file. Changed:False Path:'C:\Program Files\Epic Games\UE_5.7\Engine\Intermediate\Build\Win64\UnrealEditor\Inc\CoreUObject\VerseVMBytecode\VVMBytecodeOps.gen.h'
+	Writing out generated header file. Changed:False Path:'C:\Program Files\Epic Games\UE_5.7\Engine\Intermediate\Build\Win64\UnrealEditor\Inc\CoreUObject\VerseVMBytecode\VVMBytecodesAndCaptures.gen.h'
+	Writing out generated header file. Changed:False Path:'C:\Program Files\Epic Games\UE_5.7\Engine\Intermediate\Build\Win64\UnrealEditor\Inc\CoreUObject\VerseVMBytecode\VVMMakeCapturesFuncs.gen.h'
+	Writing out generated header file. Changed:False Path:'C:\Program Files\Epic Games\UE_5.7\Engine\Intermediate\Build\Win64\UnrealEditor\Inc\CoreUObject\VerseVMBytecode\VVMCaptureSwitch.gen.h'
 Checking for live coding mutex: Global\LiveCoding_C++Program Files+Epic Games+UE_5.7+Engine+Binaries+Win64+UnrealEditor.exe
 Deleting outdated item: D:\NexStudio\projetos\prototipo2d\MeuProjeto\Binaries\Win64\UnrealEditor-MeuProjeto.pdb
 Deleting outdated item: D:\NexStudio\projetos\prototipo2d\MeuProjeto\Intermediate\Build\Win64\x64\UnrealEditor\Development\MeuProjeto\UnrealEditor-MeuProjeto.lib
 Building MeuProjetoEditor...
 Using Visual Studio 2022 14.44.35227 toolchain (C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207) and Windows 10.0.22621.0 SDK (C:\Program Files (x86)\Windows Kits\10).
-[Adaptive Build] Excluded from MeuProjeto unity file: NSBoardGameMode.cpp, NSBoardPlayerController.cpp, NSBoardInteractionComponent.cpp, NSPrototypeTestRunner.cpp, NSBoardHUDWidget.cpp, NSBoardUnit.cpp, NSBoardUnitVisualComponent.cpp, NSPrototypePrimitiveProfiles.cpp, NSPrototypePrimitiveUnitComponent.cpp, NSPrototypePrimitiveWorldWidget.cpp, NSVisualRepresentationSubsystem.cpp
+[Adaptive Build] Excluded from MeuProjeto unity file: NSBoardGameMode.cpp, NSPrototypePrimitiveUnitComponent.cpp
 Executing up to 1 actions based on MaxProcessorCount override
 Using Parallel executor to run 4 action(s)
 ------ Building 4 action(s) started ------
-[1/4] Compile [x64] NSBoardPlayerController.cpp
+[1/4] Compile [x64] NSBoardGameMode.cpp
 [2/4] Link [x64] UnrealEditor-MeuProjeto.dll
 [3/4] Link [x64] UnrealEditor-MeuProjeto.lib
    Criando biblioteca D:/NexStudio/projetos/prototipo2d/MeuProjeto/Intermediate/Build/Win64/x64/UnrealEditor/Development/MeuProjeto/UnrealEditor-MeuProjeto.lib e objeto D:/NexStudio/projetos/prototipo2d/MeuProjeto/Intermediate/Build/Win64/x64/UnrealEditor/Development/MeuProjeto/UnrealEditor-MeuProjeto.exp
 [4/4] WriteMetadata MeuProjetoEditor.target
 
-Total time in Parallel executor: 10.51 seconds
-WriteFileIfChanged() wrote 0 changed files of 1 requested writes.
+Total time in Parallel executor: 16.34 seconds
+WriteFileIfChanged() wrote 0 changed files of 66 requested writes.
 
 Result: Succeeded
-Total execution time: 11.49 seconds
+Total execution time: 21.02 seconds

@@ -805,11 +805,33 @@ FVector2D UNSPrototypePrimitiveUnitComponent::ResolveSoldierFormationOffset(
         return Five[Index];
     }
 
-    const int32 Columns = 3;
-    const int32 Rows = FMath::DivideAndRoundUp(Count, Columns);
-    const int32 Row = Index / Columns;
-    const int32 Column = Index % Columns;
-    const int32 ItemsInRow = FMath::Min(Columns, Count - Row * Columns);
+    int32 Rows = FMath::Min(FMath::DivideAndRoundUp(Count, 3), 3);
+    int32 ItemsPerRow[3] = { 3, 3, 3 };
+    if (Count == 6)
+    {
+        Rows = 2;
+    }
+    else if (Count == 7)
+    {
+        ItemsPerRow[0] = 2;
+        ItemsPerRow[1] = 3;
+        ItemsPerRow[2] = 2;
+    }
+    else if (Count == 8)
+    {
+        ItemsPerRow[0] = 3;
+        ItemsPerRow[1] = 2;
+        ItemsPerRow[2] = 3;
+    }
+
+    int32 Row = 0;
+    int32 Column = Index;
+    while (Row < Rows - 1 && Column >= ItemsPerRow[Row])
+    {
+        Column -= ItemsPerRow[Row];
+        ++Row;
+    }
+    const int32 ItemsInRow = ItemsPerRow[FMath::Min(Row, 2)];
     const float X = (static_cast<float>(Column) -
         static_cast<float>(ItemsInRow - 1) * 0.5f) * 0.30f;
     const float Y = (static_cast<float>(Row) -

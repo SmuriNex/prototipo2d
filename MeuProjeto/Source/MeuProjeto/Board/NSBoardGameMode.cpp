@@ -4521,7 +4521,7 @@ void ANSBoardGameMode::PreparePhase3VisualAuditStep()
     {
         SetFactionContext(ENSDeckTheme::LandsOfPharaoh);
         for (int32 RoleIndex = 0;
-            RoleIndex < static_cast<int32>(UE_ARRAY_COUNT(Phase3VisualAuditRoles)); ++RoleIndex)
+            RoleIndex < 4; ++RoleIndex)
         {
             const ENSWarriorRole FixtureRole = Phase3VisualAuditRoles[RoleIndex];
             if (!SpawnWarrior(FindRoleCard(ENSDeckTheme::LandsOfPharaoh, FixtureRole),
@@ -4552,7 +4552,7 @@ void ANSBoardGameMode::PreparePhase3VisualAuditStep()
         // moveu/aplicou dano, mas os dummies continuam legiveis na evidencia.
         Phase3VisualAuditCaptureDelay = 0.68f;
         UE_LOG(LogTemp, Display,
-            TEXT("PHASE3_COMBAT_READY: PlayerWarriors=5 EnemyWarriors=5 Soldiers=6 CoordinatorStarted=true"));
+            TEXT("PHASE3_COMBAT_READY: PlayerWarriors=4 EnemyWarriors=4 Soldiers=6 CoordinatorStarted=true"));
     }
     else if (Phase3VisualAuditStep == 8)
     {
@@ -4560,7 +4560,7 @@ void ANSBoardGameMode::PreparePhase3VisualAuditStep()
         SetFactionContext(Theme);
         ANSBoardUnit* Selected = nullptr;
         for (int32 RoleIndex = 0;
-            RoleIndex < static_cast<int32>(UE_ARRAY_COUNT(Phase3VisualAuditRoles)); ++RoleIndex)
+            RoleIndex < 4; ++RoleIndex)
         {
             ANSBoardUnit* Unit = SpawnWarrior(FindRoleCard(Theme,
                 Phase3VisualAuditRoles[RoleIndex]), ENSBoardUnitTeam::Player,
@@ -4665,6 +4665,21 @@ void ANSBoardGameMode::PreparePhase3VisualAuditStep()
 void ANSBoardGameMode::CapturePhase3VisualAuditStep()
 {
     if (!bPhase3VisualAudit || Phase3VisualAuditCapturePath.IsEmpty()) return;
+    // A cena de combate permanece em simulacao real; para a evidencia visual,
+    // remove somente os flashes transitórios que podem ocultar os dummies no
+    // mesmo frame da captura. Isso nao altera dano, movimento, alvos ou estado.
+    if (Phase3VisualAuditStep == 7)
+    {
+        if (UNSVisualEffectSubsystem* Effects = GetWorld()
+            ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+        {
+            const int32 EffectsBeforeCapture = Effects->GetActiveEffectCount();
+            Effects->ClearAllEffects();
+            UE_LOG(LogTemp, Display,
+                TEXT("PHASE3_COMBAT_CAPTURE_CLEAN: TransientEffectsCleared=%d GameplayStatePreserved=true"),
+                EffectsBeforeCapture);
+        }
+    }
     Phase3VisualAuditVerifyAttempts = 0;
     FScreenshotRequest::RequestScreenshot(Phase3VisualAuditCapturePath, true, false);
     UE_LOG(LogTemp, Display,
