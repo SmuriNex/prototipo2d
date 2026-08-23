@@ -32,6 +32,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Texture2D.h"
+#include "GameFramework/Actor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/WidgetComponent.h"
 #include "TimerManager.h"
@@ -363,6 +364,10 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
         }
     }
     if (!RequestedTest.IsEmpty()) {}
+    else if (FParse::Param(FCommandLine::Get(), TEXT("Phase5CombatCoreTest")))
+        RequestedTest = TEXT("Phase5CombatCoreTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("Phase5ProjectilePresentationTest")))
+        RequestedTest = TEXT("Phase5ProjectilePresentationTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("FactionE2ETest")))
         RequestedTest = TEXT("FactionE2ETest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("ArchitectureSeparationTest")))
@@ -511,6 +516,10 @@ void UNSPrototypeTestRunner::RunRequestedTest()
     for (const TCHAR* Name : VisualValidationTests) bVisualValidation |= RequestedTest == Name;
     if (bCombatV2)
         bSuccess = RunCombatV2FoundationTest(Details);
+    else if (RequestedTest == TEXT("Phase5CombatCoreTest"))
+        bSuccess = RunPhase5CombatCoreTest(Details);
+    else if (RequestedTest == TEXT("Phase5ProjectilePresentationTest"))
+        bSuccess = RunPhase5ProjectilePresentationTest(Details);
     else if (RequestedTest == TEXT("ArchitectureSeparationTest"))
         bSuccess = RunArchitectureSeparationTest(Details);
     else if (RequestedTest == TEXT("Phase1VisualArchitectureTest"))
@@ -573,6 +582,10 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         Marker = TEXT("PHASE4_BOARD_SPATIAL_INTERACTION_TEST");
     else if (RequestedTest == TEXT("Phase4LegacyRegressionTest"))
         Marker = TEXT("PHASE4_LEGACY_REGRESSION_TEST");
+    else if (RequestedTest == TEXT("Phase5CombatCoreTest"))
+        Marker = TEXT("PHASE5_COMBAT_CORE_TEST");
+    else if (RequestedTest == TEXT("Phase5ProjectilePresentationTest"))
+        Marker = TEXT("PHASE5_PROJECTILE_PRESENTATION_TEST");
     else if (RequestedTest == TEXT("DoctrineDataTest"))
         Marker = TEXT("DOCTRINE_DATA_TEST");
     else if (RequestedTest == TEXT("CouncilV2DataTest"))
@@ -1831,6 +1844,900 @@ bool UNSPrototypeTestRunner::RunCombatV2FoundationTest(FString& OutDetails) cons
     OutDetails = FString::Printf(TEXT("Contrato=%s Status=13 V1Preservado=true FixtureDeveloperOnly=true"),
         bOk ? TEXT("true") : TEXT("false"));
     return bOk;
+}
+
+bool UNSPrototypeTestRunner::RunPhase5CombatCoreTest(FString& OutDetails) const
+{
+    UWorld* World = GetWorld();
+    UNSVisualEffectSubsystem* Visuals = World
+        ? World->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr;
+    if (!World || !Visuals)
+    {
+        OutDetails = TEXT("World/visual effect subsystem unavailable");
+        return false;
+    }
+
+    AActor* HarnessOwner = World->SpawnActor<AActor>();
+    UNSCombatCoordinatorComponent* Coordinator = HarnessOwner
+        ? NewObject<UNSCombatCoordinatorComponent>(HarnessOwner,
+            FName(TEXT("Phase5CombatCoreCoordinator"))) : nullptr;
+    if (!HarnessOwner || !Coordinator)
+    {
+        if (IsValid(HarnessOwner)) HarnessOwner->Destroy();
+        OutDetails = TEXT("Could not create isolated combat coordinator");
+        return false;
+    }
+    HarnessOwner->SetActorHiddenInGame(true);
+    HarnessOwner->SetActorEnableCollision(false);
+    HarnessOwner->AddInstanceComponent(Coordinator);
+    Coordinator->RegisterComponent();
+
+    TArray<TWeakObjectPtr<ANSBoardUnit>> SpawnedUnits;
+    auto Cleanup = [&]()
+    {
+        Visuals->ClearAllEffects();
+        Visuals->ClearGameplayEventHistory();
+        Coordinator->ResetUnits();
+        for (const TWeakObjectPtr<ANSBoardUnit>& Entry : SpawnedUnits)
+            if (ANSBoardUnit* Unit = Entry.Get()) Unit->Destroy();
+        if (Coordinator->IsRegistered()) Coordinator->UnregisterComponent();
+        if (IsValid(HarnessOwner)) HarnessOwner->Destroy();
+    };
+
+    int32 FixtureSequence = 1;
+    auto SpawnFixture = [&](const ENSBoardUnitTeam Team, const int32 Row,
+        const int32 Column, const FName VisualId) -> ANSBoardUnit*
+    {
+        ANSBoardUnit* Unit = World->SpawnActor<ANSBoardUnit>();
+        if (!Unit) return nullptr;
+        const int32 Sequence = FixtureSequence++;
+        Unit->InitializeUnit(ENSBoardUnitKind::Warrior, Team, Row, Column,
+            1, 1, 1, VisualId, ENSCardAbility::None,
+            FGuid(0x50483543u, 0u, 0u, static_cast<uint32>(Sequence)),
+            FName(*FString::Printf(TEXT("phase5_core_fixture_%d"), Sequence)));
+        Unit->SetActorTickEnabled(false);
+        if (UNSStatusEffectComponent* Status = Unit->GetStatusEffectComponent())
+            Status->SetComponentTickEnabled(false);
+        Coordinator->RegisterUnit(Unit);
+        SpawnedUnits.Add(Unit);
+        return Unit;
+    };
+    auto MakeStats = [](const float Attack, const float MoveSpeed,
+        const float AttackRange)
+    {
+        FNSWarriorStatsV2 Stats;
+        Stats.MaxHealth = 100.0f;
+        Stats.Attack = Attack;
+        Stats.Defense = 0.0f;
+        Stats.AttackSpeed = 1.0f;
+        Stats.MoveSpeed = MoveSpeed;
+        Stats.AttackRange = AttackRange;
+        Stats.CriticalChance = 0.0f;
+        Stats.CriticalDamage = 1.5f;
+        Stats.LifeSteal = 0.0f;
+        return Stats;
+    };
+    auto MakeAction = [](const FName Id, const ENSCombatActionType Type,
+        const ENSCombatTargetType TargetType,
+        const ENSCombatTargetPriority Priority, const float Value,
+        const float Range)
+    {
+        FNSWarriorActionDefinition Action;
+        Action.ActionId = Id;
+        Action.DisplayName = Id.ToString();
+        Action.Description = TEXT("Deterministic Phase 5 fixture action.");
+        Action.ActionType = Type;
+        Action.TargetType = TargetType;
+        Action.TargetPriority = Priority;
+        Action.BaseValue = Value;
+        Action.Range = Range;
+        Action.ActionRateScale = 1.0f;
+        return Action;
+    };
+
+    ANSBoardUnit* Attacker = SpawnFixture(ENSBoardUnitTeam::Player, 2, 1,
+        TEXT("unit_base_soldier"));
+    ANSBoardUnit* NearEnemy = SpawnFixture(ENSBoardUnitTeam::Enemy, 2, 3,
+        TEXT("unit_enemy_1"));
+    ANSBoardUnit* FarEnemy = SpawnFixture(ENSBoardUnitTeam::Enemy, 2, 6,
+        TEXT("unit_enemy_2"));
+    ANSBoardUnit* Ally = SpawnFixture(ENSBoardUnitTeam::Player, 3, 1,
+        TEXT("unit_base_soldier"));
+    const FNSWarriorStatsV2 AttackerStats = MakeStats(20.0f, 2.0f, 0.75f);
+    const FNSWarriorStatsV2 PassiveStats = MakeStats(5.0f, 0.0f, 0.75f);
+    const FNSWarriorActionDefinition MeleeAction = MakeAction(
+        TEXT("phase5_melee"), ENSCombatActionType::Damage,
+        ENSCombatTargetType::Enemy, ENSCombatTargetPriority::Nearest,
+        20.0f, 0.75f);
+    const FNSWarriorActionDefinition PassiveAction = MakeAction(
+        TEXT("phase5_passive_damage"), ENSCombatActionType::Damage,
+        ENSCombatTargetType::Enemy, ENSCombatTargetPriority::Nearest,
+        5.0f, 0.75f);
+    if (!Attacker || !NearEnemy || !FarEnemy || !Ally ||
+        !Attacker->ConfigureCombatV2ForTest(AttackerStats, MeleeAction,
+            ENSWarriorRole::Duelist) ||
+        !NearEnemy->ConfigureCombatV2ForTest(PassiveStats, PassiveAction,
+            ENSWarriorRole::Tank) ||
+        !FarEnemy->ConfigureCombatV2ForTest(PassiveStats, PassiveAction,
+            ENSWarriorRole::Tank) ||
+        !Ally->ConfigureCombatV2ForTest(PassiveStats, PassiveAction,
+            ENSWarriorRole::Support))
+    {
+        Cleanup();
+        OutDetails = TEXT("Could not build deterministic combat fixtures");
+        return false;
+    }
+    Attacker->SetCombatRandomSeedForTest(5101);
+    NearEnemy->SetCombatRandomSeedForTest(5102);
+    FarEnemy->SetCombatRandomSeedForTest(5103);
+    Ally->SetCombatRandomSeedForTest(5104);
+
+    TArray<FString> Failures;
+    auto Check = [&Failures](const bool bCondition, const TCHAR* Name)
+    {
+        if (!bCondition) Failures.Add(Name);
+        return bCondition;
+    };
+    auto CountCombatSince = [Coordinator](const int32 StartIndex,
+        const ENSCombatEventType Type)
+    {
+        const TArray<FNSCombatRuntimeEvent>& Events = Coordinator->GetCombatEvents();
+        int32 Count = 0;
+        for (int32 Index = FMath::Clamp(StartIndex, 0, Events.Num());
+            Index < Events.Num(); ++Index)
+        {
+            Count += Events[Index].Type == Type ? 1 : 0;
+        }
+        return Count;
+    };
+    auto CountVisual = [Visuals](const ENSVisualGameplayEventType Type)
+    {
+        int32 Count = 0;
+        for (const FNSVisualGameplayEvent& Event : Visuals->GetGameplayEventHistory())
+            Count += Event.Type == Type ? 1 : 0;
+        return Count;
+    };
+
+    bool bTargeting = true;
+    bool bMelee = true;
+    bool bRanged = true;
+    bool bVitals = true;
+    bool bStatuses = true;
+    bool bDisplacement = true;
+    bool bUniqueEvents = true;
+
+    // Real coordinator targeting: multiple live candidates, dead-target rejection
+    // and acquisition switch all exercise the same path used by runtime combat.
+    Coordinator->StartCombat();
+    Visuals->ClearAllEffects();
+    Visuals->ClearGameplayEventHistory();
+    ANSBoardUnit* InitialTarget = Coordinator->SelectCombatV2Target(Attacker);
+    const FNSPredictedTarget InitialPrediction =
+        Coordinator->PredictCurrentTarget(Attacker);
+    bTargeting &= Check(InitialTarget == NearEnemy,
+        TEXT("Targeting.NearestLiveAmongMultiple"));
+    bTargeting &= Check(InitialPrediction.TargetInstanceId ==
+        NearEnemy->GetSourceCardInstanceId(), TEXT("Targeting.PredictionParity"));
+    Attacker->TickCombatV2(0.10f);
+    bTargeting &= Check(Attacker->CurrentTarget.Get() == NearEnemy,
+        TEXT("Targeting.RuntimeAcquisition"));
+
+    Visuals->ClearGameplayEventHistory();
+    const int32 DeathEventStart = Coordinator->GetCombatEvents().Num();
+    NearEnemy->ReceiveV2ActionDamage(1000.0f, Attacker, false, 0.80f);
+    const bool bSingleDeath = !NearEnemy->IsUnitAlive() &&
+        CountCombatSince(DeathEventStart, ENSCombatEventType::UnitDied) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::Died) == 1;
+    bUniqueEvents &= Check(bSingleDeath, TEXT("Events.SingleDeath"));
+    Attacker->TickCombatV2(0.01f);
+    bTargeting &= Check(Attacker->CurrentTarget.Get() == FarEnemy,
+        TEXT("Targeting.SwitchAfterDeath"));
+    bTargeting &= Check(Coordinator->SelectCombatV2Target(Attacker) == FarEnemy,
+        TEXT("Targeting.DeadCandidateRejected"));
+
+    NearEnemy->ResetForPreparation();
+    NearEnemy->BeginAutoCombat();
+    NearEnemy->Health = 20.0f;
+    FarEnemy->Health = FarEnemy->MaxHealth;
+    Attacker->ActionV2.TargetPriority = ENSCombatTargetPriority::LowestHealthEnemy;
+    bTargeting &= Check(Coordinator->SelectCombatV2Target(Attacker) == NearEnemy,
+        TEXT("Targeting.LowestHealthAmongMultiple"));
+    NearEnemy->bAlive = false;
+    bTargeting &= Check(Coordinator->SelectCombatV2Target(Attacker) == FarEnemy,
+        TEXT("Targeting.LowestHealthIgnoresDead"));
+    Attacker->ActionV2.TargetPriority = ENSCombatTargetPriority::Nearest;
+
+    // Melee must close only to range, attack exactly once, then remain stable.
+    Attacker->ConfigureCombatV2ForTest(AttackerStats, MeleeAction,
+        ENSWarriorRole::Duelist);
+    NearEnemy->ConfigureCombatV2ForTest(PassiveStats, PassiveAction,
+        ENSWarriorRole::Tank);
+    Attacker->ResetForPreparation();
+    NearEnemy->ResetForPreparation();
+    FarEnemy->bAlive = false;
+    Attacker->VisualColumn = 1.0f;
+    Attacker->VisualRow = 2.0f;
+    NearEnemy->VisualColumn = 4.0f;
+    NearEnemy->VisualRow = 2.0f;
+    Attacker->BeginAutoCombat();
+    NearEnemy->BeginAutoCombat();
+    Attacker->AttackCooldown = 0.0f;
+    Attacker->TickCombatV2(0.50f);
+    Attacker->TickCombatV2(1.00f);
+    const FVector2D MeleeStop(Attacker->VisualColumn, Attacker->VisualRow);
+    const float MeleeStopDistance = FVector2D::Distance(MeleeStop,
+        FVector2D(NearEnemy->VisualColumn, NearEnemy->VisualRow));
+    bMelee &= Check(Attacker->HasMovedDuringCombat(), TEXT("Melee.MovedToTarget"));
+    bMelee &= Check(FMath::IsNearlyEqual(MeleeStopDistance, 0.75f, 0.001f),
+        TEXT("Melee.StopsAtRange"));
+    bMelee &= Check(MeleeStopDistance > KINDA_SMALL_NUMBER,
+        TEXT("Melee.NoOverlap"));
+
+    Visuals->ClearAllEffects();
+    Visuals->ClearGameplayEventHistory();
+    const int32 MeleeEventStart = Coordinator->GetCombatEvents().Num();
+    const float MeleeHealthBefore = NearEnemy->Health;
+    Attacker->TickCombatV2(0.01f);
+    const float MeleeHealthAfter = NearEnemy->Health;
+    bMelee &= Check(Attacker->CombatAttackCount == 1,
+        TEXT("Melee.SingleAction"));
+    bMelee &= Check(FMath::IsNearlyEqual(
+        MeleeHealthBefore - MeleeHealthAfter, 20.0f, 0.001f),
+        TEXT("Melee.DeterministicDamage"));
+    const bool bMeleeEvents =
+        CountCombatSince(MeleeEventStart, ENSCombatEventType::DamageApplied) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::AttackStarted) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::DamageReceived) == 1;
+    bUniqueEvents &= Check(bMeleeEvents, TEXT("Events.OneMeleeAttackOneDamage"));
+    Attacker->TickCombatV2(0.10f);
+    bMelee &= Check(FVector2D(Attacker->VisualColumn,
+        Attacker->VisualRow).Equals(MeleeStop, 0.001f), TEXT("Melee.NoRangeJitter"));
+    bUniqueEvents &= Check(
+        CountCombatSince(MeleeEventStart, ENSCombatEventType::DamageApplied) == 1,
+        TEXT("Events.NoDuplicateDamageDuringCooldown"));
+
+    // Ranged action resolves in-place. The mapper is the sole conversion from
+    // logical gameplay range to the prototype's world-space diagnostic radius.
+    const FNSWarriorStatsV2 RangedStats = MakeStats(20.0f, 2.0f, 3.0f);
+    FNSWarriorActionDefinition RangedAction = MakeAction(
+        TEXT("phase5_ranged"), ENSCombatActionType::Damage,
+        ENSCombatTargetType::Enemy, ENSCombatTargetPriority::Nearest,
+        20.0f, 3.0f);
+    RangedAction.VfxId = TEXT("pharaoh_solar_arrow");
+    Attacker->ConfigureCombatV2ForTest(RangedStats, RangedAction,
+        ENSWarriorRole::Marksman);
+    Attacker->SetVisualIdForTest(TEXT("pharaoh_ra_archer"));
+    NearEnemy->ResetForPreparation();
+    Attacker->ResetForPreparation();
+    FarEnemy->bAlive = false;
+    Attacker->VisualColumn = 1.0f;
+    Attacker->VisualRow = 2.0f;
+    NearEnemy->VisualColumn = 4.0f;
+    NearEnemy->VisualRow = 2.0f;
+    Attacker->BeginAutoCombat();
+    NearEnemy->BeginAutoCombat();
+    Attacker->AttackCooldown = 0.0f;
+    Visuals->ClearAllEffects();
+    Visuals->ClearGameplayEventHistory();
+    const int32 RangedEventStart = Coordinator->GetCombatEvents().Num();
+    const FVector2D RangedStart(Attacker->VisualColumn, Attacker->VisualRow);
+    const float RangedHealthBefore = NearEnemy->Health;
+    Attacker->TickCombatV2(0.01f);
+    bRanged &= Check(FVector2D(Attacker->VisualColumn,
+        Attacker->VisualRow).Equals(RangedStart, 0.001f),
+        TEXT("Ranged.MaintainsPosition"));
+    bRanged &= Check(!Attacker->HasMovedDuringCombat(),
+        TEXT("Ranged.NoUnnecessaryMove"));
+    bRanged &= Check(FMath::IsNearlyEqual(
+        RangedHealthBefore - NearEnemy->Health, 20.0f, 0.001f),
+        TEXT("Ranged.DeterministicDamage"));
+    const FNSBoardSpaceMappingConfig& PrototypeConfig =
+        FNSBoardSpaceMapper::GetPrototype25DConfig();
+    const float LogicalRange = Attacker->GetEffectiveCombatRangeForPresentation();
+    const float WorldRange = FNSBoardSpaceMapper::GameplayDistanceToWorld(
+        LogicalRange, PrototypeConfig);
+    const float WorldDistance = FVector::Distance(
+        FNSBoardSpaceMapper::BoardToWorld(RangedStart, PrototypeConfig),
+        FNSBoardSpaceMapper::BoardToWorld(
+            FVector2D(NearEnemy->VisualColumn, NearEnemy->VisualRow),
+            PrototypeConfig));
+    bRanged &= Check(FMath::IsNearlyEqual(LogicalRange, 3.0f, 0.001f) &&
+        FMath::IsNearlyEqual(WorldRange, 540.0f, 0.01f) &&
+        FMath::IsNearlyEqual(WorldRange, WorldDistance, 0.01f),
+        TEXT("Ranged.GameplayRangeToWorld"));
+    bUniqueEvents &= Check(
+        CountCombatSince(RangedEventStart, ENSCombatEventType::DamageApplied) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::AttackStarted) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::DamageReceived) == 1,
+        TEXT("Events.OneRangedAttackOneDamage"));
+
+    // Healing clamps at MaxHealth; shield is consumed before health. Both
+    // paths must produce exactly one matching runtime/presentation event.
+    const FNSWarriorActionDefinition HealAction = MakeAction(
+        TEXT("phase5_heal"), ENSCombatActionType::Heal,
+        ENSCombatTargetType::Ally, ENSCombatTargetPriority::LowestHealthAlly,
+        80.0f, 3.0f);
+    Attacker->ConfigureCombatV2ForTest(MakeStats(5.0f, 0.0f, 3.0f),
+        HealAction, ENSWarriorRole::Support);
+    Attacker->ResetForPreparation();
+    Ally->ResetForPreparation();
+    Attacker->VisualColumn = 1.0f;
+    Attacker->VisualRow = 3.0f;
+    Ally->VisualColumn = 1.5f;
+    Ally->VisualRow = 3.0f;
+    Attacker->BeginAutoCombat();
+    Ally->BeginAutoCombat();
+    Ally->Health = 35.0f;
+    Attacker->AttackCooldown = 0.0f;
+    Visuals->ClearAllEffects();
+    Visuals->ClearGameplayEventHistory();
+    const int32 HealEventStart = Coordinator->GetCombatEvents().Num();
+    Attacker->TickCombatV2(0.01f);
+    bVitals &= Check(Attacker->CurrentTarget.Get() == Ally,
+        TEXT("Heal.RealLowestHealthTarget"));
+    bVitals &= Check(FMath::IsNearlyEqual(Ally->Health, Ally->MaxHealth, 0.001f) &&
+        FMath::IsNearlyEqual(Attacker->CombatHealingDone, 65.0f, 0.001f),
+        TEXT("Heal.ClampedToMaxHealth"));
+    bUniqueEvents &= Check(
+        CountCombatSince(HealEventStart, ENSCombatEventType::HealingApplied) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::Healed) == 1,
+        TEXT("Events.SingleHealing"));
+
+    FNSWarriorActionDefinition ScaledHealAction = HealAction;
+    ScaledHealAction.ActionId = TEXT("phase5_scaled_heal");
+    ScaledHealAction.BaseValue = 20.0f;
+    Attacker->ConfigureCombatV2ForTest(MakeStats(0.0f, 0.0f, 3.0f),
+        ScaledHealAction, ENSWarriorRole::Support);
+    Attacker->ResetForPreparation();
+    Ally->ResetForPreparation();
+    Attacker->ResetSynergyModifiers();
+    Attacker->AddSynergyModifier(TEXT("phase5_heal_synergy"), 1.0f, 1.0f,
+        1.0f, 1.5f);
+    Attacker->CardLevelStatMultiplier = 1.7f;
+    Ally->Health = 10.0f;
+    Visuals->ClearGameplayEventHistory();
+    const int32 ScaledHealEventStart = Coordinator->GetCombatEvents().Num();
+    Attacker->BeginAutoCombat();
+    Ally->BeginAutoCombat();
+    // BeginAutoCombat initializes a deterministic opening cooldown. Clear it
+    // afterwards so this assertion exercises the heal on this exact tick.
+    Attacker->AttackCooldown = 0.0f;
+    Attacker->TickCombatV2(0.01f);
+    bVitals &= Check(FMath::IsNearlyEqual(Ally->Health, 61.0f, 0.001f),
+        TEXT("Heal.LevelAndSynergyScaling"));
+    bUniqueEvents &= Check(
+        CountCombatSince(ScaledHealEventStart,
+            ENSCombatEventType::HealingApplied) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::Healed) == 1,
+        TEXT("Events.SingleScaledHealing"));
+    Attacker->ResetSynergyModifiers();
+    Attacker->CardLevelStatMultiplier = 1.0f;
+
+    Ally->Health = Ally->MaxHealth;
+    Ally->Shield = 0.0f;
+    NearEnemy->ResetForPreparation();
+    Visuals->ClearAllEffects();
+    Visuals->ClearGameplayEventHistory();
+    const int32 ShieldEventStart = Coordinator->GetCombatEvents().Num();
+    Ally->ApplyShield(15.0f);
+    Ally->ReceiveV2ActionDamage(10.0f, NearEnemy, false, 0.80f);
+    bVitals &= Check(FMath::IsNearlyEqual(Ally->Health, Ally->MaxHealth, 0.001f) &&
+        FMath::IsNearlyEqual(Ally->Shield, 5.0f, 0.001f),
+        TEXT("Shield.AbsorbsBeforeHealth"));
+    bUniqueEvents &= Check(
+        CountCombatSince(ShieldEventStart, ENSCombatEventType::DamageApplied) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::ShieldGained) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::DamageReceived) == 1,
+        TEXT("Events.SingleShieldAndDamage"));
+
+    // Status fixture avoids catalog randomness and validates the public
+    // Apply/stack/expire/remove contract plus its exact presentation events.
+    UNSStatusEffectComponent* AllyStatus = Ally->GetStatusEffectComponent();
+    if (AllyStatus) AllyStatus->ClearAllStatuses();
+    Ally->Shield = 0.0f;
+    Visuals->ClearAllEffects();
+    Visuals->ClearGameplayEventHistory();
+    FNSStatusEffectDefinition StackedShieldStatus;
+    StackedShieldStatus.EffectId = TEXT("phase5_stacked_shield");
+    StackedShieldStatus.DisplayName = TEXT("Phase 5 Stacked Shield");
+    StackedShieldStatus.EffectType = ENSStatusEffectType::Shield;
+    StackedShieldStatus.bPositive = true;
+    StackedShieldStatus.Duration = 5.0f;
+    StackedShieldStatus.StackPolicy = ENSStatusStackPolicy::StackIntensity;
+    StackedShieldStatus.MaxStacks = 3;
+    StackedShieldStatus.Magnitude = 7.0f;
+    StackedShieldStatus.VisualId = TEXT("shield_gain");
+    const bool bShieldStack1 = AllyStatus && AllyStatus->ApplyStatus(
+        StackedShieldStatus, Attacker, Attacker->GetSourceCardInstanceId());
+    const bool bShieldStack2 = AllyStatus && AllyStatus->ApplyStatus(
+        StackedShieldStatus, Attacker, Attacker->GetSourceCardInstanceId());
+    const bool bShieldStack3 = AllyStatus && AllyStatus->ApplyStatus(
+        StackedShieldStatus, Attacker, Attacker->GetSourceCardInstanceId());
+    const bool bShieldStackAtCap = AllyStatus && AllyStatus->ApplyStatus(
+        StackedShieldStatus, Attacker, Attacker->GetSourceCardInstanceId());
+    const TArray<FNSActiveStatusEffect>* ShieldStatuses = AllyStatus
+        ? &AllyStatus->GetActiveStatuses() : nullptr;
+    bStatuses &= Check(bShieldStack1 && bShieldStack2 && bShieldStack3 &&
+        bShieldStackAtCap && ShieldStatuses && ShieldStatuses->Num() == 1 &&
+        (*ShieldStatuses)[0].CurrentStacks == 3 &&
+        FMath::IsNearlyEqual(Ally->Shield, 21.0f, 0.001f) &&
+        CountVisual(ENSVisualGameplayEventType::ShieldGained) == 3,
+        TEXT("Status.StackedShieldDoesNotRechargeAtCap"));
+    if (AllyStatus) AllyStatus->ClearAllStatuses();
+    Ally->Shield = 0.0f;
+
+    Visuals->ClearAllEffects();
+    Visuals->ClearGameplayEventHistory();
+    FNSStatusEffectDefinition StackStatus;
+    StackStatus.EffectId = TEXT("phase5_stack_status");
+    StackStatus.DisplayName = TEXT("Phase 5 Stack Status");
+    StackStatus.EffectType = ENSStatusEffectType::Fortified;
+    StackStatus.bPositive = true;
+    StackStatus.Duration = 5.0f;
+    StackStatus.StackPolicy = ENSStatusStackPolicy::StackIntensity;
+    StackStatus.MaxStacks = 3;
+    StackStatus.Magnitude = 0.10f;
+    StackStatus.SecondaryMagnitude = 0.05f;
+    StackStatus.VisualId = TEXT("shield_gain");
+    const bool bAppliedOnce = AllyStatus && AllyStatus->ApplyStatus(
+        StackStatus, Attacker, Attacker->GetSourceCardInstanceId());
+    const bool bAppliedTwice = AllyStatus && AllyStatus->ApplyStatus(
+        StackStatus, Attacker, Attacker->GetSourceCardInstanceId());
+    const TArray<FNSActiveStatusEffect>* ActiveStatuses = AllyStatus
+        ? &AllyStatus->GetActiveStatuses() : nullptr;
+    const bool bStackedTwice = ActiveStatuses && ActiveStatuses->Num() == 1 &&
+        (*ActiveStatuses)[0].CurrentStacks == 2;
+    const bool bRemoved = AllyStatus && AllyStatus->RemoveStatus(StackStatus.EffectId);
+    bStatuses &= Check(bAppliedOnce && bAppliedTwice && bStackedTwice && bRemoved &&
+        AllyStatus->GetActiveStatuses().IsEmpty(),
+        TEXT("Status.ApplyStackRemove"));
+    bUniqueEvents &= Check(
+        CountVisual(ENSVisualGameplayEventType::StatusApplied) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::StatusStackChanged) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::StatusRemoved) == 1,
+        TEXT("Events.UniqueStatusLifecycle"));
+
+    Visuals->ClearGameplayEventHistory();
+    FNSStatusEffectDefinition ExpiringStatus = StackStatus;
+    ExpiringStatus.EffectId = TEXT("phase5_expiring_status");
+    ExpiringStatus.DisplayName = TEXT("Phase 5 Expiring Status");
+    ExpiringStatus.Duration = 0.05f;
+    ExpiringStatus.StackPolicy = ENSStatusStackPolicy::RefreshDuration;
+    const bool bExpiryApplied = AllyStatus && AllyStatus->ApplyStatus(
+        ExpiringStatus, Attacker, Attacker->GetSourceCardInstanceId());
+    if (AllyStatus)
+        AllyStatus->TickComponent(0.10f, LEVELTICK_All, nullptr);
+    bStatuses &= Check(bExpiryApplied && AllyStatus &&
+        AllyStatus->GetActiveStatuses().IsEmpty() &&
+        !AllyStatus->IsComponentTickEnabled(), TEXT("Status.ExpiresAndStopsTick"));
+    bUniqueEvents &= Check(
+        CountVisual(ENSVisualGameplayEventType::StatusApplied) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::StatusRemoved) == 1,
+        TEXT("Events.UniqueStatusExpiry"));
+
+    // Push and pull are actual logical movement, use the same world mapper and
+    // clamp at both arena edges. Movement and presentation events stay unique.
+    FNSWarriorActionDefinition PushAction = MakeAction(
+        TEXT("phase5_push"), ENSCombatActionType::Displacement,
+        ENSCombatTargetType::Enemy, ENSCombatTargetPriority::Nearest,
+        5.0f, 2.0f);
+    PushAction.Displacement.Type = ENSDisplacementType::Push;
+    PushAction.Displacement.Distance = 2.0f;
+    PushAction.VfxId = TEXT("chariot_push_wave");
+    Attacker->ConfigureCombatV2ForTest(MakeStats(5.0f, 0.0f, 2.0f),
+        PushAction, ENSWarriorRole::Tank);
+    Attacker->ResetForPreparation();
+    NearEnemy->ResetForPreparation();
+    Attacker->ResetSynergyModifiers();
+    Attacker->AddSynergyModifier(TEXT("phase5_push_synergy"), 1.0f, 1.0f,
+        1.0f, 1.0f, 0.0f, 1.5f);
+    Attacker->VisualColumn = 5.75f;
+    Attacker->VisualRow = 2.0f;
+    NearEnemy->VisualColumn = 6.75f;
+    NearEnemy->VisualRow = 2.0f;
+    Attacker->BeginAutoCombat();
+    NearEnemy->BeginAutoCombat();
+    Visuals->ClearAllEffects();
+    Visuals->ClearGameplayEventHistory();
+    const int32 PushEventStart = Coordinator->GetCombatEvents().Num();
+    const FVector PushWorldBefore = FNSBoardSpaceMapper::BoardToWorld(
+        FVector2D(NearEnemy->VisualColumn, NearEnemy->VisualRow), PrototypeConfig);
+    Attacker->ExecuteCombatV2Action(NearEnemy);
+    NearEnemy->TickCombatV2(0.20f);
+    const FVector PushWorldAfter = FNSBoardSpaceMapper::BoardToWorld(
+        FVector2D(NearEnemy->VisualColumn, NearEnemy->VisualRow), PrototypeConfig);
+    const bool bPushClamped = FMath::IsNearlyEqual(NearEnemy->VisualColumn,
+        static_cast<float>(NSBoardGrid::TotalColumns - 1), 0.001f) &&
+        NearEnemy->VisualRow >= 0.0f &&
+        NearEnemy->VisualRow <= static_cast<float>(NSBoardGrid::Rows - 1) &&
+        FVector::Distance(PushWorldBefore, PushWorldAfter) > 0.0f &&
+        !NearEnemy->IsUnderForcedMovement() &&
+        Visuals->GetGameplayEventHistory().ContainsByPredicate([](
+            const FNSVisualGameplayEvent& Event)
+        {
+            return Event.Type == ENSVisualGameplayEventType::DisplacementPush &&
+                FMath::IsNearlyEqual(Event.Value, 3.0f, 0.001f);
+        });
+    bDisplacement &= Check(bPushClamped, TEXT("Displacement.PushClampAndWorldSync"));
+    bUniqueEvents &= Check(
+        CountCombatSince(PushEventStart, ENSCombatEventType::UnitMoved) == 1 &&
+        CountCombatSince(PushEventStart, ENSCombatEventType::DamageApplied) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::DisplacementPush) == 1,
+        TEXT("Events.UniquePush"));
+
+    FNSWarriorActionDefinition PullAction = PushAction;
+    PullAction.ActionId = TEXT("phase5_pull");
+    PullAction.DisplayName = TEXT("phase5_pull");
+    PullAction.Displacement.Type = ENSDisplacementType::Pull;
+    Attacker->ConfigureCombatV2ForTest(MakeStats(5.0f, 0.0f, 2.0f),
+        PullAction, ENSWarriorRole::Tank);
+    Attacker->ResetForPreparation();
+    Attacker->ResetSynergyModifiers();
+    NearEnemy->ResetForPreparation();
+    Attacker->VisualColumn = 0.0f;
+    Attacker->VisualRow = 2.0f;
+    NearEnemy->VisualColumn = 0.25f;
+    NearEnemy->VisualRow = 2.0f;
+    Attacker->BeginAutoCombat();
+    NearEnemy->BeginAutoCombat();
+    Visuals->ClearAllEffects();
+    Visuals->ClearGameplayEventHistory();
+    const int32 PullEventStart = Coordinator->GetCombatEvents().Num();
+    const FVector PullWorldBefore = FNSBoardSpaceMapper::BoardToWorld(
+        FVector2D(NearEnemy->VisualColumn, NearEnemy->VisualRow), PrototypeConfig);
+    Attacker->ExecuteCombatV2Action(NearEnemy);
+    NearEnemy->TickCombatV2(0.20f);
+    const FVector PullWorldAfter = FNSBoardSpaceMapper::BoardToWorld(
+        FVector2D(NearEnemy->VisualColumn, NearEnemy->VisualRow), PrototypeConfig);
+    const bool bPullClamped = FMath::IsNearlyZero(NearEnemy->VisualColumn, 0.001f) &&
+        NearEnemy->VisualRow >= 0.0f &&
+        NearEnemy->VisualRow <= static_cast<float>(NSBoardGrid::Rows - 1) &&
+        FVector::Distance(PullWorldBefore, PullWorldAfter) > 0.0f &&
+        !NearEnemy->IsUnderForcedMovement();
+    bDisplacement &= Check(bPullClamped, TEXT("Displacement.PullClampAndWorldSync"));
+    bUniqueEvents &= Check(
+        CountCombatSince(PullEventStart, ENSCombatEventType::UnitMoved) == 1 &&
+        CountCombatSince(PullEventStart, ENSCombatEventType::DamageApplied) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::DisplacementPull) == 1,
+        TEXT("Events.UniquePull"));
+
+    const bool bSuccess = Failures.IsEmpty() && bTargeting && bMelee &&
+        bRanged && bVitals && bStatuses && bDisplacement && bUniqueEvents;
+    OutDetails = FString::Printf(
+        TEXT("Targeting=%s Melee=%s Ranged=%s RangeWorld=%.1f Vitals=%s StatusLifecycle=%s PushPullClamp=%s UniqueEvents=%s Failures=%s"),
+        bTargeting ? TEXT("true") : TEXT("false"),
+        bMelee ? TEXT("true") : TEXT("false"),
+        bRanged ? TEXT("true") : TEXT("false"), WorldRange,
+        bVitals ? TEXT("true") : TEXT("false"),
+        bStatuses ? TEXT("true") : TEXT("false"),
+        bDisplacement ? TEXT("true") : TEXT("false"),
+        bUniqueEvents ? TEXT("true") : TEXT("false"),
+        Failures.IsEmpty() ? TEXT("none") : *FString::Join(Failures, TEXT(",")));
+    Cleanup();
+    return bSuccess;
+}
+
+bool UNSPrototypeTestRunner::RunPhase5ProjectilePresentationTest(
+    FString& OutDetails) const
+{
+    UWorld* World = GetWorld();
+    UNSVisualEffectSubsystem* Visuals = World
+        ? World->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr;
+    if (!World || !Visuals)
+    {
+        OutDetails = TEXT("World/visual effect subsystem unavailable");
+        return false;
+    }
+
+    ANSBoardArenaActor* Arena = nullptr;
+    for (TActorIterator<ANSBoardArenaActor> It(World); It; ++It)
+    {
+        if (IsValid(*It) && It->IsFullscreen25D())
+        {
+            Arena = *It;
+            break;
+        }
+    }
+    if (!Arena)
+    {
+        OutDetails = TEXT("Fullscreen 2.5D arena unavailable");
+        return false;
+    }
+
+    AActor* HarnessOwner = World->SpawnActor<AActor>();
+    UNSCombatCoordinatorComponent* Coordinator = HarnessOwner
+        ? NewObject<UNSCombatCoordinatorComponent>(HarnessOwner,
+            FName(TEXT("Phase5ProjectileCoordinator"))) : nullptr;
+    if (!HarnessOwner || !Coordinator)
+    {
+        if (IsValid(HarnessOwner)) HarnessOwner->Destroy();
+        OutDetails = TEXT("Could not create isolated projectile coordinator");
+        return false;
+    }
+    HarnessOwner->SetActorHiddenInGame(true);
+    HarnessOwner->SetActorEnableCollision(false);
+    HarnessOwner->AddInstanceComponent(Coordinator);
+    Coordinator->RegisterComponent();
+
+    TArray<TWeakObjectPtr<ANSBoardUnit>> SpawnedUnits;
+    auto Cleanup = [&]()
+    {
+        Visuals->ClearAllEffects();
+        if (IsValid(Arena)) Arena->Tick(0.0f);
+        Visuals->ClearGameplayEventHistory();
+        Coordinator->ResetUnits();
+        for (const TWeakObjectPtr<ANSBoardUnit>& Entry : SpawnedUnits)
+            if (ANSBoardUnit* Unit = Entry.Get()) Unit->Destroy();
+        if (Coordinator->IsRegistered()) Coordinator->UnregisterComponent();
+        if (IsValid(HarnessOwner)) HarnessOwner->Destroy();
+    };
+    int32 FixtureSequence = 1;
+    auto SpawnFixture = [&](const ENSBoardUnitTeam Team, const int32 Row,
+        const int32 Column, const FName VisualId) -> ANSBoardUnit*
+    {
+        ANSBoardUnit* Unit = World->SpawnActor<ANSBoardUnit>();
+        if (!Unit) return nullptr;
+        const int32 Sequence = FixtureSequence++;
+        Unit->InitializeUnit(ENSBoardUnitKind::Warrior, Team, Row, Column,
+            1, 1, 1, VisualId, ENSCardAbility::None,
+            FGuid(0x50483550u, 0u, 0u, static_cast<uint32>(Sequence)),
+            FName(*FString::Printf(TEXT("phase5_projectile_fixture_%d"), Sequence)));
+        Unit->SetActorTickEnabled(false);
+        if (UNSStatusEffectComponent* Status = Unit->GetStatusEffectComponent())
+            Status->SetComponentTickEnabled(false);
+        Coordinator->RegisterUnit(Unit);
+        SpawnedUnits.Add(Unit);
+        return Unit;
+    };
+    auto MakeStats = [](const float Attack, const float MoveSpeed,
+        const float AttackRange)
+    {
+        FNSWarriorStatsV2 Stats;
+        Stats.MaxHealth = 100.0f;
+        Stats.Attack = Attack;
+        Stats.Defense = 0.0f;
+        Stats.AttackSpeed = 1.0f;
+        Stats.MoveSpeed = MoveSpeed;
+        Stats.AttackRange = AttackRange;
+        Stats.CriticalChance = 0.0f;
+        Stats.CriticalDamage = 1.5f;
+        Stats.LifeSteal = 0.0f;
+        return Stats;
+    };
+    auto MakeDamageAction = [](const FName Id, const float Value, const float Range)
+    {
+        FNSWarriorActionDefinition Action;
+        Action.ActionId = Id;
+        Action.DisplayName = Id.ToString();
+        Action.Description = TEXT("Deterministic Phase 5 presentation action.");
+        Action.ActionType = ENSCombatActionType::Damage;
+        Action.TargetType = ENSCombatTargetType::Enemy;
+        Action.TargetPriority = ENSCombatTargetPriority::Nearest;
+        Action.BaseValue = Value;
+        Action.Range = Range;
+        Action.ActionRateScale = 1.0f;
+        return Action;
+    };
+    auto CountCombatSince = [Coordinator](const int32 StartIndex,
+        const ENSCombatEventType Type)
+    {
+        const TArray<FNSCombatRuntimeEvent>& Events = Coordinator->GetCombatEvents();
+        int32 Count = 0;
+        for (int32 Index = FMath::Clamp(StartIndex, 0, Events.Num());
+            Index < Events.Num(); ++Index)
+        {
+            Count += Events[Index].Type == Type ? 1 : 0;
+        }
+        return Count;
+    };
+    auto CountVisual = [Visuals](const ENSVisualGameplayEventType Type)
+    {
+        int32 Count = 0;
+        for (const FNSVisualGameplayEvent& Event : Visuals->GetGameplayEventHistory())
+            Count += Event.Type == Type ? 1 : 0;
+        return Count;
+    };
+    auto CountProjectileEffects = [](const TArray<FNSVisualEffectEvent>& Effects)
+    {
+        int32 Count = 0;
+        for (const FNSVisualEffectEvent& Effect : Effects)
+            Count += (Effect.Type == ENSVisualEffectType::Arrow ||
+                Effect.Type == ENSVisualEffectType::FireArrow) ? 1 : 0;
+        return Count;
+    };
+    auto CountEffectType = [](const TArray<FNSVisualEffectEvent>& Effects,
+        const ENSVisualEffectType Type)
+    {
+        int32 Count = 0;
+        for (const FNSVisualEffectEvent& Effect : Effects)
+            Count += Effect.Type == Type ? 1 : 0;
+        return Count;
+    };
+
+    ANSBoardUnit* Shooter = SpawnFixture(ENSBoardUnitTeam::Player, 2, 1,
+        TEXT("pharaoh_ra_archer"));
+    ANSBoardUnit* Target = SpawnFixture(ENSBoardUnitTeam::Enemy, 2, 4,
+        TEXT("unit_enemy_1"));
+    const FNSWarriorStatsV2 ShooterStats = MakeStats(20.0f, 1.0f, 4.0f);
+    const FNSWarriorStatsV2 TargetStats = MakeStats(5.0f, 0.0f, 0.75f);
+    FNSWarriorActionDefinition ProjectileAction = MakeDamageAction(
+        TEXT("phase5_projectile"), 20.0f, 4.0f);
+    ProjectileAction.VfxId = TEXT("pharaoh_solar_arrow");
+    const FNSWarriorActionDefinition TargetAction = MakeDamageAction(
+        TEXT("phase5_projectile_target"), 5.0f, 0.75f);
+    if (!Shooter || !Target ||
+        !Shooter->ConfigureCombatV2ForTest(ShooterStats, ProjectileAction,
+            ENSWarriorRole::Marksman) ||
+        !Target->ConfigureCombatV2ForTest(TargetStats, TargetAction,
+            ENSWarriorRole::Tank))
+    {
+        Cleanup();
+        OutDetails = TEXT("Could not build projectile fixtures");
+        return false;
+    }
+    Shooter->SetCombatRandomSeedForTest(5201);
+    Target->SetCombatRandomSeedForTest(5202);
+
+    TArray<FString> Failures;
+    auto Check = [&Failures](const bool bCondition, const TCHAR* Name)
+    {
+        if (!bCondition) Failures.Add(Name);
+        return bCondition;
+    };
+    bool bProjectile = true;
+    bool bPresentationOnly = true;
+    bool bDestroyedTargetSafe = true;
+    bool bCleanup = true;
+    bool bMeleeHasNoProjectile = true;
+    bool bUniqueEvents = true;
+
+    Coordinator->StartCombat();
+    Visuals->ClearAllEffects();
+    Visuals->ClearGameplayEventHistory();
+    Shooter->AttackCooldown = 0.0f;
+    const int32 PoolCapacityBefore = Visuals->GetPoolCapacity();
+    const int32 ArenaPoolCapacityBefore = Arena->GetCombatEffectPoolCapacity();
+    const uint32 EmittedBefore = Visuals->GetEmittedEffectCount();
+    const int32 RuntimeEventStart = Coordinator->GetCombatEvents().Num();
+    const FVector2D ExpectedStart(Shooter->VisualColumn, Shooter->VisualRow);
+    const FVector2D ExpectedEnd(Target->VisualColumn, Target->VisualRow);
+    const float HealthBefore = Target->Health;
+    Shooter->TickCombatV2(0.01f);
+    const float HealthAfterGameplay = Target->Health;
+    Arena->Tick(0.0f);
+
+    TArray<FNSVisualEffectEvent> FirstRead;
+    Visuals->GetActiveEffects(FirstRead);
+    int32 MatchingProjectileCount = 0;
+    for (const FNSVisualEffectEvent& Effect : FirstRead)
+    {
+        if ((Effect.Type == ENSVisualEffectType::Arrow ||
+            Effect.Type == ENSVisualEffectType::FireArrow) &&
+            Effect.Start.Equals(ExpectedStart, 0.001f) &&
+            Effect.End.Equals(ExpectedEnd, 0.001f))
+        {
+            ++MatchingProjectileCount;
+        }
+    }
+    bProjectile &= Check(Shooter->GetVisualId() == TEXT("pharaoh_ra_archer"),
+        TEXT("Projectile.ActiveRosterFixture"));
+    bProjectile &= Check(MatchingProjectileCount == 1 &&
+        CountProjectileEffects(FirstRead) == 1,
+        TEXT("Projectile.SingleOriginDestination"));
+    bProjectile &= Check(Visuals->GetPendingEffectCount() >= 1 &&
+        Visuals->GetEmittedEffectCount() > EmittedBefore,
+        TEXT("Projectile.PendingImpact"));
+    bProjectile &= Check(ArenaPoolCapacityBefore > 0 &&
+        Arena->GetVisibleCombatEffectPrimitiveCount() > 0 &&
+        Arena->HasVisibleProjectilePlaceholder(),
+        TEXT("Projectile.WorldPlaceholderMaterialized"));
+    bPresentationOnly &= Check(FMath::IsNearlyEqual(
+        HealthBefore - HealthAfterGameplay, 20.0f, 0.001f),
+        TEXT("Projectile.GameplayResolvedImmediately"));
+    bUniqueEvents &= Check(Shooter->CombatAttackCount == 1 &&
+        CountCombatSince(RuntimeEventStart, ENSCombatEventType::DamageApplied) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::AttackStarted) == 1 &&
+        CountVisual(ENSVisualGameplayEventType::DamageReceived) == 1,
+        TEXT("Events.OneProjectileAttackOneDamage"));
+
+    const int32 RuntimeEventsAfterDamage = Coordinator->GetCombatEvents().Num();
+    TArray<FNSVisualEffectEvent> SecondRead;
+    Visuals->GetActiveEffects(SecondRead);
+    const int32 SecondActiveCount = Visuals->GetActiveEffectCount();
+    bPresentationOnly &= Check(FMath::IsNearlyEqual(Target->Health,
+        HealthAfterGameplay, 0.001f) &&
+        Coordinator->GetCombatEvents().Num() == RuntimeEventsAfterDamage &&
+        Shooter->CombatAttackCount == 1 &&
+        CountProjectileEffects(SecondRead) == 1 &&
+        SecondActiveCount == SecondRead.Num(),
+        TEXT("Projectile.VisualReadsDoNotMutateGameplay"));
+
+    const bool bDestroyAccepted = Target->Destroy();
+    TArray<FNSVisualEffectEvent> AfterTargetDestroy;
+    Visuals->GetActiveEffects(AfterTargetDestroy);
+    Arena->Tick(0.0f);
+    bDestroyedTargetSafe &= Check(bDestroyAccepted &&
+        CountProjectileEffects(AfterTargetDestroy) == 1 &&
+        Arena->HasVisibleProjectilePlaceholder(),
+        TEXT("Projectile.TargetDestroyedInFlightSafe"));
+
+    Visuals->ClearAllEffects();
+    Arena->Tick(0.0f);
+    bCleanup &= Check(Visuals->GetActiveEffectCount() == 0 &&
+        Visuals->GetPendingEffectCount() == 0 &&
+        Visuals->GetPoolCapacity() == PoolCapacityBefore &&
+        Arena->GetCombatEffectPoolCapacity() == ArenaPoolCapacityBefore &&
+        Arena->GetVisibleCombatEffectPrimitiveCount() == 0 &&
+        !Arena->HasVisibleProjectilePlaceholder(),
+        TEXT("Projectile.PoolCleanupNoGrowth"));
+
+    // A melee profile may schedule an impact, but it must never create a
+    // ranged projectile placeholder.
+    ANSBoardUnit* Melee = SpawnFixture(ENSBoardUnitTeam::Player, 3, 2,
+        TEXT("unit_base_soldier"));
+    ANSBoardUnit* MeleeTarget = SpawnFixture(ENSBoardUnitTeam::Enemy, 3, 3,
+        TEXT("unit_enemy_2"));
+    const FNSWarriorActionDefinition MeleeAction = MakeDamageAction(
+        TEXT("phase5_no_projectile_melee"), 12.0f, 0.75f);
+    if (!Melee || !MeleeTarget ||
+        !Melee->ConfigureCombatV2ForTest(MakeStats(12.0f, 1.0f, 0.75f),
+            MeleeAction, ENSWarriorRole::Duelist) ||
+        !MeleeTarget->ConfigureCombatV2ForTest(TargetStats, TargetAction,
+            ENSWarriorRole::Tank))
+    {
+        bMeleeHasNoProjectile &= Check(false, TEXT("Melee.FixtureCreation"));
+    }
+    else
+    {
+        Melee->VisualColumn = 2.0f;
+        Melee->VisualRow = 3.0f;
+        MeleeTarget->VisualColumn = 2.5f;
+        MeleeTarget->VisualRow = 3.0f;
+        Coordinator->StartCombat();
+        Visuals->ClearAllEffects();
+        Visuals->ClearGameplayEventHistory();
+        Melee->AttackCooldown = 0.0f;
+        const int32 MeleeRuntimeStart = Coordinator->GetCombatEvents().Num();
+        const float MeleeHealthBefore = MeleeTarget->Health;
+        Melee->TickCombatV2(0.01f);
+        Arena->Tick(0.0f);
+        TArray<FNSVisualEffectEvent> MeleeEffects;
+        Visuals->GetActiveEffects(MeleeEffects);
+        bMeleeHasNoProjectile &= Check(CountProjectileEffects(MeleeEffects) == 0 &&
+            CountEffectType(MeleeEffects, ENSVisualEffectType::MeleeSlash) == 1 &&
+            Arena->GetVisibleCombatEffectPrimitiveCount() > 0 &&
+            !Arena->HasVisibleProjectilePlaceholder(),
+            TEXT("Melee.NoProjectilePlaceholder"));
+        bUniqueEvents &= Check(FMath::IsNearlyEqual(
+            MeleeHealthBefore - MeleeTarget->Health, 12.0f, 0.001f) &&
+            CountCombatSince(MeleeRuntimeStart, ENSCombatEventType::DamageApplied) == 1 &&
+            CountVisual(ENSVisualGameplayEventType::AttackStarted) == 1 &&
+            CountVisual(ENSVisualGameplayEventType::DamageReceived) == 1,
+            TEXT("Events.OneMeleePresentationDamage"));
+        Visuals->ClearAllEffects();
+        Arena->Tick(0.0f);
+        bCleanup &= Check(Visuals->GetActiveEffectCount() == 0 &&
+            Visuals->GetPendingEffectCount() == 0 &&
+            Arena->GetVisibleCombatEffectPrimitiveCount() == 0,
+            TEXT("Melee.PresentationCleanup"));
+    }
+
+    const bool bSuccess = Failures.IsEmpty() && bProjectile &&
+        bPresentationOnly && bDestroyedTargetSafe && bCleanup &&
+        bMeleeHasNoProjectile && bUniqueEvents;
+    OutDetails = FString::Printf(
+        TEXT("Projectile=%s PresentationOnly=%s DestroyedTargetSafe=%s Cleanup=%s MeleeNoProjectile=%s UniqueEvents=%s Pools=%d/%d EmittedDelta=%u Failures=%s"),
+        bProjectile ? TEXT("true") : TEXT("false"),
+        bPresentationOnly ? TEXT("true") : TEXT("false"),
+        bDestroyedTargetSafe ? TEXT("true") : TEXT("false"),
+        bCleanup ? TEXT("true") : TEXT("false"),
+        bMeleeHasNoProjectile ? TEXT("true") : TEXT("false"),
+        bUniqueEvents ? TEXT("true") : TEXT("false"), PoolCapacityBefore,
+        ArenaPoolCapacityBefore,
+        Visuals->GetEmittedEffectCount() - EmittedBefore,
+        Failures.IsEmpty() ? TEXT("none") : *FString::Join(Failures, TEXT(",")));
+    Cleanup();
+    return bSuccess;
 }
 
 bool UNSPrototypeTestRunner::RunFourFactionDataTest(FString& OutDetails) const

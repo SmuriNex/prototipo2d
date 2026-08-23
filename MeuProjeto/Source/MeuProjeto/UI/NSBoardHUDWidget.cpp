@@ -1553,6 +1553,14 @@ void UNSBoardHUDWidget::RefreshVisualEffects(const FNSBoardScreenLayout& Layout)
     const float Now = GetWorld()->GetTimeSeconds();
     const ANSBoardPlayerController* DebugController = Cast<ANSBoardPlayerController>(GetOwningPlayer());
     const bool bDebugFiltering = DebugController && DebugController->IsSpriteArtifactDebugEnabled();
+    const ANSBoardGameMode* BoardMode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const UNSVisualRepresentationSubsystem* Representation = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr;
+    const bool bWorldCombatPresentation = BoardMode &&
+        BoardMode->IsUsingFullscreen25DPresentation() && Representation &&
+        Representation->GetEffectiveRepresentationMode() ==
+            ENSVisualRepresentationMode::PrototypePrimitive3D;
     auto ToScreen = [this, &Layout](const FVector2D& Position)
     {
         return ResolveBoardScreenPosition(Layout, Position);
@@ -1647,6 +1655,17 @@ void UNSBoardHUDWidget::RefreshVisualEffects(const FNSBoardScreenLayout& Layout)
         const FNSVisualEffectEvent& Effect = Active[Index];
         const bool bProjectile = Effect.Type == ENSVisualEffectType::Arrow ||
             Effect.Type == ENSVisualEffectType::FireArrow || Effect.Type == ENSVisualEffectType::Mortar;
+        const bool bWorldPresented = bProjectile ||
+            Effect.Type == ENSVisualEffectType::Lightning ||
+            Effect.Type == ENSVisualEffectType::RailBeam ||
+            Effect.Type == ENSVisualEffectType::Impact ||
+            Effect.Type == ENSVisualEffectType::MeleeSlash ||
+            Effect.Type == ENSVisualEffectType::Critical ||
+            Effect.Type == ENSVisualEffectType::Shield ||
+            Effect.Type == ENSVisualEffectType::Heal ||
+            Effect.Type == ENSVisualEffectType::Buff ||
+            Effect.Type == ENSVisualEffectType::Death;
+        if (bWorldCombatPresentation && bWorldPresented) continue;
         if (bDebugFiltering && bProjectile && !DebugController->DebugShowsProjectiles()) continue;
         if (bDebugFiltering && !bProjectile && !DebugController->DebugShowsEffects()) continue;
         const float Progress = FMath::Clamp((Now - Effect.StartTime) / Effect.Duration, 0.0f, 1.0f);

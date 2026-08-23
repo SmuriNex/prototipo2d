@@ -44,6 +44,7 @@ public:
     void UnregisterUnit(ANSBoardUnit* Unit);
     void ResetUnits();
     void StartCombat();
+    void FreezeCombat();
     void StopCombatAndPrepare();
     ANSBoardUnit* SelectTarget(const ANSBoardUnit* Requester) const;
     /** A previsão e a seleção V2 usam exatamente a mesma regra. */
@@ -100,4 +101,5 @@ private:
     float FirstEliminationTime = -1.0f;
     TArray<FNSCombatRuntimeEvent> CombatEvents;
     FNSOnCombatRuntimeEvent CombatEvent;
+    bool bCombatActive = false;
 };

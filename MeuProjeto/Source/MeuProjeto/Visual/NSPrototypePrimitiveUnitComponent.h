@@ -37,7 +37,9 @@ public:
 
     void RefreshPresentation();
     void SetHovered(bool bNewHovered);
-    void SyncNowForTest();
+    void SyncPresentationNow();
+    void ResetTransientCombatPresentation();
+    void SyncNowForTest() { SyncPresentationNow(); }
 
     bool IsBackendEnabled() const { return bBackendEnabled; }
     bool IsPresentationRegistered() const { return bPresentationRegistered; }
@@ -91,6 +93,8 @@ private:
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> RoleOrb;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> IdentityAccessoryA;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> IdentityAccessoryB;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StatusMarker;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShieldMarker;
     UPROPERTY(Transient) TObjectPtr<UWidgetComponent> WorldUI;
     UPROPERTY(Transient) TObjectPtr<UNSPrototypePrimitiveWorldWidget> WorldUIWidget;
 
@@ -115,6 +119,13 @@ private:
     bool bLastSelected = false;
     bool bHovered = false;
     bool bFacingRight = true;
+    float LastFacingYaw = 0.0f;
+    bool bHasFacingYaw = false;
+    FGuid LastFacingTargetId;
+    FVector2D LastFacingSourcePosition = FVector2D(TNumericLimits<float>::Max(),
+        TNumericLimits<float>::Max());
+    FVector2D LastFacingTargetPosition = FVector2D(TNumericLimits<float>::Max(),
+        TNumericLimits<float>::Max());
     bool bBackendEnabled = false;
     bool bHierarchyCreated = false;
     bool bPresentationRegistrationAttempted = false;
@@ -127,6 +138,10 @@ private:
     bool bRoleOrbUsed = false;
     bool bIdentityAUsed = false;
     bool bIdentityBUsed = false;
+    int32 LastActiveStatusCount = INDEX_NONE;
+    bool bHasActiveStatus = false;
+    bool bHasShieldMarker = false;
+    FVector RoleABaseScale = FVector::OneVector;
     uint64 ReceivedPresentationEvents = 0;
     FTimerHandle FlashTimer;
     FTimerHandle FeedbackTimer;

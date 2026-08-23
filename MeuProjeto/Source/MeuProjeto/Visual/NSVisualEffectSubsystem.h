@@ -98,7 +98,8 @@ public:
         const FVector2D& End, float Duration = 0.5f, float ArcHeight = 0.0f,
         float Intensity = 1.0f, bool bCritical = false, float StartDelay = 0.0f);
     void EmitUnitAttack(FName VisualId, const FVector2D& Start, const FVector2D& End,
-        bool bCritical = false);
+        bool bCritical = false, FName ActionVfxId = NAME_None,
+        bool bPreferProjectile = false);
     void EmitAt(ENSVisualEffectType Type, const FVector2D& Position, float Duration = 0.65f);
     void GetActiveEffects(TArray<FNSVisualEffectEvent>& OutEffects);
     int32 GetActiveEffectCount();

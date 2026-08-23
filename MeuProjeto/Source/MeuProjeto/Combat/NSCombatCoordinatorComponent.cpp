@@ -34,12 +34,14 @@ void UNSCombatCoordinatorComponent::UnregisterUnit(ANSBoardUnit* Unit)
 void UNSCombatCoordinatorComponent::ResetUnits()
 {
     Units.Reset();
+    bCombatActive = false;
     MarkSynergiesDirty(false);
     NotifyBoardChanged(TEXT("board_reset"));
 }
 
 void UNSCombatCoordinatorComponent::StartCombat()
 {
+    bCombatActive = true;
     CombatStartedAt = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
     FirstEliminatedUnitId.Invalidate();
     FirstEliminationTime = -1.0f;
@@ -50,11 +52,30 @@ void UNSCombatCoordinatorComponent::StartCombat()
         if (ANSBoardUnit* Unit = Entry.Get()) Unit->BeginAutoCombat();
 }
 
+void UNSCombatCoordinatorComponent::FreezeCombat()
+{
+    if (!bCombatActive) return;
+    for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
+        if (ANSBoardUnit* Unit = Entry.Get()) Unit->EndAutoCombat();
+    bCombatActive = false;
+    if (UNSVisualEffectSubsystem* Effects = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+    {
+        Effects->ClearAllEffects();
+    }
+    RecordEvent(ENSCombatEventType::CombatEnded, nullptr, nullptr);
+}
+
 void UNSCombatCoordinatorComponent::StopCombatAndPrepare()
 {
     for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
         if (ANSBoardUnit* Unit = Entry.Get()) Unit->ResetForPreparation();
-    RecordEvent(ENSCombatEventType::CombatEnded, nullptr, nullptr);
+    if (bCombatActive)
+        RecordEvent(ENSCombatEventType::CombatEnded, nullptr, nullptr);
+    bCombatActive = false;
+    if (UNSVisualEffectSubsystem* Effects = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+        Effects->ClearAllEffects();
     MarkSynergiesDirty();
 }
 

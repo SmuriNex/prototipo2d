@@ -3,6 +3,7 @@
 #include "Board/NSBoardGameMode.h"
 #include "Board/NSBoardPlayerController.h"
 #include "Cards/NSCardCatalogSubsystem.h"
+#include "Combat/NSStatusEffectComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Core/NSMatchGameState.h"
@@ -156,6 +157,8 @@ void UNSPrototypePrimitiveUnitComponent::CreatePresentationHierarchy()
     RoleOrb = CreateMeshPiece(TEXT("PrimitiveRoleOrb"), SphereMesh);
     IdentityAccessoryA = CreateMeshPiece(TEXT("PrimitiveIdentityAccessoryA"), CylinderMesh);
     IdentityAccessoryB = CreateMeshPiece(TEXT("PrimitiveIdentityAccessoryB"), SphereMesh);
+    StatusMarker = CreateMeshPiece(TEXT("PrimitiveStatusMarker"), SphereMesh);
+    ShieldMarker = CreateMeshPiece(TEXT("PrimitiveShieldMarker"), CylinderMesh);
 
     WorldUI = NewObject<UWidgetComponent>(GetOwner(), TEXT("PrimitiveWorldUI"));
     GetOwner()->AddInstanceComponent(WorldUI);
@@ -181,7 +184,8 @@ void UNSPrototypePrimitiveUnitComponent::CreatePresentationHierarchy()
 
     bHierarchyCreated = SelectionIndicator && HoverIndicator && GroundBase && Body &&
         FactionBand && RoleAccessoryA && RoleAccessoryB && RoleOrb &&
-        IdentityAccessoryA && IdentityAccessoryB && WorldUI && WorldUIWidget;
+        IdentityAccessoryA && IdentityAccessoryB && StatusMarker && ShieldMarker &&
+        WorldUI && WorldUIWidget;
     UpdateVisibilityState();
 }
 
@@ -315,6 +319,22 @@ void UNSPrototypePrimitiveUnitComponent::ApplyProfileGeometry()
 
     ApplyRoleGeometry(BodyHeight, BodyRadius);
     ApplyIdentityGeometry(BodyHeight, BodyRadius);
+    RoleABaseScale = RoleAccessoryA
+        ? RoleAccessoryA->GetRelativeScale3D() : FVector::OneVector;
+    if (StatusMarker)
+    {
+        StatusMarker->SetRelativeLocation(FVector(0.0f, 0.0f, BodyHeight + 43.0f));
+        StatusMarker->SetRelativeScale3D(NSPrimitiveUnit::ScaleForDimensions(
+            13.0f, 13.0f, 13.0f));
+        SetPieceColor(StatusMarker, FLinearColor(0.72f, 0.34f, 1.0f));
+    }
+    if (ShieldMarker)
+    {
+        ShieldMarker->SetRelativeLocation(FVector(0.0f, 0.0f, 4.0f));
+        ShieldMarker->SetRelativeScale3D(NSPrimitiveUnit::ScaleForDimensions(
+            BodyRadius * 2.55f, BodyRadius * 2.55f, 2.4f));
+        SetPieceColor(ShieldMarker, FLinearColor(0.16f, 0.78f, 1.0f));
+    }
     if (WorldUI)
     {
         WorldUI->SetDrawSize(ResolvedProfile.bSoldier
@@ -496,12 +516,23 @@ void UNSPrototypePrimitiveUnitComponent::UpdateObservedState()
         ? Unit->GetHealth() / Unit->GetMaxHealth() : 0.0f;
     const float ShieldRatio = Unit->GetMaxHealth() > 0.0f
         ? Unit->GetShield() / Unit->GetMaxHealth() : 0.0f;
+    const UNSStatusEffectComponent* Status = Unit->GetStatusEffectComponent();
+    const int32 ActiveStatusCount = Status ? Status->GetActiveStatuses().Num() : 0;
     if (!FMath::IsNearlyEqual(HealthRatio, LastHealthRatio, 0.001f) ||
         !FMath::IsNearlyEqual(ShieldRatio, LastShieldRatio, 0.001f))
     {
         if (WorldUIWidget) WorldUIWidget->SetVitals(HealthRatio, ShieldRatio);
         LastHealthRatio = HealthRatio;
         LastShieldRatio = ShieldRatio;
+    }
+    const bool bNewHasShieldMarker = Unit->GetShield() > KINDA_SMALL_NUMBER;
+    if (LastActiveStatusCount != ActiveStatusCount ||
+        bHasShieldMarker != bNewHasShieldMarker)
+    {
+        LastActiveStatusCount = ActiveStatusCount;
+        bHasActiveStatus = ActiveStatusCount > 0;
+        bHasShieldMarker = bNewHasShieldMarker;
+        UpdateVisibilityState();
     }
 
     bool bSelected = false;
@@ -537,6 +568,8 @@ void UNSPrototypePrimitiveUnitComponent::UpdateVisibilityState()
     if (RoleOrb) RoleOrb->SetVisibility(bShow && bRoleOrbUsed);
     if (IdentityAccessoryA) IdentityAccessoryA->SetVisibility(bShow && bIdentityAUsed);
     if (IdentityAccessoryB) IdentityAccessoryB->SetVisibility(bShow && bIdentityBUsed);
+    if (StatusMarker) StatusMarker->SetVisibility(bShow && bHasActiveStatus);
+    if (ShieldMarker) ShieldMarker->SetVisibility(bShow && bHasShieldMarker);
     if (SelectionIndicator)
         SelectionIndicator->SetVisibility(bShow && bLastSelected);
     if (HoverIndicator)
@@ -549,16 +582,52 @@ void UNSPrototypePrimitiveUnitComponent::UpdateFacing()
     const ANSBoardUnit* Unit = UnitOwner.Get();
     if (!Unit) return;
     bool bNewFacingRight = Unit->GetUnitTeam() == ENSBoardUnitTeam::Player;
-    const float TargetColumn = Unit->GetFacingTargetColumn();
-    if (FMath::IsFinite(TargetColumn) &&
-        !FMath::IsNearlyEqual(TargetColumn, Unit->GetVisualColumn(), 0.01f))
+    float DesiredYaw = bNewFacingRight ? 0.0f : 180.0f;
+    const ANSBoardUnit* Target = Unit->GetCurrentTargetForPresentation();
+    if (Target && Target->IsUnitAlive())
     {
-        bNewFacingRight = TargetColumn > Unit->GetVisualColumn();
+        const FVector2D SourceBoard(Unit->GetVisualColumn(), Unit->GetVisualRow());
+        const FVector2D TargetBoard(Target->GetVisualColumn(), Target->GetVisualRow());
+        const FGuid TargetId = Target->GetSourceCardInstanceId();
+        if (bHasFacingYaw && LastFacingTargetId == TargetId &&
+            LastFacingSourcePosition.Equals(SourceBoard, 0.0005f) &&
+            LastFacingTargetPosition.Equals(TargetBoard, 0.0005f))
+        {
+            return;
+        }
+        LastFacingTargetId = TargetId;
+        LastFacingSourcePosition = SourceBoard;
+        LastFacingTargetPosition = TargetBoard;
+        bNewFacingRight = TargetBoard.X > SourceBoard.X ||
+            (FMath::IsNearlyEqual(TargetBoard.X, SourceBoard.X, 0.01f) && bNewFacingRight);
+        const ANSBoardArenaActor* Arena = CachedArena.Get();
+        const FVector SourceWorld = Arena
+            ? Arena->MapBoardToWorld(SourceBoard)
+            : FNSBoardSpaceMapper::BoardToWorld(SourceBoard,
+                FNSBoardSpaceMapper::GetPrototype25DConfig());
+        const FVector TargetWorld = Arena
+            ? Arena->MapBoardToWorld(TargetBoard)
+            : FNSBoardSpaceMapper::BoardToWorld(TargetBoard,
+                FNSBoardSpaceMapper::GetPrototype25DConfig());
+        const FVector Direction = (TargetWorld - SourceWorld).GetSafeNormal2D();
+        if (!Direction.IsNearlyZero()) DesiredYaw = Direction.Rotation().Yaw;
     }
-    if (bNewFacingRight != bFacingRight)
+    else
     {
+        if (bHasFacingYaw && !LastFacingTargetId.IsValid()) return;
+        LastFacingTargetId.Invalidate();
+        LastFacingSourcePosition = FVector2D(Unit->GetVisualColumn(), Unit->GetVisualRow());
+        LastFacingTargetPosition = FVector2D(TNumericLimits<float>::Max(),
+            TNumericLimits<float>::Max());
+    }
+    if (!bHasFacingYaw ||
+        !FMath::IsNearlyEqual(FMath::FindDeltaAngleDegrees(LastFacingYaw, DesiredYaw),
+            0.0f, 0.25f))
+    {
+        bHasFacingYaw = true;
+        LastFacingYaw = DesiredYaw;
         bFacingRight = bNewFacingRight;
-        SetRelativeRotation(FRotator(0.0f, bFacingRight ? 0.0f : 180.0f, 0.0f));
+        SetWorldRotation(FRotator(0.0f, DesiredYaw, 0.0f));
     }
 }
 
@@ -640,10 +709,17 @@ void UNSPrototypePrimitiveUnitComponent::HandlePresentationEvent(
     {
     case ENSVisualGameplayEventType::DamageReceived:
         if (Body)
-            SetPieceColor(Body, FLinearColor(1.0f, 0.10f, 0.05f));
+            SetPieceColor(Body, Event.Context == TEXT("Critical")
+                ? FLinearColor(1.0f, 0.78f, 0.12f)
+                : FLinearColor(1.0f, 0.10f, 0.05f));
         if (WorldUIWidget)
-            WorldUIWidget->ShowFeedback(FText::FromString(FString::Printf(
-                TEXT("-%.0f"), Event.Value)), FLinearColor(1.0f, 0.22f, 0.12f));
+            WorldUIWidget->ShowFeedback(FText::FromString(
+                Event.Context == TEXT("Critical")
+                    ? FString::Printf(TEXT("CRIT -%.0f"), Event.Value)
+                    : FString::Printf(TEXT("-%.0f"), Event.Value)),
+                Event.Context == TEXT("Critical")
+                    ? FLinearColor(1.0f, 0.82f, 0.16f)
+                    : FLinearColor(1.0f, 0.22f, 0.12f));
         break;
     case ENSVisualGameplayEventType::Healed:
     case ENSVisualGameplayEventType::ShieldGained:
@@ -655,10 +731,45 @@ void UNSPrototypePrimitiveUnitComponent::HandlePresentationEvent(
         break;
     case ENSVisualGameplayEventType::AttackStarted:
         if (RoleAccessoryA && bRoleAUsed)
-            RoleAccessoryA->SetRelativeScale3D(
-                RoleAccessoryA->GetRelativeScale3D() * 1.10f);
+            RoleAccessoryA->SetRelativeScale3D(RoleABaseScale * 1.10f);
+        break;
+    case ENSVisualGameplayEventType::StatusApplied:
+    case ENSVisualGameplayEventType::StatusStackChanged:
+        if (StatusMarker)
+            SetPieceColor(StatusMarker, FLinearColor(0.72f, 0.34f, 1.0f));
+        if (WorldUIWidget)
+            WorldUIWidget->ShowFeedback(FText::FromString(
+                Event.Context.IsEmpty() ? TEXT("STATUS") : Event.Context),
+                FLinearColor(0.78f, 0.48f, 1.0f));
+        UpdateObservedState();
+        break;
+    case ENSVisualGameplayEventType::StatusRemoved:
+        if (WorldUIWidget && UnitOwner.IsValid() && UnitOwner->IsInCombat())
+            WorldUIWidget->ShowFeedback(FText::FromString(TEXT("STATUS FIM")),
+                FLinearColor(0.72f, 0.72f, 0.80f));
+        UpdateObservedState();
+        break;
+    case ENSVisualGameplayEventType::DisplacementPush:
+    case ENSVisualGameplayEventType::DisplacementPull:
+        if (Body) SetPieceColor(Body, FLinearColor(0.20f, 0.72f, 1.0f));
+        if (WorldUIWidget)
+            WorldUIWidget->ShowFeedback(FText::FromString(
+                Event.Type == ENSVisualGameplayEventType::DisplacementPush
+                    ? TEXT("PUSH") : TEXT("PULL")),
+                FLinearColor(0.28f, 0.82f, 1.0f));
+        break;
+    case ENSVisualGameplayEventType::ActionMissed:
+        if (WorldUIWidget)
+            WorldUIWidget->ShowFeedback(FText::FromString(TEXT("ERRO")),
+                FLinearColor(0.82f, 0.82f, 0.86f));
         break;
     case ENSVisualGameplayEventType::Died:
+        if (GetWorld())
+        {
+            GetWorld()->GetTimerManager().ClearTimer(FlashTimer);
+            GetWorld()->GetTimerManager().ClearTimer(FeedbackTimer);
+        }
+        ClearFeedback();
         bLastAlive = false;
         UpdateVisibilityState();
         return;
@@ -724,13 +835,30 @@ void UNSPrototypePrimitiveUnitComponent::HandleBodyCursorEnd(
     SetHovered(false);
 }
 
-void UNSPrototypePrimitiveUnitComponent::SyncNowForTest()
+void UNSPrototypePrimitiveUnitComponent::SyncPresentationNow()
 {
     RefreshPresentation();
     UpdateWorldAnchor();
     UpdateObservedState();
     UpdateFacing();
     SyncPresentationContext();
+}
+
+void UNSPrototypePrimitiveUnitComponent::ResetTransientCombatPresentation()
+{
+    if (GetWorld())
+    {
+        GetWorld()->GetTimerManager().ClearTimer(FlashTimer);
+        GetWorld()->GetTimerManager().ClearTimer(FeedbackTimer);
+    }
+    ClearFeedback();
+    RestoreProfileAppearance();
+    bHasFacingYaw = false;
+    LastFacingTargetId.Invalidate();
+    LastActiveStatusCount = INDEX_NONE;
+    UpdateObservedState();
+    UpdateFacing();
+    UpdateVisibilityState();
 }
 
 bool UNSPrototypePrimitiveUnitComponent::IsSelectionIndicatorVisible() const

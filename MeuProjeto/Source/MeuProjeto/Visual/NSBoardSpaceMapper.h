@@ -102,4 +102,9 @@ public:
 
     static FVector2D GetCellCenter(int32 Row, int32 Column);
     static FBox2D GetCellBoardBounds(int32 Row, int32 Column);
+
+    /** Presentation-only conversion used by range/debug geometry. */
+    static float GameplayDistanceToWorld(
+        float LogicalDistance,
+        const FNSBoardSpaceMappingConfig& Config = GetLegacy2DConfig());
 };

@@ -99,6 +99,7 @@ private:
     void ToggleDebugBars();
     void ToggleDebugIcons();
     void ToggleSpatialGridDebug();
+    void ToggleCombat25DDebug();
     void UpdateBoardHoverFromMouse();
     void SetBoardHoverState(int32 Row, int32 Column, bool bPlacementValid = false);
     void ClearBoardHoverState();

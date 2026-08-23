@@ -263,6 +263,16 @@ private:
     void CapturePhase4VisualAuditStep();
     void VerifyPhase4VisualAuditCapture();
     void FinishPhase4VisualAudit(bool bSuccess, const FString& Reason);
+    // Galeria funcional da Fase 5. As onze cenas atravessam o coordenador de
+    // combate real e usam exclusivamente a apresentacao PrototypePrimitive3D.
+    void StartPhase5VisualAudit();
+    void PreparePhase5VisualAuditStep();
+    void TriggerPhase5VisualAuditMoment();
+    void CapturePhase5VisualAuditStep();
+    void VerifyPhase5VisualAuditCapture();
+    bool ValidatePhase5VisualAuditStep(FString& OutReason) const;
+    bool CompletePhase5SecondCombatLifecycle(FString& OutReason);
+    void FinishPhase5VisualAudit(bool bSuccess, const FString& Reason);
 
     FTimerHandle PhaseTimer;
     FTimerHandle CouncilConfirmationTimer;
@@ -295,6 +305,7 @@ private:
     bool bDataLoadTest = false;
     bool bPhase3VisualAudit = false;
     bool bPhase4VisualAudit = false;
+    bool bPhase5VisualAudit = false;
     FString StrategicUITestMode;
     float StrategicUITestCaptureDelay = 1.2f;
     FString StrategicUITestCapturePath;
@@ -310,6 +321,21 @@ private:
     float Phase4VisualAuditCaptureDelay = 0.9f;
     FString Phase4VisualAuditOutputDirectory;
     FString Phase4VisualAuditCapturePath;
+    int32 Phase5VisualAuditStep = 0;
+    int32 Phase5VisualAuditSingleStep = INDEX_NONE;
+    int32 Phase5VisualAuditVerifyAttempts = 0;
+    int32 Phase5VisualAuditExpectedUnitCount = 0;
+    int32 Phase5VisualAuditCombatGeneration = 0;
+    int32 Phase5VisualAuditArenaPoolCapacity = 0;
+    int32 Phase5VisualAuditEffectPoolCapacity = 0;
+    bool bPhase5VisualAuditSecondCombatLifecycleComplete = false;
+    float Phase5VisualAuditCaptureDelay = 1.2f;
+    float Phase5VisualAuditSecondaryInitialHealth = 0.0f;
+    FVector2D Phase5VisualAuditSecondaryInitialPosition = FVector2D::ZeroVector;
+    FString Phase5VisualAuditOutputDirectory;
+    FString Phase5VisualAuditCapturePath;
+    TWeakObjectPtr<ANSBoardUnit> Phase5VisualAuditPrimaryUnit;
+    TWeakObjectPtr<ANSBoardUnit> Phase5VisualAuditSecondaryUnit;
     bool bMatchStarted = false;
     bool bWarCouncilCompletionScheduled = false;
     bool bCombatSnapshotActive = false;

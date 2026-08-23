@@ -1,6 +1,7 @@
 #include "Combat/NSStatusEffectComponent.h"
 
 #include "Combat/NSCombatDataSubsystem.h"
+#include "Combat/NSCombatCoordinatorComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Units/NSBoardUnit.h"
@@ -9,6 +10,7 @@
 UNSStatusEffectComponent::UNSStatusEffectComponent()
 {
     PrimaryComponentTick.bCanEverTick = true;
+    PrimaryComponentTick.bStartWithTickEnabled = false;
 }
 
 ANSBoardUnit* UNSStatusEffectComponent::ResolveOwnerUnit()
@@ -22,36 +24,64 @@ void UNSStatusEffectComponent::TickComponent(const float DeltaTime,
 {
     Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
     ANSBoardUnit* Unit = ResolveOwnerUnit();
-    if (!Unit || !Unit->HasAuthority() || !Unit->IsUnitAlive()) return;
+    if (!Unit || !Unit->IsUnitAlive())
+    {
+        ActiveStatuses.Reset();
+        SetComponentTickEnabled(false);
+        return;
+    }
+    if (!Unit->HasAuthority()) return;
 
     for (int32 Index = ActiveStatuses.Num() - 1; Index >= 0; --Index)
     {
-        FNSActiveStatusEffect& Effect = ActiveStatuses[Index];
-        if (Effect.EffectType == ENSStatusEffectType::Taunt &&
-            (!Effect.SourceActor.IsValid() ||
-                !Cast<ANSBoardUnit>(Effect.SourceActor.Get()) ||
-                !Cast<ANSBoardUnit>(Effect.SourceActor.Get())->IsUnitAlive()))
+        if (!ActiveStatuses.IsValidIndex(Index)) continue;
+        const FName EffectId = ActiveStatuses[Index].EffectId;
+        if (ActiveStatuses[Index].EffectType == ENSStatusEffectType::Taunt &&
+            (!ActiveStatuses[Index].SourceActor.IsValid() ||
+                !Cast<ANSBoardUnit>(ActiveStatuses[Index].SourceActor.Get()) ||
+                !Cast<ANSBoardUnit>(ActiveStatuses[Index].SourceActor.Get())->IsUnitAlive()))
         {
-            EmitStatusEvent(static_cast<uint8>(ENSVisualGameplayEventType::StatusRemoved), Effect);
+            EmitStatusEvent(static_cast<uint8>(ENSVisualGameplayEventType::StatusRemoved),
+                ActiveStatuses[Index]);
             ActiveStatuses.RemoveAt(Index);
             continue;
         }
-        if (Effect.TickInterval > 0.0f)
+        if (ActiveStatuses[Index].TickInterval > 0.0f)
         {
-            Effect.TimeUntilTick -= DeltaTime;
-            while (Effect.TimeUntilTick <= 0.0f && Effect.RemainingDuration > 0.0f)
+            ActiveStatuses[Index].TimeUntilTick -= DeltaTime;
+            while (ActiveStatuses.IsValidIndex(Index) &&
+                ActiveStatuses[Index].EffectId == EffectId &&
+                ActiveStatuses[Index].TimeUntilTick <= 0.0f &&
+                ActiveStatuses[Index].RemainingDuration > 0.0f)
             {
-                ProcessPeriodicEffect(Effect);
-                Effect.TimeUntilTick += Effect.TickInterval;
+                const float TickInterval = ActiveStatuses[Index].TickInterval;
+                ProcessPeriodicEffect(ActiveStatuses[Index]);
+
+                // Periodic damage can kill the owner. Death clears all statuses,
+                // invalidating both the index and the reference passed above.
+                if (!ActiveStatuses.IsValidIndex(Index) ||
+                    ActiveStatuses[Index].EffectId != EffectId ||
+                    !Unit->IsUnitAlive())
+                {
+                    break;
+                }
+                ActiveStatuses[Index].TimeUntilTick += TickInterval;
             }
         }
-        Effect.RemainingDuration -= DeltaTime;
-        if (Effect.RemainingDuration <= 0.0f)
+        if (!ActiveStatuses.IsValidIndex(Index) ||
+            ActiveStatuses[Index].EffectId != EffectId)
         {
-            EmitStatusEvent(static_cast<uint8>(ENSVisualGameplayEventType::StatusRemoved), Effect);
+            continue;
+        }
+        ActiveStatuses[Index].RemainingDuration -= DeltaTime;
+        if (ActiveStatuses[Index].RemainingDuration <= 0.0f)
+        {
+            EmitStatusEvent(static_cast<uint8>(ENSVisualGameplayEventType::StatusRemoved),
+                ActiveStatuses[Index]);
             ActiveStatuses.RemoveAt(Index);
         }
     }
+    if (ActiveStatuses.IsEmpty()) SetComponentTickEnabled(false);
 }
 
 bool UNSStatusEffectComponent::ApplyStatusById(const FName EffectId,
@@ -68,7 +98,7 @@ bool UNSStatusEffectComponent::ApplyStatus(const FNSStatusEffectDefinition& Defi
     AActor* SourceActor, const FGuid& SourceInstanceId)
 {
     ANSBoardUnit* Unit = ResolveOwnerUnit();
-    if (!Unit || !Definition.IsValid()) return false;
+    if (!Unit || !Unit->IsUnitAlive() || !Definition.IsValid()) return false;
     const int32 ExistingIndex = ActiveStatuses.IndexOfByPredicate([&Definition](const FNSActiveStatusEffect& Active)
     {
         return Active.EffectId == Definition.EffectId;
@@ -106,12 +136,20 @@ bool UNSStatusEffectComponent::ApplyStatus(const FNSStatusEffectDefinition& Defi
         EmitStatusEvent(static_cast<uint8>(bStackChanged
             ? ENSVisualGameplayEventType::StatusStackChanged
             : ENSVisualGameplayEventType::StatusApplied), Existing);
-        if (Definition.EffectType == ENSStatusEffectType::Shield)
+        // A StackIntensity shield grants one charge per actual stack. A
+        // reapplication at MaxStacks may refresh duration, but must not mint
+        // shield value without increasing the represented gameplay stack.
+        const bool bShouldGrantShield =
+            Definition.EffectType == ENSStatusEffectType::Shield &&
+            (Definition.StackPolicy != ENSStatusStackPolicy::StackIntensity ||
+                bStackChanged);
+        if (bShouldGrantShield)
         {
             const float Amount = Definition.MagnitudeMode == ENSStatusMagnitudeMode::PercentMaxHealth
                 ? Unit->GetMaxHealth() * Definition.Magnitude : Definition.Magnitude;
             Unit->ApplyShield(Amount);
         }
+        SetComponentTickEnabled(true);
         return true;
     }
 
@@ -138,6 +176,7 @@ bool UNSStatusEffectComponent::ApplyStatus(const FNSStatusEffectDefinition& Defi
         Unit->ApplyShield(Amount);
     }
     EmitStatusEvent(static_cast<uint8>(ENSVisualGameplayEventType::StatusApplied), Active);
+    SetComponentTickEnabled(true);
     return true;
 }
 
@@ -150,6 +189,7 @@ bool UNSStatusEffectComponent::RemoveStatus(const FName EffectId)
     if (Index == INDEX_NONE) return false;
     EmitStatusEvent(static_cast<uint8>(ENSVisualGameplayEventType::StatusRemoved), ActiveStatuses[Index]);
     ActiveStatuses.RemoveAt(Index);
+    if (ActiveStatuses.IsEmpty()) SetComponentTickEnabled(false);
     return true;
 }
 
@@ -158,6 +198,7 @@ void UNSStatusEffectComponent::ClearAllStatuses()
     for (const FNSActiveStatusEffect& Effect : ActiveStatuses)
         EmitStatusEvent(static_cast<uint8>(ENSVisualGameplayEventType::StatusRemoved), Effect);
     ActiveStatuses.Reset();
+    SetComponentTickEnabled(false);
 }
 
 void UNSStatusEffectComponent::OnCombatStart() { ClearAllStatuses(); }
@@ -280,7 +321,7 @@ void UNSStatusEffectComponent::ProcessPeriodicEffect(FNSActiveStatusEffect& Effe
 void UNSStatusEffectComponent::EmitStatusEvent(const uint8 EventTypeValue,
     const FNSActiveStatusEffect& Effect) const
 {
-    const ANSBoardUnit* Unit = OwnerUnit.Get();
+    ANSBoardUnit* Unit = OwnerUnit.Get();
     UNSVisualEffectSubsystem* Visuals = GetWorld()
         ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr;
     if (!Visuals || !Unit) return;
@@ -292,6 +333,17 @@ void UNSStatusEffectComponent::EmitStatusEvent(const uint8 EventTypeValue,
     Event.Value = Effect.Magnitude;
     Event.Context = Effect.DisplayName;
     Visuals->EmitGameplayEvent(Event);
+    if (UNSCombatCoordinatorComponent* Coordinator =
+        Unit->GetCombatCoordinator())
+    {
+        const ENSVisualGameplayEventType EventType =
+            static_cast<ENSVisualGameplayEventType>(EventTypeValue);
+        const bool bApplied = EventType == ENSVisualGameplayEventType::StatusApplied ||
+            EventType == ENSVisualGameplayEventType::StatusStackChanged;
+        Coordinator->NotifyStatus(Cast<ANSBoardUnit>(Effect.SourceActor.Get()),
+            Unit, Effect.EffectId, bApplied,
+            Effect.Magnitude * static_cast<float>(Effect.CurrentStacks));
+    }
     const ENSVisualEffectType Type = Effect.bPositive ? ENSVisualEffectType::Buff
         : ENSVisualEffectType::Area;
     Visuals->EmitNamed(Effect.VisualId, Type, Event.BoardPosition, Event.BoardPosition,

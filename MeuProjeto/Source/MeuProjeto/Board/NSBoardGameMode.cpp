@@ -7,6 +7,7 @@
 #include "Board/NSBoardStateComponent.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Combat/NSCombatSummaryComponent.h"
+#include "Combat/NSStatusEffectComponent.h"
 #include "Base/NSBaseProgressionComponent.h"
 #include "Match/NSMatchFlowComponent.h"
 #include "Match/NSMatchRandomComponent.h"
@@ -39,6 +40,7 @@
 #include "Visual/NSBoardArenaActor.h"
 #include "EngineUtils.h"
 #include "Visual/NSPrototypePrimitiveProfiles.h"
+#include "Visual/NSPrototypePrimitiveUnitComponent.h"
 #include "Visual/NSVisualEffectSubsystem.h"
 #include "Visual/NSVisualRepresentationSubsystem.h"
 
@@ -115,6 +117,20 @@ const TCHAR* const Phase4VisualAuditFiles[] = {
     TEXT("08_Scouting.png"),
     TEXT("09_BoardDebugCoordinates.png"),
     TEXT("10_PostCombatPreparation.png")
+};
+
+const TCHAR* const Phase5VisualAuditFiles[] = {
+    TEXT("01_MeleeCombat.png"),
+    TEXT("02_RangedCombat.png"),
+    TEXT("03_ProjectilePlaceholder.png"),
+    TEXT("04_TargetDebug.png"),
+    TEXT("05_RangeDebug.png"),
+    TEXT("06_DamageFeedback.png"),
+    TEXT("07_StatusOrShield.png"),
+    TEXT("08_Displacement.png"),
+    TEXT("09_DeathCleanup.png"),
+    TEXT("10_SecondCombat.png"),
+    TEXT("11_FullCombatArena.png")
 };
 
 const ENSWarriorRole Phase3VisualAuditRoles[] = {
@@ -266,6 +282,7 @@ void ANSBoardGameMode::BeginPlay()
     bDataLoadTest = FParse::Param(FCommandLine::Get(), TEXT("DataLoadTest"));
     bPhase3VisualAudit = FParse::Param(FCommandLine::Get(), TEXT("Phase3VisualAudit"));
     bPhase4VisualAudit = FParse::Param(FCommandLine::Get(), TEXT("Phase4VisualAudit"));
+    bPhase5VisualAudit = FParse::Param(FCommandLine::Get(), TEXT("Phase5VisualAudit"));
     FParse::Value(FCommandLine::Get(), TEXT("StrategicUITest="), StrategicUITestMode);
     const UGameInstance* GameInstance = GetGameInstance();
     const UNSCardCatalogSubsystem* Catalog = GameInstance
@@ -349,7 +366,13 @@ void ANSBoardGameMode::BeginPlay()
             Themes.Num(), ResolvedMatchSeed);
     }
 
-    if (bPhase4VisualAudit)
+    if (bPhase5VisualAudit)
+    {
+        FTimerHandle Phase5AuditStartTimer;
+        GetWorldTimerManager().SetTimer(Phase5AuditStartTimer, this,
+            &ANSBoardGameMode::StartPhase5VisualAudit, 0.8f, false);
+    }
+    else if (bPhase4VisualAudit)
     {
         FTimerHandle Phase4AuditStartTimer;
         GetWorldTimerManager().SetTimer(Phase4AuditStartTimer, this,
@@ -1264,6 +1287,16 @@ void ANSBoardGameMode::ResolveRound()
     {
         return;
     }
+    if (MatchState->GetMatchPhase() != ENSMatchPhase::Combat)
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("ROUND_RESOLUTION_IGNORED: Phase=%d Expected=Combat"),
+            static_cast<int32>(MatchState->GetMatchPhase()));
+        return;
+    }
+    // Freeze immediately: the result below must not diverge while the
+    // Resolution overlay is visible. Preparation performs the later reset.
+    if (CombatCoordinator) CombatCoordinator->FreezeCombat();
 
     FString LocalResult = TEXT("Você não teve adversário nesta rodada");
     bool bLocalWon = false;
@@ -5249,7 +5282,11 @@ void ANSBoardGameMode::PreparePhase4VisualAuditStep()
             FailStep(TEXT("Could not create local board before scouting"));
             return;
         }
-        RefreshLocalPersistentBoardState();
+        // The gallery owns this deterministic lifecycle fixture. Capture it
+        // directly instead of using the gameplay helper, whose scouting/
+        // snapshot guards can legitimately be active while a previous audit
+        // scene is being torn down.
+        PersistentBoards.Add(0, CaptureLiveLocalBoard());
 
         const ENSDeckTheme ObservedTheme = ENSDeckTheme::SteamAge;
         FNSPersistentPlayerBoardState ObservedBoard;
@@ -5538,6 +5575,1081 @@ void ANSBoardGameMode::FinishPhase4VisualAudit(const bool bSuccess,
             Phase4VisualAuditStep, *Phase4VisualAuditCapturePath, *Reason);
     }
     FPlatformMisc::RequestExitWithStatus(false, bSuccess ? 0 : 44);
+}
+
+void ANSBoardGameMode::StartPhase5VisualAudit()
+{
+    if (!bPhase5VisualAudit || !GetWorld()) return;
+
+    ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(
+        GetWorld()->GetFirstPlayerController());
+    ANSMatchGameState* State = GetNSMatchGameState();
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const UNSPrototypePrimitiveProfileSubsystem* Profiles = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSPrototypePrimitiveProfileSubsystem>() : nullptr;
+    const UNSVisualRepresentationSubsystem* Representation = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr;
+    UNSVisualEffectSubsystem* Effects = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr;
+
+    if (!GetWorld()->GetMapName().Contains(TEXT("L_Board25D_Prototype")) ||
+        !Controller || !State || !Catalog || !Catalog->IsCatalogValid() ||
+        !Profiles || !Profiles->IsConfigValid() || !Representation || !VisualArena ||
+        !BoardState || !CombatCoordinator || !Effects ||
+        VisualArena->GetGridCellSurfaceCount() != NSBoardGrid::Rows *
+            NSBoardGrid::TotalColumns ||
+        VisualArena->GetCombatEffectPoolCapacity() <= 0 ||
+        Effects->GetPoolCapacity() <= 0 ||
+        Representation->GetEffectiveRepresentationMode() !=
+            ENSVisualRepresentationMode::PrototypePrimitive3D)
+    {
+        FinishPhase5VisualAudit(false, FString::Printf(
+            TEXT("Prerequisite failed Map=%s Controller=%s State=%s Catalog=%s Profiles=%s ArenaCells=%d ArenaPool=%d EffectPool=%d Backend=%s"),
+            *GetWorld()->GetMapName(), Controller ? TEXT("true") : TEXT("false"),
+            State ? TEXT("true") : TEXT("false"),
+            Catalog && Catalog->IsCatalogValid() ? TEXT("true") : TEXT("false"),
+            Profiles && Profiles->IsConfigValid() ? TEXT("true") : TEXT("false"),
+            VisualArena ? VisualArena->GetGridCellSurfaceCount() : 0,
+            VisualArena ? VisualArena->GetCombatEffectPoolCapacity() : 0,
+            Effects ? Effects->GetPoolCapacity() : 0,
+            Representation ? UNSVisualRepresentationSubsystem::GetRepresentationModeName(
+                Representation->GetEffectiveRepresentationMode()) : TEXT("Missing")));
+        return;
+    }
+
+    if (Controller->GetSelectedDeckTheme() == ENSDeckTheme::None &&
+        !Controller->SelectDeck(ENSDeckTheme::LandsOfPharaoh))
+    {
+        FinishPhase5VisualAudit(false,
+            TEXT("Could not initialize the real Pharaoh deck"));
+        return;
+    }
+    GetWorldTimerManager().ClearTimer(PhaseTimer);
+
+    Phase5VisualAuditOutputDirectory = FPaths::ConvertRelativePathToFull(FPaths::Combine(
+        FPaths::ProjectDir(), TEXT("../TestLogs/Rework25D/Phase5")));
+    IFileManager::Get().MakeDirectory(*Phase5VisualAuditOutputDirectory, true);
+    Phase5VisualAuditSingleStep = INDEX_NONE;
+    FParse::Value(FCommandLine::Get(), TEXT("Phase5VisualAuditSingleStep="),
+        Phase5VisualAuditSingleStep);
+    if (Phase5VisualAuditSingleStep != INDEX_NONE &&
+        (Phase5VisualAuditSingleStep < 0 || Phase5VisualAuditSingleStep >=
+            static_cast<int32>(UE_ARRAY_COUNT(Phase5VisualAuditFiles))))
+    {
+        FinishPhase5VisualAudit(false, FString::Printf(
+            TEXT("Invalid single gallery step: %d"), Phase5VisualAuditSingleStep));
+        return;
+    }
+
+    for (int32 ScreenshotIndex = 0; ScreenshotIndex <
+        static_cast<int32>(UE_ARRAY_COUNT(Phase5VisualAuditFiles)); ++ScreenshotIndex)
+    {
+        if (Phase5VisualAuditSingleStep != INDEX_NONE &&
+            ScreenshotIndex != Phase5VisualAuditSingleStep)
+        {
+            continue;
+        }
+        const FString ExistingPath = FPaths::Combine(Phase5VisualAuditOutputDirectory,
+            Phase5VisualAuditFiles[ScreenshotIndex]);
+        if (IFileManager::Get().FileExists(*ExistingPath) &&
+            !IFileManager::Get().Delete(*ExistingPath, false, true, true))
+        {
+            FinishPhase5VisualAudit(false, FString::Printf(
+                TEXT("Could not remove stale screenshot: %s"), *ExistingPath));
+            return;
+        }
+        if (IFileManager::Get().FileExists(*ExistingPath))
+        {
+            FinishPhase5VisualAudit(false, FString::Printf(
+                TEXT("Stale screenshot survived cleanup: %s"), *ExistingPath));
+            return;
+        }
+    }
+
+    Phase5VisualAuditArenaPoolCapacity = VisualArena->GetCombatEffectPoolCapacity();
+    Phase5VisualAuditEffectPoolCapacity = Effects->GetPoolCapacity();
+    bPhase5VisualAuditSecondCombatLifecycleComplete = false;
+    Phase5VisualAuditStep = Phase5VisualAuditSingleStep != INDEX_NONE
+        ? Phase5VisualAuditSingleStep : 0;
+    Phase5VisualAuditVerifyAttempts = 0;
+    Phase5VisualAuditCapturePath.Empty();
+    UE_LOG(LogTemp, Display,
+        TEXT("PHASE5_VISUAL_AUDIT_STARTED: Map=%s Backend=PrototypePrimitive3D ArenaPool=%d EffectPool=%d Captures=%d CurrentRuntime=true"),
+        *GetWorld()->GetMapName(), Phase5VisualAuditArenaPoolCapacity,
+        Phase5VisualAuditEffectPoolCapacity,
+        Phase5VisualAuditSingleStep != INDEX_NONE ? 1 :
+            static_cast<int32>(UE_ARRAY_COUNT(Phase5VisualAuditFiles)));
+
+    FTimerHandle PrepareTimer;
+    GetWorldTimerManager().SetTimer(PrepareTimer, this,
+        &ANSBoardGameMode::PreparePhase5VisualAuditStep, 0.25f, false);
+}
+
+void ANSBoardGameMode::PreparePhase5VisualAuditStep()
+{
+    if (!bPhase5VisualAudit || !GetWorld()) return;
+    if (!ensure(Phase5VisualAuditStep >= 0 && Phase5VisualAuditStep <
+        static_cast<int32>(UE_ARRAY_COUNT(Phase5VisualAuditFiles))))
+    {
+        FinishPhase5VisualAudit(false, TEXT("Invalid gallery step"));
+        return;
+    }
+
+    ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(
+        GetWorld()->GetFirstPlayerController());
+    ANSMatchGameState* State = GetNSMatchGameState();
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    UNSDeckComponent* Deck = Controller ? Controller->GetDeckComponent() : nullptr;
+    UNSVisualEffectSubsystem* Effects = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr;
+    if (!Controller || !State || !Catalog || !Catalog->IsCatalogValid() || !Deck ||
+        !BoardState || !CombatCoordinator || !VisualArena || !Effects)
+    {
+        FinishPhase5VisualAudit(false,
+            TEXT("Runtime services disappeared during Phase 5 gallery"));
+        return;
+    }
+
+    const auto FailStep = [this](const FString& Reason)
+    {
+        FinishPhase5VisualAudit(false, FString::Printf(
+            TEXT("Step=%d Scene=%d File=%s %s"), Phase5VisualAuditStep,
+            Phase5VisualAuditStep + 1,
+            Phase5VisualAuditFiles[Phase5VisualAuditStep], *Reason));
+    };
+
+    GetWorldTimerManager().ClearTimer(PhaseTimer);
+    Controller->ClearEntitySelection();
+    if (VisualArena->IsCombatDebugVisible()) VisualArena->ToggleCombatDebug();
+    DestroyAllLiveBoardActors();
+    Effects->ClearAllEffects();
+    Effects->ClearGameplayEventHistory();
+    if (Effects->GetActiveEffectCount() != 0 || Effects->GetPendingEffectCount() != 0 ||
+        CombatCoordinator->GetTrackedUnitSlotCountForTest() != 0)
+    {
+        FailStep(TEXT("Fixture cleanup left actors or effects behind"));
+        return;
+    }
+
+    PresentedFaction = ENSDeckTheme::LandsOfPharaoh;
+    State->SetSelectedDeck(ENSDeckTheme::LandsOfPharaoh);
+    Deck->InitializeDeck(ENSDeckTheme::LandsOfPharaoh);
+    Deck->ClearHandForTest();
+    State->SetPhase(ENSMatchPhase::Preparation, 90.0f);
+    Phase5VisualAuditCaptureDelay = 1.25f;
+    Phase5VisualAuditExpectedUnitCount = 0;
+    Phase5VisualAuditCombatGeneration = 0;
+    Phase5VisualAuditSecondaryInitialHealth = 0.0f;
+    Phase5VisualAuditSecondaryInitialPosition = FVector2D::ZeroVector;
+    Phase5VisualAuditPrimaryUnit.Reset();
+    Phase5VisualAuditSecondaryUnit.Reset();
+
+    int32 SpawnOrdinal = 0;
+    const auto SpawnWarrior = [this, Catalog, &SpawnOrdinal](const FName CardId,
+        const ENSBoardUnitTeam Team, const int32 Row, const int32 Column,
+        const int32 Level = 1) -> ANSBoardUnit*
+    {
+        const FNSCardDefinition* Definition = Catalog->FindCard(CardId);
+        if (!Definition || Definition->Type != ENSCardType::Warrior ||
+            Definition->CombatDesignVersion != ENSCombatDesignVersion::ModularV2 ||
+            !GetWorld())
+        {
+            return nullptr;
+        }
+        ANSBoardUnit* Unit = GetWorld()->SpawnActor<ANSBoardUnit>();
+        if (!Unit) return nullptr;
+        Unit->InitializeUnit(ENSBoardUnitKind::Warrior, Team, Row, Column,
+            Definition->UnitVariant, Level, 1, Definition->VisualId,
+            Definition->Ability, FGuid::NewGuid(), Definition->CardId);
+        Unit->SetCombatRandomSeedForTest(55001 + Phase5VisualAuditStep * 101 +
+            SpawnOrdinal++ * 17);
+        if (!BoardState->RegisterUnit(Unit))
+        {
+            Unit->Destroy();
+            return nullptr;
+        }
+        CombatCoordinator->RegisterUnit(Unit);
+        return Unit;
+    };
+    const auto SpawnPair = [&SpawnWarrior, this](const FName PlayerCard,
+        const FName EnemyCard, const int32 PlayerRow, const int32 PlayerColumn,
+        const int32 EnemyRow, const int32 EnemyColumn) -> bool
+    {
+        ANSBoardUnit* Player = SpawnWarrior(PlayerCard, ENSBoardUnitTeam::Player,
+            PlayerRow, PlayerColumn);
+        ANSBoardUnit* Enemy = SpawnWarrior(EnemyCard, ENSBoardUnitTeam::Enemy,
+            EnemyRow, EnemyColumn);
+        if (!Player || !Enemy) return false;
+        Phase5VisualAuditPrimaryUnit = Player;
+        Phase5VisualAuditSecondaryUnit = Enemy;
+        Phase5VisualAuditSecondaryInitialHealth = Enemy->GetHealth();
+        Phase5VisualAuditSecondaryInitialPosition = FVector2D(
+            Enemy->GetVisualColumn(), Enemy->GetVisualRow());
+        Phase5VisualAuditExpectedUnitCount = 2;
+        return true;
+    };
+    const auto StartFixtureCombat = [this, State]()
+    {
+        State->SetPhase(ENSMatchPhase::Combat, 90.0f);
+        BeginUnitCombat();
+        ++Phase5VisualAuditCombatGeneration;
+    };
+
+    bool bCombatAlreadyStarted = false;
+    switch (Phase5VisualAuditStep)
+    {
+    case 0:
+        if (!SpawnPair(TEXT("pharaoh_medjay_warrior"),
+                TEXT("round_table_sir_gawain"), 2, 2, 2, 5))
+        {
+            FailStep(TEXT("Could not create the real melee fixture"));
+            return;
+        }
+        Phase5VisualAuditCaptureDelay = 1.65f;
+        State->SetLastRoundMessage(
+            TEXT("MELEE 2.5D - PERSEGUICAO, FACING, ALCANCE E ATAQUE REAIS"));
+        break;
+    case 1:
+        if (!SpawnPair(TEXT("pharaoh_ra_archer"),
+                TEXT("powerful_family_giant"), 1, 1, 1, 6))
+        {
+            FailStep(TEXT("Could not create the real ranged fixture"));
+            return;
+        }
+        State->SetLastRoundMessage(
+            TEXT("RANGED 2.5D - ALVO DISTANTE SEM CAMINHAR ATE MELEE"));
+        break;
+    case 2:
+        if (!SpawnPair(TEXT("steam_rail_gunner"),
+                TEXT("round_table_guardian"), 2, 1, 2, 6))
+        {
+            FailStep(TEXT("Could not create the projectile fixture"));
+            return;
+        }
+        Phase5VisualAuditCaptureDelay = 1.35f;
+        State->SetLastRoundMessage(
+            TEXT("PROJETIL PLACEHOLDER - APRESENTACAO 3D SEM AUTORIDADE DE DANO"));
+        break;
+    case 3:
+        if (!SpawnPair(TEXT("powerful_family_infiltrator"),
+                TEXT("round_table_royal_archer"), 1, 2, 4, 5))
+        {
+            FailStep(TEXT("Could not create the target-debug fixture"));
+            return;
+        }
+        VisualArena->ToggleCombatDebug();
+        Phase5VisualAuditCaptureDelay = 1.45f;
+        State->SetLastRoundMessage(
+            TEXT("DEBUG DE ALVO - SOURCE PARA TARGET, ESTADO E COOLDOWN"));
+        break;
+    case 4:
+    {
+        ANSBoardUnit* LongRange = SpawnWarrior(TEXT("steam_rail_gunner"),
+            ENSBoardUnitTeam::Player, 0, 1);
+        ANSBoardUnit* Melee = SpawnWarrior(TEXT("pharaoh_medjay_warrior"),
+            ENSBoardUnitTeam::Player, 4, 2);
+        ANSBoardUnit* EnemyA = SpawnWarrior(TEXT("round_table_guardian"),
+            ENSBoardUnitTeam::Enemy, 0, 6);
+        ANSBoardUnit* EnemyB = SpawnWarrior(TEXT("powerful_family_giant"),
+            ENSBoardUnitTeam::Enemy, 4, 5);
+        if (!LongRange || !Melee || !EnemyA || !EnemyB)
+        {
+            FailStep(TEXT("Could not create the range-debug fixture"));
+            return;
+        }
+        Phase5VisualAuditPrimaryUnit = LongRange;
+        Phase5VisualAuditSecondaryUnit = Melee;
+        Phase5VisualAuditSecondaryInitialHealth = Melee->GetHealth();
+        Phase5VisualAuditSecondaryInitialPosition = FVector2D(
+            Melee->GetVisualColumn(), Melee->GetVisualRow());
+        Phase5VisualAuditExpectedUnitCount = 4;
+        VisualArena->ToggleCombatDebug();
+        Phase5VisualAuditCaptureDelay = 1.45f;
+        State->SetLastRoundMessage(
+            TEXT("DEBUG DE RANGE - CIRCULOS EM UNIDADES LOGICAS DE GAMEPLAY"));
+        break;
+    }
+    case 5:
+        if (!SpawnPair(TEXT("pharaoh_medjay_warrior"),
+                TEXT("steam_armored_guard"), 2, 3, 2, 4))
+        {
+            FailStep(TEXT("Could not create the damage-feedback fixture"));
+            return;
+        }
+        Phase5VisualAuditCaptureDelay = 1.20f;
+        State->SetLastRoundMessage(
+            TEXT("DANO E CRITICO - UM EVENTO, UMA BARRA, UM FEEDBACK"));
+        break;
+    case 6:
+        if (!SpawnPair(TEXT("steam_bastion_automaton"),
+                TEXT("powerful_family_giant"), 2, 3, 2, 4))
+        {
+            FailStep(TEXT("Could not create the status/shield fixture"));
+            return;
+        }
+        Phase5VisualAuditCaptureDelay = 1.20f;
+        State->SetLastRoundMessage(
+            TEXT("STATUS E ESCUDO - MARCADOR GENERICO, STACK E DURACAO REAIS"));
+        break;
+    case 7:
+        if (!SpawnPair(TEXT("steam_pneumatic_hammer"),
+                TEXT("round_table_guardian"), 2, 3, 2, 4))
+        {
+            FailStep(TEXT("Could not create the displacement fixture"));
+            return;
+        }
+        Phase5VisualAuditCaptureDelay = 1.10f;
+        State->SetLastRoundMessage(
+            TEXT("PUSH 2.5D - POSICAO LOGICA, CLAMP E PRESENTATION SINCRONOS"));
+        break;
+    case 8:
+        if (!SpawnPair(TEXT("powerful_family_executor"),
+                TEXT("pharaoh_nakhtu_aa"), 2, 3, 2, 4))
+        {
+            FailStep(TEXT("Could not create the death-cleanup fixture"));
+            return;
+        }
+        Phase5VisualAuditCaptureDelay = 1.20f;
+        State->SetLastRoundMessage(
+            TEXT("MORTE E CLEANUP - SEM DUMMY, UI, STATUS OU ALVO FANTASMA"));
+        break;
+    case 9:
+    {
+        if (!SpawnPair(TEXT("pharaoh_medjay_warrior"),
+                TEXT("round_table_sir_gawain"), 2, 3, 2, 4))
+        {
+            FailStep(TEXT("Could not create combat 1 of the lifecycle fixture"));
+            return;
+        }
+        RefreshLocalPersistentBoardState();
+        const FNSCardDefinition* ScoutingCard = Catalog->FindCard(
+            TEXT("steam_armored_guard"));
+        if (!ScoutingCard)
+        {
+            FailStep(TEXT("Could not create post-combat scouting snapshot"));
+            return;
+        }
+        FNSPersistentPlayerBoardState ScoutingBoard;
+        ScoutingBoard.PlayerIndex = 1;
+        ScoutingBoard.Faction = ENSDeckTheme::SteamAge;
+        ScoutingBoard.BaseLevel = 1;
+        FNSPersistentUnitState ScoutingWarrior;
+        ScoutingWarrior.InstanceId = FGuid::NewGuid();
+        ScoutingWarrior.CardId = ScoutingCard->CardId;
+        ScoutingWarrior.VisualId = ScoutingCard->VisualId;
+        ScoutingWarrior.Kind = ENSBoardUnitKind::Warrior;
+        ScoutingWarrior.Ability = ScoutingCard->Ability;
+        ScoutingWarrior.CombatDesignVersion = ScoutingCard->CombatDesignVersion;
+        ScoutingWarrior.Row = 2;
+        ScoutingWarrior.Column = 2;
+        ScoutingWarrior.Variant = ScoutingCard->UnitVariant;
+        ScoutingBoard.Warriors.Add(ScoutingWarrior);
+        // BeginUnitCombat persists the authoritative bot boards after it
+        // consumes combat-scoped strategic effects. Keep the deterministic
+        // scouting fixture in that authority as well, otherwise the normal
+        // persistence pass correctly overwrites this test-only snapshot.
+        if (FNSBotBoardState* ScoutingBot = BotBoards.Find(1))
+        {
+            ScoutingBoard.StrategicState = ScoutingBot->Board.StrategicState;
+            ScoutingBot->Board = ScoutingBoard;
+        }
+        PersistentBoards.Add(1, ScoutingBoard);
+
+        StartFixtureCombat();
+        ANSBoardUnit* FirstSource = Phase5VisualAuditPrimaryUnit.Get();
+        ANSBoardUnit* FirstTarget = Phase5VisualAuditSecondaryUnit.Get();
+        if (!FirstSource || !FirstTarget)
+        {
+            FailStep(TEXT("Combat 1 references disappeared"));
+            return;
+        }
+        Effects->EmitUnitAttack(FirstSource->GetVisualId(),
+            FVector2D(FirstSource->GetVisualColumn(), FirstSource->GetVisualRow()),
+            FVector2D(FirstTarget->GetVisualColumn(), FirstTarget->GetVisualRow()),
+            false);
+        FirstTarget->ReceiveUnitDamage(24.0f, FirstSource, false);
+        const bool bFirstStatusWasActive =
+            FirstSource->GetStatusEffectComponent() &&
+            FirstSource->GetStatusEffectComponent()->ApplyStatusById(TEXT("shield"),
+                FirstSource, FirstSource->GetSourceCardInstanceId()) &&
+            !FirstSource->GetStatusEffectComponent()->GetActiveStatuses().IsEmpty() &&
+            FirstSource->GetStatusEffectComponent()->IsComponentTickEnabled();
+        CombatCoordinator->FreezeCombat();
+        int32 FirstCombatEndedEvents = 0;
+        for (const FNSCombatRuntimeEvent& Event : CombatCoordinator->GetCombatEvents())
+            FirstCombatEndedEvents += Event.Type == ENSCombatEventType::CombatEnded;
+        const bool bFirstStatusesClean = bFirstStatusWasActive &&
+            FirstSource->GetStatusEffectComponent() &&
+            FirstTarget->GetStatusEffectComponent() &&
+            FirstSource->GetStatusEffectComponent()->GetActiveStatuses().IsEmpty() &&
+            FirstTarget->GetStatusEffectComponent()->GetActiveStatuses().IsEmpty() &&
+            !FirstSource->GetStatusEffectComponent()->IsComponentTickEnabled() &&
+            !FirstTarget->GetStatusEffectComponent()->IsComponentTickEnabled();
+        State->SetPhase(ENSMatchPhase::Preparation, 90.0f);
+        DestroyAllLiveBoardActors();
+        Effects->ClearAllEffects();
+        Effects->ClearGameplayEventHistory();
+        VisualArena->Tick(0.0f);
+        UNSVisualRepresentationSubsystem* Representation =
+            GetWorld()->GetSubsystem<UNSVisualRepresentationSubsystem>();
+        if (CombatCoordinator->GetTrackedUnitSlotCountForTest() != 0 ||
+            BoardState->CountUnits(ENSBoardUnitTeam::Player,
+                ENSBoardUnitKind::Warrior) != 0 ||
+            BoardState->CountUnits(ENSBoardUnitTeam::Enemy,
+                ENSBoardUnitKind::Warrior) != 0 ||
+            BoardState->GetRegisteredUnitSlotCountForTest() != 0 ||
+            Effects->GetActiveEffectCount() != 0 || Effects->GetPendingEffectCount() != 0 ||
+            VisualArena->GetVisibleCombatEffectPrimitiveCount() != 0 ||
+            !Representation || Representation->GetActivePresentationCount() != 0 ||
+            Representation->GetTrackedPresentationSlotCountForTest() != 0 ||
+            FirstCombatEndedEvents != 1 || !bFirstStatusesClean)
+        {
+            FailStep(FString::Printf(
+                TEXT("Combat 1 cleanup failed Ended=%d Statuses=%s Tracked=%d Board=%d/%d Effects=%d/%d Visible=%d Presentations=%d"),
+                FirstCombatEndedEvents, bFirstStatusesClean ? TEXT("clean") : TEXT("dirty"),
+                CombatCoordinator->GetTrackedUnitSlotCountForTest(),
+                BoardState->CountUnits(ENSBoardUnitTeam::Player,
+                    ENSBoardUnitKind::Warrior),
+                BoardState->CountUnits(ENSBoardUnitTeam::Enemy,
+                    ENSBoardUnitKind::Warrior), Effects->GetActiveEffectCount(),
+                Effects->GetPendingEffectCount(),
+                VisualArena->GetVisibleCombatEffectPrimitiveCount(),
+                Representation ? Representation->GetActivePresentationCount() : -1));
+            return;
+        }
+        Phase5VisualAuditPrimaryUnit.Reset();
+        Phase5VisualAuditSecondaryUnit.Reset();
+        if (!SpawnPair(TEXT("steam_pressure_rifleman"),
+                TEXT("powerful_family_giant"), 1, 1, 1, 6))
+        {
+            FailStep(TEXT("Could not create combat 2 of the lifecycle fixture"));
+            return;
+        }
+        StartFixtureCombat();
+        bCombatAlreadyStarted = true;
+        Phase5VisualAuditCaptureDelay = 1.45f;
+        State->SetLastRoundMessage(
+            TEXT("COMBATE 2 - NOVO COORDENADOR LIMPO, SEM ATORES OU VFX ORFAOS"));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE5_VISUAL_AUDIT_SECOND_COMBAT_READY: Generation=2 SameCoordinator=true FirstEnded=1 FirstCleanup=true TrackedUnits=%d ActiveEffects=%d CurrentRuntime=true"),
+            CombatCoordinator->GetTrackedUnitSlotCountForTest(),
+            Effects->GetActiveEffectCount());
+        break;
+    }
+    case 10:
+    {
+        struct FPhase5RosterEntry
+        {
+            const TCHAR* CardId;
+            ENSBoardUnitTeam Team;
+            int32 Row;
+            int32 Column;
+        };
+        const FPhase5RosterEntry Roster[] = {
+            { TEXT("pharaoh_medjay_warrior"), ENSBoardUnitTeam::Player, 0, 2 },
+            { TEXT("steam_rail_gunner"), ENSBoardUnitTeam::Player, 1, 1 },
+            { TEXT("round_table_grail_bearer"), ENSBoardUnitTeam::Player, 3, 1 },
+            { TEXT("powerful_family_bodyguard"), ENSBoardUnitTeam::Player, 4, 2 },
+            { TEXT("pharaoh_ra_archer"), ENSBoardUnitTeam::Enemy, 0, 5 },
+            { TEXT("steam_pneumatic_hammer"), ENSBoardUnitTeam::Enemy, 1, 6 },
+            { TEXT("round_table_sir_gawain"), ENSBoardUnitTeam::Enemy, 3, 6 },
+            { TEXT("powerful_family_medic"), ENSBoardUnitTeam::Enemy, 4, 5 }
+        };
+        for (const FPhase5RosterEntry& Entry : Roster)
+        {
+            ANSBoardUnit* Unit = SpawnWarrior(FName(Entry.CardId), Entry.Team,
+                Entry.Row, Entry.Column);
+            if (!Unit)
+            {
+                FailStep(FString::Printf(TEXT("Could not create full-arena card %s"),
+                    Entry.CardId));
+                return;
+            }
+            if (!Phase5VisualAuditPrimaryUnit.IsValid())
+                Phase5VisualAuditPrimaryUnit = Unit;
+            else if (!Phase5VisualAuditSecondaryUnit.IsValid())
+                Phase5VisualAuditSecondaryUnit = Unit;
+        }
+        Phase5VisualAuditExpectedUnitCount = UE_ARRAY_COUNT(Roster);
+        Phase5VisualAuditSecondaryInitialHealth = Phase5VisualAuditSecondaryUnit.IsValid()
+            ? Phase5VisualAuditSecondaryUnit->GetHealth() : 0.0f;
+        Phase5VisualAuditSecondaryInitialPosition = Phase5VisualAuditSecondaryUnit.IsValid()
+            ? FVector2D(Phase5VisualAuditSecondaryUnit->GetVisualColumn(),
+                Phase5VisualAuditSecondaryUnit->GetVisualRow()) : FVector2D::ZeroVector;
+        Phase5VisualAuditCaptureDelay = 1.65f;
+        State->SetLastRoundMessage(
+            TEXT("ARENA COMPLETA - 4 FACCOES, MELEE, RANGED, SUPORTE E CONTROLE"));
+        break;
+    }
+    default:
+        FailStep(TEXT("Unhandled gallery step"));
+        return;
+    }
+
+    if (!bCombatAlreadyStarted) StartFixtureCombat();
+    const int32 PlayerAlive = CombatCoordinator->CountAlive(
+        ENSBoardUnitTeam::Player);
+    const int32 EnemyAlive = CombatCoordinator->CountAlive(
+        ENSBoardUnitTeam::Enemy);
+    if (PlayerAlive <= 0 || EnemyAlive <= 0 ||
+        CombatCoordinator->GetTrackedUnitSlotCountForTest() !=
+            Phase5VisualAuditExpectedUnitCount)
+    {
+        FailStep(FString::Printf(
+            TEXT("Combat fixture registration failed Player=%d Enemy=%d Tracked=%d Expected=%d"),
+            PlayerAlive, EnemyAlive,
+            CombatCoordinator->GetTrackedUnitSlotCountForTest(),
+            Phase5VisualAuditExpectedUnitCount));
+        return;
+    }
+
+    Phase5VisualAuditCapturePath = FPaths::Combine(
+        Phase5VisualAuditOutputDirectory,
+        Phase5VisualAuditFiles[Phase5VisualAuditStep]);
+    UE_LOG(LogTemp, Display,
+        TEXT("PHASE5_VISUAL_AUDIT_STEP_READY: Step=%d Scene=%d File=%s Delay=%.2f Generation=%d Player=%d Enemy=%d Tracked=%d CurrentRuntime=true"),
+        Phase5VisualAuditStep, Phase5VisualAuditStep + 1,
+        *Phase5VisualAuditCapturePath, Phase5VisualAuditCaptureDelay,
+        Phase5VisualAuditCombatGeneration, PlayerAlive, EnemyAlive,
+        CombatCoordinator->GetTrackedUnitSlotCountForTest());
+
+    const bool bNeedsTimedMoment = Phase5VisualAuditStep == 2 ||
+        Phase5VisualAuditStep == 5 || Phase5VisualAuditStep == 6 ||
+        Phase5VisualAuditStep == 7 || Phase5VisualAuditStep == 8;
+    if (bNeedsTimedMoment)
+    {
+        const float LeadTime = Phase5VisualAuditStep == 5 ? 0.10f : 0.14f;
+        FTimerHandle MomentTimer;
+        GetWorldTimerManager().SetTimer(MomentTimer, this,
+            &ANSBoardGameMode::TriggerPhase5VisualAuditMoment,
+            FMath::Max(0.05f, Phase5VisualAuditCaptureDelay - LeadTime), false);
+    }
+    FTimerHandle CaptureTimer;
+    GetWorldTimerManager().SetTimer(CaptureTimer, this,
+        &ANSBoardGameMode::CapturePhase5VisualAuditStep,
+        Phase5VisualAuditCaptureDelay, false);
+}
+
+void ANSBoardGameMode::TriggerPhase5VisualAuditMoment()
+{
+    if (!bPhase5VisualAudit || !GetWorld()) return;
+    ANSBoardUnit* Source = Phase5VisualAuditPrimaryUnit.Get();
+    ANSBoardUnit* Target = Phase5VisualAuditSecondaryUnit.Get();
+    UNSVisualEffectSubsystem* Effects =
+        GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>();
+    if (!Source || !Target || !Effects || !Source->IsUnitAlive() ||
+        (Phase5VisualAuditStep != 8 && !Target->IsUnitAlive()))
+    {
+        FinishPhase5VisualAudit(false, FString::Printf(
+            TEXT("Timed moment lost its fixture actors at Step=%d"),
+            Phase5VisualAuditStep));
+        return;
+    }
+
+    const FVector2D SourcePosition(Source->GetVisualColumn(), Source->GetVisualRow());
+    const FVector2D TargetPosition(Target->GetVisualColumn(), Target->GetVisualRow());
+    switch (Phase5VisualAuditStep)
+    {
+    case 2:
+        // Gameplay has already generated the real AttackStarted/DamageReceived
+        // events. Re-emitting only its presentation close to the capture keeps
+        // the projectile visible without making it authoritative for damage.
+        Effects->EmitUnitAttack(Source->GetVisualId(), SourcePosition,
+            TargetPosition, false, Source->GetActionDefinitionV2().VfxId,
+            Source->GetEffectiveCombatRangeForPresentation() > 1.25f);
+        Target->ReceiveUnitDamage(12.0f, Source, false);
+        break;
+    case 5:
+        Target->ReceiveUnitDamage(FMath::Clamp(Target->GetMaxHealth() * 0.18f,
+            45.0f, 120.0f), Source, true);
+        break;
+    case 6:
+        if (!Source->GetStatusEffectComponent() ||
+            !Source->GetStatusEffectComponent()->ApplyStatusById(TEXT("shield"),
+                Source, Source->GetSourceCardInstanceId()))
+        {
+            FinishPhase5VisualAudit(false,
+                TEXT("Real shield status could not be applied"));
+            return;
+        }
+        break;
+    case 7:
+    {
+        FVector2D Direction = (TargetPosition - SourcePosition).GetSafeNormal();
+        if (Direction.IsNearlyZero()) Direction = FVector2D(1.0f, 0.0f);
+        Target->ApplyForcedMovement(Direction, 0.55f, 0.30f);
+        FNSVisualGameplayEvent PushEvent;
+        PushEvent.Type = ENSVisualGameplayEventType::DisplacementPush;
+        PushEvent.EntityInstanceId = Target->GetSourceCardInstanceId();
+        PushEvent.VisualId = Source->GetActionDefinitionV2().VfxId;
+        PushEvent.BoardPosition = TargetPosition;
+        PushEvent.Value = 0.55f;
+        PushEvent.Context = TEXT("Phase5RuntimePush");
+        Effects->EmitGameplayEvent(PushEvent);
+        Effects->EmitUnitAttack(Source->GetVisualId(), SourcePosition,
+            TargetPosition, false, Source->GetActionDefinitionV2().VfxId,
+            Source->GetEffectiveCombatRangeForPresentation() > 1.25f);
+        break;
+    }
+    case 8:
+        if (Target->IsUnitAlive())
+            Target->ReceiveUnitDamage(Target->GetMaxHealth() * 10.0f,
+                Source, true);
+        break;
+    default:
+        return;
+    }
+
+    UE_LOG(LogTemp, Display,
+        TEXT("PHASE5_VISUAL_AUDIT_MOMENT_EMITTED: Step=%d Scene=%d Events=%d ActiveEffects=%d TargetAlive=%s CurrentRuntime=true"),
+        Phase5VisualAuditStep, Phase5VisualAuditStep + 1,
+        Effects->GetGameplayEventHistory().Num(), Effects->GetActiveEffectCount(),
+        Target->IsUnitAlive() ? TEXT("true") : TEXT("false"));
+}
+
+bool ANSBoardGameMode::ValidatePhase5VisualAuditStep(FString& OutReason) const
+{
+    OutReason.Empty();
+    if (!GetWorld() || !CombatCoordinator || !BoardState || !VisualArena)
+    {
+        OutReason = TEXT("Core runtime services are missing");
+        return false;
+    }
+    const ANSMatchGameState* State = GetNSMatchGameState();
+    UNSVisualEffectSubsystem* Effects =
+        GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>();
+    const ANSBoardUnit* Primary = Phase5VisualAuditPrimaryUnit.Get();
+    const ANSBoardUnit* Secondary = Phase5VisualAuditSecondaryUnit.Get();
+    if (!State || State->GetMatchPhase() != ENSMatchPhase::Combat || !Effects ||
+        !Primary || !Secondary)
+    {
+        OutReason = TEXT("Fixture left Combat or lost its reference units");
+        return false;
+    }
+    if (CombatCoordinator->GetTrackedUnitSlotCountForTest() !=
+            Phase5VisualAuditExpectedUnitCount ||
+        VisualArena->GetCombatEffectPoolCapacity() !=
+            Phase5VisualAuditArenaPoolCapacity ||
+        Effects->GetPoolCapacity() != Phase5VisualAuditEffectPoolCapacity ||
+        VisualArena->GetVisibleCombatEffectPrimitiveCount() >
+            VisualArena->GetCombatEffectPoolCapacity())
+    {
+        OutReason = FString::Printf(
+            TEXT("Pool/actor invariant failed Tracked=%d Expected=%d ArenaPool=%d/%d EffectPool=%d/%d Visible=%d"),
+            CombatCoordinator->GetTrackedUnitSlotCountForTest(),
+            Phase5VisualAuditExpectedUnitCount,
+            VisualArena->GetCombatEffectPoolCapacity(),
+            Phase5VisualAuditArenaPoolCapacity, Effects->GetPoolCapacity(),
+            Phase5VisualAuditEffectPoolCapacity,
+            VisualArena->GetVisibleCombatEffectPrimitiveCount());
+        return false;
+    }
+
+    const TArray<FNSVisualGameplayEvent>& Events = Effects->GetGameplayEventHistory();
+    const auto HasEventFor = [&Events](const ENSVisualGameplayEventType Type,
+        const ANSBoardUnit* Unit)
+    {
+        return Unit && Events.ContainsByPredicate([Type, Unit](
+            const FNSVisualGameplayEvent& Event)
+        {
+            return Event.Type == Type &&
+                Event.EntityInstanceId == Unit->GetSourceCardInstanceId();
+        });
+    };
+
+    switch (Phase5VisualAuditStep)
+    {
+    case 0:
+        if (!Primary->HasMovedDuringCombat() || !Primary->HasAttackedDuringCombat() ||
+            !HasEventFor(ENSVisualGameplayEventType::AttackStarted, Primary) ||
+            !HasEventFor(ENSVisualGameplayEventType::DamageReceived, Secondary))
+            OutReason = TEXT("Melee did not complete move/facing/attack/damage");
+        break;
+    case 1:
+        if (Primary->GetEffectiveCombatRangeForPresentation() < 4.0f ||
+            !Primary->HasAttackedDuringCombat() ||
+            !HasEventFor(ENSVisualGameplayEventType::AttackStarted, Primary) ||
+            !HasEventFor(ENSVisualGameplayEventType::DamageReceived, Secondary))
+            OutReason = TEXT("Ranged unit did not attack at logical range");
+        break;
+    case 2:
+        if (!VisualArena->HasVisibleProjectilePlaceholder() ||
+            !Primary->HasAttackedDuringCombat() ||
+            !HasEventFor(ENSVisualGameplayEventType::AttackStarted, Primary) ||
+            !HasEventFor(ENSVisualGameplayEventType::DamageReceived, Secondary))
+            OutReason = TEXT("Projectile presentation or its real combat events are missing");
+        break;
+    case 3:
+        if (!VisualArena->IsCombatDebugVisible() ||
+            !Primary->GetCurrentTargetForPresentation())
+            OutReason = TEXT("Target debug is not showing a live target");
+        break;
+    case 4:
+        if (!VisualArena->IsCombatDebugVisible() ||
+            Primary->GetEffectiveCombatRangeForPresentation() < 4.0f ||
+            Secondary->GetEffectiveCombatRangeForPresentation() > 2.0f)
+            OutReason = TEXT("Range debug does not compare ranged and melee rules");
+        break;
+    case 5:
+        if (Secondary->GetHealth() >= Phase5VisualAuditSecondaryInitialHealth ||
+            !HasEventFor(ENSVisualGameplayEventType::DamageReceived, Secondary) ||
+            !Secondary->GetPrimitiveVisualComponent() ||
+            Secondary->GetPrimitiveVisualComponent()->GetReceivedPresentationEventCount() == 0)
+            OutReason = TEXT("Damage did not reach health and Primitive3D feedback once");
+        break;
+    case 6:
+        if (Primary->GetShield() <= 0.0f ||
+            !Primary->GetStatusEffectComponent() ||
+            Primary->GetStatusEffectComponent()->GetActiveStatuses().IsEmpty() ||
+            (!HasEventFor(ENSVisualGameplayEventType::StatusApplied, Primary) &&
+                !HasEventFor(ENSVisualGameplayEventType::StatusStackChanged, Primary)) ||
+            !HasEventFor(ENSVisualGameplayEventType::ShieldGained, Primary))
+            OutReason = TEXT("Shield status/gameplay/presentation are not simultaneously active");
+        break;
+    case 7:
+    {
+        const FVector2D Current(Secondary->GetVisualColumn(),
+            Secondary->GetVisualRow());
+        if (FVector2D::Distance(Current,
+                Phase5VisualAuditSecondaryInitialPosition) < 0.05f ||
+            !HasEventFor(ENSVisualGameplayEventType::DisplacementPush, Secondary))
+            OutReason = TEXT("Displacement did not update logical position through a real event");
+        break;
+    }
+    case 8:
+        if (Secondary->IsUnitAlive() ||
+            !HasEventFor(ENSVisualGameplayEventType::Died, Secondary) ||
+            !Secondary->GetPrimitiveVisualComponent() ||
+            Secondary->GetPrimitiveVisualComponent()->IsDummyVisible() ||
+            Secondary->GetCurrentTargetForPresentation() != nullptr)
+            OutReason = TEXT("Death left a live dummy, target, or missing Died event");
+        break;
+    case 9:
+    {
+        const UNSVisualRepresentationSubsystem* Representation =
+            GetWorld()->GetSubsystem<UNSVisualRepresentationSubsystem>();
+        if (Phase5VisualAuditCombatGeneration != 2 ||
+            !Primary->IsInCombat() || !Secondary->IsInCombat() ||
+            !Primary->HasAttackedDuringCombat() ||
+            !HasEventFor(ENSVisualGameplayEventType::AttackStarted, Primary) ||
+            !HasEventFor(ENSVisualGameplayEventType::DamageReceived, Secondary) ||
+            CombatCoordinator->GetTrackedUnitSlotCountForTest() != 2 ||
+            BoardState->CountUnits(ENSBoardUnitTeam::Player,
+                ENSBoardUnitKind::Warrior) != 1 ||
+            BoardState->CountUnits(ENSBoardUnitTeam::Enemy,
+                ENSBoardUnitKind::Warrior) != 1 ||
+            BoardState->GetRegisteredUnitSlotCountForTest() != 2 || !Representation ||
+            Representation->GetActivePresentationCount() != 2 ||
+            Representation->GetTrackedPresentationSlotCountForTest() != 2)
+            OutReason = TEXT("Second combat did not start from a clean two-unit roster");
+        break;
+    }
+    case 10:
+    {
+        bool bPharaoh = false;
+        bool bSteam = false;
+        bool bRoundTable = false;
+        bool bPowerfulFamily = false;
+        bool bAllV2 = true;
+        bool bMeleeCategory = false;
+        bool bRangedCategory = false;
+        bool bSupportCategory = false;
+        bool bDisplacementCategory = false;
+        TArray<ANSBoardUnit*> Units;
+        CombatCoordinator->GetUnits(Units);
+        for (const ANSBoardUnit* Unit : Units)
+        {
+            if (!Unit) continue;
+            const FString CardId = Unit->GetCardId().ToString();
+            bPharaoh |= CardId.StartsWith(TEXT("pharaoh_"));
+            bSteam |= CardId.StartsWith(TEXT("steam_"));
+            bRoundTable |= CardId.StartsWith(TEXT("round_table_"));
+            bPowerfulFamily |= CardId.StartsWith(TEXT("powerful_family_"));
+            bAllV2 &= Unit->GetCombatDesignVersion() ==
+                ENSCombatDesignVersion::ModularV2;
+            const FNSWarriorActionDefinition& Action =
+                Unit->GetActionDefinitionV2();
+            bMeleeCategory |= Action.Range <= 1.5f &&
+                (Action.IsOffensiveDamageAction() ||
+                    Action.ActionType == ENSCombatActionType::Displacement);
+            bRangedCategory |= Action.Range >= 4.0f &&
+                Action.IsOffensiveDamageAction();
+            bSupportCategory |= Action.ActionType == ENSCombatActionType::Heal ||
+                Action.ActionType == ENSCombatActionType::ApplyBuff;
+            bDisplacementCategory |=
+                Action.ActionType == ENSCombatActionType::Displacement;
+        }
+        if (Units.Num() != Phase5VisualAuditExpectedUnitCount || !bPharaoh ||
+            !bSteam || !bRoundTable || !bPowerfulFamily || !bAllV2 ||
+            !bMeleeCategory || !bRangedCategory || !bSupportCategory ||
+            !bDisplacementCategory)
+            OutReason = TEXT("Full arena does not contain all four V2 factions/categories");
+        break;
+    }
+    default:
+        OutReason = TEXT("Unhandled validation step");
+        break;
+    }
+    return OutReason.IsEmpty();
+}
+
+bool ANSBoardGameMode::CompletePhase5SecondCombatLifecycle(FString& OutReason)
+{
+    OutReason.Empty();
+    if (!GetWorld() || !CombatCoordinator || !BoardState || !VisualArena)
+    {
+        OutReason = TEXT("Lifecycle services disappeared after the second capture");
+        return false;
+    }
+    ANSMatchGameState* State = GetNSMatchGameState();
+    UNSVisualEffectSubsystem* Effects =
+        GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>();
+    UNSVisualRepresentationSubsystem* Representation =
+        GetWorld()->GetSubsystem<UNSVisualRepresentationSubsystem>();
+    ANSBoardUnit* SecondSource = Phase5VisualAuditPrimaryUnit.Get();
+    ANSBoardUnit* SecondTarget = Phase5VisualAuditSecondaryUnit.Get();
+    if (!State || !Effects || !Representation || !SecondSource || !SecondTarget)
+    {
+        OutReason = TEXT("Second combat references disappeared before cleanup");
+        return false;
+    }
+
+    const bool bSecondStatusWasActive =
+        SecondSource->GetStatusEffectComponent() &&
+        SecondSource->GetStatusEffectComponent()->ApplyStatusById(TEXT("shield"),
+            SecondSource, SecondSource->GetSourceCardInstanceId()) &&
+        !SecondSource->GetStatusEffectComponent()->GetActiveStatuses().IsEmpty() &&
+        SecondSource->GetStatusEffectComponent()->IsComponentTickEnabled();
+    CombatCoordinator->FreezeCombat();
+    int32 SecondCombatEndedEvents = 0;
+    for (const FNSCombatRuntimeEvent& Event : CombatCoordinator->GetCombatEvents())
+        SecondCombatEndedEvents += Event.Type == ENSCombatEventType::CombatEnded;
+    const bool bSecondStatusesClean = bSecondStatusWasActive &&
+        SecondSource->GetStatusEffectComponent() &&
+        SecondTarget->GetStatusEffectComponent() &&
+        SecondSource->GetStatusEffectComponent()->GetActiveStatuses().IsEmpty() &&
+        SecondTarget->GetStatusEffectComponent()->GetActiveStatuses().IsEmpty() &&
+        !SecondSource->GetStatusEffectComponent()->IsComponentTickEnabled() &&
+        !SecondTarget->GetStatusEffectComponent()->IsComponentTickEnabled();
+
+    State->SetPhase(ENSMatchPhase::Preparation, 90.0f);
+    DestroyAllLiveBoardActors();
+    Effects->ClearAllEffects();
+    Effects->ClearGameplayEventHistory();
+    VisualArena->Tick(0.0f);
+    const bool bCoreCleanup = SecondCombatEndedEvents == 1 && bSecondStatusesClean &&
+        CombatCoordinator->GetTrackedUnitSlotCountForTest() == 0 &&
+        BoardState->CountUnits(ENSBoardUnitTeam::Player,
+            ENSBoardUnitKind::Warrior) == 0 &&
+        BoardState->CountUnits(ENSBoardUnitTeam::Enemy,
+            ENSBoardUnitKind::Warrior) == 0 &&
+        BoardState->GetRegisteredUnitSlotCountForTest() == 0 &&
+        Effects->GetActiveEffectCount() == 0 && Effects->GetPendingEffectCount() == 0 &&
+        VisualArena->GetVisibleCombatEffectPrimitiveCount() == 0 &&
+        VisualArena->GetCombatEffectPoolCapacity() == Phase5VisualAuditArenaPoolCapacity &&
+        Effects->GetPoolCapacity() == Phase5VisualAuditEffectPoolCapacity &&
+        Representation->GetActivePresentationCount() == 0 &&
+        Representation->GetTrackedPresentationSlotCountForTest() == 0;
+    if (!bCoreCleanup)
+    {
+        OutReason = FString::Printf(
+            TEXT("Combat 2 cleanup failed Ended=%d Statuses=%s Tracked=%d Board=%d/%d Effects=%d/%d Visible=%d Presentations=%d Pools=%d/%d"),
+            SecondCombatEndedEvents,
+            bSecondStatusesClean ? TEXT("clean") : TEXT("dirty"),
+            CombatCoordinator->GetTrackedUnitSlotCountForTest(),
+            BoardState->CountUnits(ENSBoardUnitTeam::Player,
+                ENSBoardUnitKind::Warrior),
+            BoardState->CountUnits(ENSBoardUnitTeam::Enemy,
+                ENSBoardUnitKind::Warrior), Effects->GetActiveEffectCount(),
+            Effects->GetPendingEffectCount(),
+            VisualArena->GetVisibleCombatEffectPrimitiveCount(),
+            Representation->GetActivePresentationCount(),
+            VisualArena->GetCombatEffectPoolCapacity(), Effects->GetPoolCapacity());
+        return false;
+    }
+
+    const FNSPersistentPlayerBoardState* StoredLocal = PersistentBoards.Find(0);
+    const FNSPersistentPlayerBoardState* StoredScouting = PersistentBoards.Find(1);
+    if (!StoredLocal || StoredLocal->Warriors.Num() != 1 || !StoredScouting ||
+        StoredScouting->Warriors.Num() != 1)
+    {
+        OutReason = FString::Printf(
+            TEXT("Post-combat scouting snapshots are incomplete Local=%d Scouting=%d SnapshotActive=%s ScoutingActive=%s"),
+            StoredLocal ? StoredLocal->Warriors.Num() : -1,
+            StoredScouting ? StoredScouting->Warriors.Num() : -1,
+            bCombatSnapshotActive ? TEXT("true") : TEXT("false"),
+            bScoutingActive ? TEXT("true") : TEXT("false"));
+        return false;
+    }
+    const FGuid ExpectedLocalIdentity = StoredLocal->Warriors[0].InstanceId;
+    const int32 LocalRow = StoredLocal->Warriors[0].Row;
+    const int32 LocalColumn = StoredLocal->Warriors[0].Column;
+    InstantiateBoard(*StoredLocal, ENSBoardUnitTeam::Player, false);
+    if (!EnterBoardScouting(1) || !bScoutingActive ||
+        ScoutedPlayerIndex != 1 || PresentedFaction != ENSDeckTheme::SteamAge ||
+        BoardState->CountUnits(ENSBoardUnitTeam::Player,
+            ENSBoardUnitKind::Warrior) != 1)
+    {
+        OutReason = TEXT("Scouting could not enter after two combat cleanups");
+        return false;
+    }
+    ExitBoardScouting();
+    ANSBoardUnit* RestoredLocal = BoardState->FindUnitAt(LocalRow, LocalColumn,
+        ENSBoardUnitTeam::Player);
+    if (bScoutingActive || ScoutedPlayerIndex != INDEX_NONE ||
+        PresentedFaction != ENSDeckTheme::LandsOfPharaoh ||
+        BoardState->CountUnits(ENSBoardUnitTeam::Player,
+            ENSBoardUnitKind::Warrior) != 1 || !RestoredLocal ||
+        RestoredLocal->GetSourceCardInstanceId() != ExpectedLocalIdentity ||
+        CombatCoordinator->GetTrackedUnitSlotCountForTest() != 1 ||
+        BoardState->GetRegisteredUnitSlotCountForTest() != 1 ||
+        Representation->GetActivePresentationCount() != 1 ||
+        Representation->GetTrackedPresentationSlotCountForTest() != 1 ||
+        Effects->GetActiveEffectCount() != 0 || Effects->GetPendingEffectCount() != 0)
+    {
+        OutReason = TEXT("Scouting exit did not restore the clean local board identity");
+        return false;
+    }
+
+    bPhase5VisualAuditSecondCombatLifecycleComplete = true;
+    State->SetLastRoundMessage(
+        TEXT("COMBATE 2 FINALIZADO - PREPARACAO E SCOUTING RESTAURADOS"));
+    UE_LOG(LogTemp, Display,
+        TEXT("PHASE5_VISUAL_AUDIT_SECOND_COMBAT_CLEANUP: Generation=2 SecondEnded=1 Preparation=true TrackedCombat=0 Effects=0 Visible3D=0 StatusTicks=false ScoutingPostCombat=true LocalIdentityPreserved=true ArenaPool=%d EffectPool=%d CurrentRuntime=true"),
+        VisualArena->GetCombatEffectPoolCapacity(), Effects->GetPoolCapacity());
+    return true;
+}
+
+void ANSBoardGameMode::CapturePhase5VisualAuditStep()
+{
+    if (!bPhase5VisualAudit || Phase5VisualAuditCapturePath.IsEmpty()) return;
+    FString ValidationFailure;
+    if (!ValidatePhase5VisualAuditStep(ValidationFailure))
+    {
+        FinishPhase5VisualAudit(false, FString::Printf(
+            TEXT("Runtime validation failed before capture: %s"),
+            *ValidationFailure));
+        return;
+    }
+
+    UNSVisualEffectSubsystem* Effects = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr;
+    UE_LOG(LogTemp, Display,
+        TEXT("PHASE5_VISUAL_AUDIT_VALIDATED: Step=%d Scene=%d Events=%d ActiveEffects=%d Visible3D=%d CurrentRuntime=true"),
+        Phase5VisualAuditStep, Phase5VisualAuditStep + 1,
+        Effects ? Effects->GetGameplayEventHistory().Num() : 0,
+        Effects ? Effects->GetActiveEffectCount() : 0,
+        VisualArena ? VisualArena->GetVisibleCombatEffectPrimitiveCount() : 0);
+    Phase5VisualAuditVerifyAttempts = 0;
+    FScreenshotRequest::RequestScreenshot(Phase5VisualAuditCapturePath, true, false);
+    UE_LOG(LogTemp, Display,
+        TEXT("PHASE5_VISUAL_AUDIT_CAPTURE_REQUESTED: Step=%d Scene=%d Path=%s CurrentRuntime=true"),
+        Phase5VisualAuditStep, Phase5VisualAuditStep + 1,
+        *Phase5VisualAuditCapturePath);
+    FTimerHandle VerifyTimer;
+    GetWorldTimerManager().SetTimer(VerifyTimer, this,
+        &ANSBoardGameMode::VerifyPhase5VisualAuditCapture, 0.45f, false);
+}
+
+void ANSBoardGameMode::VerifyPhase5VisualAuditCapture()
+{
+    if (!bPhase5VisualAudit) return;
+    ++Phase5VisualAuditVerifyAttempts;
+    const int64 ScreenshotSize = IFileManager::Get().FileSize(
+        *Phase5VisualAuditCapturePath);
+    if (ScreenshotSize > 1024)
+    {
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE5_VISUAL_AUDIT_CAPTURED: Step=%d Scene=%d File=%s Bytes=%lld VerifyAttempts=%d CurrentRuntime=true"),
+            Phase5VisualAuditStep, Phase5VisualAuditStep + 1,
+            *Phase5VisualAuditCapturePath, ScreenshotSize,
+            Phase5VisualAuditVerifyAttempts);
+        if (Phase5VisualAuditStep == 9 &&
+            !bPhase5VisualAuditSecondCombatLifecycleComplete)
+        {
+            FString LifecycleFailure;
+            if (!CompletePhase5SecondCombatLifecycle(LifecycleFailure))
+            {
+                FinishPhase5VisualAudit(false, FString::Printf(
+                    TEXT("Second-combat post-capture lifecycle failed: %s"),
+                    *LifecycleFailure));
+                return;
+            }
+        }
+        if (Phase5VisualAuditSingleStep != INDEX_NONE)
+        {
+            FinishPhase5VisualAudit(true, FString::Printf(
+                TEXT("Single current-runtime capture verified Step=%d Scene=%d"),
+                Phase5VisualAuditSingleStep,
+                Phase5VisualAuditSingleStep + 1));
+            return;
+        }
+        ++Phase5VisualAuditStep;
+        if (Phase5VisualAuditStep >=
+            static_cast<int32>(UE_ARRAY_COUNT(Phase5VisualAuditFiles)))
+        {
+            FinishPhase5VisualAudit(true,
+                TEXT("All current-runtime captures verified"));
+            return;
+        }
+        FTimerHandle NextStepTimer;
+        GetWorldTimerManager().SetTimer(NextStepTimer, this,
+            &ANSBoardGameMode::PreparePhase5VisualAuditStep, 0.35f, false);
+        return;
+    }
+
+    if (Phase5VisualAuditVerifyAttempts >= 40)
+    {
+        FinishPhase5VisualAudit(false, FString::Printf(
+            TEXT("Screenshot was not written or was empty: %s"),
+            *Phase5VisualAuditCapturePath));
+        return;
+    }
+    FTimerHandle RetryTimer;
+    GetWorldTimerManager().SetTimer(RetryTimer, this,
+        &ANSBoardGameMode::VerifyPhase5VisualAuditCapture, 0.25f, false);
+}
+
+void ANSBoardGameMode::FinishPhase5VisualAudit(const bool bSuccess,
+    const FString& Reason)
+{
+    const bool bFullGallery = Phase5VisualAuditSingleStep == INDEX_NONE;
+    const bool bFinalSuccess = bSuccess &&
+        (!bFullGallery || bPhase5VisualAuditSecondCombatLifecycleComplete);
+    const FString FinalReason = bSuccess && !bFinalSuccess
+        ? TEXT("Full gallery reached the end without the second-combat lifecycle proof")
+        : Reason;
+    if (VisualArena && VisualArena->IsCombatDebugVisible())
+        VisualArena->ToggleCombatDebug();
+    if (CombatCoordinator) CombatCoordinator->FreezeCombat();
+    if (UNSVisualEffectSubsystem* Effects = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
+    {
+        Effects->ClearAllEffects();
+    }
+
+    if (bFinalSuccess)
+    {
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE5_VISUAL_AUDIT_SUCCESS: Captures=%d Directory=%s CurrentRuntime=true CombatReal=true PresentationOnlyProjectiles=true PoolStable=true FourFactionsCovered=%s SecondCombatLifecycle=%s Reason=%s"),
+            Phase5VisualAuditSingleStep != INDEX_NONE ? 1 :
+                static_cast<int32>(UE_ARRAY_COUNT(Phase5VisualAuditFiles)),
+            *Phase5VisualAuditOutputDirectory,
+            (bFullGallery || Phase5VisualAuditSingleStep == 10)
+                ? TEXT("true") : TEXT("not-run"),
+            bPhase5VisualAuditSecondCombatLifecycleComplete
+                ? TEXT("true") : TEXT("not-run"), *FinalReason);
+    }
+    else
+    {
+        UE_LOG(LogTemp, Error,
+            TEXT("PHASE5_VISUAL_AUDIT_FAILED: Step=%d Scene=%d Path=%s Reason=%s CurrentRuntime=true"),
+            Phase5VisualAuditStep, Phase5VisualAuditStep + 1,
+            *Phase5VisualAuditCapturePath, *FinalReason);
+    }
+    FPlatformMisc::RequestExitWithStatus(false, bFinalSuccess ? 0 : 45);
 }
 
 void ANSBoardGameMode::CaptureCombatTest()

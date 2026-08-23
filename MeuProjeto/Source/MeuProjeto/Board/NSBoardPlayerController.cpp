@@ -252,7 +252,10 @@ void ANSBoardPlayerController::BeginPlay()
         GetWorldTimerManager().SetTimer(RepositionTimer, this,
             &ANSBoardPlayerController::RunAutomatedUnitRepositionTest, 0.86f, false);
     }
-    if (bCombatRolesTest || bUnitCombatTest)
+    // UnitCombatTest belongs to the GameMode's full Preparation -> Combat ->
+    // Resolution workflow. Scheduling the short standalone roles fixture for
+    // the same flag used to exit the process before the real match ran.
+    if (bCombatRolesTest)
     {
         FTimerHandle RolesTimer;
         GetWorldTimerManager().SetTimer(RolesTimer, this,
@@ -291,6 +294,8 @@ void ANSBoardPlayerController::SetupInputComponent()
         this, &ANSBoardPlayerController::HandleEscapeKey);
     InputComponent->BindKey(EKeys::F8, IE_Pressed,
         this, &ANSBoardPlayerController::ToggleSpatialGridDebug);
+    InputComponent->BindKey(EKeys::F9, IE_Pressed,
+        this, &ANSBoardPlayerController::ToggleCombat25DDebug);
     if (bSpriteArtifactDebug)
     {
         InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &ANSBoardPlayerController::ToggleDebugBody);
@@ -332,6 +337,16 @@ void ANSBoardPlayerController::ToggleSpatialGridDebug()
     if (ANSBoardArenaActor* Arena = Mode ? Mode->GetVisualArena() : nullptr)
     {
         Arena->ToggleDebugGrid();
+    }
+}
+
+void ANSBoardPlayerController::ToggleCombat25DDebug()
+{
+    ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (ANSBoardArenaActor* Arena = Mode ? Mode->GetVisualArena() : nullptr)
+    {
+        Arena->ToggleCombatDebug();
     }
 }
 

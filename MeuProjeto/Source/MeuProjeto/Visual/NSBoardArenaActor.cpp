@@ -13,12 +13,16 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Materials/MaterialInterface.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Misc/CommandLine.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Visual/NSBoardSpaceMapper.h"
+#include "Visual/NSVisualEffectSubsystem.h"
+#include "Visual/NSVisualRepresentationSubsystem.h"
+#include "Units/NSBoardUnit.h"
 
 namespace NSBoardArenaPrivate
 {
@@ -57,9 +61,15 @@ ANSBoardArenaActor::ANSBoardArenaActor()
 
     static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(
         TEXT("/Engine/BasicShapes/Cube.Cube"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderFinder(
+        TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereFinder(
+        TEXT("/Engine/BasicShapes/Sphere.Sphere"));
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> MaterialFinder(
         TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     UStaticMesh* Cube = CubeFinder.Succeeded() ? CubeFinder.Object : nullptr;
+    CombatProjectileMesh = CylinderFinder.Succeeded() ? CylinderFinder.Object : nullptr;
+    CombatImpactMesh = SphereFinder.Succeeded() ? SphereFinder.Object : nullptr;
     UMaterialInterface* BlockMaterial = MaterialFinder.Succeeded()
         ? MaterialFinder.Object : nullptr;
 
@@ -155,6 +165,21 @@ ANSBoardArenaActor::ANSBoardArenaActor()
         }
     }
 
+    // Pool fixo: nenhuma alocacao ou Actor temporario ocorre durante ataques.
+    constexpr int32 CombatEffectPoolSize = 32;
+    for (int32 Index = 0; Index < CombatEffectPoolSize; ++Index)
+    {
+        UStaticMeshComponent* Primitive = CreateDefaultSubobject<UStaticMeshComponent>(
+            *FString::Printf(TEXT("CombatEffectPrimitive_%02d"), Index));
+        NSBoardArenaPrivate::ConfigureBlock(Primitive, CombatImpactMesh,
+            BlockMaterial, SceneRoot, FVector::ZeroVector, FVector(0.1f));
+        Primitive->SetMobility(EComponentMobility::Movable);
+        Primitive->SetCastShadow(false);
+        Primitive->SetVisibility(false);
+        Primitive->ComponentTags.Add(TEXT("PrototypeCombatPresentationOnly"));
+        CombatEffectPrimitives.Add(Primitive);
+    }
+
     KeyLight = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("BlockoutKeyLight"));
     KeyLight->SetupAttachment(SceneRoot);
     KeyLight->SetRelativeRotation(FRotator(-58.0f, -32.0f, 0.0f));
@@ -197,6 +222,8 @@ void ANSBoardArenaActor::Tick(const float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     UpdateGridPresentation();
+    UpdateCombatPresentation();
+    if (bCombatDebugVisible) DrawCombatDebug();
 }
 
 void ANSBoardArenaActor::ConfigurePresentation(const bool bUseFullscreen25D)
@@ -205,8 +232,19 @@ void ANSBoardArenaActor::ConfigurePresentation(const bool bUseFullscreen25D)
     SetActorTickEnabled(bFullscreen25D);
     bDebugGridVisible = bFullscreen25D &&
         FParse::Param(FCommandLine::Get(), TEXT("BoardDebugGrid"));
+    bCombatDebugVisible = bFullscreen25D &&
+        (FParse::Param(FCommandLine::Get(), TEXT("Combat25DDebug")) ||
+            FParse::Param(FCommandLine::Get(), TEXT("CombatDebug")));
     ApplyCameraConfiguration();
     ApplyBlockoutVisibility();
+}
+
+void ANSBoardArenaActor::ToggleCombatDebug()
+{
+    if (!bFullscreen25D) return;
+    bCombatDebugVisible = !bCombatDebugVisible;
+    UE_LOG(LogTemp, Display, TEXT("COMBAT_25D_DEBUG: Visible=%s"),
+        bCombatDebugVisible ? TEXT("true") : TEXT("false"));
 }
 
 void ANSBoardArenaActor::ToggleDebugGrid()
@@ -265,6 +303,174 @@ void ANSBoardArenaActor::ApplyBlockoutVisibility()
         SetVisible(Line, bFullscreen25D && bDebugGridVisible);
     for (UStaticMeshComponent* Cell : GridCellSurfaces)
         SetVisible(Cell, bFullscreen25D && bGridPresentationVisible);
+    if (!bFullscreen25D) HideCombatEffectPrimitives();
+}
+
+void ANSBoardArenaActor::HideCombatEffectPrimitives()
+{
+    for (UStaticMeshComponent* Primitive : CombatEffectPrimitives)
+        if (Primitive) Primitive->SetVisibility(false);
+    VisibleCombatEffectPrimitiveCount = 0;
+    bHasVisibleProjectilePlaceholder = false;
+}
+
+void ANSBoardArenaActor::UpdateCombatPresentation()
+{
+    HideCombatEffectPrimitives();
+    if (!bFullscreen25D || !GetWorld()) return;
+    const UNSVisualRepresentationSubsystem* Representation =
+        GetWorld()->GetSubsystem<UNSVisualRepresentationSubsystem>();
+    if (!Representation ||
+        Representation->GetEffectiveRepresentationMode() !=
+            ENSVisualRepresentationMode::PrototypePrimitive3D)
+    {
+        return;
+    }
+    UNSVisualEffectSubsystem* Effects =
+        GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>();
+    if (!Effects) return;
+
+    TArray<FNSVisualEffectEvent> ActiveEffects;
+    Effects->GetActiveEffects(ActiveEffects);
+    ActiveEffects.Sort([](const FNSVisualEffectEvent& Left,
+        const FNSVisualEffectEvent& Right)
+    {
+        return Left.Serial > Right.Serial;
+    });
+    const float Now = GetWorld()->GetTimeSeconds();
+    for (const FNSVisualEffectEvent& Effect : ActiveEffects)
+    {
+        if (!CombatEffectPrimitives.IsValidIndex(VisibleCombatEffectPrimitiveCount)) break;
+        const bool bProjectile = Effect.Type == ENSVisualEffectType::Arrow ||
+            Effect.Type == ENSVisualEffectType::FireArrow ||
+            Effect.Type == ENSVisualEffectType::Mortar ||
+            Effect.Type == ENSVisualEffectType::Lightning ||
+            Effect.Type == ENSVisualEffectType::RailBeam;
+        const bool bWorldFeedback = Effect.Type == ENSVisualEffectType::Impact ||
+            Effect.Type == ENSVisualEffectType::MeleeSlash ||
+            Effect.Type == ENSVisualEffectType::Critical ||
+            Effect.Type == ENSVisualEffectType::Shield ||
+            Effect.Type == ENSVisualEffectType::Heal ||
+            Effect.Type == ENSVisualEffectType::Buff ||
+            Effect.Type == ENSVisualEffectType::Death;
+        if (!bProjectile && !bWorldFeedback) continue;
+
+        UStaticMeshComponent* Primitive =
+            CombatEffectPrimitives[VisibleCombatEffectPrimitiveCount++];
+        if (!Primitive) continue;
+        const float Progress = FMath::Clamp(
+            (Now - Effect.StartTime) / FMath::Max(0.01f, Effect.Duration), 0.0f, 1.0f);
+        const FLinearColor Tint = Effect.Tint.Equals(FLinearColor::White)
+            ? (bProjectile ? FLinearColor(1.0f, 0.72f, 0.16f)
+                : FLinearColor(1.0f, 0.30f, 0.12f))
+            : Effect.Tint;
+        Primitive->SetVectorParameterValueOnMaterials(TEXT("Color"),
+            FVector(Tint.R, Tint.G, Tint.B));
+
+        if (bProjectile)
+        {
+            Primitive->SetStaticMesh(CombatProjectileMesh);
+            const FVector GroundStart = MapBoardToWorld(Effect.Start);
+            const FVector GroundEnd = MapBoardToWorld(Effect.End);
+            FVector TravelDirection = (GroundEnd - GroundStart).GetSafeNormal();
+            if (TravelDirection.IsNearlyZero()) TravelDirection = FVector::ForwardVector;
+            const FVector Start = GroundStart + TravelDirection *
+                CombatPresentationConfig.ProjectileForwardOffset + FVector(0, 0,
+                    CombatPresentationConfig.ProjectileSourceHeight);
+            const FVector End = GroundEnd + FVector(0, 0,
+                CombatPresentationConfig.ProjectileTargetHeight);
+            FVector Position = FMath::Lerp(Start, End, Progress);
+            const float ArcWorld = Effect.Type == ENSVisualEffectType::Mortar
+                ? FMath::Max(90.0f, Effect.ArcHeight * 180.0f)
+                : Effect.ArcHeight * 180.0f;
+            Position.Z += FMath::Sin(Progress * PI) * ArcWorld;
+            const FVector NextPosition = FMath::Lerp(Start, End,
+                FMath::Min(1.0f, Progress + 0.03f)) +
+                FVector(0, 0, FMath::Sin(FMath::Min(1.0f, Progress + 0.03f) * PI) * ArcWorld);
+            const FVector Forward = (NextPosition - Position).GetSafeNormal();
+            Primitive->SetWorldLocation(Position);
+            Primitive->SetWorldRotation(FRotationMatrix::MakeFromZ(
+                Forward.IsNearlyZero() ? TravelDirection : Forward).Rotator());
+            const float RadiusScale = Effect.Type == ENSVisualEffectType::Mortar
+                ? CombatPresentationConfig.ProjectileRadiusScale * 1.85f
+                : CombatPresentationConfig.ProjectileRadiusScale;
+            const float LengthScale = Effect.Type == ENSVisualEffectType::RailBeam
+                ? CombatPresentationConfig.ProjectileLengthScale * 1.90f
+                : CombatPresentationConfig.ProjectileLengthScale;
+            Primitive->SetWorldScale3D(FVector(RadiusScale, RadiusScale, LengthScale));
+            bHasVisibleProjectilePlaceholder = true;
+        }
+        else
+        {
+            Primitive->SetStaticMesh(CombatImpactMesh);
+            Primitive->SetWorldLocation(MapBoardToWorld(Effect.End) + FVector(0, 0,
+                Effect.Type == ENSVisualEffectType::Death ? 42.0f : 58.0f));
+            const float Pulse = FMath::Sin(Progress * PI);
+            const float BaseScale = Effect.Type == ENSVisualEffectType::Critical ? 0.26f : 0.16f;
+            Primitive->SetWorldScale3D(FVector(BaseScale + Pulse * 0.16f));
+            Primitive->SetWorldRotation(FRotator::ZeroRotator);
+        }
+        Primitive->SetVisibility(true);
+    }
+}
+
+void ANSBoardArenaActor::DrawCombatDebug() const
+{
+    if (!GetWorld() || !bFullscreen25D) return;
+    for (TActorIterator<ANSBoardUnit> It(GetWorld()); It; ++It)
+    {
+        const ANSBoardUnit* Unit = *It;
+        if (!Unit || !Unit->IsUnitAlive() || !Unit->IsInCombat()) continue;
+        const FVector2D LogicalPosition(Unit->GetVisualColumn(), Unit->GetVisualRow());
+        const FVector Ground = MapBoardToWorld(LogicalPosition);
+        const float LogicalRange = Unit->GetEffectiveCombatRangeForPresentation();
+        const float WorldRange = FNSBoardSpaceMapper::GameplayDistanceToWorld(
+            LogicalRange, GetActiveMappingConfig());
+        const FColor TeamColor = Unit->GetUnitTeam() == ENSBoardUnitTeam::Player
+            ? FColor(45, 235, 210) : FColor(255, 92, 74);
+        DrawDebugCircle(GetWorld(), Ground + FVector(0, 0, 4), WorldRange, 32,
+            TeamColor, false, 0.0f, 0, 2.0f, FVector::XAxisVector,
+            FVector::YAxisVector, false);
+
+        const ANSBoardUnit* Target = Unit->GetCurrentTargetForPresentation();
+        float Distance = -1.0f;
+        FString TargetId = TEXT("NONE");
+        if (Target && Target->IsUnitAlive())
+        {
+            const FVector2D TargetLogical(Target->GetVisualColumn(), Target->GetVisualRow());
+            Distance = FVector2D::Distance(LogicalPosition, TargetLogical);
+            TargetId = Target->GetSourceCardInstanceId().ToString(EGuidFormats::Digits).Left(6);
+            DrawDebugDirectionalArrow(GetWorld(), Ground + FVector(0, 0, 92),
+                MapBoardToWorld(TargetLogical) + FVector(0, 0, 92), 34.0f,
+                TeamColor, false, 0.0f, 0, 4.0f);
+        }
+        const TCHAR* State = !Target ? TEXT("NO_TARGET")
+            : Unit->IsUnderForcedMovement() ? TEXT("DISPLACE")
+            : Distance > LogicalRange ? TEXT("MOVE")
+            : Unit->GetAttackCooldownForPresentation() > 0.0f
+                ? TEXT("COOLDOWN") : TEXT("READY");
+        const FString EntityId = Unit->GetSourceCardInstanceId()
+            .ToString(EGuidFormats::Digits).Left(6);
+        DrawDebugString(GetWorld(), Ground + FVector(0, 0, 145),
+            FString::Printf(TEXT("E:%s T:%s\nR:%.2f D:%.2f\n%s CD:%.2f"),
+                *EntityId, *TargetId, LogicalRange, FMath::Max(0.0f, Distance),
+                State, Unit->GetAttackCooldownForPresentation()),
+            nullptr, TeamColor, 0.0f, true, 0.82f);
+    }
+
+    UNSVisualEffectSubsystem* Effects =
+        GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>();
+    if (!Effects) return;
+    TArray<FNSVisualEffectEvent> ActiveEffects;
+    Effects->GetActiveEffects(ActiveEffects);
+    for (const FNSVisualEffectEvent& Effect : ActiveEffects)
+    {
+        if (Effect.Type != ENSVisualEffectType::Area) continue;
+        DrawDebugCircle(GetWorld(), MapBoardToWorld(Effect.End) + FVector(0, 0, 7),
+            FNSBoardSpaceMapper::GameplayDistanceToWorld(Effect.Intensity,
+                GetActiveMappingConfig()), 36, FColor::Purple, false, 0.0f,
+            0, 3.0f, FVector::XAxisVector, FVector::YAxisVector, false);
+    }
 }
 
 void ANSBoardArenaActor::SetGridCellColor(UStaticMeshComponent* Cell,

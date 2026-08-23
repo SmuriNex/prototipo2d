@@ -141,3 +141,14 @@ FBox2D FNSBoardSpaceMapper::GetCellBoardBounds(const int32 Row, const int32 Colu
     const FVector2D HalfExtent(NSBoardGrid::CellHalfExtent);
     return FBox2D(Center - HalfExtent, Center + HalfExtent);
 }
+
+float FNSBoardSpaceMapper::GameplayDistanceToWorld(
+    const float LogicalDistance, const FNSBoardSpaceMappingConfig& Config)
+{
+    // Prototype25D is square (180 x 180), so a logical circle stays circular.
+    // The mean keeps legacy presentation diagnostics deterministic without
+    // leaking a magic world-space multiplier into combat gameplay.
+    const float WorldUnitsPerLogicalUnit =
+        (FMath::Abs(Config.CellSize.X) + FMath::Abs(Config.CellSize.Y)) * 0.5f;
+    return FMath::Max(0.0f, LogicalDistance) * WorldUnitsPerLogicalUnit;
+}

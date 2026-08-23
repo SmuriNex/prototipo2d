@@ -12,6 +12,7 @@ class UMaterialInterface;
 class USceneComponent;
 class USkyLightComponent;
 class UStaticMeshComponent;
+enum class ENSVisualEffectType : uint8;
 
 UENUM(BlueprintType)
 enum class ENSBoard25DCameraMode : uint8
@@ -47,6 +48,24 @@ struct MEUPROJETO_API FNSBoard25DCameraConfig
     float CameraDistance = 2583.0f;
 };
 
+/** Cheap, editable Phase 5 combat-presentation offsets; gameplay never reads it. */
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSPrototypeCombatPresentationConfig
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "2.5D Combat")
+    float ProjectileForwardOffset = 34.0f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "2.5D Combat")
+    float ProjectileSourceHeight = 72.0f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "2.5D Combat")
+    float ProjectileTargetHeight = 58.0f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "2.5D Combat")
+    float ProjectileRadiusScale = 0.075f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "2.5D Combat")
+    float ProjectileLengthScale = 0.38f;
+};
+
 UCLASS()
 class MEUPROJETO_API ANSBoardArenaActor : public AActor
 {
@@ -60,10 +79,17 @@ public:
     void ConfigurePresentation(bool bUseFullscreen25D);
     void ActivateForController(APlayerController* Controller);
     void ToggleDebugGrid();
+    void ToggleCombatDebug();
 
     bool IsFullscreen25D() const { return bFullscreen25D; }
     bool IsDebugGridVisible() const { return bDebugGridVisible; }
     bool IsGridPresentationVisible() const { return bGridPresentationVisible; }
+    bool IsCombatDebugVisible() const { return bCombatDebugVisible; }
+    int32 GetCombatEffectPoolCapacity() const { return CombatEffectPrimitives.Num(); }
+    int32 GetVisibleCombatEffectPrimitiveCount() const
+        { return VisibleCombatEffectPrimitiveCount; }
+    bool HasVisibleProjectilePlaceholder() const
+        { return bHasVisibleProjectilePlaceholder; }
     bool HasFunctionalBlockout() const
     { return WorldFloor != nullptr && BoardSurface != nullptr &&
         PlayerBaseBlock != nullptr && OpponentBaseBlock != nullptr &&
@@ -103,6 +129,9 @@ private:
     void UpdateGridPresentation();
     void SetGridCellColor(UStaticMeshComponent* Cell, const FLinearColor& Color) const;
     void DrawGridDebugLabels() const;
+    void UpdateCombatPresentation();
+    void DrawCombatDebug() const;
+    void HideCombatEffectPrimitives();
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<USceneComponent> SceneRoot;
@@ -134,6 +163,17 @@ private:
     UPROPERTY(VisibleAnywhere)
     TArray<TObjectPtr<UStaticMeshComponent>> GridCellSurfaces;
 
+    // Fixed world-space pool. These meshes consume visual events only; they
+    // never collide, apply damage or feed positions back into gameplay.
+    UPROPERTY(VisibleAnywhere)
+    TArray<TObjectPtr<UStaticMeshComponent>> CombatEffectPrimitives;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UStaticMesh> CombatProjectileMesh;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UStaticMesh> CombatImpactMesh;
+
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UDirectionalLightComponent> KeyLight;
 
@@ -143,8 +183,14 @@ private:
     UPROPERTY(EditAnywhere, Category = "2.5D Camera")
     FNSBoard25DCameraConfig CameraConfig;
 
+    UPROPERTY(EditAnywhere, Category = "2.5D Combat")
+    FNSPrototypeCombatPresentationConfig CombatPresentationConfig;
+
     bool bFullscreen25D = false;
     bool bDebugGridVisible = false;
     bool bGridPresentationVisible = false;
+    bool bCombatDebugVisible = false;
+    int32 VisibleCombatEffectPrimitiveCount = 0;
+    bool bHasVisibleProjectilePlaceholder = false;
     bool bCameraLogWritten = false;
 };

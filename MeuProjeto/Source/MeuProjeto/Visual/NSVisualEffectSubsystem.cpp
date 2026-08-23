@@ -3,6 +3,40 @@
 #include "Audio/NSPrototypeAudioSubsystem.h"
 #include "Engine/World.h"
 
+namespace NSVisualEffectPrivate
+{
+    bool IsTravellingProjectile(const ENSVisualEffectType Type)
+    {
+        return Type == ENSVisualEffectType::Arrow ||
+            Type == ENSVisualEffectType::FireArrow ||
+            Type == ENSVisualEffectType::Mortar ||
+            Type == ENSVisualEffectType::Lightning ||
+            Type == ENSVisualEffectType::RailBeam;
+    }
+
+    ENSVisualEffectType ResolvePrototypeProjectileType(const FName ActionVfxId)
+    {
+        const FString Id = ActionVfxId.ToString().ToLower();
+        if (Id.Contains(TEXT("rail"))) return ENSVisualEffectType::RailBeam;
+        if (Id.Contains(TEXT("mortar")) || Id.Contains(TEXT("bomb")) ||
+            Id.Contains(TEXT("grenade")) || Id.Contains(TEXT("artillery")))
+        {
+            return ENSVisualEffectType::Mortar;
+        }
+        if (Id.Contains(TEXT("tesla")) || Id.Contains(TEXT("lightning")) ||
+            Id.Contains(TEXT("storm")) || Id.Contains(TEXT("arc")))
+        {
+            return ENSVisualEffectType::Lightning;
+        }
+        if (Id.Contains(TEXT("fire")) || Id.Contains(TEXT("solar")) ||
+            Id.Contains(TEXT("sun")) || Id.Contains(TEXT("burn")))
+        {
+            return ENSVisualEffectType::FireArrow;
+        }
+        return ENSVisualEffectType::Arrow;
+    }
+}
+
 void UNSVisualEffectSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
     Super::Initialize(Collection);
@@ -316,14 +350,20 @@ void UNSVisualEffectSubsystem::EmitNamed(const FName EffectId,
     if (!World) return;
     const float Now = World->GetTimeSeconds();
 
-    // Evita inundar o pool com o mesmo efeito contínuo (Praga/Areia) a cada Tick.
-    for (const FNSVisualEffectEvent& Existing : Effects)
+    // Somente ambiencias continuas podem compartilhar uma entrada. Ataques
+    // simultaneos no mesmo alvo continuam sendo eventos visuais distintos.
+    const bool bContinuous = Type == ENSVisualEffectType::Sand ||
+        Type == ENSVisualEffectType::Steam;
+    if (bContinuous)
     {
-        if (Existing.bActive && Existing.Type == Type && Existing.EffectId == EffectId &&
-            FVector2D::DistSquared(Existing.End, End) < 0.04f &&
-            Now - Existing.StartTime < 0.20f)
+        for (const FNSVisualEffectEvent& Existing : Effects)
         {
-            return;
+            if (Existing.bActive && Existing.Type == Type && Existing.EffectId == EffectId &&
+                FVector2D::DistSquared(Existing.End, End) < 0.04f &&
+                Now - Existing.StartTime < 0.20f)
+            {
+                return;
+            }
         }
     }
 
@@ -373,20 +413,42 @@ void UNSVisualEffectSubsystem::EmitNamed(const FName EffectId,
 }
 
 void UNSVisualEffectSubsystem::EmitUnitAttack(const FName VisualId,
-    const FVector2D& Start, const FVector2D& End, const bool bCritical)
+    const FVector2D& Start, const FVector2D& End, const bool bCritical,
+    const FName ActionVfxId, const bool bPreferProjectile)
 {
-    const FNSAttackVisualDefinition* Profile = FindAttackVisualDefinition(VisualId);
+    const FNSAttackVisualDefinition* ExplicitProfile = AttackDefinitions.Find(VisualId);
+    const FNSAttackVisualDefinition* Profile = ExplicitProfile
+        ? ExplicitProfile : FindAttackVisualDefinition(VisualId);
     if (!Profile) return;
+
+    // Action data, not a sprite/profile lookup, decides whether a V2 attack is
+    // ranged. Missing art profiles cannot silently turn a real ranged warrior
+    // into the legacy soldier melee fallback.
+    const bool bProfileTravels =
+        NSVisualEffectPrivate::IsTravellingProjectile(Profile->AttackType);
+    const bool bUsePrototypeProjectile = bPreferProjectile && !bProfileTravels;
+    const ENSVisualEffectType AttackType = bUsePrototypeProjectile
+        ? NSVisualEffectPrivate::ResolvePrototypeProjectileType(ActionVfxId)
+        : Profile->AttackType;
+    const FName AttackEffectId = bUsePrototypeProjectile
+        ? (ActionVfxId.IsNone() ? FName(TEXT("prototype_ranged_projectile"))
+            : ActionVfxId)
+        : Profile->AttackEffectId;
+    const FName ImpactEffectId = bUsePrototypeProjectile
+        ? FName(*(AttackEffectId.ToString() + TEXT("_impact")))
+        : Profile->ImpactEffectId;
     const float Distance = FVector2D::Distance(Start, End);
-    const bool bProjectile = Profile->AttackType == ENSVisualEffectType::Arrow ||
-        Profile->AttackType == ENSVisualEffectType::FireArrow;
+    const bool bProjectile = NSVisualEffectPrivate::IsTravellingProjectile(AttackType);
     const float TravelDuration = bProjectile
         ? FMath::Clamp(Distance / FMath::Max(1.0f, Profile->VisualSpeed), 0.24f, 0.72f)
         : 0.28f;
-    EmitNamed(Profile->AttackEffectId, Profile->AttackType, Start, End,
-        TravelDuration, Profile->bUseArc ? Profile->ArcHeight : 0.0f, 1.0f, bCritical);
+    const float ArcHeight = AttackType == ENSVisualEffectType::Mortar
+        ? FMath::Max(1.1f, Profile->ArcHeight)
+        : Profile->bUseArc ? Profile->ArcHeight : 0.0f;
+    EmitNamed(AttackEffectId, AttackType, Start, End,
+        TravelDuration, ArcHeight, 1.0f, bCritical);
     const float ImpactDelay = bProjectile ? TravelDuration * 0.78f : 0.06f;
-    EmitNamed(Profile->ImpactEffectId, Profile->ImpactType, End, End,
+    EmitNamed(ImpactEffectId, Profile->ImpactType, End, End,
         0.30f, 0.0f, bCritical ? 1.35f : 1.0f, bCritical, ImpactDelay);
     if (!Profile->SecondaryEffectId.IsNone())
         EmitNamed(Profile->SecondaryEffectId, Profile->SecondaryType, End, End,

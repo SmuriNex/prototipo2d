@@ -163,7 +163,8 @@ struct MEUPROJETO_API FNSWarriorActionDefinition
     {
         return TargetType == ENSCombatTargetType::Enemy &&
             (ActionType == ENSCombatActionType::Damage ||
-                ActionType == ENSCombatActionType::DamageAndStatus);
+                ActionType == ENSCombatActionType::DamageAndStatus ||
+                ActionType == ENSCombatActionType::Displacement);
     }
 
     bool IsValid() const

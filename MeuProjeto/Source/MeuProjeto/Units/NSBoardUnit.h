@@ -55,6 +55,7 @@ public:
     void SetGridCell(int32 NewRow, int32 NewColumn);
     void SetCombatCoordinator(UNSCombatCoordinatorComponent* Coordinator);
     void BeginAutoCombat();
+    void EndAutoCombat();
     void ResetForPreparation();
     void ReceiveUnitDamage(float Damage, ANSBoardUnit* DamageSource, bool bCritical = false);
     void ReceiveStatusDamage(float Damage, AActor* StatusSource = nullptr);
@@ -155,11 +156,20 @@ public:
     float GetSynergyAttackIntervalMultiplier() const { return SynergyAttackIntervalMultiplier; }
     float GetSynergyHealMultiplier() const { return SynergyHealMultiplier; }
     float GetFacingTargetColumn() const;
+    /** Read-only combat diagnostics; presentation must never mutate these. */
+    const ANSBoardUnit* GetCurrentTargetForPresentation() const
+        { return CurrentTarget.Get(); }
+    bool IsInCombat() const { return bInCombat; }
+    float GetAttackCooldownForPresentation() const { return AttackCooldown; }
+    float GetEffectiveCombatRangeForPresentation() const;
+    bool IsUnderForcedMovement() const { return ForcedMovementRemaining > 0.0f; }
     const TArray<FNSBuffInstance>& GetPermanentBuffs() const { return PermanentBuffs; }
     UNSBoardUnitVisualComponent* GetVisualComponent() const { return VisualComponent; }
     UNSPrototypePrimitiveUnitComponent* GetPrimitiveVisualComponent() const
         { return PrimitiveVisualComponent; }
     UNSStatusEffectComponent* GetStatusEffectComponent() const { return StatusEffectComponent; }
+    UNSCombatCoordinatorComponent* GetCombatCoordinator() const
+        { return CombatCoordinator.Get(); }
     ENSCombatDesignVersion GetCombatDesignVersion() const { return CombatDesignVersion; }
     ENSWarriorRole GetPrimaryRoleV2() const { return PrimaryRoleV2; }
     ENSWarriorRole GetSecondaryRoleV2() const { return SecondaryRoleV2; }
@@ -248,6 +258,9 @@ private:
     float AttackInterval = 0.75f;
     float AttackRange = 0.58f;
     float AttackCooldown = 0.0f;
+    // Escala de nível já usada para Vida/Ataque. Mantida separadamente para
+    // ações V2 sem Ataque base (principalmente cura) não perderem progressão.
+    float CardLevelStatMultiplier = 1.0f;
     float Shield = 0.0f;
     float TemporaryMoveMultiplier = 1.0f;
     float TemporaryAttackIntervalMultiplier = 1.0f;
@@ -303,6 +316,7 @@ private:
     float CombatHealingDone = 0.0f;
     int32 CombatEliminations = 0;
     TWeakObjectPtr<ANSBoardUnit> CurrentTarget;
+    TWeakObjectPtr<ANSBoardUnit> ForcedTauntTarget;
     TWeakObjectPtr<UNSCombatCoordinatorComponent> CombatCoordinator;
     FRandomStream CombatRandom;
     int32 CombatRandomSeed = 1;
@@ -328,8 +342,9 @@ private:
     UPROPERTY(VisibleAnywhere, Category = "Combat V2")
     TObjectPtr<UNSStatusEffectComponent> StatusEffectComponent;
 
-    void ApplyDamageInternal(float Damage, bool bApplyLegacyDefense = true,
-        bool bCritical = false, float LegacyPresentationDamage = -1.0f);
+    void ApplyDamageInternal(float Damage, bool bApplyDirectDefense = true,
+        bool bCritical = false, float LegacyPresentationDamage = -1.0f,
+        float MaxDefenseReduction = -1.0f);
     FVector2D GetFormationOffset() const;
     void RebuildPermanentModifiers();
     void EmitVisualGameplayEvent(ENSVisualGameplayEventType Type, float Value = 0.0f,
