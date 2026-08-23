@@ -33,8 +33,9 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
     UNSBoardStateComponent* BoardState = Mode ? Mode->GetBoardState() : nullptr;
     UNSCombatCoordinatorComponent* Coordinator = Mode ? Mode->GetCombatCoordinator() : nullptr;
     if (!Deck || !MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation ||
-        !BoardState || !Coordinator || !BoardState->IsPlayerCell(Row, Column) ||
-        !BoardState->IsCellFree(Row, Column) || !Deck->GetHand().IsValidIndex(HandIndex))
+        !BoardState || !Coordinator || !BoardState->CanPlaceUnit(Row, Column,
+            ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior) ||
+        !Deck->GetHand().IsValidIndex(HandIndex))
     { OutMessage = TEXT("Nao e possivel posicionar nesse slot"); return false; }
     const FNSCardInstance Card = Deck->GetHand()[HandIndex];
     const FNSCardDefinition* Definition = Deck->GetCardDefinition(Card);
@@ -92,6 +93,7 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
     if (Mode)
     {
         Mode->ApplyCouncilEffectsToLocalUnit(Unit, true);
+        Mode->RefreshLocalPersistentBoardState();
     }
     OutMessage = FString::Printf(TEXT("%s entrou no tabuleiro | -%d Ouro%s"),
         *Definition->DisplayName, EffectiveCost,
@@ -278,6 +280,7 @@ bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardU
     if (Mode)
     {
         Mode->ApplyCouncilEffectsToLocalUnit(TargetUnit, false);
+        Mode->RefreshLocalPersistentBoardState();
     }
     const FNSCardDefinition* Definition = Deck->GetCardDefinition(Upgraded);
     OutMessage = FString::Printf(TEXT("%s evoluiu para NV %d no tabuleiro | -%d Ouro"),
@@ -318,6 +321,7 @@ bool UNSCardActionComponent::TryReposition(ANSBoardUnit* Unit, const int32 NewRo
     if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation || !Unit ||
         Unit->GetUnitTeam() != ENSBoardUnitTeam::Player || Unit->GetUnitKind() != ENSBoardUnitKind::Warrior ||
         !State || !State->MoveUnit(Unit, NewRow, NewColumn)) return false;
+    Mode->RefreshLocalPersistentBoardState();
     OutMessage = FString::Printf(TEXT("Guerreiro reposicionado para [%d,%d] | 0 Ouro"), NewRow + 1, NewColumn + 1);
     UE_LOG(LogTemp, Display, TEXT("UNIT_REPOSITION_SUCCESS: Row=%d Column=%d GoldCost=0"), NewRow, NewColumn);
     return true;
@@ -383,6 +387,7 @@ bool UNSCardActionComponent::TrySellUnit(ANSBoardUnit* Unit, FString& OutMessage
     Mode->GetCombatCoordinator()->UnregisterUnit(Unit);
     PlayerState->AddGold(Value);
     Unit->Destroy();
+    Mode->RefreshLocalPersistentBoardState();
     OutMessage = FString::Printf(TEXT("Guerreiro vendido por %d Ouro"), Value);
     UE_LOG(LogTemp, Display,
         TEXT("UNIT_SALE_SUCCESS: Card=%s Level=%d Copies=%d Refund=%d"),

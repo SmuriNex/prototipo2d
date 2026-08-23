@@ -255,6 +255,14 @@ private:
     void CapturePhase3VisualAuditStep();
     void VerifyPhase3VisualAuditCapture();
     void FinishPhase3VisualAudit(bool bSuccess, const FString& Reason);
+    // Galeria espacial transitória da Fase 4. As dez cenas usam o runtime
+    // real do tabuleiro e ficam completamente protegidas por -Phase4VisualAudit.
+    void StartPhase4VisualAudit();
+    void PreparePhase4VisualAuditStep();
+    void CompletePhase4PostCombatPreparation();
+    void CapturePhase4VisualAuditStep();
+    void VerifyPhase4VisualAuditCapture();
+    void FinishPhase4VisualAudit(bool bSuccess, const FString& Reason);
 
     FTimerHandle PhaseTimer;
     FTimerHandle CouncilConfirmationTimer;
@@ -286,6 +294,7 @@ private:
     bool bMainMenuPlayTransitionTest = false;
     bool bDataLoadTest = false;
     bool bPhase3VisualAudit = false;
+    bool bPhase4VisualAudit = false;
     FString StrategicUITestMode;
     float StrategicUITestCaptureDelay = 1.2f;
     FString StrategicUITestCapturePath;
@@ -295,6 +304,12 @@ private:
     float Phase3VisualAuditCaptureDelay = 0.9f;
     FString Phase3VisualAuditOutputDirectory;
     FString Phase3VisualAuditCapturePath;
+    int32 Phase4VisualAuditStep = 0;
+    int32 Phase4VisualAuditSingleStep = INDEX_NONE;
+    int32 Phase4VisualAuditVerifyAttempts = 0;
+    float Phase4VisualAuditCaptureDelay = 0.9f;
+    FString Phase4VisualAuditOutputDirectory;
+    FString Phase4VisualAuditCapturePath;
     bool bMatchStarted = false;
     bool bWarCouncilCompletionScheduled = false;
     bool bCombatSnapshotActive = false;

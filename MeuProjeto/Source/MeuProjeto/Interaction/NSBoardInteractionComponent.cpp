@@ -31,17 +31,19 @@ bool UNSBoardInteractionComponent::SelectEntityAtScreenPosition(
     ANSBoardPlayerController* Controller, const FVector2D& ScreenPosition)
 {
     if (!Controller) return false;
+    ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(Controller->GetHUD());
+    if (BoardHUD && BoardHUD->BlocksWorldInputAt(ScreenPosition)) return false;
     if (ANSBoardUnit* DirectUnit = ResolvePrimitiveHit(Controller, ScreenPosition))
     {
         return SelectResolvedUnit(Controller, DirectUnit,
             FVector2D(DirectUnit->GetVisualColumn(), DirectUnit->GetVisualRow()));
     }
-    ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(Controller->GetHUD());
     ANSBoardGameMode* Mode = Controller->GetWorld()
         ? Controller->GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     UNSBoardStateComponent* State = Mode ? Mode->GetBoardState() : nullptr;
     int32 Row = INDEX_NONE, Column = INDEX_NONE;
-    if (!BoardHUD || !State || !BoardHUD->HitTestBoardCell(ScreenPosition, Row, Column))
+    if (!State || !Controller->ResolveBoardCellAtScreenPosition(
+        ScreenPosition, Row, Column))
         return false;
     ANSBoardUnit* Unit = State->FindUnitAt(Row, Column, ENSBoardUnitTeam::Player);
     if (!Unit) Unit = State->FindUnitAt(Row, Column, ENSBoardUnitTeam::Enemy);
@@ -95,16 +97,25 @@ void UNSBoardInteractionComponent::HandleSellInput(ANSBoardPlayerController* Con
     UNSCardActionComponent* CardActions, FString& OutMessage, const bool bRequireConfirmation)
 {
     float MouseX = 0.0f, MouseY = 0.0f;
-    ANSBoardHUD* BoardHUD = Controller ? Cast<ANSBoardHUD>(Controller->GetHUD()) : nullptr;
     ANSBoardGameMode* Mode = Controller && Controller->GetWorld()
         ? Controller->GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
-    int32 Row = INDEX_NONE, Column = INDEX_NONE;
-    if (!BoardHUD || !Mode || !CardActions ||
-        !Controller->GetMousePosition(MouseX, MouseY) ||
-        !BoardHUD->HitTestBoardCell(FVector2D(MouseX, MouseY), Row, Column)) return;
-    ANSBoardUnit* Unit = Mode->GetBoardState()->FindUnitAt(
-        Row, Column, ENSBoardUnitTeam::Player);
+    if (!Mode || !CardActions ||
+        !Controller->GetMousePosition(MouseX, MouseY)) return;
+    const FVector2D ScreenPosition(MouseX, MouseY);
+    const ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(Controller->GetHUD());
+    if (BoardHUD && BoardHUD->BlocksWorldInputAt(ScreenPosition)) return;
+    ANSBoardUnit* Unit = ResolvePrimitiveHit(Controller, ScreenPosition);
+    if (!Unit)
+    {
+        int32 Row = INDEX_NONE;
+        int32 Column = INDEX_NONE;
+        if (!Controller->ResolveBoardCellAtScreenPosition(
+                ScreenPosition, Row, Column)) return;
+        Unit = Mode->GetBoardState()->FindUnitAt(
+            Row, Column, ENSBoardUnitTeam::Player);
+    }
     const FGuid InstanceId = Unit && Unit->GetUnitKind() == ENSBoardUnitKind::Warrior
+        && Unit->GetUnitTeam() == ENSBoardUnitTeam::Player
         ? Unit->GetSourceCardInstanceId() : FGuid();
     const int32 Value = CardActions->CalculateSaleValue(InstanceId);
     if (!InstanceId.IsValid() || Value <= 0)

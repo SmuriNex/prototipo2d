@@ -1,5 +1,7 @@
 #include "Visual/NSBoardSpaceMapper.h"
 
+#include "Board/NSBoardGrid.h"
+
 namespace
 {
     constexpr float MinimumCellSize = UE_SMALL_NUMBER;
@@ -101,4 +103,41 @@ FVector2D FNSBoardSpaceMapper::WorldToBoard(
 
     // Mirroring is its own inverse.
     return ApplyColumnOrientation(OrientedPosition, Orientation, Config);
+}
+
+bool FNSBoardSpaceMapper::TryBoardPositionToCell(const FVector2D& BoardPosition,
+    int32& OutRow, int32& OutColumn)
+{
+    OutRow = INDEX_NONE;
+    OutColumn = INDEX_NONE;
+    if (!FMath::IsFinite(BoardPosition.X) || !FMath::IsFinite(BoardPosition.Y) ||
+        BoardPosition.X < -NSBoardGrid::CellHalfExtent ||
+        BoardPosition.X >= static_cast<float>(NSBoardGrid::TotalColumns) -
+            NSBoardGrid::CellHalfExtent ||
+        BoardPosition.Y < -NSBoardGrid::CellHalfExtent ||
+        BoardPosition.Y >= static_cast<float>(NSBoardGrid::Rows) -
+            NSBoardGrid::CellHalfExtent)
+    {
+        return false;
+    }
+
+    OutColumn = FMath::FloorToInt(BoardPosition.X + NSBoardGrid::CellHalfExtent);
+    OutRow = FMath::FloorToInt(BoardPosition.Y + NSBoardGrid::CellHalfExtent);
+    return NSBoardGrid::IsValidCell(OutRow, OutColumn);
+}
+
+FVector2D FNSBoardSpaceMapper::GetCellCenter(const int32 Row, const int32 Column)
+{
+    return NSBoardGrid::ToBoardPosition(Row, Column);
+}
+
+FBox2D FNSBoardSpaceMapper::GetCellBoardBounds(const int32 Row, const int32 Column)
+{
+    if (!NSBoardGrid::IsValidCell(Row, Column))
+    {
+        return FBox2D(ForceInit);
+    }
+    const FVector2D Center = GetCellCenter(Row, Column);
+    const FVector2D HalfExtent(NSBoardGrid::CellHalfExtent);
+    return FBox2D(Center - HalfExtent, Center + HalfExtent);
 }

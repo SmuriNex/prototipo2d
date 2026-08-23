@@ -9,28 +9,71 @@ UNSBoardStateComponent::UNSBoardStateComponent()
 
 bool UNSBoardStateComponent::IsValidCell(const int32 Row, const int32 Column) const
 {
-    return Row >= 0 && Row < NSBoardGrid::Rows &&
-        Column >= 0 && Column < NSBoardGrid::TotalColumns;
+    return NSBoardGrid::IsValidCell(Row, Column);
 }
 
 bool UNSBoardStateComponent::IsPlayerCell(const int32 Row, const int32 Column) const
 {
-    return IsValidCell(Row, Column) && Column < NSBoardGrid::PlayerColumns;
+    return NSBoardGrid::IsPlayerCell(Row, Column);
 }
 
 bool UNSBoardStateComponent::IsEnemyCell(const int32 Row, const int32 Column) const
 {
-    return IsValidCell(Row, Column) && Column >= NSBoardGrid::PlayerColumns;
+    return NSBoardGrid::IsEnemyCell(Row, Column);
 }
 
-bool UNSBoardStateComponent::IsCellFree(const int32 Row, const int32 Column) const
+bool UNSBoardStateComponent::IsCellOccupied(const int32 Row, const int32 Column,
+    const ANSBoardUnit* IgnoredUnit) const
 {
     if (!IsValidCell(Row, Column)) return false;
     for (const TWeakObjectPtr<ANSBoardUnit>& Entry : RegisteredUnits)
     {
         const ANSBoardUnit* Unit = Entry.Get();
-        if (Unit && Unit->GetGridRow() == Row && Unit->GetGridColumn() == Column)
+        if (Unit && Unit != IgnoredUnit && Unit->GetGridRow() == Row &&
+            Unit->GetGridColumn() == Column)
+            return true;
+    }
+    return false;
+}
+
+bool UNSBoardStateComponent::IsCellFree(const int32 Row, const int32 Column) const
+{
+    return IsValidCell(Row, Column) && !IsCellOccupied(Row, Column);
+}
+
+bool UNSBoardStateComponent::CanPlaceUnit(const int32 Row, const int32 Column,
+    const ENSBoardUnitTeam Team, const ENSBoardUnitKind Kind,
+    const bool bAllowSoldierFormation, const ANSBoardUnit* IgnoredUnit) const
+{
+    const bool bCorrectSide = Team == ENSBoardUnitTeam::Player
+        ? IsPlayerCell(Row, Column) : IsEnemyCell(Row, Column);
+    if (!bCorrectSide)
+    {
+        return false;
+    }
+
+    TArray<ANSBoardUnit*> Occupants;
+    GetUnitsAt(Row, Column, Occupants);
+    Occupants.RemoveAll([IgnoredUnit](const ANSBoardUnit* Entry)
+    {
+        return !Entry || Entry == IgnoredUnit;
+    });
+    if (Occupants.IsEmpty())
+    {
+        return true;
+    }
+
+    if (!bAllowSoldierFormation || Kind != ENSBoardUnitKind::Soldier)
+    {
+        return false;
+    }
+    for (const ANSBoardUnit* Occupant : Occupants)
+    {
+        if (Occupant->GetUnitKind() != ENSBoardUnitKind::Soldier ||
+            Occupant->GetUnitTeam() != Team)
+        {
             return false;
+        }
     }
     return true;
 }
@@ -40,16 +83,8 @@ bool UNSBoardStateComponent::RegisterUnit(ANSBoardUnit* Unit, const bool bAllowS
     if (!IsValid(Unit) || !IsValidCell(Unit->GetGridRow(), Unit->GetGridColumn())) return false;
     if (RegisteredUnits.ContainsByPredicate([Unit](const TWeakObjectPtr<ANSBoardUnit>& Entry)
         { return Entry.Get() == Unit; })) return true;
-    if (!IsCellFree(Unit->GetGridRow(), Unit->GetGridColumn()))
-    {
-        if (!bAllowSoldierFormation || Unit->GetUnitKind() != ENSBoardUnitKind::Soldier)
-            return false;
-        TArray<ANSBoardUnit*> Occupants;
-        GetUnitsAt(Unit->GetGridRow(), Unit->GetGridColumn(), Occupants);
-        for (const ANSBoardUnit* Occupant : Occupants)
-            if (!Occupant || Occupant->GetUnitKind() != ENSBoardUnitKind::Soldier ||
-                Occupant->GetUnitTeam() != Unit->GetUnitTeam()) return false;
-    }
+    if (!CanPlaceUnit(Unit->GetGridRow(), Unit->GetGridColumn(), Unit->GetUnitTeam(),
+        Unit->GetUnitKind(), bAllowSoldierFormation)) return false;
     RegisteredUnits.Add(Unit);
     return true;
 }
@@ -64,7 +99,8 @@ void UNSBoardStateComponent::UnregisterUnit(ANSBoardUnit* Unit)
 
 bool UNSBoardStateComponent::MoveUnit(ANSBoardUnit* Unit, const int32 NewRow, const int32 NewColumn)
 {
-    if (!IsValid(Unit) || !IsPlayerCell(NewRow, NewColumn) || !IsCellFree(NewRow, NewColumn))
+    if (!IsValid(Unit) || !CanPlaceUnit(NewRow, NewColumn, Unit->GetUnitTeam(),
+        Unit->GetUnitKind(), false, Unit))
         return false;
     Unit->SetGridCell(NewRow, NewColumn);
     return true;

@@ -18,4 +18,29 @@ namespace NSBoardGrid
 
     inline constexpr int32 InitialBaseLevel = 1;
     inline constexpr int32 InitialSoldierCount = 5;
+
+    // A celula logica e sempre identificada como (Row, Column), enquanto a
+    // representacao usa FVector2D(Column, Row). Estes helpers evitam que cada
+    // consumidor reimplemente limites ou inverta os eixos por conta propria.
+    inline constexpr float CellHalfExtent = 0.5f;
+
+    inline constexpr bool IsValidCell(const int32 Row, const int32 Column)
+    {
+        return Row >= 0 && Row < Rows && Column >= 0 && Column < TotalColumns;
+    }
+
+    inline constexpr bool IsPlayerCell(const int32 Row, const int32 Column)
+    {
+        return IsValidCell(Row, Column) && Column < PlayerColumns;
+    }
+
+    inline constexpr bool IsEnemyCell(const int32 Row, const int32 Column)
+    {
+        return IsValidCell(Row, Column) && Column >= PlayerColumns;
+    }
+
+    inline FVector2D ToBoardPosition(const int32 Row, const int32 Column)
+    {
+        return FVector2D(static_cast<float>(Column), static_cast<float>(Row));
+    }
 }

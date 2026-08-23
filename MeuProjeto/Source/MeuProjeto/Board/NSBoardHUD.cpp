@@ -533,6 +533,17 @@ bool ANSBoardHUD::HitTestRichInspection(const FVector2D& ScreenPosition) const
         IsRichInspectionVisible() && InspectionHitBox.IsInside(ScreenPosition);
 }
 
+bool ANSBoardHUD::BlocksWorldInputAt(const FVector2D& ScreenPosition) const
+{
+    if (!bLayoutReady) return false;
+    if (HitTestRichInspection(ScreenPosition)) return true;
+    if (HitTestBase(ScreenPosition)) return true;
+    int32 HandIndex = INDEX_NONE;
+    if (HitTestHandCard(ScreenPosition, HandIndex)) return true;
+    int32 StandingIndex = INDEX_NONE;
+    return HitTestStandingRow(ScreenPosition, StandingIndex);
+}
+
 void ANSBoardHUD::DrawDeckSelectionScreen(const float ViewWidth, const float ViewHeight, const float PixelScale)
 {
     bLayoutReady = false;

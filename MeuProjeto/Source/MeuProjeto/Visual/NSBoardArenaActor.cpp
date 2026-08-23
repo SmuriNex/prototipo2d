@@ -1,12 +1,18 @@
 #include "Visual/NSBoardArenaActor.h"
 
+#include "Board/NSBoardGameMode.h"
 #include "Board/NSBoardGrid.h"
+#include "Board/NSBoardPlayerController.h"
+#include "Board/NSBoardStateComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/NSMatchGameState.h"
+#include "DrawDebugHelpers.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetMathLibrary.h"
@@ -34,7 +40,11 @@ namespace NSBoardArenaPrivate
 
 ANSBoardArenaActor::ANSBoardArenaActor()
 {
-    PrimaryActorTick.bCanEverTick = false;
+    // The spatial grid is presentation-only but reacts to hover, occupancy and
+    // phase changes. A lightweight tick keeps that snapshot current without
+    // making gameplay depend on actor transforms.
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.bStartWithTickEnabled = true;
     SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
     SetRootComponent(SceneRoot);
     BoardCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("Board25DCamera"));
@@ -81,25 +91,68 @@ ANSBoardArenaActor::ANSBoardArenaActor()
         BoundaryRails.Add(Rail);
     }
 
+    const FNSBoardSpaceMappingConfig& PrototypeMapping =
+        FNSBoardSpaceMapper::GetPrototype25DConfig();
+    const FVector2D BoardWorldSize(
+        PrototypeMapping.CellSize.X * static_cast<float>(NSBoardGrid::TotalColumns),
+        PrototypeMapping.CellSize.Y * static_cast<float>(NSBoardGrid::Rows));
+    const FVector2D BoardLogicalCenter(
+        (static_cast<float>(NSBoardGrid::TotalColumns) - 1.0f) * 0.5f,
+        (static_cast<float>(NSBoardGrid::Rows) - 1.0f) * 0.5f);
+
     // Nine column edges and six row edges. They are development geometry,
-    // hidden by default and enabled with -BoardDebugGrid.
+    // hidden by default and enabled with -BoardDebugGrid. Every coordinate is
+    // derived from the same mapper configuration used by picking and snapping.
     for (int32 Edge = 0; Edge <= NSBoardGrid::TotalColumns; ++Edge)
     {
         UStaticMeshComponent* Line = CreateDefaultSubobject<UStaticMeshComponent>(
             *FString::Printf(TEXT("DebugColumn_%d"), Edge));
+        const FVector Location = FNSBoardSpaceMapper::BoardToWorld(
+            FVector2D(static_cast<float>(Edge) - NSBoardGrid::CellHalfExtent,
+                BoardLogicalCenter.Y), PrototypeMapping, 0.55f);
         NSBoardArenaPrivate::ConfigureBlock(Line, Cube, BlockMaterial, SceneRoot,
-            FVector(-720.0f + Edge * 180.0f, 0.0f, 14.5f),
-            FVector(0.025f, 9.0f, 0.025f));
+            Location, FVector(0.025f, BoardWorldSize.Y / 100.0f, 0.025f));
+        Line->SetCastShadow(false);
         DebugGridLines.Add(Line);
     }
     for (int32 Edge = 0; Edge <= NSBoardGrid::Rows; ++Edge)
     {
         UStaticMeshComponent* Line = CreateDefaultSubobject<UStaticMeshComponent>(
             *FString::Printf(TEXT("DebugRow_%d"), Edge));
+        const FVector Location = FNSBoardSpaceMapper::BoardToWorld(
+            FVector2D(BoardLogicalCenter.X,
+                static_cast<float>(Edge) - NSBoardGrid::CellHalfExtent),
+            PrototypeMapping, 0.55f);
         NSBoardArenaPrivate::ConfigureBlock(Line, Cube, BlockMaterial, SceneRoot,
-            FVector(0.0f, -450.0f + Edge * 180.0f, 14.5f),
-            FVector(14.4f, 0.025f, 0.025f));
+            Location, FVector(BoardWorldSize.X / 100.0f, 0.025f, 0.025f));
+        Line->SetCastShadow(false);
         DebugGridLines.Add(Line);
+    }
+
+    // World-space cells provide the primary spatial reading in 2.5D. Small
+    // gaps expose the underlying board surface as outlines, avoiding an always
+    // neon overlay while still making ownership, occupancy and hover legible.
+    constexpr float CellGapScale = 0.045f;
+    constexpr float CellSurfaceThicknessScale = 0.012f;
+    for (int32 Row = 0; Row < NSBoardGrid::Rows; ++Row)
+    {
+        for (int32 Column = 0; Column < NSBoardGrid::TotalColumns; ++Column)
+        {
+            UStaticMeshComponent* Cell = CreateDefaultSubobject<UStaticMeshComponent>(
+                *FString::Printf(TEXT("SpatialGridCell_%d_%d"), Row, Column));
+            const FVector Location = FNSBoardSpaceMapper::BoardToWorld(
+                NSBoardGrid::ToBoardPosition(Row, Column), PrototypeMapping, -0.55f);
+            const FVector Scale(
+                PrototypeMapping.CellSize.X / 100.0f * (1.0f - CellGapScale),
+                PrototypeMapping.CellSize.Y / 100.0f * (1.0f - CellGapScale),
+                CellSurfaceThicknessScale);
+            NSBoardArenaPrivate::ConfigureBlock(Cell, Cube, BlockMaterial, SceneRoot,
+                Location, Scale);
+            Cell->SetCastShadow(false);
+            Cell->SetReceivesDecals(false);
+            Cell->ComponentTags.Add(TEXT("PrototypeSpatialGridCell"));
+            GridCellSurfaces.Add(Cell);
+        }
     }
 
     KeyLight = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("BlockoutKeyLight"));
@@ -113,7 +166,7 @@ ANSBoardArenaActor::ANSBoardArenaActor()
     FillLight->bRealTimeCapture = false;
 
     CameraConfig.BoardCenter = FNSBoardSpaceMapper::BoardToWorld(
-        FVector2D(3.5f, 2.0f), FNSBoardSpaceMapper::GetPrototype25DConfig());
+        BoardLogicalCenter, PrototypeMapping);
     CameraConfig.CameraDistance = FVector::Distance(
         CameraConfig.CameraLocation, CameraConfig.BoardCenter);
 }
@@ -135,16 +188,34 @@ void ANSBoardArenaActor::BeginPlay()
     for (UStaticMeshComponent* Line : DebugGridLines)
         if (Line) Line->SetVectorParameterValueOnMaterials(
             TEXT("Color"), FVector(0.02f, 0.60f, 0.78f));
+    for (UStaticMeshComponent* Cell : GridCellSurfaces)
+        SetGridCellColor(Cell, FLinearColor(0.025f, 0.085f, 0.095f));
     ApplyBlockoutVisibility();
+}
+
+void ANSBoardArenaActor::Tick(const float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    UpdateGridPresentation();
 }
 
 void ANSBoardArenaActor::ConfigurePresentation(const bool bUseFullscreen25D)
 {
     bFullscreen25D = bUseFullscreen25D;
+    SetActorTickEnabled(bFullscreen25D);
     bDebugGridVisible = bFullscreen25D &&
         FParse::Param(FCommandLine::Get(), TEXT("BoardDebugGrid"));
     ApplyCameraConfiguration();
     ApplyBlockoutVisibility();
+}
+
+void ANSBoardArenaActor::ToggleDebugGrid()
+{
+    if (!bFullscreen25D) return;
+    bDebugGridVisible = !bDebugGridVisible;
+    ApplyBlockoutVisibility();
+    UE_LOG(LogTemp, Display, TEXT("BOARD_SPATIAL_DEBUG_GRID: Visible=%s"),
+        bDebugGridVisible ? TEXT("true") : TEXT("false"));
 }
 
 void ANSBoardArenaActor::ApplyCameraConfiguration()
@@ -161,7 +232,9 @@ void ANSBoardArenaActor::ApplyCameraConfiguration()
 
     if (FParse::Param(FCommandLine::Get(), TEXT("Board25DOrthographic")))
         CameraConfig.Mode = ENSBoard25DCameraMode::OrthographicComparison;
-    CameraConfig.BoardCenter = MapBoardToWorld(FVector2D(3.5f, 2.0f));
+    CameraConfig.BoardCenter = MapBoardToWorld(FVector2D(
+        (static_cast<float>(NSBoardGrid::TotalColumns) - 1.0f) * 0.5f,
+        (static_cast<float>(NSBoardGrid::Rows) - 1.0f) * 0.5f));
     CameraConfig.CameraDistance = FVector::Distance(
         CameraConfig.CameraLocation, CameraConfig.BoardCenter);
     BoardCamera->ProjectionMode = CameraConfig.Mode == ENSBoard25DCameraMode::PerspectiveFixed
@@ -190,6 +263,115 @@ void ANSBoardArenaActor::ApplyBlockoutVisibility()
     for (UStaticMeshComponent* Rail : BoundaryRails) SetVisible(Rail, bFullscreen25D);
     for (UStaticMeshComponent* Line : DebugGridLines)
         SetVisible(Line, bFullscreen25D && bDebugGridVisible);
+    for (UStaticMeshComponent* Cell : GridCellSurfaces)
+        SetVisible(Cell, bFullscreen25D && bGridPresentationVisible);
+}
+
+void ANSBoardArenaActor::SetGridCellColor(UStaticMeshComponent* Cell,
+    const FLinearColor& Color) const
+{
+    if (!Cell) return;
+    Cell->SetVectorParameterValueOnMaterials(TEXT("Color"),
+        FVector(Color.R, Color.G, Color.B));
+}
+
+void ANSBoardArenaActor::UpdateGridPresentation()
+{
+    if (!bFullscreen25D || GridCellSurfaces.Num() !=
+        NSBoardGrid::Rows * NSBoardGrid::TotalColumns)
+    {
+        if (bGridPresentationVisible)
+        {
+            bGridPresentationVisible = false;
+            ApplyBlockoutVisibility();
+        }
+        return;
+    }
+
+    ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    const UNSBoardStateComponent* BoardState = Mode ? Mode->GetBoardState() : nullptr;
+    const ANSBoardPlayerController* Controller = GetWorld()
+        ? Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr;
+    const bool bPreparation = MatchState &&
+        MatchState->GetMatchPhase() == ENSMatchPhase::Preparation;
+    const bool bReadOnlyScouting = Mode && Mode->IsScoutingBoard();
+    const bool bShouldShowCells = bPreparation || bDebugGridVisible;
+    if (bGridPresentationVisible != bShouldShowCells)
+    {
+        bGridPresentationVisible = bShouldShowCells;
+        ApplyBlockoutVisibility();
+    }
+    if (!bGridPresentationVisible) return;
+
+    const bool bHasHover = Controller && Controller->HasBoardCellHover();
+    const bool bActivePlacement = Controller && Controller->HasActiveBoardPlacementPreview();
+    for (int32 Row = 0; Row < NSBoardGrid::Rows; ++Row)
+    {
+        for (int32 Column = 0; Column < NSBoardGrid::TotalColumns; ++Column)
+        {
+            const int32 Index = Row * NSBoardGrid::TotalColumns + Column;
+            UStaticMeshComponent* Cell = GridCellSurfaces.IsValidIndex(Index)
+                ? GridCellSurfaces[Index] : nullptr;
+            if (!Cell) continue;
+
+            const bool bPlayerSide = NSBoardGrid::IsPlayerCell(Row, Column);
+            const bool bOccupied = BoardState && BoardState->IsCellOccupied(Row, Column);
+            const bool bHovered = bHasHover && Controller->GetBoardHoverRow() == Row &&
+                Controller->GetBoardHoverColumn() == Column;
+            FLinearColor Color = bReadOnlyScouting
+                ? FLinearColor(0.10f, 0.10f, 0.14f)
+                : (bPlayerSide ? FLinearColor(0.025f, 0.16f, 0.18f)
+                    : FLinearColor(0.16f, 0.035f, 0.045f));
+            if (bOccupied)
+            {
+                Color = bReadOnlyScouting ? FLinearColor(0.18f, 0.17f, 0.25f)
+                    : (bPlayerSide ? FLinearColor(0.045f, 0.27f, 0.26f)
+                        : FLinearColor(0.27f, 0.055f, 0.07f));
+            }
+            if (bHovered)
+            {
+                if (bActivePlacement)
+                {
+                    Color = Controller->IsHoveredCellValidForActivePlacement()
+                        ? FLinearColor(0.07f, 0.78f, 0.31f)
+                        : FLinearColor(0.86f, 0.11f, 0.08f);
+                }
+                else
+                {
+                    Color = bReadOnlyScouting ? FLinearColor(0.46f, 0.40f, 0.78f)
+                        : FLinearColor(0.12f, 0.72f, 0.86f);
+                }
+            }
+            SetGridCellColor(Cell, Color);
+        }
+    }
+    if (bDebugGridVisible) DrawGridDebugLabels();
+}
+
+void ANSBoardArenaActor::DrawGridDebugLabels() const
+{
+    const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const UNSBoardStateComponent* BoardState = Mode ? Mode->GetBoardState() : nullptr;
+    for (int32 Row = 0; Row < NSBoardGrid::Rows; ++Row)
+    {
+        for (int32 Column = 0; Column < NSBoardGrid::TotalColumns; ++Column)
+        {
+            const bool bPlayer = NSBoardGrid::IsPlayerCell(Row, Column);
+            const bool bOccupied = BoardState && BoardState->IsCellOccupied(Row, Column);
+            const FVector Center = MapBoardToWorld(NSBoardGrid::ToBoardPosition(Row, Column),
+                2.0f);
+            const FString Label = FString::Printf(TEXT("(%d,%d)\n%s %s\nC %.0f,%.0f"),
+                Row, Column, bPlayer ? TEXT("ALLY") : TEXT("ENEMY"),
+                bOccupied ? TEXT("OCC") : TEXT("FREE"), Center.X, Center.Y);
+            DrawDebugString(GetWorld(), Center, Label, nullptr,
+                bPlayer ? FColor(90, 226, 245) : FColor(255, 130, 118),
+                0.0f, true, 1.05f);
+        }
+    }
 }
 
 void ANSBoardArenaActor::ActivateForController(APlayerController* Controller)
@@ -240,7 +422,10 @@ bool ANSBoardArenaActor::ProjectBoardPositionToScreen(APlayerController* Control
     const FVector2D& BoardPosition, FVector2D& OutScreenPosition) const
 {
     return Controller && Controller->ProjectWorldLocationToScreen(
-        MapBoardToWorld(BoardPosition, 2.0f), OutScreenPosition, false);
+        // Ground-space projection is used by hit tests, test centres and cell
+        // bounds. Keeping it on the same plane as ScreenToBoardCell removes a
+        // perspective offset near cell borders.
+        MapBoardToWorld(BoardPosition), OutScreenPosition, false);
 }
 
 bool ANSBoardArenaActor::ProjectBoardCellBounds(APlayerController* Controller,
@@ -250,11 +435,13 @@ bool ANSBoardArenaActor::ProjectBoardCellBounds(APlayerController* Controller,
     if (!Controller || Row < 0 || Row >= NSBoardGrid::Rows ||
         Column < 0 || Column >= NSBoardGrid::TotalColumns)
         return false;
+    const FBox2D BoardBounds = FNSBoardSpaceMapper::GetCellBoardBounds(Row, Column);
+    if (!BoardBounds.bIsValid) return false;
     const FVector2D Corners[] = {
-        FVector2D(Column - 0.48f, Row - 0.48f),
-        FVector2D(Column + 0.48f, Row - 0.48f),
-        FVector2D(Column + 0.48f, Row + 0.48f),
-        FVector2D(Column - 0.48f, Row + 0.48f) };
+        FVector2D(BoardBounds.Min.X, BoardBounds.Min.Y),
+        FVector2D(BoardBounds.Max.X, BoardBounds.Min.Y),
+        FVector2D(BoardBounds.Max.X, BoardBounds.Max.Y),
+        FVector2D(BoardBounds.Min.X, BoardBounds.Max.Y) };
     for (const FVector2D& Corner : Corners)
     {
         FVector2D Screen;
@@ -309,16 +496,30 @@ bool ANSBoardArenaActor::ScreenToBoardCell(APlayerController* Controller,
 
     const FVector Hit = RayOrigin + RayDirection * Distance;
     const FVector2D BoardPosition = MapWorldToBoard(Hit);
-    if (BoardPosition.X < -0.5f ||
-        BoardPosition.X >= static_cast<float>(NSBoardGrid::TotalColumns) - 0.5f ||
-        BoardPosition.Y < -0.5f ||
-        BoardPosition.Y >= static_cast<float>(NSBoardGrid::Rows) - 0.5f)
+    if (!FNSBoardSpaceMapper::TryBoardPositionToCell(BoardPosition, OutRow, OutColumn))
         return false;
-    OutColumn = FMath::RoundToInt(BoardPosition.X);
-    OutRow = FMath::RoundToInt(BoardPosition.Y);
     if (OutWorldPosition) *OutWorldPosition = Hit;
-    return OutColumn >= 0 && OutColumn < NSBoardGrid::TotalColumns &&
-        OutRow >= 0 && OutRow < NSBoardGrid::Rows;
+    return true;
+}
+
+bool ANSBoardArenaActor::GetBoardCellWorldBounds(const int32 Row, const int32 Column,
+    FBox& OutBounds) const
+{
+    OutBounds = FBox(ForceInit);
+    const FBox2D BoardBounds = FNSBoardSpaceMapper::GetCellBoardBounds(Row, Column);
+    if (!BoardBounds.bIsValid) return false;
+    const FVector2D Corners[] = {
+        FVector2D(BoardBounds.Min.X, BoardBounds.Min.Y),
+        FVector2D(BoardBounds.Max.X, BoardBounds.Min.Y),
+        FVector2D(BoardBounds.Max.X, BoardBounds.Max.Y),
+        FVector2D(BoardBounds.Min.X, BoardBounds.Max.Y) };
+    for (const FVector2D& Corner : Corners)
+    {
+        const FVector Ground = MapBoardToWorld(Corner);
+        OutBounds += Ground + FVector(0.0f, 0.0f, -1.0f);
+        OutBounds += Ground + FVector(0.0f, 0.0f, 1.0f);
+    }
+    return OutBounds.IsValid != 0;
 }
 
 FVector ANSBoardArenaActor::BoardToWorld(const float Column, const float Row, const float Depth)

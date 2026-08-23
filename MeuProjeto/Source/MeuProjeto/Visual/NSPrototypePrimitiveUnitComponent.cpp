@@ -768,74 +768,127 @@ FVector2D UNSPrototypePrimitiveUnitComponent::GetResolvedBoardPosition() const
     // VisualPosition contains the authoritative combat displacement. Replace
     // only the gameplay's circular formation term, preserving every movement,
     // push and retreat while rendering an organized primitive formation.
+    const FNSBoardSpaceMappingConfig& Mapping = CachedArena.IsValid()
+        ? CachedArena->GetActiveMappingConfig()
+        : FNSBoardSpaceMapper::GetPrototype25DConfig();
+    float SoldierRadius = 26.56f;
+    if (const UGameInstance* GameInstance = GetWorld()
+            ? GetWorld()->GetGameInstance() : nullptr;
+        GameInstance)
+    {
+        if (const UNSPrototypePrimitiveProfileSubsystem* Profiles =
+                GameInstance->GetSubsystem<UNSPrototypePrimitiveProfileSubsystem>())
+        {
+            SoldierRadius = Profiles->GetTuning().BodyRadius *
+                ResolvedProfile.BodyScale.X + 3.0f;
+        }
+    }
     return FVector2D(Unit->GetVisualColumn(), Unit->GetVisualRow()) -
         Unit->GetGameplayFormationOffset() +
         ResolveSoldierFormationOffset(Unit->GetFormationIndex(),
-            Unit->GetFormationCount());
+            Unit->GetFormationCount(), Mapping.CellSize, SoldierRadius);
 }
 
 FVector2D UNSPrototypePrimitiveUnitComponent::ResolveSoldierFormationOffset(
-    const int32 FormationIndex, const int32 FormationCount)
+    const int32 FormationIndex, const int32 FormationCount,
+    const FVector2D CellSize, const float SoldierRadius)
 {
-    const int32 Count = FMath::Max(1, FormationCount);
+    // The current balance supports one through nine base Soldiers. Keep the
+    // layout deterministic and centred, then derive its physical spacing from
+    // the active mapper cell and the rendered Soldier radius.
+    const int32 Count = FMath::Clamp(FormationCount, 1, 9);
     const int32 Index = FMath::Clamp(FormationIndex, 0, Count - 1);
     if (Count == 1) return FVector2D::ZeroVector;
-    if (Count == 2)
-        return FVector2D(Index == 0 ? -0.22f : 0.22f, 0.0f);
+
+    int32 RowCount = 1;
+    int32 ItemsPerRow[3] = { Count, 0, 0 };
     if (Count == 3)
     {
-        static const FVector2D Three[] = {
-            FVector2D(0.0f, -0.20f), FVector2D(-0.24f, 0.18f),
-            FVector2D(0.24f, 0.18f) };
-        return Three[Index];
+        RowCount = 2;
+        ItemsPerRow[0] = 1;
+        ItemsPerRow[1] = 2;
     }
-    if (Count == 4)
+    else if (Count >= 4 && Count <= 6)
     {
-        static const FVector2D Four[] = {
-            FVector2D(-0.22f, -0.18f), FVector2D(0.22f, -0.18f),
-            FVector2D(-0.22f, 0.18f), FVector2D(0.22f, 0.18f) };
-        return Four[Index];
-    }
-    if (Count == 5)
-    {
-        static const FVector2D Five[] = {
-            FVector2D(-0.22f, -0.20f), FVector2D(0.22f, -0.20f),
-            FVector2D(-0.30f, 0.20f), FVector2D(0.0f, 0.20f),
-            FVector2D(0.30f, 0.20f) };
-        return Five[Index];
-    }
-
-    int32 Rows = FMath::Min(FMath::DivideAndRoundUp(Count, 3), 3);
-    int32 ItemsPerRow[3] = { 3, 3, 3 };
-    if (Count == 6)
-    {
-        Rows = 2;
+        RowCount = 2;
+        ItemsPerRow[0] = Count / 2;
+        ItemsPerRow[1] = Count - ItemsPerRow[0];
     }
     else if (Count == 7)
     {
+        RowCount = 3;
         ItemsPerRow[0] = 2;
         ItemsPerRow[1] = 3;
         ItemsPerRow[2] = 2;
     }
     else if (Count == 8)
     {
+        RowCount = 3;
         ItemsPerRow[0] = 3;
         ItemsPerRow[1] = 2;
         ItemsPerRow[2] = 3;
     }
+    else if (Count == 9)
+    {
+        RowCount = 3;
+        ItemsPerRow[0] = ItemsPerRow[1] = ItemsPerRow[2] = 3;
+    }
+
+    // Rows with different population (notably formations 3 and 5) do not
+    // have their visual centroid on the geometric midpoint between rows.
+    // Weight each row by its number of soldiers so every supported formation
+    // remains centred on the authoritative board cell.
+    float LayoutCentroidY = 0.0f;
+    for (int32 CandidateRow = 0; CandidateRow < RowCount; ++CandidateRow)
+    {
+        const float CandidateY = static_cast<float>(CandidateRow) -
+            static_cast<float>(RowCount - 1) * 0.5f;
+        LayoutCentroidY += CandidateY *
+            static_cast<float>(ItemsPerRow[CandidateRow]);
+    }
+    LayoutCentroidY /= static_cast<float>(Count);
 
     int32 Row = 0;
     int32 Column = Index;
-    while (Row < Rows - 1 && Column >= ItemsPerRow[Row])
+    while (Row < RowCount - 1 && Column >= ItemsPerRow[Row])
     {
         Column -= ItemsPerRow[Row];
         ++Row;
     }
-    const int32 ItemsInRow = ItemsPerRow[FMath::Min(Row, 2)];
-    const float X = (static_cast<float>(Column) -
-        static_cast<float>(ItemsInRow - 1) * 0.5f) * 0.30f;
-    const float Y = (static_cast<float>(Row) -
-        static_cast<float>(Rows - 1) * 0.5f) * 0.30f;
-    return FVector2D(FMath::Clamp(X, -0.32f, 0.32f),
-        FMath::Clamp(Y, -0.32f, 0.32f));
+    const int32 ItemsInRow = ItemsPerRow[Row];
+    const FVector2D LayoutPoint(
+        static_cast<float>(Column) - static_cast<float>(ItemsInRow - 1) * 0.5f,
+        static_cast<float>(Row) - static_cast<float>(RowCount - 1) * 0.5f -
+            LayoutCentroidY);
+
+    const FVector2D SafeCell(FMath::Max(1.0f, FMath::Abs(CellSize.X)),
+        FMath::Max(1.0f, FMath::Abs(CellSize.Y)));
+    const float SafeRadius = FMath::Max(0.0f, SoldierRadius);
+    const float EdgePadding = FMath::Max(2.0f,
+        FMath::Min(SafeCell.X, SafeCell.Y) * 0.025f);
+    const float PreferredSpacing = SafeRadius * 2.0f +
+        FMath::Max(2.0f, FMath::Min(SafeCell.X, SafeCell.Y) * 0.0125f);
+
+    float MaxLayoutX = 0.0f;
+    float MaxLayoutY = 0.0f;
+    for (int32 CandidateRow = 0; CandidateRow < RowCount; ++CandidateRow)
+    {
+        MaxLayoutX = FMath::Max(MaxLayoutX,
+            static_cast<float>(ItemsPerRow[CandidateRow] - 1) * 0.5f);
+        MaxLayoutY = FMath::Max(MaxLayoutY,
+            FMath::Abs(static_cast<float>(CandidateRow) -
+                static_cast<float>(RowCount - 1) * 0.5f - LayoutCentroidY));
+    }
+    const float AvailableX = FMath::Max(0.0f,
+        SafeCell.X * 0.5f - SafeRadius - EdgePadding);
+    const float AvailableY = FMath::Max(0.0f,
+        SafeCell.Y * 0.5f - SafeRadius - EdgePadding);
+    float Spacing = PreferredSpacing;
+    if (MaxLayoutX > UE_SMALL_NUMBER)
+        Spacing = FMath::Min(Spacing, AvailableX / MaxLayoutX);
+    if (MaxLayoutY > UE_SMALL_NUMBER)
+        Spacing = FMath::Min(Spacing, AvailableY / MaxLayoutY);
+
+    return FVector2D(LayoutPoint.X * Spacing / SafeCell.X,
+        LayoutPoint.Y * Spacing / SafeCell.Y);
 }

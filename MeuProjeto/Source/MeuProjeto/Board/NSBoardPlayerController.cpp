@@ -35,6 +35,7 @@
 #include "UI/NSEntityInspectionPanel.h"
 #include "UI/NSSynergyPanelWidget.h"
 #include "Visual/NSBoardUnitVisualComponent.h"
+#include "Visual/NSBoardArenaActor.h"
 #include "Visual/NSVisualCatalogSubsystem.h"
 #include "Visual/NSVisualEffectSubsystem.h"
 #include "Visual/NSVisualBrush.h"
@@ -288,6 +289,8 @@ void ANSBoardPlayerController::SetupInputComponent()
         this, &ANSBoardPlayerController::HandleRightMousePressed);
     InputComponent->BindKey(EKeys::Escape, IE_Pressed,
         this, &ANSBoardPlayerController::HandleEscapeKey);
+    InputComponent->BindKey(EKeys::F8, IE_Pressed,
+        this, &ANSBoardPlayerController::ToggleSpatialGridDebug);
     if (bSpriteArtifactDebug)
     {
         InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &ANSBoardPlayerController::ToggleDebugBody);
@@ -322,9 +325,27 @@ void ANSBoardPlayerController::ToggleDebugIcons()
 { bDebugShowIcons = !bDebugShowIcons; UE_LOG(LogTemp, Display,
     TEXT("SPRITE_ARTIFACT_DEBUG_LAYER: Icons=%s Independent=true"), bDebugShowIcons ? TEXT("ON") : TEXT("OFF")); }
 
+void ANSBoardPlayerController::ToggleSpatialGridDebug()
+{
+    ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (ANSBoardArenaActor* Arena = Mode ? Mode->GetVisualArena() : nullptr)
+    {
+        Arena->ToggleDebugGrid();
+    }
+}
+
 void ANSBoardPlayerController::PlayerTick(const float DeltaTime)
 {
     Super::PlayerTick(DeltaTime);
+    if (bBoardHoverPinnedForVisualAudit)
+    {
+        // The visual audit drives an explicit cell and must not be replaced by
+        // the unattended runtime's synthetic mouse position between fixture
+        // setup and screenshot capture.
+        return;
+    }
+    UpdateBoardHoverFromMouse();
     if (bDraggingCard)
     {
         UpdateDragFromMouse();
@@ -333,6 +354,142 @@ void ANSBoardPlayerController::PlayerTick(const float DeltaTime)
     {
         UpdateUnitDragFromMouse();
     }
+}
+
+bool ANSBoardPlayerController::IsScreenPositionBlockedForWorldInput(
+    const FVector2D& ScreenPosition) const
+{
+    const ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
+    return BoardHUD && BoardHUD->BlocksWorldInputAt(ScreenPosition);
+}
+
+bool ANSBoardPlayerController::ResolveBoardCellAtScreenPosition(
+    const FVector2D& ScreenPosition, int32& OutRow, int32& OutColumn,
+    FVector* OutWorldPosition) const
+{
+    OutRow = INDEX_NONE;
+    OutColumn = INDEX_NONE;
+    if (IsScreenPositionBlockedForWorldInput(ScreenPosition)) return false;
+    const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (Mode && Mode->IsUsingFullscreen25DPresentation())
+    {
+        const ANSBoardArenaActor* Arena = Mode->GetVisualArena();
+        return Arena && Arena->ScreenToBoardCell(
+            const_cast<ANSBoardPlayerController*>(this), ScreenPosition,
+            OutRow, OutColumn, OutWorldPosition);
+    }
+    const ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
+    return BoardHUD && BoardHUD->HitTestBoardCell(ScreenPosition, OutRow, OutColumn);
+}
+
+void ANSBoardPlayerController::SetBoardHoverState(const int32 Row, const int32 Column,
+    const bool bPlacementValid)
+{
+    const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const UNSBoardStateComponent* BoardState = Mode ? Mode->GetBoardState() : nullptr;
+    bHasBoardCellHover = BoardState && BoardState->IsValidCell(Row, Column);
+    BoardHoverRow = bHasBoardCellHover ? Row : INDEX_NONE;
+    BoardHoverColumn = bHasBoardCellHover ? Column : INDEX_NONE;
+    bBoardHoverPlayerSide = bHasBoardCellHover && BoardState->IsPlayerCell(Row, Column);
+    bBoardHoverOccupied = bHasBoardCellHover && BoardState->IsCellOccupied(Row, Column);
+    bBoardHoverPlacementValid = bHasBoardCellHover && bPlacementValid;
+}
+
+void ANSBoardPlayerController::ClearBoardHoverState()
+{
+    bHasBoardCellHover = false;
+    BoardHoverRow = INDEX_NONE;
+    BoardHoverColumn = INDEX_NONE;
+    bBoardHoverPlayerSide = false;
+    bBoardHoverOccupied = false;
+    bBoardHoverPlacementValid = false;
+}
+
+void ANSBoardPlayerController::UpdateBoardHoverFromMouse()
+{
+    if (bAwaitingDeckSelection)
+    {
+        ClearBoardHoverState();
+        return;
+    }
+    float MouseX = 0.0f;
+    float MouseY = 0.0f;
+    int32 Row = INDEX_NONE;
+    int32 Column = INDEX_NONE;
+    if (!GetMousePosition(MouseX, MouseY) || !ResolveBoardCellAtScreenPosition(
+        FVector2D(MouseX, MouseY), Row, Column))
+    {
+        ClearBoardHoverState();
+        return;
+    }
+    SetBoardHoverState(Row, Column, bDraggingCard || bDraggingUnit
+        ? bHoveredCellValid : false);
+}
+
+bool ANSBoardPlayerController::BeginPhase4VisualAuditCardDrag(const int32 HandIndex,
+    const int32 TargetRow, const int32 TargetColumn, const bool bTargetValid)
+{
+    if (!DeckComponent || !DeckComponent->GetHand().IsValidIndex(HandIndex)) return false;
+    bDraggingCard = true;
+    bDraggingUnit = false;
+    DraggedHandIndex = HandIndex;
+    bHoveredCellValid = bTargetValid;
+    bHoveredCellMerge = false;
+    HoveredMergeHandIndex = INDEX_NONE;
+    HoveredRow = TargetRow;
+    HoveredColumn = TargetColumn;
+    bBoardHoverPinnedForVisualAudit = true;
+    SetBoardHoverState(TargetRow, TargetColumn, bTargetValid);
+    if (const ANSBoardGameMode* Mode = GetWorld()
+            ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr)
+    {
+        if (const ANSBoardArenaActor* Arena = Mode->GetVisualArena())
+        {
+            FVector2D TargetScreen = FVector2D::ZeroVector;
+            if (Arena->ProjectBoardPositionToScreen(this,
+                    NSBoardGrid::ToBoardPosition(TargetRow, TargetColumn),
+                    TargetScreen))
+            {
+                SetMouseLocation(FMath::RoundToInt(TargetScreen.X),
+                    FMath::RoundToInt(TargetScreen.Y));
+            }
+        }
+    }
+    InteractionMessage = bTargetValid
+        ? TEXT("PREVIEW 2.5D: celula valida - solte para posicionar")
+        : TEXT("PREVIEW 2.5D: celula invalida - a carta sera preservada");
+    return true;
+}
+
+void ANSBoardPlayerController::SetPhase4VisualAuditHover(const int32 Row,
+    const int32 Column, const bool bPlacementActive, const bool bPlacementValid)
+{
+    bBoardHoverPinnedForVisualAudit = true;
+    if (bPlacementActive)
+    {
+        bHoveredCellValid = bPlacementValid;
+        HoveredRow = Row;
+        HoveredColumn = Column;
+    }
+    SetBoardHoverState(Row, Column, bPlacementActive && bPlacementValid);
+}
+
+void ANSBoardPlayerController::ClearPhase4VisualAuditInteraction()
+{
+    bBoardHoverPinnedForVisualAudit = false;
+    bDraggingCard = false;
+    bDraggingUnit = false;
+    DraggedHandIndex = INDEX_NONE;
+    DraggedUnit.Reset();
+    bHoveredCellValid = false;
+    bHoveredCellMerge = false;
+    HoveredMergeHandIndex = INDEX_NONE;
+    HoveredRow = INDEX_NONE;
+    HoveredColumn = INDEX_NONE;
+    InteractionMessage.Empty();
+    ClearBoardHoverState();
 }
 
 void ANSBoardPlayerController::ConfigureMouseInteraction()
@@ -394,6 +551,34 @@ void ANSBoardPlayerController::HandleLeftMousePressed()
             }
             return;
         }
+
+        // A card is an actual input island and must win over a primitive that
+        // happens to be projected behind it. Empty HUD space intentionally
+        // remains pass-through to keep the fullscreen world interactive.
+        int32 HandIndex = INDEX_NONE;
+        if (BoardHUD && BoardHUD->HitTestHandCard(Position, HandIndex) &&
+            DeckComponent && DeckComponent->GetHand().IsValidIndex(HandIndex))
+        {
+            if (Mode && Mode->IsScoutingBoard())
+            {
+                InteractionMessage = TEXT("Observacao somente leitura - a mao nao pode ser usada");
+                return;
+            }
+            bBaseUpgradeConfirmationPending = false;
+            BeginDragAtScreenPosition(Position);
+            return;
+        }
+
+        if (Mode && Mode->IsScoutingBoard())
+        {
+            const bool bSelectedReadOnly = SelectEntityAtScreenPosition(Position);
+            if (!bSelectedReadOnly) ClearEntitySelection();
+            InteractionMessage = bSelectedReadOnly ? TEXT("Inspecao somente leitura")
+                : TEXT("Inspecao somente leitura - clique em VOCE para voltar");
+            return;
+        }
+
+        if (HandleBaseClick(Position)) return;
         const bool bSelected = SelectEntityAtScreenPosition(Position);
         if (!bSelected)
         {
@@ -401,15 +586,8 @@ void ANSBoardPlayerController::HandleLeftMousePressed()
             // O clique continua seu fluxo normal (carta, base, drag ou área vazia).
             ClearEntitySelection();
         }
-        if (Mode && Mode->IsScoutingBoard())
-        {
-            InteractionMessage = bSelected ? TEXT("Inspecao somente leitura")
-                : TEXT("Inspecao somente leitura - clique em VOCE para voltar");
-            return;
-        }
-        if (HandleBaseClick(Position)) return;
         bBaseUpgradeConfirmationPending = false;
-        BeginDragAtScreenPosition(Position) || BeginUnitDragAtScreenPosition(Position);
+        BeginUnitDragAtScreenPosition(Position);
     }
 }
 
@@ -467,6 +645,11 @@ void ANSBoardPlayerController::HandleRightMousePressed()
     if (!GetMousePosition(MouseX, MouseY) || !BoardHUD || !Mode) return;
     const FVector2D Position(MouseX, MouseY);
     if (BoardHUD->HitTestRichInspection(Position)) return;
+    if (Mode->IsScoutingBoard())
+    {
+        InteractionMessage = TEXT("Observacao somente leitura - venda bloqueada");
+        return;
+    }
     if (BoardHUD->HitTestHandCard(Position, HandIndex) && DeckComponent->GetHand().IsValidIndex(HandIndex))
     {
         const FNSCardInstance& Card = DeckComponent->GetHand()[HandIndex];
@@ -519,11 +702,18 @@ bool ANSBoardPlayerController::SelectEntityAtScreenPosition(const FVector2D& Scr
 bool ANSBoardPlayerController::BeginUnitDragAtScreenPosition(const FVector2D& ScreenPosition)
 {
     const ANSMatchGameState* MatchState = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
-    ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
     int32 Row = INDEX_NONE, Column = INDEX_NONE;
-    ANSBoardUnit* Unit = BoardHUD && BoardHUD->HitTestPlayerCell(ScreenPosition, Row, Column)
-        ? FindPlayerUnitAtCell(Row, Column) : nullptr;
+    ANSBoardUnit* Unit = !IsScreenPositionBlockedForWorldInput(ScreenPosition) &&
+        InteractionComponent
+        ? InteractionComponent->ResolvePrimitiveHit(this, ScreenPosition) : nullptr;
+    if (!Unit && ResolveBoardCellAtScreenPosition(ScreenPosition, Row, Column) &&
+        Column < NSBoardGrid::PlayerColumns)
+    {
+        Unit = FindPlayerUnitAtCell(Row, Column);
+    }
     if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation || !Unit)
+        return false;
+    if (Unit->GetUnitTeam() != ENSBoardUnitTeam::Player)
         return false;
     if (Unit->GetUnitKind() != ENSBoardUnitKind::Warrior)
     {
@@ -537,6 +727,7 @@ bool ANSBoardPlayerController::BeginUnitDragAtScreenPosition(const FVector2D& Sc
     HoveredRow = UnitDragOriginalRow;
     HoveredColumn = UnitDragOriginalColumn;
     bHoveredCellValid = false;
+    SetBoardHoverState(UnitDragOriginalRow, UnitDragOriginalColumn, false);
     InteractionMessage = TEXT("Arraste o Guerreiro para outro slot livre do seu campo");
     return true;
 }
@@ -544,12 +735,33 @@ bool ANSBoardPlayerController::BeginUnitDragAtScreenPosition(const FVector2D& Sc
 void ANSBoardPlayerController::UpdateUnitDragFromMouse()
 {
     float MouseX = 0.0f, MouseY = 0.0f;
-    ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     UNSBoardStateComponent* State = Mode ? Mode->GetBoardState() : nullptr;
-    const bool bOnPlayerCell = BoardHUD && State && GetMousePosition(MouseX, MouseY) &&
-        BoardHUD->HitTestPlayerCell(FVector2D(MouseX, MouseY), HoveredRow, HoveredColumn);
-    bHoveredCellValid = bOnPlayerCell && State->IsCellFree(HoveredRow, HoveredColumn);
+    int32 Row = INDEX_NONE, Column = INDEX_NONE;
+    const bool bHasMouse = GetMousePosition(MouseX, MouseY);
+    const FVector2D ScreenPosition(MouseX, MouseY);
+    ANSBoardUnit* DirectTarget = bHasMouse &&
+        !IsScreenPositionBlockedForWorldInput(ScreenPosition) && InteractionComponent
+        ? InteractionComponent->ResolvePrimitiveHit(this, ScreenPosition) : nullptr;
+    bool bOnBoardCell = bHasMouse && ResolveBoardCellAtScreenPosition(
+        ScreenPosition, Row, Column);
+    if (DirectTarget)
+    {
+        Row = DirectTarget->GetGridRow();
+        Column = DirectTarget->GetGridColumn();
+        bOnBoardCell = State && State->IsValidCell(Row, Column);
+    }
+    const bool bOnPlayerCell = State && bOnBoardCell &&
+        State->IsPlayerCell(Row, Column);
+    if (bOnPlayerCell)
+    {
+        HoveredRow = Row;
+        HoveredColumn = Column;
+    }
+    bHoveredCellValid = bOnPlayerCell && State->CanPlaceUnit(Row, Column,
+        ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior, false, DraggedUnit.Get());
+    if (bOnPlayerCell) SetBoardHoverState(Row, Column, bHoveredCellValid);
+    else ClearBoardHoverState();
     InteractionMessage = bHoveredCellValid
         ? TEXT("Solte para confirmar o reposicionamento (sem custo)")
         : TEXT("Slot invalido ou ocupado; a posicao original sera mantida");
@@ -557,9 +769,18 @@ void ANSBoardPlayerController::UpdateUnitDragFromMouse()
 
 bool ANSBoardPlayerController::EndUnitDragAtScreenPosition(const FVector2D& ScreenPosition)
 {
-    ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
     int32 Row = INDEX_NONE, Column = INDEX_NONE;
-    const bool bOnCell = BoardHUD && BoardHUD->HitTestPlayerCell(ScreenPosition, Row, Column);
+    ANSBoardUnit* DirectTarget = !IsScreenPositionBlockedForWorldInput(ScreenPosition) &&
+        InteractionComponent
+        ? InteractionComponent->ResolvePrimitiveHit(this, ScreenPosition) : nullptr;
+    bool bOnCell = ResolveBoardCellAtScreenPosition(ScreenPosition, Row, Column);
+    if (DirectTarget)
+    {
+        Row = DirectTarget->GetGridRow();
+        Column = DirectTarget->GetGridColumn();
+        bOnCell = NSBoardGrid::IsValidCell(Row, Column);
+    }
+    bOnCell = bOnCell && NSBoardGrid::IsPlayerCell(Row, Column);
     ANSBoardUnit* Unit = DraggedUnit.Get();
     bDraggingUnit = false;
     DraggedUnit.Reset();
@@ -586,28 +807,54 @@ void ANSBoardPlayerController::UpdateDragFromMouse()
     if (!BoardHUD || !GetMousePosition(MouseX, MouseY))
     {
         bHoveredCellValid = false;
+        ClearBoardHoverState();
         return;
     }
 
     const FVector2D MousePosition(MouseX, MouseY);
     const FNSCardDefinition* DraggedDefinition = DeckComponent->GetHand().IsValidIndex(DraggedHandIndex)
         ? DeckComponent->GetCardDefinition(DeckComponent->GetHand()[DraggedHandIndex]) : nullptr;
-    const bool bOnBoardCell = BoardHUD->HitTestBoardCell(MousePosition, HoveredRow, HoveredColumn);
-    const bool bOnPlayerCell = bOnBoardCell && HoveredColumn < NSBoardGrid::PlayerColumns;
+    ANSBoardUnit* DirectTarget = !IsScreenPositionBlockedForWorldInput(MousePosition) &&
+        InteractionComponent
+        ? InteractionComponent->ResolvePrimitiveHit(this, MousePosition) : nullptr;
+    int32 ResolvedRow = INDEX_NONE;
+    int32 ResolvedColumn = INDEX_NONE;
+    bool bOnBoardCell = ResolveBoardCellAtScreenPosition(MousePosition,
+        ResolvedRow, ResolvedColumn);
+    if (DirectTarget)
+    {
+        ResolvedRow = DirectTarget->GetGridRow();
+        ResolvedColumn = DirectTarget->GetGridColumn();
+        bOnBoardCell = NSBoardGrid::IsValidCell(ResolvedRow, ResolvedColumn);
+    }
+    if (bOnBoardCell)
+    {
+        HoveredRow = ResolvedRow;
+        HoveredColumn = ResolvedColumn;
+    }
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     UNSBoardStateComponent* BoardState = Mode ? Mode->GetBoardState() : nullptr;
-    bHoveredCellValid = bOnPlayerCell && BoardState && BoardState->IsCellFree(HoveredRow, HoveredColumn);
+    const bool bOnPlayerCell = bOnBoardCell && BoardState &&
+        BoardState->IsPlayerCell(ResolvedRow, ResolvedColumn);
+    bHoveredCellValid = bOnPlayerCell && BoardState && BoardState->CanPlaceUnit(
+        ResolvedRow, ResolvedColumn, ENSBoardUnitTeam::Player,
+        ENSBoardUnitKind::Warrior);
     bHoveredCellMerge = false;
     HoveredMergeHandIndex = INDEX_NONE;
 
     if (DraggedDefinition && DraggedDefinition->Type == ENSCardType::Support)
     {
-        ANSBoardUnit* Unit = bOnPlayerCell ? FindPlayerUnitAtCell(HoveredRow, HoveredColumn) : nullptr;
+        ANSBoardUnit* Unit = bOnPlayerCell && DirectTarget &&
+            DirectTarget->GetUnitTeam() == ENSBoardUnitTeam::Player
+            ? DirectTarget
+            : (bOnPlayerCell ? FindPlayerUnitAtCell(HoveredRow, HoveredColumn) : nullptr);
         bHoveredCellValid = DraggedDefinition->TargetMode == ENSCardTargetMode::AlliedUnit
-            ? Unit != nullptr
+            ? Unit && Unit->GetUnitKind() == ENSBoardUnitKind::Warrior
             : (bOnPlayerCell || BoardHUD->HitTestBase(MousePosition));
         InteractionMessage = bHoveredCellValid
             ? TEXT("Alvo de Suporte valido") : TEXT("Alvo invalido; carta e Ouro serao preservados");
+        if (bOnBoardCell) SetBoardHoverState(ResolvedRow, ResolvedColumn, bHoveredCellValid);
+        else ClearBoardHoverState();
         return;
     }
 
@@ -617,12 +864,17 @@ void ANSBoardPlayerController::UpdateDragFromMouse()
     {
         HoveredMergeHandIndex = HandTarget;
         InteractionMessage = TEXT("Solte para evoluir esta carta");
+        if (bOnBoardCell) SetBoardHoverState(ResolvedRow, ResolvedColumn, false);
+        else ClearBoardHoverState();
         return;
     }
 
     if (bOnPlayerCell)
     {
-        if (ANSBoardUnit* Unit = FindPlayerUnitAtCell(HoveredRow, HoveredColumn))
+        ANSBoardUnit* Unit = DirectTarget &&
+            DirectTarget->GetUnitTeam() == ENSBoardUnitTeam::Player
+            ? DirectTarget : FindPlayerUnitAtCell(HoveredRow, HoveredColumn);
+        if (Unit)
         {
             bHoveredCellMerge = DeckComponent->CanMergeHandCardWithDeployed(
                 DraggedHandIndex, Unit->GetSourceCardInstanceId());
@@ -634,9 +886,12 @@ void ANSBoardPlayerController::UpdateDragFromMouse()
         }
         else
         {
-            bHoveredCellValid = true;
+            bHoveredCellValid = BoardState && BoardState->CanPlaceUnit(HoveredRow,
+                HoveredColumn, ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior);
         }
     }
+    if (bOnBoardCell) SetBoardHoverState(ResolvedRow, ResolvedColumn, bHoveredCellValid);
+    else ClearBoardHoverState();
 }
 
 bool ANSBoardPlayerController::BeginDragAtScreenPosition(const FVector2D& ScreenPosition)
@@ -697,10 +952,21 @@ bool ANSBoardPlayerController::EndDragAtScreenPosition(const FVector2D& ScreenPo
 
     int32 Row = INDEX_NONE;
     int32 Column = INDEX_NONE;
-    const bool bOnBoardCell = BoardHUD && BoardHUD->HitTestBoardCell(ScreenPosition, Row, Column);
-    const bool bOnPlayerCell = bOnBoardCell && Column < NSBoardGrid::PlayerColumns;
+    ANSBoardUnit* DirectTarget = !IsScreenPositionBlockedForWorldInput(ScreenPosition) &&
+        InteractionComponent
+        ? InteractionComponent->ResolvePrimitiveHit(this, ScreenPosition) : nullptr;
+    bool bOnBoardCell = ResolveBoardCellAtScreenPosition(ScreenPosition, Row, Column);
+    if (DirectTarget)
+    {
+        Row = DirectTarget->GetGridRow();
+        Column = DirectTarget->GetGridColumn();
+        bOnBoardCell = NSBoardGrid::IsValidCell(Row, Column);
+    }
+    const bool bOnPlayerCell = bOnBoardCell && NSBoardGrid::IsPlayerCell(Row, Column);
     const bool bOnBase = BoardHUD && BoardHUD->HitTestBase(ScreenPosition);
-    ANSBoardUnit* TargetUnit = bOnPlayerCell ? FindPlayerUnitAtCell(Row, Column) : nullptr;
+    ANSBoardUnit* TargetUnit = bOnPlayerCell && DirectTarget &&
+        DirectTarget->GetUnitTeam() == ENSBoardUnitTeam::Player
+        ? DirectTarget : (bOnPlayerCell ? FindPlayerUnitAtCell(Row, Column) : nullptr);
 
     bDraggingCard = false;
     DraggedHandIndex = INDEX_NONE;
@@ -1797,43 +2063,73 @@ void ANSBoardPlayerController::RunAutomatedBaseUpgradeTest()
 
 void ANSBoardPlayerController::RunAutomatedSupportPlayTest()
 {
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     ANSMatchGameState* MatchState = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
     ANSBoardPlayerState* State = GetPlayerState<ANSBoardPlayerState>();
     ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
+    UNSBoardStateComponent* BoardState = Mode ? Mode->GetBoardState() : nullptr;
     auto Fail = [](const FString& Reason)
     {
         UE_LOG(LogTemp, Error, TEXT("SUPPORT_PLAY_TEST_FAILED: %s"), *Reason);
         FPlatformMisc::RequestExitWithStatus(false, 17);
     };
-    if (!MatchState || !State || !BoardHUD)
+    if (!MatchState || !State || !BoardHUD || !BoardState)
     {
         Fail(TEXT("Required gameplay services unavailable")); return;
     }
-    if (DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::RoundTable)
+    const bool bSteamSupport =
+        DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::SteamAge;
+    const FName MigratedSupportId = bSteamSupport
+        ? FName(TEXT("steam_pressure_overload"))
+        : FName(TEXT("pharaoh_embalming_ritual"));
+    const FNSCardDefinition* MigratedSupport =
+        DeckComponent->GetCardDefinition(MigratedSupportId);
+    if (!MigratedSupport ||
+        MigratedSupport->Availability != ENSCardAvailability::Active)
     {
         UE_LOG(LogTemp, Display,
-            TEXT("SUPPORT_PLAY_TEST_SUCCESS: RoundTable=true ActiveSupportPool=0 DirectiveMigration=true"));
+            TEXT("SUPPORT_PLAY_TEST_SUCCESS: ActiveSupportPool=0 DirectiveMigration=true LegacySupport=%s"),
+            *MigratedSupportId.ToString());
         FinishStandaloneAutomationTest();
         return;
     }
+    // This fixture can start immediately after deck selection. Make its
+    // gameplay prerequisites explicit instead of inheriting timer/economy
+    // state from whichever automation ran before it.
+    MatchState->SetPhase(ENSMatchPhase::Preparation, 30.0f);
+    State->ResetEconomy();
+    State->AddGold(100);
     DeckComponent->ClearHandForTest();
-    const bool bSteamSupport = DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::SteamAge;
-    DeckComponent->AddCardToHandForTest(bSteamSupport ? TEXT("steam_key_guard") : TEXT("pharaoh_medjay_guard"));
-    DeckComponent->AddCardToHandForTest(bSteamSupport ? TEXT("steam_pressure_overload") : TEXT("pharaoh_embalming_ritual"));
-    DeckComponent->AddCardToHandForTest(bSteamSupport ? TEXT("steam_boiler_worker") : TEXT("pharaoh_bastet_assassin"));
-    DeckComponent->AddCardToHandForTest(bSteamSupport ? TEXT("steam_pressure_rifleman") : TEXT("pharaoh_ra_priest"));
-    DeckComponent->AddCardToHandForTest(bSteamSupport ? TEXT("steam_tesla_tower") : TEXT("pharaoh_guardian_statue"));
+    DeckComponent->AddCardToHandForTest(
+        GetAutomatedWarriorFixture(DeckComponent->GetSelectedDeckTheme(), 0));
+    DeckComponent->AddCardToHandForTest(MigratedSupportId);
     int32 WarriorIndex = INDEX_NONE;
     for (int32 Index = 0; Index < DeckComponent->GetHand().Num(); ++Index)
     {
         const FNSCardDefinition* Definition = DeckComponent->GetCardDefinition(DeckComponent->GetHand()[Index]);
         if (Definition && Definition->Type == ENSCardType::Warrior) { WarriorIndex = Index; break; }
     }
-    if (WarriorIndex == INDEX_NONE || !TryDeployWarriorCard(WarriorIndex, 1, 1))
+    int32 TargetRow = INDEX_NONE;
+    int32 TargetColumn = INDEX_NONE;
+    for (int32 Row = 0; Row < NSBoardGrid::Rows && TargetRow == INDEX_NONE; ++Row)
+    {
+        for (int32 Column = 0; Column < NSBoardGrid::PlayerColumns; ++Column)
+        {
+            if (BoardState->CanPlaceUnit(Row, Column, ENSBoardUnitTeam::Player,
+                    ENSBoardUnitKind::Warrior))
+            {
+                TargetRow = Row;
+                TargetColumn = Column;
+                break;
+            }
+        }
+    }
+    if (WarriorIndex == INDEX_NONE || TargetRow == INDEX_NONE ||
+        !TryDeployWarriorCard(WarriorIndex, TargetRow, TargetColumn))
     {
         Fail(TEXT("Could not deploy Support target Warrior")); return;
     }
-    ANSBoardUnit* Target = FindPlayerUnitAtCell(1, 1);
+    ANSBoardUnit* Target = FindPlayerUnitAtCell(TargetRow, TargetColumn);
     int32 SupportIndex = INDEX_NONE;
     for (int32 Index = 0; Index < DeckComponent->GetHand().Num(); ++Index)
     {
@@ -2218,6 +2514,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
 
     if (Test == TEXT("AttackBoardTransitionTest"))
     {
+        Mode->RefreshLocalPersistentBoardState();
         if (Mode->GetPersistentBoards().Num() != 8 ||
             !Mode->RunAttackBoardTransitionInvariantTest(1))
         { Fail(TEXT("transicao, conteudo atacante/defensor ou restauracao invalida")); return; }

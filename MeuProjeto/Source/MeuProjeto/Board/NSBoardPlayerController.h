@@ -23,8 +23,17 @@ public:
     UNSCardActionComponent* GetCardActionComponent() const { return CardActions; }
     bool IsDraggingCard() const { return bDraggingCard; }
     bool IsDraggingUnit() const { return bDraggingUnit; }
+    ANSBoardUnit* GetDraggedUnit() const { return DraggedUnit.Get(); }
     int32 GetDraggedHandIndex() const { return DraggedHandIndex; }
     bool HasValidHoveredCell() const { return bHoveredCellValid; }
+    bool HasBoardCellHover() const { return bHasBoardCellHover; }
+    int32 GetBoardHoverRow() const { return BoardHoverRow; }
+    int32 GetBoardHoverColumn() const { return BoardHoverColumn; }
+    bool IsBoardHoverOnPlayerSide() const { return bBoardHoverPlayerSide; }
+    bool IsBoardHoverOccupied() const { return bBoardHoverOccupied; }
+    bool HasActiveBoardPlacementPreview() const { return bDraggingCard || bDraggingUnit; }
+    bool IsHoveredCellValidForActivePlacement() const
+    { return HasActiveBoardPlacementPreview() && bBoardHoverPlacementValid; }
     int32 GetHoveredRow() const { return HoveredRow; }
     int32 GetHoveredColumn() const { return HoveredColumn; }
     int32 GetHoveredMergeHandIndex() const { return HoveredMergeHandIndex; }
@@ -45,6 +54,19 @@ public:
     ANSBoardUnit* GetSelectedUnit() const;
     UNSBoardInteractionComponent* GetInteractionComponent() const { return InteractionComponent; }
     void ClearEntitySelection();
+    // The controller owns the one runtime route from raw screen coordinates
+    // to a logical cell. In 2.5D this delegates to the arena's deprojected
+    // ground-plane ray; Legacy2D retains the HUD fallback.
+    bool ResolveBoardCellAtScreenPosition(const FVector2D& ScreenPosition,
+        int32& OutRow, int32& OutColumn, FVector* OutWorldPosition = nullptr) const;
+    // Scoped helpers used exclusively by the real-runtime Phase 4 visual
+    // audit. They change feedback state only; all deployment/move commits
+    // still go through CardAction and BoardState.
+    bool BeginPhase4VisualAuditCardDrag(int32 HandIndex, int32 TargetRow,
+        int32 TargetColumn, bool bTargetValid);
+    void SetPhase4VisualAuditHover(int32 Row, int32 Column,
+        bool bPlacementActive = false, bool bPlacementValid = false);
+    void ClearPhase4VisualAuditInteraction();
     // Mantém o hit-test de produção encapsulado, mas permite ao roteiro E2E
     // provar o mesmo clique de inspeção quando iniciado explicitamente por
     // -FactionE2ETest.
@@ -76,6 +98,11 @@ private:
     void ToggleDebugEffects();
     void ToggleDebugBars();
     void ToggleDebugIcons();
+    void ToggleSpatialGridDebug();
+    void UpdateBoardHoverFromMouse();
+    void SetBoardHoverState(int32 Row, int32 Column, bool bPlacementValid = false);
+    void ClearBoardHoverState();
+    bool IsScreenPositionBlockedForWorldInput(const FVector2D& ScreenPosition) const;
     void UpdateDragFromMouse();
     bool BeginDragAtScreenPosition(const FVector2D& ScreenPosition);
     bool EndDragAtScreenPosition(const FVector2D& ScreenPosition);
@@ -117,6 +144,13 @@ private:
     int32 HoveredColumn = INDEX_NONE;
     int32 HoveredMergeHandIndex = INDEX_NONE;
     bool bHoveredCellMerge = false;
+    bool bHasBoardCellHover = false;
+    int32 BoardHoverRow = INDEX_NONE;
+    int32 BoardHoverColumn = INDEX_NONE;
+    bool bBoardHoverPlayerSide = false;
+    bool bBoardHoverOccupied = false;
+    bool bBoardHoverPlacementValid = false;
+    bool bBoardHoverPinnedForVisualAudit = false;
     bool bDraggingUnit = false;
     TWeakObjectPtr<ANSBoardUnit> DraggedUnit;
     int32 UnitDragOriginalRow = INDEX_NONE;

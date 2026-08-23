@@ -89,4 +89,17 @@ public:
         const FNSBoardSpaceMappingConfig& Config = GetLegacy2DConfig(),
         ENSBoardColumnOrientation Orientation = ENSBoardColumnOrientation::Native,
         float* OutDepth = nullptr);
+
+    /**
+     * Converts a continuous logical BoardPosition into the one authoritative
+     * discrete board cell. Cell centres are integers, so each valid cell owns
+     * the half-open range [centre - 0.5, centre + 0.5). This deliberately
+     * keeps the right/bottom outside edge rejected instead of rounding it into
+     * the last cell.
+     */
+    static bool TryBoardPositionToCell(const FVector2D& BoardPosition,
+        int32& OutRow, int32& OutColumn);
+
+    static FVector2D GetCellCenter(int32 Row, int32 Column);
+    static FBox2D GetCellBoardBounds(int32 Row, int32 Column);
 };

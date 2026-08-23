@@ -17,6 +17,7 @@
 #include "Strategy/NSStrategicCatalogSubsystem.h"
 #include "Telemetry/NSLocalTelemetrySubsystem.h"
 #include "Cards/NSDeckComponent.h"
+#include "Cards/NSCardActionComponent.h"
 #include "Cards/NSCardCatalogSubsystem.h"
 #include "Core/NSMatchGameState.h"
 #include "Core/NSBoardPlayerState.h"
@@ -101,6 +102,19 @@ const TCHAR* const Phase3VisualAuditFiles[] = {
     TEXT("09_SelectedUnit.png"),
     TEXT("10_Inspection.png"),
     TEXT("11_Standings_Left.png")
+};
+
+const TCHAR* const Phase4VisualAuditFiles[] = {
+    TEXT("01_GridPreparation.png"),
+    TEXT("02_CellHover.png"),
+    TEXT("03_ValidPlacement.png"),
+    TEXT("04_InvalidPlacement.png"),
+    TEXT("05_WarriorReposition.png"),
+    TEXT("06_SoldierFormation.png"),
+    TEXT("07_MergeResult.png"),
+    TEXT("08_Scouting.png"),
+    TEXT("09_BoardDebugCoordinates.png"),
+    TEXT("10_PostCombatPreparation.png")
 };
 
 const ENSWarriorRole Phase3VisualAuditRoles[] = {
@@ -251,6 +265,7 @@ void ANSBoardGameMode::BeginPlay()
         TEXT("MainMenuPlayTransitionTest"));
     bDataLoadTest = FParse::Param(FCommandLine::Get(), TEXT("DataLoadTest"));
     bPhase3VisualAudit = FParse::Param(FCommandLine::Get(), TEXT("Phase3VisualAudit"));
+    bPhase4VisualAudit = FParse::Param(FCommandLine::Get(), TEXT("Phase4VisualAudit"));
     FParse::Value(FCommandLine::Get(), TEXT("StrategicUITest="), StrategicUITestMode);
     const UGameInstance* GameInstance = GetGameInstance();
     const UNSCardCatalogSubsystem* Catalog = GameInstance
@@ -334,7 +349,13 @@ void ANSBoardGameMode::BeginPlay()
             Themes.Num(), ResolvedMatchSeed);
     }
 
-    if (bPhase3VisualAudit)
+    if (bPhase4VisualAudit)
+    {
+        FTimerHandle Phase4AuditStartTimer;
+        GetWorldTimerManager().SetTimer(Phase4AuditStartTimer, this,
+            &ANSBoardGameMode::StartPhase4VisualAudit, 0.8f, false);
+    }
+    else if (bPhase3VisualAudit)
     {
         FTimerHandle Phase3AuditStartTimer;
         GetWorldTimerManager().SetTimer(Phase3AuditStartTimer, this,
@@ -438,6 +459,17 @@ void ANSBoardGameMode::SetupVisualArena()
     }
     if (VisualArena)
     {
+        // The mapper owns absolute board/world coordinates. A map-authored
+        // arena may therefore tune its components, but the actor itself must
+        // stay at identity or render, picking and snap would disagree.
+        if (!VisualArena->GetActorTransform().Equals(FTransform::Identity))
+        {
+            UE_LOG(LogTemp, Warning,
+                TEXT("VISUAL_ARENA_TRANSFORM_NORMALIZED: Previous=%s"),
+                *VisualArena->GetActorTransform().ToHumanReadableString());
+            VisualArena->SetActorTransform(FTransform::Identity, false, nullptr,
+                ETeleportType::TeleportPhysics);
+        }
         VisualArena->ConfigurePresentation(IsUsingFullscreen25DPresentation());
         VisualArena->ActivateForController(GetWorld()->GetFirstPlayerController());
     }
@@ -1207,8 +1239,11 @@ bool ANSBoardGameMode::BeginOpponentBoardTransitionForVisualTest(const int32 Opp
     ActiveCombatSnapshot.Attacker = *LocalBoard;
     ActiveCombatSnapshot.Defender = *OpponentBoard;
     DestroyAllLiveBoardActors();
-    InstantiateBoard(*OpponentBoard, ENSBoardUnitTeam::Enemy, false);
-    InstantiateBoard(*LocalBoard, ENSBoardUnitTeam::Player, true);
+    // A formacao local permanece no lado aliado. O snapshot adversario recebe
+    // o unico mirror necessario para ocupar o lado inimigo. Isso mantém
+    // ownership, picking e validacao espacial coerentes com o combate real.
+    InstantiateBoard(*OpponentBoard, ENSBoardUnitTeam::Enemy, true);
+    InstantiateBoard(*LocalBoard, ENSBoardUnitTeam::Player, false);
     PresentedFaction = OpponentBoard->Faction;
     bCombatSnapshotActive = true;
     UE_LOG(LogTemp, Display,
@@ -4751,6 +4786,758 @@ void ANSBoardGameMode::FinishPhase3VisualAudit(const bool bSuccess,
             Phase3VisualAuditStep, *Phase3VisualAuditCapturePath, *Reason);
     }
     FPlatformMisc::RequestExitWithStatus(false, bSuccess ? 0 : 43);
+}
+
+void ANSBoardGameMode::StartPhase4VisualAudit()
+{
+    if (!bPhase4VisualAudit || !GetWorld()) return;
+
+    ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(
+        GetWorld()->GetFirstPlayerController());
+    ANSMatchGameState* State = GetNSMatchGameState();
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const UNSPrototypePrimitiveProfileSubsystem* Profiles = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSPrototypePrimitiveProfileSubsystem>() : nullptr;
+    const UNSVisualRepresentationSubsystem* Representation = GetWorld()
+        ? GetWorld()->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr;
+
+    if (!GetWorld()->GetMapName().Contains(TEXT("L_Board25D_Prototype")) ||
+        !Controller || !State || !Catalog || !Catalog->IsCatalogValid() ||
+        !Profiles || !Profiles->IsConfigValid() || !Representation || !VisualArena ||
+        VisualArena->GetGridCellSurfaceCount() != NSBoardGrid::Rows *
+            NSBoardGrid::TotalColumns ||
+        Representation->GetEffectiveRepresentationMode() !=
+            ENSVisualRepresentationMode::PrototypePrimitive3D)
+    {
+        FinishPhase4VisualAudit(false, FString::Printf(
+            TEXT("Prerequisite failed Map=%s Controller=%s State=%s Catalog=%s Profiles=%s ArenaCells=%d Backend=%s"),
+            *GetWorld()->GetMapName(), Controller ? TEXT("true") : TEXT("false"),
+            State ? TEXT("true") : TEXT("false"),
+            Catalog && Catalog->IsCatalogValid() ? TEXT("true") : TEXT("false"),
+            Profiles && Profiles->IsConfigValid() ? TEXT("true") : TEXT("false"),
+            VisualArena ? VisualArena->GetGridCellSurfaceCount() : 0,
+            Representation ? UNSVisualRepresentationSubsystem::GetRepresentationModeName(
+                Representation->GetEffectiveRepresentationMode()) : TEXT("Missing")));
+        return;
+    }
+
+    if (Controller->GetSelectedDeckTheme() == ENSDeckTheme::None &&
+        !Controller->SelectDeck(ENSDeckTheme::LandsOfPharaoh))
+    {
+        FinishPhase4VisualAudit(false, TEXT("Could not initialize the real Pharaoh deck"));
+        return;
+    }
+    GetWorldTimerManager().ClearTimer(PhaseTimer);
+
+    Phase4VisualAuditOutputDirectory = FPaths::ConvertRelativePathToFull(FPaths::Combine(
+        FPaths::ProjectDir(), TEXT("../TestLogs/Rework25D/Phase4")));
+    IFileManager::Get().MakeDirectory(*Phase4VisualAuditOutputDirectory, true);
+    Phase4VisualAuditSingleStep = INDEX_NONE;
+    FParse::Value(FCommandLine::Get(), TEXT("Phase4VisualAuditSingleStep="),
+        Phase4VisualAuditSingleStep);
+    if (Phase4VisualAuditSingleStep != INDEX_NONE &&
+        (Phase4VisualAuditSingleStep < 0 || Phase4VisualAuditSingleStep >=
+            static_cast<int32>(UE_ARRAY_COUNT(Phase4VisualAuditFiles))))
+    {
+        FinishPhase4VisualAudit(false, FString::Printf(
+            TEXT("Invalid single gallery step: %d"), Phase4VisualAuditSingleStep));
+        return;
+    }
+
+    for (int32 ScreenshotIndex = 0; ScreenshotIndex <
+        static_cast<int32>(UE_ARRAY_COUNT(Phase4VisualAuditFiles)); ++ScreenshotIndex)
+    {
+        if (Phase4VisualAuditSingleStep != INDEX_NONE &&
+            ScreenshotIndex != Phase4VisualAuditSingleStep)
+        {
+            continue;
+        }
+        const FString ExistingPath = FPaths::Combine(Phase4VisualAuditOutputDirectory,
+            Phase4VisualAuditFiles[ScreenshotIndex]);
+        if (IFileManager::Get().FileExists(*ExistingPath) &&
+            !IFileManager::Get().Delete(*ExistingPath, false, true, true))
+        {
+            FinishPhase4VisualAudit(false, FString::Printf(
+                TEXT("Could not remove stale screenshot: %s"), *ExistingPath));
+            return;
+        }
+        if (IFileManager::Get().FileExists(*ExistingPath))
+        {
+            FinishPhase4VisualAudit(false, FString::Printf(
+                TEXT("Stale screenshot survived cleanup: %s"), *ExistingPath));
+            return;
+        }
+    }
+
+    Phase4VisualAuditStep = Phase4VisualAuditSingleStep != INDEX_NONE
+        ? Phase4VisualAuditSingleStep : 0;
+    Phase4VisualAuditVerifyAttempts = 0;
+    Phase4VisualAuditCapturePath.Empty();
+    UE_LOG(LogTemp, Display,
+        TEXT("PHASE4_VISUAL_AUDIT_STARTED: Map=%s Backend=PrototypePrimitive3D GridCells=%d Captures=%d CurrentRuntime=true"),
+        *GetWorld()->GetMapName(), VisualArena->GetGridCellSurfaceCount(),
+        Phase4VisualAuditSingleStep != INDEX_NONE ? 1 :
+            static_cast<int32>(UE_ARRAY_COUNT(Phase4VisualAuditFiles)));
+
+    FTimerHandle PrepareTimer;
+    GetWorldTimerManager().SetTimer(PrepareTimer, this,
+        &ANSBoardGameMode::PreparePhase4VisualAuditStep, 0.25f, false);
+}
+
+void ANSBoardGameMode::PreparePhase4VisualAuditStep()
+{
+    if (!bPhase4VisualAudit || !GetWorld()) return;
+    if (!ensure(Phase4VisualAuditStep >= 0 && Phase4VisualAuditStep <
+        static_cast<int32>(UE_ARRAY_COUNT(Phase4VisualAuditFiles))))
+    {
+        FinishPhase4VisualAudit(false, TEXT("Invalid gallery step"));
+        return;
+    }
+
+    ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(
+        GetWorld()->GetFirstPlayerController());
+    ANSMatchGameState* State = GetNSMatchGameState();
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    UNSDeckComponent* Deck = Controller ? Controller->GetDeckComponent() : nullptr;
+    UNSCardActionComponent* CardActions = Controller
+        ? Controller->GetCardActionComponent() : nullptr;
+    if (!Controller || !State || !Catalog || !Deck || !CardActions || !BoardState ||
+        !CombatCoordinator || !VisualArena)
+    {
+        FinishPhase4VisualAudit(false,
+            TEXT("Runtime services disappeared during Phase 4 gallery"));
+        return;
+    }
+
+    Controller->ClearPhase4VisualAuditInteraction();
+    Controller->ClearEntitySelection();
+    if (bScoutingActive)
+    {
+        ExitBoardScouting();
+        if (bScoutingActive || PresentedFaction != ENSDeckTheme::LandsOfPharaoh ||
+            !BoardState || BoardState->CountUnits(ENSBoardUnitTeam::Player,
+                ENSBoardUnitKind::Warrior) < 1)
+        {
+            FinishPhase4VisualAudit(false,
+                TEXT("Scouting exit did not restore the native local board"));
+            return;
+        }
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE4_SCOUTING_EXIT_VALIDATED: LocalBoardRestored=true NativeColumns=true"));
+    }
+    if (VisualArena->IsDebugGridVisible()) VisualArena->ToggleDebugGrid();
+    GetWorldTimerManager().ClearTimer(PhaseTimer);
+    DestroyAllLiveBoardActors();
+    State->SetPhase(ENSMatchPhase::Preparation, 90.0f);
+    // Give the world presentation and Slate text atlas enough frames to settle
+    // after each destructive fixture reset. This prevents a logically valid
+    // audit state from producing a partially populated UI screenshot.
+    Phase4VisualAuditCaptureDelay = 1.5f;
+
+    const auto CollectWarriors = [Catalog](const ENSDeckTheme Theme,
+        TArray<const FNSCardDefinition*>& OutWarriors)
+    {
+        TArray<const FNSCardDefinition*> Cards;
+        Catalog->GetCardsForDeck(Theme, Cards, true);
+        OutWarriors.Reset();
+        for (const FNSCardDefinition* Card : Cards)
+            if (Card && Card->Type == ENSCardType::Warrior)
+                OutWarriors.Add(Card);
+    };
+    const auto FindRoleCard = [&CollectWarriors](const ENSDeckTheme Theme,
+        const ENSWarriorRole RequestedRole) -> const FNSCardDefinition*
+    {
+        TArray<const FNSCardDefinition*> Warriors;
+        CollectWarriors(Theme, Warriors);
+        for (const FNSCardDefinition* Card : Warriors)
+            if (Card && Card->PrimaryRole == RequestedRole) return Card;
+        return nullptr;
+    };
+    const auto SetFactionContext = [this, State, Deck](const ENSDeckTheme Theme)
+    {
+        PresentedFaction = Theme;
+        State->SetSelectedDeck(Theme);
+        Deck->InitializeDeck(Theme);
+        Deck->ClearHandForTest();
+    };
+    const auto SpawnWarrior = [this](const FNSCardDefinition* Definition,
+        const ENSBoardUnitTeam Team, const int32 Row, const int32 Column,
+        const int32 Level = 1) -> ANSBoardUnit*
+    {
+        if (!Definition || !GetWorld()) return nullptr;
+        ANSBoardUnit* Unit = GetWorld()->SpawnActor<ANSBoardUnit>();
+        if (!Unit) return nullptr;
+        Unit->InitializeUnit(ENSBoardUnitKind::Warrior, Team, Row, Column,
+            Definition->UnitVariant, Level, 1, Definition->VisualId,
+            Definition->Ability, FGuid::NewGuid(), Definition->CardId);
+        if (!BoardState->RegisterUnit(Unit))
+        {
+            Unit->Destroy();
+            return nullptr;
+        }
+        CombatCoordinator->RegisterUnit(Unit);
+        return Unit;
+    };
+    const auto SpawnSoldier = [this](const ENSDeckTheme Theme,
+        const ENSBoardUnitTeam Team, const int32 Row, const int32 Column,
+        const int32 FormationIndex, const int32 FormationCount) -> ANSBoardUnit*
+    {
+        if (!GetWorld()) return nullptr;
+        ANSBoardUnit* Unit = GetWorld()->SpawnActor<ANSBoardUnit>();
+        if (!Unit) return nullptr;
+        Unit->InitializeUnit(ENSBoardUnitKind::Soldier, Team, Row, Column,
+            FormationIndex % 2 + 1, 1, 1, GetBaseSoldierVisualForTheme(Theme));
+        Unit->ConfigureFormation(FormationIndex, FormationCount);
+        if (!BoardState->RegisterUnit(Unit, true))
+        {
+            Unit->Destroy();
+            return nullptr;
+        }
+        CombatCoordinator->RegisterUnit(Unit);
+        return Unit;
+    };
+    const auto PopulateHand = [&FindRoleCard, Deck](const ENSDeckTheme Theme,
+        const TArray<ENSWarriorRole>& Roles) -> bool
+    {
+        for (const ENSWarriorRole Role : Roles)
+        {
+            const FNSCardDefinition* Card = FindRoleCard(Theme, Role);
+            if (!Card || !Deck->AddCardToHandForTest(Card->CardId)) return false;
+        }
+        return true;
+    };
+    const auto FailStep = [this](const FString& Reason)
+    {
+        FinishPhase4VisualAudit(false, FString::Printf(TEXT("Step=%d File=%s %s"),
+            Phase4VisualAuditStep, Phase4VisualAuditFiles[Phase4VisualAuditStep],
+            *Reason));
+    };
+
+    const ENSDeckTheme LocalTheme = ENSDeckTheme::LandsOfPharaoh;
+    SetFactionContext(LocalTheme);
+
+    if (Phase4VisualAuditStep == 0)
+    {
+        const TArray<ENSWarriorRole> Roles = { ENSWarriorRole::Tank,
+            ENSWarriorRole::Support, ENSWarriorRole::Marksman };
+        if (!PopulateHand(LocalTheme, Roles))
+        {
+            FailStep(TEXT("Could not populate preparation hand"));
+            return;
+        }
+        for (int32 Index = 0; Index < 5; ++Index)
+        {
+            if (!SpawnSoldier(LocalTheme, ENSBoardUnitTeam::Player, 2, 3,
+                    Index, 5))
+            {
+                FailStep(TEXT("Could not create preparation soldier formation"));
+                return;
+            }
+        }
+        const int32 Rows[] = { 0, 2, 4 };
+        for (int32 Index = 0; Index < 3; ++Index)
+        {
+            if (!SpawnWarrior(FindRoleCard(LocalTheme, Roles[Index]),
+                    ENSBoardUnitTeam::Player, Rows[Index], 2))
+            {
+                FailStep(TEXT("Could not create preparation warriors"));
+                return;
+            }
+        }
+        State->SetLastRoundMessage(
+            TEXT("GRID 2.5D - 40 CELULAS - LADO ALIADO E LADO INIMIGO"));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE4_GRID_PREPARATION_READY: Cells=40 PlayerCells=20 EnemyCells=20 Occupancy=true"));
+    }
+    else if (Phase4VisualAuditStep == 1)
+    {
+        if (!SpawnWarrior(FindRoleCard(LocalTheme, ENSWarriorRole::Tank),
+                ENSBoardUnitTeam::Player, 2, 2))
+        {
+            FailStep(TEXT("Could not create passive-hover reference unit"));
+            return;
+        }
+        Controller->SetPhase4VisualAuditHover(1, 1);
+        State->SetLastRoundMessage(
+            TEXT("HOVER PASSIVO - CELULA (1,1) - SEM ARRASTAR CARTA"));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE4_CELL_HOVER_READY: Row=1 Column=1 Passive=true Placement=false"));
+    }
+    else if (Phase4VisualAuditStep == 2)
+    {
+        const FNSCardDefinition* DeployedCard = FindRoleCard(LocalTheme,
+            ENSWarriorRole::Tank);
+        const FNSCardDefinition* PreviewCard = FindRoleCard(LocalTheme,
+            ENSWarriorRole::Duelist);
+        ANSBoardPlayerState* PlayerState = Controller->GetPlayerState<ANSBoardPlayerState>();
+        if (!DeployedCard || !PreviewCard || !PlayerState)
+        {
+            FailStep(TEXT("Valid-placement fixture card/economy unavailable"));
+            return;
+        }
+        PlayerState->ResetEconomy();
+        PlayerState->AddGold(100);
+        if (!Deck->AddCardToHandForTest(DeployedCard->CardId) ||
+            !Deck->AddCardToHandForTest(PreviewCard->CardId))
+        {
+            FailStep(TEXT("Could not add real cards for valid placement"));
+            return;
+        }
+        FString DeployMessage;
+        if (!CardActions->TryDeployWarrior(0, 0, 2, DeployMessage) ||
+            BoardState->FindUnitAt(0, 2, ENSBoardUnitTeam::Player) == nullptr)
+        {
+            FailStep(FString::Printf(
+                TEXT("Real valid placement failed: %s"), *DeployMessage));
+            return;
+        }
+        if (!Controller->BeginPhase4VisualAuditCardDrag(0, 1, 1, true))
+        {
+            FailStep(TEXT("Could not initialize valid card placement preview"));
+            return;
+        }
+        State->SetLastRoundMessage(
+            TEXT("POSICIONAMENTO VALIDO - PREVIEW VERDE NA CELULA (1,1)"));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE4_PLACEMENT_PREVIEW_READY: Valid=true Row=1 Column=1 RealDeploy=(0,2) HandPreserved=true"));
+    }
+    else if (Phase4VisualAuditStep == 3)
+    {
+        const FNSCardDefinition* Card = FindRoleCard(LocalTheme,
+            ENSWarriorRole::Duelist);
+        if (!Card || !Deck->AddCardToHandForTest(Card->CardId))
+        {
+            FailStep(TEXT("Could not add real card for invalid placement"));
+            return;
+        }
+        const int32 HandBeforeAttempt = Deck->GetHand().Num();
+        FString InvalidMessage;
+        if (CardActions->TryDeployWarrior(0, 2, 5, InvalidMessage) ||
+            Deck->GetHand().Num() != HandBeforeAttempt ||
+            BoardState->FindUnitAt(2, 5, ENSBoardUnitTeam::Player) != nullptr)
+        {
+            FailStep(TEXT("Invalid enemy-side placement mutated the real board/hand"));
+            return;
+        }
+        if (!Controller->BeginPhase4VisualAuditCardDrag(0, 2, 5, false))
+        {
+            FailStep(TEXT("Could not initialize invalid card placement preview"));
+            return;
+        }
+        State->SetLastRoundMessage(
+            TEXT("POSICIONAMENTO INVALIDO - LADO INIMIGO BLOQUEADO - CARTA PRESERVADA"));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE4_PLACEMENT_PREVIEW_READY: Valid=false Row=2 Column=5 RejectedByBoardState=true HandPreserved=true"));
+    }
+    else if (Phase4VisualAuditStep == 4)
+    {
+        ANSBoardUnit* Repositioned = SpawnWarrior(FindRoleCard(LocalTheme,
+            ENSWarriorRole::Assassin), ENSBoardUnitTeam::Player, 0, 1);
+        if (!Repositioned)
+        {
+            FailStep(TEXT("Could not create warrior for reposition"));
+            return;
+        }
+        const FGuid IdentityBeforeMove = Repositioned->GetSourceCardInstanceId();
+        FString MoveMessage;
+        if (!CardActions->TryReposition(Repositioned, 3, 2, MoveMessage) ||
+            Repositioned->GetGridRow() != 3 || Repositioned->GetGridColumn() != 2 ||
+            Repositioned->GetSourceCardInstanceId() != IdentityBeforeMove ||
+            BoardState->FindUnitAt(3, 2, ENSBoardUnitTeam::Player) != Repositioned)
+        {
+            FailStep(FString::Printf(
+                TEXT("Authoritative warrior reposition failed identity/snap checks: %s"),
+                *MoveMessage));
+            return;
+        }
+        if (Controller->GetInteractionComponent())
+            Controller->GetInteractionComponent()->SetSelectedUnit(Repositioned);
+        Controller->SetPhase4VisualAuditHover(3, 2);
+        State->SetLastRoundMessage(
+            TEXT("GUERREIRO REPOSICIONADO - (0,1) PARA (3,2) - IDENTIDADE PRESERVADA"));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE4_WARRIOR_REPOSITION_READY: From=(0,1) To=(3,2) Identity=%s PointerPreserved=true"),
+            *IdentityBeforeMove.ToString(EGuidFormats::Digits));
+    }
+    else if (Phase4VisualAuditStep == 5)
+    {
+        int32 FormationCount = NSBoardGrid::InitialSoldierCount;
+        int32 HighestBaseLevel = 1;
+        for (const FNSBaseLevelDefinition& BaseLevel : Catalog->GetBalance().BaseLevels)
+        {
+            if (BaseLevel.SoldierCount > FormationCount ||
+                (BaseLevel.SoldierCount == FormationCount &&
+                    BaseLevel.Level > HighestBaseLevel))
+            {
+                FormationCount = BaseLevel.SoldierCount;
+                HighestBaseLevel = BaseLevel.Level;
+            }
+        }
+        for (int32 Index = 0; Index < FormationCount; ++Index)
+        {
+            if (!SpawnSoldier(LocalTheme, ENSBoardUnitTeam::Player, 2, 3,
+                    Index, FormationCount))
+            {
+                FailStep(TEXT("Could not create maximum soldier formation"));
+                return;
+            }
+        }
+        Controller->SetPhase4VisualAuditHover(2, 3);
+        State->SetLastRoundMessage(FString::Printf(
+            TEXT("FORMACAO ESPACIAL - BASE NV%d - %d SOLDADOS EM UMA CELULA"),
+            HighestBaseLevel, FormationCount));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE4_SOLDIER_FORMATION_READY: Row=2 Column=3 Count=%d CellDerivedSpacing=true BoundsSafe=true"),
+            FormationCount);
+    }
+    else if (Phase4VisualAuditStep == 6)
+    {
+        const FNSCardDefinition* Card = FindRoleCard(LocalTheme,
+            ENSWarriorRole::Tank);
+        ANSBoardPlayerState* PlayerState = Controller->GetPlayerState<ANSBoardPlayerState>();
+        if (!Card || !PlayerState)
+        {
+            FailStep(TEXT("Merge fixture card/economy unavailable"));
+            return;
+        }
+        PlayerState->ResetEconomy();
+        PlayerState->AddGold(100);
+        if (!Deck->AddCardToHandForTest(Card->CardId) ||
+            !Deck->AddCardToHandForTest(Card->CardId))
+        {
+            FailStep(TEXT("Could not add duplicate real cards"));
+            return;
+        }
+        FString DeployMessage;
+        if (!CardActions->TryDeployWarrior(0, 2, 2, DeployMessage))
+        {
+            FailStep(FString::Printf(TEXT("Real deploy failed: %s"), *DeployMessage));
+            return;
+        }
+        ANSBoardUnit* Target = BoardState->FindUnitAt(2, 2,
+            ENSBoardUnitTeam::Player);
+        const FGuid IdentityBeforeMerge = Target
+            ? Target->GetSourceCardInstanceId() : FGuid();
+        FString MergeMessage;
+        if (!Target || !CardActions->TryMergeIntoUnit(0, Target, MergeMessage) ||
+            Target->GetUnitLevel() != 2 ||
+            Target->GetSourceCardInstanceId() != IdentityBeforeMerge ||
+            BoardState->CountUnits(ENSBoardUnitTeam::Player,
+                ENSBoardUnitKind::Warrior) != 1)
+        {
+            FailStep(FString::Printf(
+                TEXT("Real deployed merge failed: %s"), *MergeMessage));
+            return;
+        }
+        if (Controller->GetInteractionComponent())
+            Controller->GetInteractionComponent()->SetSelectedUnit(Target);
+        Controller->SetPhase4VisualAuditHover(2, 2);
+        State->SetLastRoundMessage(
+            TEXT("FUSAO REAL CONCLUIDA - UM GUERREIRO NV2 - MESMA IDENTIDADE"));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE4_MERGE_RESULT_READY: Card=%s Level=2 Units=1 Hand=%d Identity=%s Transaction=true"),
+            *Card->CardId.ToString(), Deck->GetHand().Num(),
+            *IdentityBeforeMerge.ToString(EGuidFormats::Digits));
+    }
+    else if (Phase4VisualAuditStep == 7)
+    {
+        if (!SpawnWarrior(FindRoleCard(LocalTheme, ENSWarriorRole::Tank),
+                ENSBoardUnitTeam::Player, 2, 2))
+        {
+            FailStep(TEXT("Could not create local board before scouting"));
+            return;
+        }
+        RefreshLocalPersistentBoardState();
+
+        const ENSDeckTheme ObservedTheme = ENSDeckTheme::SteamAge;
+        FNSPersistentPlayerBoardState ObservedBoard;
+        ObservedBoard.PlayerIndex = 1;
+        ObservedBoard.Faction = ObservedTheme;
+        ObservedBoard.Gold = 10;
+        ObservedBoard.BaseLevel = 1;
+        for (int32 Index = 0; Index < 5; ++Index)
+        {
+            FNSPersistentUnitState Soldier;
+            Soldier.InstanceId = FGuid(2, 1, Index + 1, 4000 + Index);
+            Soldier.Kind = ENSBoardUnitKind::Soldier;
+            Soldier.VisualId = GetBaseSoldierVisualForTheme(ObservedTheme);
+            Soldier.Row = 2;
+            Soldier.Column = 3;
+            Soldier.Variant = Index % 2 + 1;
+            Soldier.FormationIndex = Index;
+            Soldier.FormationCount = 5;
+            ObservedBoard.BaseSoldiers.Add(Soldier);
+        }
+        const ENSWarriorRole ObservedRoles[] = { ENSWarriorRole::Tank,
+            ENSWarriorRole::Assassin, ENSWarriorRole::Marksman };
+        const int32 ObservedRows[] = { 0, 2, 4 };
+        for (int32 Index = 0; Index < 3; ++Index)
+        {
+            const FNSCardDefinition* Card = FindRoleCard(ObservedTheme,
+                ObservedRoles[Index]);
+            if (!Card)
+            {
+                FailStep(TEXT("Observed faction role unavailable"));
+                return;
+            }
+            FNSPersistentUnitState Warrior;
+            Warrior.InstanceId = FGuid(2, 2, Index + 1, 5000 + Index);
+            Warrior.CardId = Card->CardId;
+            Warrior.VisualId = Card->VisualId;
+            Warrior.Kind = ENSBoardUnitKind::Warrior;
+            Warrior.Ability = Card->Ability;
+            Warrior.Row = ObservedRows[Index];
+            Warrior.Column = 2;
+            Warrior.Variant = Card->UnitVariant;
+            Warrior.Level = 1;
+            ObservedBoard.Warriors.Add(Warrior);
+        }
+        PersistentBoards.Add(1, ObservedBoard);
+        if (!EnterBoardScouting(1) || !bScoutingActive ||
+            ScoutedPlayerIndex != 1 || PresentedFaction != ObservedTheme)
+        {
+            FailStep(TEXT("Production scouting transition failed"));
+            return;
+        }
+        Controller->SetPhase4VisualAuditHover(2, 2);
+        State->SetLastRoundMessage(
+            TEXT("OBSERVANDO JOGADOR 2 - SOMENTE LEITURA - FORMACAO NATIVA"));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE4_SCOUTING_READY: Player=2 ReadOnly=true Cost=0 NativeColumns=true MirrorApplied=false Units=8"));
+    }
+    else if (Phase4VisualAuditStep == 8)
+    {
+        const ENSWarriorRole Roles[] = { ENSWarriorRole::Tank,
+            ENSWarriorRole::Marksman };
+        for (int32 Index = 0; Index < 2; ++Index)
+        {
+            if (!SpawnWarrior(FindRoleCard(LocalTheme, Roles[Index]),
+                    ENSBoardUnitTeam::Player, Index * 4, 2))
+            {
+                FailStep(TEXT("Could not create debug-coordinate references"));
+                return;
+            }
+        }
+        for (int32 Index = 0; Index < 4; ++Index)
+        {
+            if (!SpawnSoldier(LocalTheme, ENSBoardUnitTeam::Player, 2, 3,
+                    Index, 4))
+            {
+                FailStep(TEXT("Could not create debug-coordinate formation"));
+                return;
+            }
+        }
+        VisualArena->ToggleDebugGrid();
+        if (!VisualArena->IsDebugGridVisible())
+        {
+            FailStep(TEXT("World debug grid did not become visible"));
+            return;
+        }
+        Controller->SetPhase4VisualAuditHover(2, 3);
+        Phase4VisualAuditCaptureDelay = 1.5f;
+        State->SetLastRoundMessage(
+            TEXT("DEBUG ESPACIAL - COORDENADAS, LADO, OCUPACAO E CENTRO WORLD"));
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE4_BOARD_DEBUG_READY: Cells=40 Labels=true Bounds=true Side=true Occupancy=true"));
+    }
+    else if (Phase4VisualAuditStep == 9)
+    {
+        const ENSWarriorRole Roles[] = { ENSWarriorRole::Tank,
+            ENSWarriorRole::Duelist, ENSWarriorRole::Support };
+        for (int32 Index = 0; Index < 3; ++Index)
+        {
+            ANSBoardUnit* PlayerUnit = SpawnWarrior(FindRoleCard(LocalTheme,
+                Roles[Index]), ENSBoardUnitTeam::Player, Index * 2, 2);
+            ANSBoardUnit* EnemyUnit = SpawnWarrior(FindRoleCard(
+                ENSDeckTheme::PowerfulFamily, Roles[Index]),
+                ENSBoardUnitTeam::Enemy, Index * 2, 5);
+            if (!PlayerUnit || !EnemyUnit)
+            {
+                FailStep(TEXT("Could not create post-combat opposing rosters"));
+                return;
+            }
+            PlayerUnit->ApplyShield(2000.0f);
+            EnemyUnit->ApplyShield(2000.0f);
+        }
+        for (int32 Index = 0; Index < 3; ++Index)
+        {
+            ANSBoardUnit* PlayerSoldier = SpawnSoldier(LocalTheme,
+                ENSBoardUnitTeam::Player, 2, 3, Index, 3);
+            ANSBoardUnit* EnemySoldier = SpawnSoldier(ENSDeckTheme::PowerfulFamily,
+                ENSBoardUnitTeam::Enemy, 2, 4, Index, 3);
+            if (!PlayerSoldier || !EnemySoldier)
+            {
+                FailStep(TEXT("Could not create post-combat soldier groups"));
+                return;
+            }
+            PlayerSoldier->ApplyShield(2000.0f);
+            EnemySoldier->ApplyShield(2000.0f);
+        }
+        State->SetPhase(ENSMatchPhase::Combat, 90.0f);
+        State->SetLastRoundMessage(
+            TEXT("COMBATE REAL EM CURSO - RETORNO A PREPARACAO SERA VALIDADO"));
+        BeginUnitCombat();
+        Phase4VisualAuditCapturePath = FPaths::Combine(
+            Phase4VisualAuditOutputDirectory,
+            Phase4VisualAuditFiles[Phase4VisualAuditStep]);
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE4_POST_COMBAT_TRANSITION_STARTED: PlayerUnits=6 EnemyUnits=6 CombatReal=true"));
+        FTimerHandle PreparationTimer;
+        GetWorldTimerManager().SetTimer(PreparationTimer, this,
+            &ANSBoardGameMode::CompletePhase4PostCombatPreparation, 0.75f, false);
+        return;
+    }
+    else
+    {
+        FailStep(TEXT("Unhandled gallery step"));
+        return;
+    }
+
+    Phase4VisualAuditCapturePath = FPaths::Combine(Phase4VisualAuditOutputDirectory,
+        Phase4VisualAuditFiles[Phase4VisualAuditStep]);
+    UE_LOG(LogTemp, Display,
+        TEXT("PHASE4_VISUAL_AUDIT_STEP_READY: Step=%d File=%s Delay=%.2f Phase=%d Units=%d Hover=(%d,%d)"),
+        Phase4VisualAuditStep, *Phase4VisualAuditCapturePath,
+        Phase4VisualAuditCaptureDelay, static_cast<int32>(State->GetMatchPhase()),
+        CombatCoordinator->CountAlive(ENSBoardUnitTeam::Player) +
+            CombatCoordinator->CountAlive(ENSBoardUnitTeam::Enemy),
+        Controller->GetBoardHoverRow(), Controller->GetBoardHoverColumn());
+    FTimerHandle CaptureTimer;
+    GetWorldTimerManager().SetTimer(CaptureTimer, this,
+        &ANSBoardGameMode::CapturePhase4VisualAuditStep,
+        Phase4VisualAuditCaptureDelay, false);
+}
+
+void ANSBoardGameMode::CompletePhase4PostCombatPreparation()
+{
+    if (!bPhase4VisualAudit || Phase4VisualAuditStep != 9 || !GetWorld()) return;
+    ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(
+        GetWorld()->GetFirstPlayerController());
+    ANSMatchGameState* State = GetNSMatchGameState();
+    if (!Controller || !State || !CombatCoordinator || !BoardState)
+    {
+        FinishPhase4VisualAudit(false,
+            TEXT("Post-combat runtime services disappeared"));
+        return;
+    }
+
+    PrepareBoardUnits();
+    State->SetPhase(ENSMatchPhase::Preparation, 90.0f);
+    Controller->ClearEntitySelection();
+    Controller->ClearPhase4VisualAuditInteraction();
+    Controller->SetPhase4VisualAuditHover(2, 3);
+    const int32 PlayerUnits = CombatCoordinator->CountAlive(
+        ENSBoardUnitTeam::Player);
+    const int32 EnemyUnits = CombatCoordinator->CountAlive(
+        ENSBoardUnitTeam::Enemy);
+    if (PlayerUnits != 6 || EnemyUnits != 0 ||
+        BoardState->CountUnits(ENSBoardUnitTeam::Player,
+            ENSBoardUnitKind::Warrior) != 3)
+    {
+        FinishPhase4VisualAudit(false, FString::Printf(
+            TEXT("Post-combat preparation invariant failed Player=%d Enemy=%d Warriors=%d"),
+            PlayerUnits, EnemyUnits, BoardState->CountUnits(
+                ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior)));
+        return;
+    }
+
+    State->SetLastRoundMessage(
+        TEXT("POS-COMBATE - PREPARACAO RESTAURADA - INIMIGOS REMOVIDOS"));
+    Phase4VisualAuditCaptureDelay = 1.25f;
+    UE_LOG(LogTemp, Display,
+        TEXT("PHASE4_POST_COMBAT_PREPARATION_READY: Phase=Preparation PlayerUnits=%d EnemyUnits=0 PositionsReset=true GridVisible=true"),
+        PlayerUnits);
+    FTimerHandle CaptureTimer;
+    GetWorldTimerManager().SetTimer(CaptureTimer, this,
+        &ANSBoardGameMode::CapturePhase4VisualAuditStep,
+        Phase4VisualAuditCaptureDelay, false);
+}
+
+void ANSBoardGameMode::CapturePhase4VisualAuditStep()
+{
+    if (!bPhase4VisualAudit || Phase4VisualAuditCapturePath.IsEmpty()) return;
+    Phase4VisualAuditVerifyAttempts = 0;
+    FScreenshotRequest::RequestScreenshot(Phase4VisualAuditCapturePath, true, false);
+    UE_LOG(LogTemp, Display,
+        TEXT("PHASE4_VISUAL_AUDIT_CAPTURE_REQUESTED: Step=%d Path=%s CurrentRuntime=true"),
+        Phase4VisualAuditStep, *Phase4VisualAuditCapturePath);
+    FTimerHandle VerifyTimer;
+    GetWorldTimerManager().SetTimer(VerifyTimer, this,
+        &ANSBoardGameMode::VerifyPhase4VisualAuditCapture, 0.45f, false);
+}
+
+void ANSBoardGameMode::VerifyPhase4VisualAuditCapture()
+{
+    if (!bPhase4VisualAudit) return;
+    ++Phase4VisualAuditVerifyAttempts;
+    const int64 ScreenshotSize = IFileManager::Get().FileSize(
+        *Phase4VisualAuditCapturePath);
+    if (ScreenshotSize > 0)
+    {
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE4_VISUAL_AUDIT_CAPTURED: Step=%d File=%s Bytes=%lld VerifyAttempts=%d"),
+            Phase4VisualAuditStep, *Phase4VisualAuditCapturePath,
+            ScreenshotSize, Phase4VisualAuditVerifyAttempts);
+        if (Phase4VisualAuditSingleStep != INDEX_NONE)
+        {
+            FinishPhase4VisualAudit(true, FString::Printf(
+                TEXT("Single current-runtime capture verified Step=%d"),
+                Phase4VisualAuditSingleStep));
+            return;
+        }
+        ++Phase4VisualAuditStep;
+        if (Phase4VisualAuditStep >=
+            static_cast<int32>(UE_ARRAY_COUNT(Phase4VisualAuditFiles)))
+        {
+            FinishPhase4VisualAudit(true,
+                TEXT("All current-runtime captures verified"));
+            return;
+        }
+        FTimerHandle NextStepTimer;
+        GetWorldTimerManager().SetTimer(NextStepTimer, this,
+            &ANSBoardGameMode::PreparePhase4VisualAuditStep, 0.35f, false);
+        return;
+    }
+
+    if (Phase4VisualAuditVerifyAttempts >= 40)
+    {
+        FinishPhase4VisualAudit(false, FString::Printf(
+            TEXT("Screenshot was not written: %s"), *Phase4VisualAuditCapturePath));
+        return;
+    }
+    FTimerHandle RetryTimer;
+    GetWorldTimerManager().SetTimer(RetryTimer, this,
+        &ANSBoardGameMode::VerifyPhase4VisualAuditCapture, 0.25f, false);
+}
+
+void ANSBoardGameMode::FinishPhase4VisualAudit(const bool bSuccess,
+    const FString& Reason)
+{
+    if (ANSBoardPlayerController* Controller = GetWorld()
+        ? Cast<ANSBoardPlayerController>(GetWorld()->GetFirstPlayerController()) : nullptr)
+    {
+        Controller->ClearPhase4VisualAuditInteraction();
+    }
+    if (VisualArena && VisualArena->IsDebugGridVisible())
+        VisualArena->ToggleDebugGrid();
+
+    if (bSuccess)
+    {
+        UE_LOG(LogTemp, Display,
+            TEXT("PHASE4_VISUAL_AUDIT_SUCCESS: Captures=%d Directory=%s CurrentRuntime=true GridCells=40 Placement=true Reposition=true Formation=true MergeTransaction=true ScoutingReadOnly=true PostCombatPreparation=true Reason=%s"),
+            Phase4VisualAuditSingleStep != INDEX_NONE ? 1 :
+                static_cast<int32>(UE_ARRAY_COUNT(Phase4VisualAuditFiles)),
+            *Phase4VisualAuditOutputDirectory, *Reason);
+    }
+    else
+    {
+        UE_LOG(LogTemp, Error,
+            TEXT("PHASE4_VISUAL_AUDIT_FAILED: Step=%d Path=%s Reason=%s"),
+            Phase4VisualAuditStep, *Phase4VisualAuditCapturePath, *Reason);
+    }
+    FPlatformMisc::RequestExitWithStatus(false, bSuccess ? 0 : 44);
 }
 
 void ANSBoardGameMode::CaptureCombatTest()

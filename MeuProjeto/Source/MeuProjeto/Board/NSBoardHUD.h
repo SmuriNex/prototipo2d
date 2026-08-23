@@ -28,6 +28,10 @@ public:
     bool GetBaseCenter(FVector2D& OutCenter) const;
     bool HitTestStandingRow(const FVector2D& ScreenPosition, int32& OutPlayerIndex) const;
     bool HitTestRichInspection(const FVector2D& ScreenPosition) const;
+    // Only genuinely interactive HUD islands block world routing. Decorative
+    // transparent containers remain pass-through so the full-screen arena is
+    // still usable around the hand, standings and synergy panels.
+    bool BlocksWorldInputAt(const FVector2D& ScreenPosition) const;
     bool AreDeckOptionsReady() const { return bDeckOptionsReady; }
     bool IsMatchHudFactionPanelRemoved() const;
     bool IsRichInspectionVisible() const;

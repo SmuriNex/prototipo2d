@@ -43,6 +43,11 @@ public:
     void UnregisterPresentation(UActorComponent* Backend);
 
     int32 GetActivePresentationCount() const;
+    // O contador ativo ignora weak pointers invalidos. O contador bruto torna
+    // vazamentos/orfaos observaveis pela automacao sem permitir mutacao.
+    int32 GetTrackedPresentationSlotCountForTest() const
+        { return Presentations.Num(); }
+    bool IsGameplayEventObserverRegisteredForTest() const;
     int32 GetPresentationCountForEntity(const FGuid& EntityInstanceId) const;
     uint64 GetDeliveredEventCount(const FGuid& EntityInstanceId) const;
     uint64 GetDeliveredEventCountForPresentation(

@@ -2505,54 +2505,56 @@ void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
     Controller->GetMousePosition(MouseX, MouseY);
     const FVector2D Mouse(MouseX, MouseY);
     const FVector2D VisualMouse = Mouse / CurrentViewportScale;
-    int32 MouseColumn = INDEX_NONE;
-    int32 MouseRow = INDEX_NONE;
-    bool bMouseOnCell = false;
-    if (Layout.bFullscreenArenaOverlay)
-    {
-        const ANSBoardGameMode* PresentationMode = GetWorld()
-            ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
-        const ANSBoardArenaActor* Arena = PresentationMode
-            ? PresentationMode->GetVisualArena() : nullptr;
-        bMouseOnCell = Arena && Arena->ScreenToBoardCell(Controller, Mouse,
-            MouseRow, MouseColumn);
-    }
-    else
-    {
-        const FVector2D Local = VisualMouse - Layout.GridOrigin;
-        MouseColumn = FMath::FloorToInt(Local.X / Layout.CellSize.X);
-        MouseRow = FMath::FloorToInt(Local.Y / Layout.CellSize.Y);
-        bMouseOnCell = MouseColumn >= 0 && MouseColumn < NSBoardGrid::TotalColumns &&
-            MouseRow >= 0 && MouseRow < NSBoardGrid::Rows;
-    }
+    const bool bMouseOnCell = Controller->HasBoardCellHover();
+    const int32 MouseRow = bMouseOnCell ? Controller->GetBoardHoverRow() : INDEX_NONE;
+    const int32 MouseColumn = bMouseOnCell ? Controller->GetBoardHoverColumn() : INDEX_NONE;
     for (int32 Row = 0; Row < NSBoardGrid::Rows; ++Row)
     {
         for (int32 Column = 0; Column < NSBoardGrid::TotalColumns; ++Column)
         {
             const int32 Index = Row * NSBoardGrid::TotalColumns + Column;
             UBorder* Highlight = CellHighlights[Index];
-            if (!bAnyDrag)
+            // In fullscreen 2.5D the authoritative world-space cell surfaces
+            // render placement feedback. Perspective-projected AABB borders
+            // overlap neighbouring trapezoids, so keep this legacy overlay
+            // exclusively for the flat Legacy2D board.
+            if (!bAnyDrag || Layout.bFullscreenArenaOverlay)
             {
                 Highlight->SetVisibility(ESlateVisibility::Collapsed);
                 continue;
             }
-            const bool bPlayerSide = Column < NSBoardGrid::PlayerColumns;
             bool bValid = false;
             if (Board)
             {
                 if (bUnitDrag)
                 {
-                    bValid = bPlayerSide && Board->IsCellFree(Row, Column);
+                    bValid = Board->CanPlaceUnit(Row, Column,
+                        ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior,
+                        false, Controller->GetDraggedUnit());
                 }
                 else if (DraggedDefinition && DraggedDefinition->Type == ENSCardType::Support)
                 {
-                    bValid = bPlayerSide &&
-                        Board->FindUnitAt(Row, Column, ENSBoardUnitTeam::Player) != nullptr;
+                    const ANSBoardUnit* Target = NSBoardGrid::IsPlayerCell(Row, Column)
+                        ? Board->FindUnitAt(Row, Column, ENSBoardUnitTeam::Player)
+                        : nullptr;
+                    bValid = DraggedDefinition->TargetMode == ENSCardTargetMode::AlliedUnit
+                        ? Target && Target->GetUnitKind() == ENSBoardUnitKind::Warrior
+                        : NSBoardGrid::IsPlayerCell(Row, Column);
                 }
                 else if (DraggedDefinition && DraggedDefinition->Type == ENSCardType::Warrior)
                 {
-                    bValid = bPlayerSide && (Board->IsCellFree(Row, Column) ||
-                        Board->FindUnitAt(Row, Column, ENSBoardUnitTeam::Player) != nullptr);
+                    bValid = Board->CanPlaceUnit(Row, Column,
+                        ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior);
+                    if (!bValid)
+                    {
+                        if (const ANSBoardUnit* Occupant = Board->FindUnitAt(
+                                Row, Column, ENSBoardUnitTeam::Player))
+                        {
+                            bValid = Deck && Deck->CanMergeHandCardWithDeployed(
+                                Controller->GetDraggedHandIndex(),
+                                Occupant->GetSourceCardInstanceId());
+                        }
+                    }
                 }
             }
             const bool bHovered = bMouseOnCell && MouseColumn == Column && MouseRow == Row;

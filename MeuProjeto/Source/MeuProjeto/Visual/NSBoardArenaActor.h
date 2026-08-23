@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Board/NSBoardGrid.h"
 #include "GameFramework/Actor.h"
 #include "Visual/NSBoardSpaceMapper.h"
 #include "NSBoardArenaActor.generated.h"
@@ -54,19 +55,28 @@ class MEUPROJETO_API ANSBoardArenaActor : public AActor
 public:
     ANSBoardArenaActor();
     virtual void BeginPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
 
     void ConfigurePresentation(bool bUseFullscreen25D);
     void ActivateForController(APlayerController* Controller);
+    void ToggleDebugGrid();
 
     bool IsFullscreen25D() const { return bFullscreen25D; }
     bool IsDebugGridVisible() const { return bDebugGridVisible; }
+    bool IsGridPresentationVisible() const { return bGridPresentationVisible; }
     bool HasFunctionalBlockout() const
     { return WorldFloor != nullptr && BoardSurface != nullptr &&
         PlayerBaseBlock != nullptr && OpponentBaseBlock != nullptr &&
         BoundaryRails.Num() == 4; }
     int32 GetBoundaryRailCount() const { return BoundaryRails.Num(); }
     int32 GetDebugGridLineCount() const { return DebugGridLines.Num(); }
-    FVector2D GetBoardWorldSize() const { return FVector2D(1440.0f, 900.0f); }
+    int32 GetGridCellSurfaceCount() const { return GridCellSurfaces.Num(); }
+    FVector2D GetBoardWorldSize() const
+    {
+        const FNSBoardSpaceMappingConfig& Config = GetActiveMappingConfig();
+        return FVector2D(Config.CellSize.X * static_cast<float>(NSBoardGrid::TotalColumns),
+            Config.CellSize.Y * static_cast<float>(NSBoardGrid::Rows));
+    }
     UCameraComponent* GetBoardCamera() const { return BoardCamera; }
     const FNSBoard25DCameraConfig& GetCameraConfig() const { return CameraConfig; }
     const FNSBoardSpaceMappingConfig& GetActiveMappingConfig() const;
@@ -81,6 +91,7 @@ public:
         FBox2D& OutScreenBounds) const;
     bool ScreenToBoardCell(APlayerController* Controller, const FVector2D& ScreenPosition,
         int32& OutRow, int32& OutColumn, FVector* OutWorldPosition = nullptr) const;
+    bool GetBoardCellWorldBounds(int32 Row, int32 Column, FBox& OutBounds) const;
 
     static FVector BoardToWorld(float Column, float Row, float Depth = 0.0f);
     static FVector BoardToWorld(const FVector2D& BoardPosition, float Depth = 0.0f);
@@ -89,6 +100,9 @@ public:
 private:
     void ApplyCameraConfiguration();
     void ApplyBlockoutVisibility();
+    void UpdateGridPresentation();
+    void SetGridCellColor(UStaticMeshComponent* Cell, const FLinearColor& Color) const;
+    void DrawGridDebugLabels() const;
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<USceneComponent> SceneRoot;
@@ -114,6 +128,12 @@ private:
     UPROPERTY(VisibleAnywhere)
     TArray<TObjectPtr<UStaticMeshComponent>> DebugGridLines;
 
+    // Forty thin, non-colliding world-space cells. They deliberately do not
+    // participate in picking: the canonical plane/intersection math remains
+    // the only Screen -> World -> Board path.
+    UPROPERTY(VisibleAnywhere)
+    TArray<TObjectPtr<UStaticMeshComponent>> GridCellSurfaces;
+
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UDirectionalLightComponent> KeyLight;
 
@@ -125,5 +145,6 @@ private:
 
     bool bFullscreen25D = false;
     bool bDebugGridVisible = false;
+    bool bGridPresentationVisible = false;
     bool bCameraLogWritten = false;
 };

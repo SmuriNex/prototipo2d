@@ -164,6 +164,171 @@ namespace
         bool bCombatPollTerminal = false;
         bool bScreenshotPollTerminal = false;
     };
+
+    struct FPhase4LifecycleSnapshot
+    {
+        int32 UnitActors = 0;
+        int32 UnitOwnedComponents = 0;
+        int32 PrimitiveComponents = 0;
+        int32 BoardUnits = 0;
+        int32 BoardTrackedSlots = 0;
+        int32 CoordinatorUnits = 0;
+        int32 CoordinatorTrackedSlots = 0;
+        int32 ActivePresentations = 0;
+        int32 TrackedPresentationSlots = 0;
+        int32 ActiveVisualEffects = 0;
+
+        bool Equals(const FPhase4LifecycleSnapshot& Other) const
+        {
+            return UnitActors == Other.UnitActors &&
+                UnitOwnedComponents == Other.UnitOwnedComponents &&
+                PrimitiveComponents == Other.PrimitiveComponents &&
+                BoardUnits == Other.BoardUnits &&
+                BoardTrackedSlots == Other.BoardTrackedSlots &&
+                CoordinatorUnits == Other.CoordinatorUnits &&
+                CoordinatorTrackedSlots == Other.CoordinatorTrackedSlots &&
+                ActivePresentations == Other.ActivePresentations &&
+                TrackedPresentationSlots == Other.TrackedPresentationSlots &&
+                ActiveVisualEffects == Other.ActiveVisualEffects;
+        }
+
+        FString ToString() const
+        {
+            return FString::Printf(
+                TEXT("Actors=%d Components=%d Primitives=%d Board=%d/%d Coordinator=%d/%d Presentations=%d/%d Orphans=%d Effects=%d"),
+                UnitActors, UnitOwnedComponents, PrimitiveComponents, BoardUnits,
+                BoardTrackedSlots,
+                CoordinatorUnits, CoordinatorTrackedSlots, ActivePresentations,
+                TrackedPresentationSlots,
+                FMath::Max(0, TrackedPresentationSlots - ActivePresentations),
+                ActiveVisualEffects);
+        }
+    };
+
+    FPhase4LifecycleSnapshot CapturePhase4LifecycleSnapshot(UWorld* World,
+        const UNSBoardStateComponent* BoardState,
+        const UNSCombatCoordinatorComponent* Coordinator,
+        const UNSVisualRepresentationSubsystem* Representation,
+        UNSVisualEffectSubsystem* Effects)
+    {
+        FPhase4LifecycleSnapshot Result;
+        if (!World) return Result;
+
+        for (TActorIterator<ANSBoardUnit> It(World); It; ++It)
+        {
+            ANSBoardUnit* Unit = *It;
+            if (!IsValid(Unit)) continue;
+            ++Result.UnitActors;
+
+            TArray<UActorComponent*> Components;
+            Unit->GetComponents<UActorComponent>(Components);
+            for (const UActorComponent* Component : Components)
+            {
+                if (!IsValid(Component)) continue;
+                ++Result.UnitOwnedComponents;
+                Result.PrimitiveComponents +=
+                    Component->IsA<UNSPrototypePrimitiveUnitComponent>() ? 1 : 0;
+            }
+        }
+
+        if (BoardState)
+        {
+            TArray<ANSBoardUnit*> Units;
+            BoardState->GetAllUnits(Units);
+            Result.BoardUnits = Units.Num();
+            Result.BoardTrackedSlots =
+                BoardState->GetRegisteredUnitSlotCountForTest();
+        }
+        if (Coordinator)
+        {
+            TArray<ANSBoardUnit*> Units;
+            Coordinator->GetUnits(Units);
+            Result.CoordinatorUnits = Units.Num();
+            Result.CoordinatorTrackedSlots =
+                Coordinator->GetTrackedUnitSlotCountForTest();
+        }
+        if (Representation)
+        {
+            Result.ActivePresentations =
+                Representation->GetActivePresentationCount();
+            Result.TrackedPresentationSlots =
+                Representation->GetTrackedPresentationSlotCountForTest();
+        }
+        Result.ActiveVisualEffects = Effects
+            ? Effects->GetActiveEffectCount() : 0;
+        return Result;
+    }
+
+    void AccumulatePhase4LifecyclePeak(FPhase4LifecycleSnapshot& Peak,
+        const FPhase4LifecycleSnapshot& Current)
+    {
+        Peak.UnitActors = FMath::Max(Peak.UnitActors, Current.UnitActors);
+        Peak.UnitOwnedComponents = FMath::Max(Peak.UnitOwnedComponents,
+            Current.UnitOwnedComponents);
+        Peak.PrimitiveComponents = FMath::Max(Peak.PrimitiveComponents,
+            Current.PrimitiveComponents);
+        Peak.BoardUnits = FMath::Max(Peak.BoardUnits, Current.BoardUnits);
+        Peak.BoardTrackedSlots = FMath::Max(Peak.BoardTrackedSlots,
+            Current.BoardTrackedSlots);
+        Peak.CoordinatorUnits = FMath::Max(Peak.CoordinatorUnits,
+            Current.CoordinatorUnits);
+        Peak.CoordinatorTrackedSlots = FMath::Max(
+            Peak.CoordinatorTrackedSlots, Current.CoordinatorTrackedSlots);
+        Peak.ActivePresentations = FMath::Max(Peak.ActivePresentations,
+            Current.ActivePresentations);
+        Peak.TrackedPresentationSlots = FMath::Max(
+            Peak.TrackedPresentationSlots, Current.TrackedPresentationSlots);
+        Peak.ActiveVisualEffects = FMath::Max(Peak.ActiveVisualEffects,
+            Current.ActiveVisualEffects);
+    }
+
+    struct FPhase4LifecycleWorkflow
+    {
+        TWeakObjectPtr<UWorld> World;
+        TWeakObjectPtr<ANSBoardPlayerController> Controller;
+        TWeakObjectPtr<ANSBoardGameMode> Mode;
+        TWeakObjectPtr<ANSMatchGameState> MatchState;
+        TWeakObjectPtr<ANSBoardPlayerState> PlayerState;
+        TWeakObjectPtr<UNSDeckComponent> Deck;
+        TWeakObjectPtr<UNSCardActionComponent> Actions;
+        TWeakObjectPtr<UNSBoardStateComponent> BoardState;
+        TWeakObjectPtr<UNSCombatCoordinatorComponent> Coordinator;
+        TWeakObjectPtr<UNSVisualRepresentationSubsystem> Representation;
+        TWeakObjectPtr<UNSVisualEffectSubsystem> Effects;
+        TWeakObjectPtr<ANSBoardUnit> FirstUnit;
+        TWeakObjectPtr<ANSBoardUnit> SecondUnit;
+        TWeakObjectPtr<ANSBoardUnit> EnemyUnit;
+        FName FixtureCardId = NAME_None;
+        FName FixtureVisualId = NAME_None;
+        ENSCardAbility FixtureAbility = ENSCardAbility::None;
+        int32 FixtureVariant = 1;
+        FGuid FirstEntityId;
+        FGuid SecondEntityId;
+        FGuid EnemyEntityId;
+        FPhase4LifecycleSnapshot Baseline;
+        FPhase4LifecycleSnapshot Peak;
+        FDelegateHandle CombatObserverHandle;
+        FDelegateHandle VisualObserverHandle;
+        int32 CombatObserverCallbacks = 0;
+        int32 VisualObserverCallbacks = 0;
+        bool bCombatWasBoundAtBaseline = false;
+        bool bVisualWasBoundAtBaseline = false;
+        bool bRepresentationObserverAtBaseline = false;
+        bool bSpawn1 = false;
+        bool bMove1 = false;
+        bool bMove2 = false;
+        bool bMerge = false;
+        bool bSell = false;
+        bool bSpawn2 = false;
+        bool bCombatStarted = false;
+        bool bCombatTicked = false;
+        bool bReturnedToPreparation = false;
+        bool bCleanupUsedRealSale = false;
+        bool bObserversRemoved = false;
+        bool bFinished = false;
+        float PlayerHealthBeforeCombat = 0.0f;
+        float EnemyHealthBeforeCombat = 0.0f;
+    };
 }
 
 UNSPrototypeTestRunner::UNSPrototypeTestRunner()
@@ -211,6 +376,13 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
         RequestedTest = TEXT("Phase3PrimitivePresentationTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("Phase3LegacyRegressionTest")))
         RequestedTest = TEXT("Phase3LegacyRegressionTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("Phase4BoardSpatialInteractionTest")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("Phase4SpatialTest")))
+        RequestedTest = TEXT("Phase4BoardSpatialInteractionTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("Phase4LegacyRegressionTest")))
+        RequestedTest = TEXT("Phase4LegacyRegressionTest");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("Phase4LifecycleTest")))
+        RequestedTest = TEXT("Phase4LifecycleTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("RoundTableDataTest")))
         RequestedTest = TEXT("RoundTableDataTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("FourFactionDataTest")) ||
@@ -273,9 +445,62 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
 
 void UNSPrototypeTestRunner::RunRequestedTest()
 {
+    if (RequestedTest == TEXT("Phase4LifecycleTest"))
+    {
+        RunPhase4LifecycleTest();
+        return;
+    }
     if (RequestedTest == TEXT("FactionE2ETest"))
     {
         RunFactionE2ETest();
+        return;
+    }
+    if (RequestedTest == TEXT("Phase4LegacyRegressionTest"))
+    {
+        ANSBoardPlayerController* PC = Controller.Get();
+        UWorld* World = PC ? PC->GetWorld() : nullptr;
+        ANSBoardGameMode* Mode = World
+            ? World->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+        ANSMatchGameState* MatchState = World
+            ? World->GetGameState<ANSMatchGameState>() : nullptr;
+        FString SetupFailure;
+        if (!PC || !World || !Mode || !MatchState)
+            SetupFailure = TEXT("Legacy Preparation prerequisites unavailable");
+        else if (PC->IsAwaitingDeckSelection() &&
+            !PC->SelectDeck(ENSDeckTheme::LandsOfPharaoh))
+            SetupFailure = TEXT("Legacy deck selection was rejected");
+        else if (MatchState->GetMatchPhase() == ENSMatchPhase::Doctrine)
+        {
+            UNSDoctrineComponent* Doctrine = Mode->GetDoctrineComponent();
+            const TArray<FNSDoctrineDefinition>* Options = Doctrine
+                ? &Doctrine->GetPendingOptions(0) : nullptr;
+            FString DoctrineMessage;
+            if (!Options || Options->IsEmpty() ||
+                !Mode->ChooseLocalDoctrine((*Options)[0].DoctrineId,
+                    DoctrineMessage))
+                SetupFailure = TEXT("Legacy Doctrine flow did not enter Preparation");
+        }
+        if (SetupFailure.IsEmpty() &&
+            MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+            SetupFailure = FString::Printf(TEXT("Legacy HUD layout unavailable Phase=%d"),
+                static_cast<int32>(MatchState->GetMatchPhase()));
+        if (!SetupFailure.IsEmpty())
+        {
+            Finish(false, TEXT("PHASE4_LEGACY_REGRESSION_TEST"), SetupFailure);
+            return;
+        }
+
+        // Give Slate one rendered frame after the real deck/doctrine flow so
+        // this regression measures all 40 legacy HUD cells, never a vacuous
+        // 0/0 result from DeckSelection.
+        FTimerHandle LegacyHUDHandle;
+        World->GetTimerManager().SetTimer(LegacyHUDHandle,
+            FTimerDelegate::CreateWeakLambda(this, [this]()
+            {
+                FString Details;
+                const bool bSuccess = RunPhase4LegacyRegressionTest(Details);
+                Finish(bSuccess, TEXT("PHASE4_LEGACY_REGRESSION_TEST"), Details);
+            }), 0.35f, false);
         return;
     }
     FString Details;
@@ -296,6 +521,10 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = RunPhase3PrimitivePresentationTest(Details);
     else if (RequestedTest == TEXT("Phase3LegacyRegressionTest"))
         bSuccess = RunPhase3LegacyRegressionTest(Details);
+    else if (RequestedTest == TEXT("Phase4BoardSpatialInteractionTest"))
+        bSuccess = RunPhase4BoardSpatialInteractionTest(Details);
+    else if (RequestedTest == TEXT("Phase4LegacyRegressionTest"))
+        bSuccess = RunPhase4LegacyRegressionTest(Details);
     else if (RequestedTest == TEXT("RoundTableDataTest"))
         bSuccess = RunRoundTableDataTest(Details);
     else if (RequestedTest == TEXT("FourFactionDataTest"))
@@ -340,6 +569,10 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         Marker = TEXT("PHASE3_PRIMITIVE_PRESENTATION_TEST");
     else if (RequestedTest == TEXT("Phase3LegacyRegressionTest"))
         Marker = TEXT("PHASE3_LEGACY_REGRESSION_TEST");
+    else if (RequestedTest == TEXT("Phase4BoardSpatialInteractionTest"))
+        Marker = TEXT("PHASE4_BOARD_SPATIAL_INTERACTION_TEST");
+    else if (RequestedTest == TEXT("Phase4LegacyRegressionTest"))
+        Marker = TEXT("PHASE4_LEGACY_REGRESSION_TEST");
     else if (RequestedTest == TEXT("DoctrineDataTest"))
         Marker = TEXT("DOCTRINE_DATA_TEST");
     else if (RequestedTest == TEXT("CouncilV2DataTest"))
@@ -384,6 +617,601 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         return;
     }
     Finish(bSuccess, Marker, Details);
+}
+
+void UNSPrototypeTestRunner::RunPhase4LifecycleTest()
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UWorld* World = PC ? PC->GetWorld() : nullptr;
+    ANSBoardGameMode* Mode = World
+        ? World->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    ANSMatchGameState* MatchState = World
+        ? World->GetGameState<ANSMatchGameState>() : nullptr;
+    ANSBoardPlayerState* PlayerState = PC
+        ? PC->GetPlayerState<ANSBoardPlayerState>() : nullptr;
+    UNSDeckComponent* Deck = PC ? PC->GetDeckComponent() : nullptr;
+    UNSCardActionComponent* Actions = PC
+        ? PC->GetCardActionComponent() : nullptr;
+    UNSBoardStateComponent* BoardState = Mode ? Mode->GetBoardState() : nullptr;
+    UNSCombatCoordinatorComponent* Coordinator = Mode
+        ? Mode->GetCombatCoordinator() : nullptr;
+    UNSVisualRepresentationSubsystem* Representation = World
+        ? World->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr;
+    UNSVisualEffectSubsystem* Effects = World
+        ? World->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = World && World->GetGameInstance()
+        ? World->GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!PC || !World || !Mode || !MatchState || !PlayerState || !Deck ||
+        !Actions || !BoardState || !Coordinator || !Representation || !Effects ||
+        !Catalog || !Catalog->IsCatalogValid())
+    {
+        Finish(false, TEXT("PHASE4_LIFECYCLE_TEST"),
+            TEXT("Prerequisite unavailable"));
+        return;
+    }
+    const bool bPrototypeMap = World->GetMapName().Contains(
+        TEXT("L_Board25D_Prototype"), ESearchCase::IgnoreCase);
+    const bool bPrototypeBackend =
+        Representation->GetEffectiveRepresentationMode() ==
+            ENSVisualRepresentationMode::PrototypePrimitive3D;
+    if (!bPrototypeMap || !bPrototypeBackend)
+    {
+        Finish(false, TEXT("PHASE4_LIFECYCLE_TEST"), FString::Printf(
+            TEXT("Requires L_Board25D_Prototype/PrototypePrimitive3D Map=%s Backend=%s"),
+            *World->GetMapName(),
+            UNSVisualRepresentationSubsystem::GetRepresentationModeName(
+                Representation->GetEffectiveRepresentationMode())));
+        return;
+    }
+
+    if (PC->IsAwaitingDeckSelection() &&
+        !PC->SelectDeck(ENSDeckTheme::LandsOfPharaoh))
+    {
+        Finish(false, TEXT("PHASE4_LIFECYCLE_TEST"),
+            TEXT("Real deck selection was rejected"));
+        return;
+    }
+    if (MatchState->GetMatchPhase() == ENSMatchPhase::Doctrine)
+    {
+        UNSDoctrineComponent* Doctrine = Mode->GetDoctrineComponent();
+        const TArray<FNSDoctrineDefinition>* Options = Doctrine
+            ? &Doctrine->GetPendingOptions(0) : nullptr;
+        FString DoctrineMessage;
+        if (!Options || Options->IsEmpty() ||
+            !Mode->ChooseLocalDoctrine((*Options)[0].DoctrineId,
+                DoctrineMessage))
+        {
+            Finish(false, TEXT("PHASE4_LIFECYCLE_TEST"),
+                TEXT("Could not enter Preparation through the real Doctrine flow"));
+            return;
+        }
+    }
+    if (MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+    {
+        Finish(false, TEXT("PHASE4_LIFECYCLE_TEST"), FString::Printf(
+            TEXT("Preparation unavailable Phase=%d"),
+            static_cast<int32>(MatchState->GetMatchPhase())));
+        return;
+    }
+
+    TArray<const FNSCardDefinition*> Cards;
+    Catalog->GetCardsForDeck(ENSDeckTheme::LandsOfPharaoh, Cards, true);
+    const FNSCardDefinition* FixtureCard = nullptr;
+    for (const FNSCardDefinition* Candidate : Cards)
+    {
+        if (!Candidate || Candidate->Type != ENSCardType::Warrior) continue;
+        if (!FixtureCard || Candidate->GoldCost < FixtureCard->GoldCost)
+            FixtureCard = Candidate;
+    }
+    if (!FixtureCard || FixtureCard->CardId.IsNone() ||
+        FixtureCard->VisualId.IsNone())
+    {
+        Finish(false, TEXT("PHASE4_LIFECYCLE_TEST"),
+            TEXT("No active Pharaoh warrior fixture"));
+        return;
+    }
+
+    TArray<ANSBoardUnit*> ExistingBoardUnits;
+    BoardState->GetAllUnits(ExistingBoardUnits);
+    if (Deck->GetDeployedCardCount() != 0 ||
+        ExistingBoardUnits.ContainsByPredicate([](const ANSBoardUnit* Unit)
+        {
+            return Unit && Unit->GetUnitTeam() == ENSBoardUnitTeam::Player &&
+                Unit->GetUnitKind() == ENSBoardUnitKind::Warrior;
+        }))
+    {
+        Finish(false, TEXT("PHASE4_LIFECYCLE_TEST"),
+            TEXT("Lifecycle requires the clean opening Preparation board"));
+        return;
+    }
+
+    const TSharedRef<FPhase4LifecycleWorkflow> State =
+        MakeShared<FPhase4LifecycleWorkflow>();
+    State->World = World;
+    State->Controller = PC;
+    State->Mode = Mode;
+    State->MatchState = MatchState;
+    State->PlayerState = PlayerState;
+    State->Deck = Deck;
+    State->Actions = Actions;
+    State->BoardState = BoardState;
+    State->Coordinator = Coordinator;
+    State->Representation = Representation;
+    State->Effects = Effects;
+    State->FixtureCardId = FixtureCard->CardId;
+    State->FixtureVisualId = FixtureCard->VisualId;
+    State->FixtureAbility = FixtureCard->Ability;
+    State->FixtureVariant = FixtureCard->UnitVariant;
+    State->Baseline = CapturePhase4LifecycleSnapshot(World, BoardState,
+        Coordinator, Representation, Effects);
+    State->Peak = State->Baseline;
+    State->bCombatWasBoundAtBaseline = Coordinator->OnCombatEvent().IsBound();
+    State->bVisualWasBoundAtBaseline =
+        Effects->OnGameplayVisualEvent().IsBound();
+    State->bRepresentationObserverAtBaseline =
+        Representation->IsGameplayEventObserverRegisteredForTest();
+
+    State->CombatObserverHandle = Coordinator->OnCombatEvent().AddLambda(
+        [State](const FNSCombatRuntimeEvent&)
+        {
+            ++State->CombatObserverCallbacks;
+        });
+    State->VisualObserverHandle = Effects->OnGameplayVisualEvent().AddLambda(
+        [State](const FNSVisualGameplayEvent&)
+        {
+            ++State->VisualObserverCallbacks;
+        });
+
+    const auto FinalizeLifecycle = [this, State](const bool bRequestedSuccess,
+        const FString& Reason)
+    {
+        if (State->bFinished) return;
+        State->bFinished = true;
+
+        UWorld* TestWorld = State->World.Get();
+        ANSMatchGameState* TestMatchState = State->MatchState.Get();
+        UNSBoardStateComponent* TestBoard = State->BoardState.Get();
+        UNSCombatCoordinatorComponent* TestCoordinator = State->Coordinator.Get();
+        UNSVisualRepresentationSubsystem* TestRepresentation =
+            State->Representation.Get();
+        UNSVisualEffectSubsystem* TestEffects = State->Effects.Get();
+        UNSDeckComponent* TestDeck = State->Deck.Get();
+        UNSCardActionComponent* TestActions = State->Actions.Get();
+
+        if (TestCoordinator && TestMatchState &&
+            TestMatchState->GetMatchPhase() == ENSMatchPhase::Combat)
+        {
+            TestCoordinator->StopCombatAndPrepare();
+        }
+        if (TestMatchState)
+            TestMatchState->SetPhase(ENSMatchPhase::Preparation, 30.0f);
+
+        const auto CleanupPlayerUnit = [TestBoard, TestCoordinator, TestDeck,
+            TestActions](TWeakObjectPtr<ANSBoardUnit>& UnitPtr)
+        {
+            ANSBoardUnit* Unit = UnitPtr.Get();
+            if (!Unit) return;
+            const FGuid EntityId = Unit->GetSourceCardInstanceId();
+            FString SaleMessage;
+            if (TestActions && TestDeck &&
+                TestDeck->FindDeployedCard(EntityId))
+            {
+                TestActions->TrySellUnit(Unit, SaleMessage);
+            }
+            Unit = UnitPtr.Get();
+            if (!Unit) return;
+            if (TestBoard) TestBoard->UnregisterUnit(Unit);
+            if (TestCoordinator) TestCoordinator->UnregisterUnit(Unit);
+            if (TestDeck)
+            {
+                FNSCardInstance Removed;
+                TestDeck->RemoveDeployedCardForSale(EntityId, Removed);
+            }
+            Unit->Destroy();
+        };
+        CleanupPlayerUnit(State->FirstUnit);
+        CleanupPlayerUnit(State->SecondUnit);
+        if (ANSBoardUnit* Enemy = State->EnemyUnit.Get())
+        {
+            if (TestBoard) TestBoard->UnregisterUnit(Enemy);
+            if (TestCoordinator) TestCoordinator->UnregisterUnit(Enemy);
+            Enemy->Destroy();
+        }
+        if (TestDeck) TestDeck->ClearHandForTest();
+
+        // Capture raw weak-slot counts before the visual observer probe. The
+        // probe legitimately prunes stale presentations and therefore must not
+        // be allowed to erase lifecycle evidence before it is asserted.
+        const FPhase4LifecycleSnapshot Final =
+            CapturePhase4LifecycleSnapshot(TestWorld, TestBoard,
+                TestCoordinator, TestRepresentation, TestEffects);
+
+        const int32 CombatCallbacksBeforeProbe =
+            State->CombatObserverCallbacks;
+        const int32 VisualCallbacksBeforeProbe =
+            State->VisualObserverCallbacks;
+        if (TestCoordinator && State->CombatObserverHandle.IsValid())
+            TestCoordinator->OnCombatEvent().Remove(
+                State->CombatObserverHandle);
+        if (TestEffects && State->VisualObserverHandle.IsValid())
+            TestEffects->OnGameplayVisualEvent().Remove(
+                State->VisualObserverHandle);
+        State->CombatObserverHandle.Reset();
+        State->VisualObserverHandle.Reset();
+        if (TestCoordinator)
+            TestCoordinator->NotifyBoardChanged(
+                TEXT("phase4_lifecycle_observer_probe"));
+        if (TestEffects)
+        {
+            FNSVisualGameplayEvent Probe;
+            Probe.Context = TEXT("phase4_lifecycle_observer_probe");
+            TestEffects->EmitGameplayEvent(Probe);
+        }
+        const bool bCallbacksStopped =
+            State->CombatObserverCallbacks == CombatCallbacksBeforeProbe &&
+            State->VisualObserverCallbacks == VisualCallbacksBeforeProbe;
+        const bool bDelegateBoundStateRestored = TestCoordinator && TestEffects &&
+            TestCoordinator->OnCombatEvent().IsBound() ==
+                State->bCombatWasBoundAtBaseline &&
+            TestEffects->OnGameplayVisualEvent().IsBound() ==
+                State->bVisualWasBoundAtBaseline;
+        const bool bRepresentationObserverStable = TestRepresentation &&
+            TestRepresentation->IsGameplayEventObserverRegisteredForTest() ==
+                State->bRepresentationObserverAtBaseline;
+        State->bObserversRemoved = bCallbacksStopped &&
+            bDelegateBoundStateRestored && bRepresentationObserverStable;
+
+        const bool bCountsReturnedToBaseline = Final.Equals(State->Baseline);
+        const bool bKnownPresentationsRemoved = TestRepresentation &&
+            TestRepresentation->GetPresentationCountForEntity(
+                State->FirstEntityId) == 0 &&
+            TestRepresentation->GetPresentationCountForEntity(
+                State->SecondEntityId) == 0 &&
+            TestRepresentation->GetPresentationCountForEntity(
+                State->EnemyEntityId) == 0;
+        const bool bNoRawPresentationOrphans =
+            Final.TrackedPresentationSlots == Final.ActivePresentations &&
+            Final.TrackedPresentationSlots ==
+                State->Baseline.TrackedPresentationSlots;
+        const bool bNoRawBoardOrphans =
+            Final.BoardTrackedSlots == Final.BoardUnits &&
+            Final.BoardTrackedSlots == State->Baseline.BoardTrackedSlots;
+        const bool bPeakWasExercised =
+            State->Peak.UnitActors >= State->Baseline.UnitActors + 2 &&
+            State->Peak.UnitOwnedComponents >
+                State->Baseline.UnitOwnedComponents &&
+            State->Peak.PrimitiveComponents >=
+                State->Baseline.PrimitiveComponents + 2 &&
+            State->Peak.ActivePresentations >=
+                State->Baseline.ActivePresentations + 2;
+        const bool bSequenceComplete = State->bSpawn1 && State->bMove1 &&
+            State->bMove2 && State->bMerge && State->bSell &&
+            State->bSpawn2 && State->bCombatStarted && State->bCombatTicked &&
+            State->bReturnedToPreparation && State->bCleanupUsedRealSale;
+        const bool bSuccess = bRequestedSuccess && bSequenceComplete &&
+            bCountsReturnedToBaseline && bKnownPresentationsRemoved &&
+            bNoRawPresentationOrphans && bNoRawBoardOrphans &&
+            bPeakWasExercised &&
+            State->bObserversRemoved && State->CombatObserverCallbacks > 0 &&
+            State->VisualObserverCallbacks > 0;
+        const FString Details = FString::Printf(
+            TEXT("Sequence=spawn:%s->move:%s->move:%s->merge:%s->sell:%s->spawn:%s->combat:%s/%s->return:%s RealCleanupSale=%s Baseline={%s} Peak={%s} Final={%s} CountsRestored=%s KnownPresentationOrphans=%s RawPresentationOrphans=%s RawBoardOrphans=%s Observers={CombatCallbacks=%d VisualCallbacks=%d Removed=%s RepresentationObserverStable=%s} Reason=%s"),
+            State->bSpawn1 ? TEXT("true") : TEXT("false"),
+            State->bMove1 ? TEXT("true") : TEXT("false"),
+            State->bMove2 ? TEXT("true") : TEXT("false"),
+            State->bMerge ? TEXT("true") : TEXT("false"),
+            State->bSell ? TEXT("true") : TEXT("false"),
+            State->bSpawn2 ? TEXT("true") : TEXT("false"),
+            State->bCombatStarted ? TEXT("true") : TEXT("false"),
+            State->bCombatTicked ? TEXT("ticked") : TEXT("no_tick"),
+            State->bReturnedToPreparation ? TEXT("true") : TEXT("false"),
+            State->bCleanupUsedRealSale ? TEXT("true") : TEXT("false"),
+            *State->Baseline.ToString(), *State->Peak.ToString(),
+            *Final.ToString(),
+            bCountsReturnedToBaseline ? TEXT("true") : TEXT("false"),
+            bKnownPresentationsRemoved ? TEXT("0") : TEXT("detected"),
+            bNoRawPresentationOrphans ? TEXT("0") : TEXT("detected"),
+            bNoRawBoardOrphans ? TEXT("0") : TEXT("detected"),
+            State->CombatObserverCallbacks, State->VisualObserverCallbacks,
+            State->bObserversRemoved ? TEXT("true") : TEXT("false"),
+            bRepresentationObserverStable ? TEXT("true") : TEXT("false"),
+            *Reason);
+        Finish(bSuccess, TEXT("PHASE4_LIFECYCLE_TEST"), Details);
+    };
+
+    Deck->ClearHandForTest();
+    const int32 RequiredGold = FixtureCard->GoldCost * 3 + 5;
+    if (PlayerState->GetGold() < RequiredGold)
+        PlayerState->AddGold(RequiredGold - PlayerState->GetGold());
+    if (!Deck->AddCardToHandForTest(FixtureCard->CardId) ||
+        !Deck->AddCardToHandForTest(FixtureCard->CardId))
+    {
+        FinalizeLifecycle(false, TEXT("Could not create duplicate hand fixtures"));
+        return;
+    }
+
+    FString ActionMessage;
+    State->bSpawn1 = Actions->TryDeployWarrior(0, 0, 0, ActionMessage);
+    ANSBoardUnit* FirstUnit = State->bSpawn1
+        ? BoardState->FindUnitAt(0, 0, ENSBoardUnitTeam::Player) : nullptr;
+    State->FirstUnit = FirstUnit;
+    State->FirstEntityId = FirstUnit
+        ? FirstUnit->GetSourceCardInstanceId() : FGuid();
+    if (FirstUnit && FirstUnit->GetPrimitiveVisualComponent())
+        FirstUnit->GetPrimitiveVisualComponent()->SyncNowForTest();
+    FPhase4LifecycleSnapshot AfterFirstSpawn =
+        CapturePhase4LifecycleSnapshot(World, BoardState, Coordinator,
+            Representation, Effects);
+    AccumulatePhase4LifecyclePeak(State->Peak, AfterFirstSpawn);
+    State->bSpawn1 &= FirstUnit && State->FirstEntityId.IsValid() &&
+        AfterFirstSpawn.UnitActors == State->Baseline.UnitActors + 1 &&
+        AfterFirstSpawn.BoardUnits == State->Baseline.BoardUnits + 1 &&
+        AfterFirstSpawn.CoordinatorUnits ==
+            State->Baseline.CoordinatorUnits + 1 &&
+        AfterFirstSpawn.ActivePresentations ==
+            State->Baseline.ActivePresentations + 1 &&
+        Representation->GetPresentationCountForEntity(
+            State->FirstEntityId) == 1;
+    if (!State->bSpawn1)
+    {
+        FinalizeLifecycle(false, FString::Printf(
+            TEXT("First spawn failed: %s Snapshot={%s}"),
+            *ActionMessage, *AfterFirstSpawn.ToString()));
+        return;
+    }
+
+    ANSBoardUnit* StableFirstPointer = FirstUnit;
+    const int32 StableFirstLevel = FirstUnit->GetUnitLevel();
+    State->bMove1 = Actions->TryReposition(FirstUnit, 1, 1,
+        ActionMessage) && State->FirstUnit.Get() == StableFirstPointer &&
+        FirstUnit->GetSourceCardInstanceId() == State->FirstEntityId &&
+        FirstUnit->GetUnitLevel() == StableFirstLevel &&
+        FirstUnit->GetGridRow() == 1 && FirstUnit->GetGridColumn() == 1 &&
+        Representation->GetPresentationCountForEntity(
+            State->FirstEntityId) == 1;
+    if (!State->bMove1)
+    {
+        FinalizeLifecycle(false, TEXT("First real reposition failed"));
+        return;
+    }
+
+    State->bMove2 = Actions->TryReposition(FirstUnit, 3, 2,
+        ActionMessage) && State->FirstUnit.Get() == StableFirstPointer &&
+        FirstUnit->GetSourceCardInstanceId() == State->FirstEntityId &&
+        FirstUnit->GetUnitLevel() == StableFirstLevel &&
+        FirstUnit->GetGridRow() == 3 && FirstUnit->GetGridColumn() == 2 &&
+        BoardState->FindUnitAt(3, 2, ENSBoardUnitTeam::Player) == FirstUnit &&
+        Representation->GetPresentationCountForEntity(
+            State->FirstEntityId) == 1;
+    if (!State->bMove2)
+    {
+        FinalizeLifecycle(false, TEXT("Second real reposition failed"));
+        return;
+    }
+
+    const FPhase4LifecycleSnapshot BeforeMerge =
+        CapturePhase4LifecycleSnapshot(World, BoardState, Coordinator,
+            Representation, Effects);
+    State->bMerge = Actions->TryMergeIntoUnit(0, FirstUnit,
+        ActionMessage) && State->FirstUnit.Get() == StableFirstPointer &&
+        FirstUnit->GetSourceCardInstanceId() == State->FirstEntityId &&
+        FirstUnit->GetUnitLevel() == StableFirstLevel + 1 &&
+        Deck->GetDeployedCardCount() == 1 &&
+        Representation->GetPresentationCountForEntity(
+            State->FirstEntityId) == 1;
+    const FPhase4LifecycleSnapshot AfterMerge =
+        CapturePhase4LifecycleSnapshot(World, BoardState, Coordinator,
+            Representation, Effects);
+    AccumulatePhase4LifecyclePeak(State->Peak, AfterMerge);
+    State->bMerge &= AfterMerge.UnitActors == BeforeMerge.UnitActors &&
+        AfterMerge.UnitOwnedComponents == BeforeMerge.UnitOwnedComponents &&
+        AfterMerge.PrimitiveComponents == BeforeMerge.PrimitiveComponents &&
+        AfterMerge.ActivePresentations == BeforeMerge.ActivePresentations;
+    if (!State->bMerge)
+    {
+        FinalizeLifecycle(false, FString::Printf(
+            TEXT("Real merge failed or duplicated lifecycle: %s"),
+            *ActionMessage));
+        return;
+    }
+
+    State->bSell = Actions->TrySellUnit(FirstUnit, ActionMessage) &&
+        !State->FirstUnit.IsValid() && Deck->GetDeployedCardCount() == 0 &&
+        BoardState->IsCellFree(3, 2) &&
+        Representation->GetPresentationCountForEntity(
+            State->FirstEntityId) == 0;
+    const FPhase4LifecycleSnapshot AfterSell =
+        CapturePhase4LifecycleSnapshot(World, BoardState, Coordinator,
+            Representation, Effects);
+    State->bSell &= AfterSell.UnitActors == State->Baseline.UnitActors &&
+        AfterSell.BoardUnits == State->Baseline.BoardUnits &&
+        AfterSell.CoordinatorUnits == State->Baseline.CoordinatorUnits &&
+        AfterSell.ActivePresentations == State->Baseline.ActivePresentations &&
+        AfterSell.TrackedPresentationSlots ==
+            State->Baseline.TrackedPresentationSlots;
+    if (!State->bSell)
+    {
+        FinalizeLifecycle(false, FString::Printf(
+            TEXT("Real sale failed to release lifecycle: %s Snapshot={%s}"),
+            *ActionMessage, *AfterSell.ToString()));
+        return;
+    }
+
+    Deck->ClearHandForTest();
+    if (!Deck->AddCardToHandForTest(FixtureCard->CardId) ||
+        !Actions->TryDeployWarrior(0, 0, NSBoardGrid::PlayerFrontColumn,
+            ActionMessage))
+    {
+        FinalizeLifecycle(false, TEXT("Second real spawn failed"));
+        return;
+    }
+    ANSBoardUnit* SecondUnit = BoardState->FindUnitAt(
+        0, NSBoardGrid::PlayerFrontColumn, ENSBoardUnitTeam::Player);
+    State->SecondUnit = SecondUnit;
+    State->SecondEntityId = SecondUnit
+        ? SecondUnit->GetSourceCardInstanceId() : FGuid();
+
+    FActorSpawnParameters EnemySpawnParameters;
+    EnemySpawnParameters.Owner = PC;
+    EnemySpawnParameters.SpawnCollisionHandlingOverride =
+        ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    ANSBoardUnit* Enemy = World->SpawnActor<ANSBoardUnit>(
+        ANSBoardUnit::StaticClass(), FVector::ZeroVector,
+        FRotator::ZeroRotator, EnemySpawnParameters);
+    State->EnemyUnit = Enemy;
+    State->EnemyEntityId = FGuid::NewGuid();
+    bool bEnemyRegistered = false;
+    if (Enemy)
+    {
+        Enemy->InitializeUnit(ENSBoardUnitKind::Warrior,
+            ENSBoardUnitTeam::Enemy, 0, NSBoardGrid::EnemyFrontColumn,
+            State->FixtureVariant, 1, 1, State->FixtureVisualId,
+            State->FixtureAbility, State->EnemyEntityId,
+            State->FixtureCardId);
+        bEnemyRegistered = BoardState->RegisterUnit(Enemy);
+        if (bEnemyRegistered) Coordinator->RegisterUnit(Enemy);
+    }
+    if (SecondUnit && SecondUnit->GetPrimitiveVisualComponent())
+        SecondUnit->GetPrimitiveVisualComponent()->SyncNowForTest();
+    if (Enemy && Enemy->GetPrimitiveVisualComponent())
+        Enemy->GetPrimitiveVisualComponent()->SyncNowForTest();
+    const FPhase4LifecycleSnapshot BeforeCombat =
+        CapturePhase4LifecycleSnapshot(World, BoardState, Coordinator,
+            Representation, Effects);
+    AccumulatePhase4LifecyclePeak(State->Peak, BeforeCombat);
+    State->bSpawn2 = SecondUnit && State->SecondEntityId.IsValid() &&
+        bEnemyRegistered && BeforeCombat.UnitActors ==
+            State->Baseline.UnitActors + 2 &&
+        BeforeCombat.BoardUnits == State->Baseline.BoardUnits + 2 &&
+        BeforeCombat.CoordinatorUnits ==
+            State->Baseline.CoordinatorUnits + 2 &&
+        BeforeCombat.ActivePresentations ==
+            State->Baseline.ActivePresentations + 2 &&
+        Representation->GetPresentationCountForEntity(
+            State->SecondEntityId) == 1 &&
+        Representation->GetPresentationCountForEntity(
+            State->EnemyEntityId) == 1;
+    if (!State->bSpawn2)
+    {
+        FinalizeLifecycle(false, FString::Printf(
+            TEXT("Second player/enemy spawn did not create exactly two lifecycles Snapshot={%s}"),
+            *BeforeCombat.ToString()));
+        return;
+    }
+
+    State->PlayerHealthBeforeCombat = SecondUnit->GetHealth();
+    State->EnemyHealthBeforeCombat = Enemy->GetHealth();
+    MatchState->SetPhase(ENSMatchPhase::Combat, 2.0f);
+    Coordinator->StartCombat();
+    State->bCombatStarted = Coordinator->GetCombatEvents().ContainsByPredicate(
+        [](const FNSCombatRuntimeEvent& Event)
+        {
+            return Event.Type == ENSCombatEventType::CombatStarted;
+        });
+    if (!State->bCombatStarted)
+    {
+        FinalizeLifecycle(false, TEXT("CombatCoordinator rejected combat start"));
+        return;
+    }
+
+    FTimerHandle CombatEvidenceTimer;
+    World->GetTimerManager().SetTimer(CombatEvidenceTimer,
+        FTimerDelegate::CreateWeakLambda(this,
+            [this, State, FinalizeLifecycle]()
+            {
+                ANSBoardUnit* PlayerUnit = State->SecondUnit.Get();
+                ANSBoardUnit* EnemyUnit = State->EnemyUnit.Get();
+                UNSCombatCoordinatorComponent* TestCoordinator =
+                    State->Coordinator.Get();
+                ANSMatchGameState* TestMatchState = State->MatchState.Get();
+                if (!PlayerUnit || !EnemyUnit || !TestCoordinator ||
+                    !TestMatchState)
+                {
+                    FinalizeLifecycle(false,
+                        TEXT("Combat fixture disappeared before evidence"));
+                    return;
+                }
+
+                bool bCombatEventObserved = false;
+                for (const FNSCombatRuntimeEvent& Event :
+                    TestCoordinator->GetCombatEvents())
+                {
+                    const bool bFixtureEvent =
+                        Event.SourceInstanceId == State->SecondEntityId ||
+                        Event.SourceInstanceId == State->EnemyEntityId ||
+                        Event.TargetInstanceId == State->SecondEntityId ||
+                        Event.TargetInstanceId == State->EnemyEntityId;
+                    bCombatEventObserved |= bFixtureEvent &&
+                        (Event.Type == ENSCombatEventType::DamageApplied ||
+                            Event.Type == ENSCombatEventType::UnitMoved);
+                }
+                State->bCombatTicked = bCombatEventObserved ||
+                    PlayerUnit->HasMovedDuringCombat() ||
+                    PlayerUnit->HasAttackedDuringCombat() ||
+                    EnemyUnit->HasMovedDuringCombat() ||
+                    EnemyUnit->HasAttackedDuringCombat() ||
+                    PlayerUnit->GetHealth() < State->PlayerHealthBeforeCombat ||
+                    EnemyUnit->GetHealth() < State->EnemyHealthBeforeCombat;
+
+                TestCoordinator->StopCombatAndPrepare();
+                TestMatchState->SetPhase(ENSMatchPhase::Preparation, 30.0f);
+                State->bReturnedToPreparation =
+                    TestMatchState->GetMatchPhase() ==
+                        ENSMatchPhase::Preparation &&
+                    PlayerUnit->IsUnitAlive() && EnemyUnit->IsUnitAlive() &&
+                    PlayerUnit->GetSourceCardInstanceId() ==
+                        State->SecondEntityId &&
+                    EnemyUnit->GetSourceCardInstanceId() ==
+                        State->EnemyEntityId &&
+                    TestCoordinator->GetCombatEvents().ContainsByPredicate(
+                        [](const FNSCombatRuntimeEvent& Event)
+                        {
+                            return Event.Type == ENSCombatEventType::CombatEnded;
+                        });
+
+                FString SaleMessage;
+                UNSCardActionComponent* TestActions = State->Actions.Get();
+                UNSDeckComponent* TestDeck = State->Deck.Get();
+                State->bCleanupUsedRealSale = TestActions && TestDeck &&
+                    TestActions->TrySellUnit(PlayerUnit, SaleMessage) &&
+                    TestDeck->GetDeployedCardCount() == 0 &&
+                    !TestDeck->FindDeployedCard(State->SecondEntityId);
+                if (ANSBoardUnit* RemainingEnemy = State->EnemyUnit.Get())
+                {
+                    if (UNSBoardStateComponent* TestBoard =
+                        State->BoardState.Get())
+                        TestBoard->UnregisterUnit(RemainingEnemy);
+                    TestCoordinator->UnregisterUnit(RemainingEnemy);
+                    RemainingEnemy->Destroy();
+                }
+                if (TestDeck) TestDeck->ClearHandForTest();
+
+                const FPhase4LifecycleSnapshot AfterReturn =
+                    CapturePhase4LifecycleSnapshot(State->World.Get(),
+                        State->BoardState.Get(), TestCoordinator,
+                        State->Representation.Get(), State->Effects.Get());
+                AccumulatePhase4LifecyclePeak(State->Peak, AfterReturn);
+
+                FTimerHandle SettleTimer;
+                if (UWorld* TestWorld = State->World.Get())
+                {
+                    TestWorld->GetTimerManager().SetTimer(SettleTimer,
+                        FTimerDelegate::CreateWeakLambda(this,
+                            [State, FinalizeLifecycle]()
+                            {
+                                FinalizeLifecycle(
+                                    State->bCombatTicked &&
+                                    State->bReturnedToPreparation &&
+                                    State->bCleanupUsedRealSale,
+                                    TEXT("Real lifecycle sequence completed"));
+                            }), 0.90f, false);
+                }
+                else
+                {
+                    FinalizeLifecycle(false,
+                        TEXT("World disappeared before lifecycle settle"));
+                }
+            }), 0.75f, false);
 }
 
 void UNSPrototypeTestRunner::RunFactionE2ETest()
@@ -2113,10 +2941,13 @@ bool UNSPrototypeTestRunner::RunPhase2FullscreenArchitectureTest(FString& OutDet
     }
     UCameraComponent* Camera = Arena ? Arena->GetBoardCamera() : nullptr;
     const bool bArenaValid = ArenaCount == 1 && Arena && Arena->IsFullscreen25D() &&
+        Arena->GetActorTransform().Equals(FTransform::Identity) &&
         Arena->HasFunctionalBlockout() && Arena->GetBoundaryRailCount() == 4 &&
         Arena->GetDebugGridLineCount() ==
             NSBoardGrid::TotalColumns + NSBoardGrid::Rows + 2 &&
-        !Arena->IsActorTickEnabled();
+        Arena->GetGridCellSurfaceCount() ==
+            NSBoardGrid::Rows * NSBoardGrid::TotalColumns &&
+        Arena->IsActorTickEnabled();
     const FNSBoard25DCameraConfig* CameraConfig = Arena ? &Arena->GetCameraConfig() : nullptr;
     const bool bCameraValid = Camera && CameraConfig &&
         Camera->ProjectionMode == ECameraProjectionMode::Perspective &&
@@ -2204,11 +3035,13 @@ bool UNSPrototypeTestRunner::RunPhase2FullscreenArchitectureTest(FString& OutDet
             FParse::Param(FCommandLine::Get(), TEXT("BoardDebugGrid"));
 
     OutDetails = FString::Printf(
-        TEXT("Map=%s LegacyMap=%s PrototypeMap=%s Arena=%d Blockout=%s Camera=%s Overlay=%s Mapper=%s Projection=%d/5 Picking=%d/5 OutsideRejected=%s Centered=%s PrototypePrimitive3D=%s FinalCharacter3D=false DebugGrid=%s Viewport=%dx%d"),
+        TEXT("Map=%s LegacyMap=%s PrototypeMap=%s Arena=%d Blockout=%s GridCells=%d/40 GridTick=%s Camera=%s Overlay=%s Mapper=%s Projection=%d/5 Picking=%d/5 OutsideRejected=%s Centered=%s PrototypePrimitive3D=%s FinalCharacter3D=false DebugGrid=%s Viewport=%dx%d"),
         bCorrectMap ? TEXT("true") : TEXT("false"),
         bLegacyMapExists ? TEXT("true") : TEXT("false"),
         bPrototypeMapExists ? TEXT("true") : TEXT("false"), ArenaCount,
         bArenaValid ? TEXT("true") : TEXT("false"),
+        Arena ? Arena->GetGridCellSurfaceCount() : 0,
+        Arena && Arena->IsActorTickEnabled() ? TEXT("true") : TEXT("false"),
         bCameraValid ? TEXT("Perspective") : TEXT("invalid"),
         bOverlayValid ? TEXT("true") : TEXT("false"),
         bMapperValid ? TEXT("true") : TEXT("false"), ProjectionCount, PickingCount,
@@ -3009,6 +3842,706 @@ bool UNSPrototypeTestRunner::RunPhase3LegacyRegressionTest(
         bExactlyOneLegacy ? TEXT("true") : TEXT("false"),
         bLegacyEventExactlyOnce ? TEXT("true") : TEXT("false"),
         bNoOrphan ? TEXT("true") : TEXT("false"));
+    return bSuccess;
+}
+
+bool UNSPrototypeTestRunner::RunPhase4BoardSpatialInteractionTest(
+    FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UWorld* World = PC ? PC->GetWorld() : nullptr;
+    UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+    ANSBoardGameMode* Mode = World
+        ? World->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    ANSBoardArenaActor* Arena = Mode ? Mode->GetVisualArena() : nullptr;
+    UNSVisualRepresentationSubsystem* Representation = World
+        ? World->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr;
+    UNSPrototypePrimitiveProfileSubsystem* Profiles = GI
+        ? GI->GetSubsystem<UNSPrototypePrimitiveProfileSubsystem>() : nullptr;
+    const UNSCardCatalogSubsystem* Catalog = GI
+        ? GI->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    if (!PC || !World || !Mode || !Arena || !Representation || !Profiles ||
+        !Catalog)
+    {
+        OutDetails = TEXT("Phase 4 controller, world, arena, representation, profiles, or catalog unavailable");
+        return false;
+    }
+
+    const FString WorldPackage = World->GetOutermost()->GetName();
+    const bool bPrototypeMapActive = WorldPackage.Contains(
+        TEXT("L_Board25D_Prototype"), ESearchCase::IgnoreCase);
+    const bool bBackendContract =
+        UNSVisualRepresentationSubsystem::ResolveRepresentationModeForMap(
+            TEXT("/Game/Core/L_Board2D")) ==
+                ENSVisualRepresentationMode::Legacy2D &&
+        UNSVisualRepresentationSubsystem::ResolveRepresentationModeForMap(
+            TEXT("/Game/Core/L_Board25D_Prototype")) ==
+                ENSVisualRepresentationMode::PrototypePrimitive3D &&
+        Representation->GetRequestedRepresentationMode() ==
+            ENSVisualRepresentationMode::PrototypePrimitive3D &&
+        Representation->GetEffectiveRepresentationMode() ==
+            ENSVisualRepresentationMode::PrototypePrimitive3D &&
+        UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::Legacy2D) &&
+        UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::PrototypePrimitive3D) &&
+        !UNSVisualRepresentationSubsystem::IsModeImplemented(
+            ENSVisualRepresentationMode::FinalCharacter3D);
+
+    const FNSBoardSpaceMappingConfig& Mapping = Arena->GetActiveMappingConfig();
+    constexpr int32 ExpectedCellCount =
+        NSBoardGrid::Rows * NSBoardGrid::TotalColumns;
+    constexpr float EdgeEpsilon = 0.001f;
+    int32 LogicalRoundTrips = 0;
+    int32 BoardBoundsValidated = 0;
+    int32 InteriorEdgesValidated = 0;
+    int32 WorldBoundsValidated = 0;
+    int32 ScreenProjectionValidated = 0;
+    int32 ScreenPickingValidated = 0;
+    int32 ControllerPickingValidated = 0;
+    bool bFiniteDepth = true;
+    float MaximumScreenBoardError = 0.0f;
+    float MaximumScreenDepthError = 0.0f;
+    // Project/deproject crosses the renderer's float viewport transform. A
+    // small sub-pixel allowance keeps this a spatial test rather than an
+    // exact floating-point identity test; cell ownership is still checked
+    // independently above and below.
+    constexpr float ScreenRoundTripTolerance = 0.025f;
+
+    FIntPoint ViewportSize(0, 0);
+    if (GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)
+        ViewportSize = GEngine->GameViewport->Viewport->GetSizeXY();
+    const bool bViewportValid = ViewportSize.X > 0 && ViewportSize.Y > 0;
+
+    for (int32 Row = 0; Row < NSBoardGrid::Rows; ++Row)
+    {
+        for (int32 Column = 0; Column < NSBoardGrid::TotalColumns; ++Column)
+        {
+            const FVector2D ExpectedCenter = NSBoardGrid::ToBoardPosition(Row, Column);
+            const FVector2D Center = FNSBoardSpaceMapper::GetCellCenter(Row, Column);
+            const FVector WorldCenter = FNSBoardSpaceMapper::BoardToWorld(
+                Center, Mapping);
+            float RoundTripDepth = TNumericLimits<float>::Max();
+            const FVector2D RoundTrip = FNSBoardSpaceMapper::WorldToBoard(
+                WorldCenter, Mapping, ENSBoardColumnOrientation::Native,
+                &RoundTripDepth);
+            int32 ResolvedRow = INDEX_NONE;
+            int32 ResolvedColumn = INDEX_NONE;
+            const bool bLogicalRoundTrip = Center.Equals(ExpectedCenter,
+                    KINDA_SMALL_NUMBER) &&
+                RoundTrip.Equals(ExpectedCenter, 0.001f) &&
+                FMath::IsNearlyZero(RoundTripDepth, 0.001f) &&
+                FNSBoardSpaceMapper::TryBoardPositionToCell(
+                    RoundTrip, ResolvedRow, ResolvedColumn) &&
+                ResolvedRow == Row && ResolvedColumn == Column;
+            LogicalRoundTrips += bLogicalRoundTrip ? 1 : 0;
+
+            const FBox2D BoardBounds =
+                FNSBoardSpaceMapper::GetCellBoardBounds(Row, Column);
+            const bool bBoardBounds = BoardBounds.bIsValid &&
+                BoardBounds.GetCenter().Equals(Center, KINDA_SMALL_NUMBER) &&
+                BoardBounds.GetSize().Equals(FVector2D(1.0f, 1.0f),
+                    KINDA_SMALL_NUMBER);
+            BoardBoundsValidated += bBoardBounds ? 1 : 0;
+
+            bool bInteriorEdges = bBoardBounds;
+            if (bBoardBounds)
+            {
+                const FVector2D InteriorPoints[] = {
+                    BoardBounds.Min + FVector2D(EdgeEpsilon, EdgeEpsilon),
+                    FVector2D(BoardBounds.Max.X - EdgeEpsilon,
+                        BoardBounds.Min.Y + EdgeEpsilon),
+                    BoardBounds.Max - FVector2D(EdgeEpsilon, EdgeEpsilon),
+                    FVector2D(BoardBounds.Min.X + EdgeEpsilon,
+                        BoardBounds.Max.Y - EdgeEpsilon) };
+                for (const FVector2D& Interior : InteriorPoints)
+                {
+                    int32 InteriorRow = INDEX_NONE;
+                    int32 InteriorColumn = INDEX_NONE;
+                    bInteriorEdges &=
+                        FNSBoardSpaceMapper::TryBoardPositionToCell(
+                            Interior, InteriorRow, InteriorColumn) &&
+                        InteriorRow == Row && InteriorColumn == Column;
+                }
+            }
+            InteriorEdgesValidated += bInteriorEdges ? 1 : 0;
+
+            FBox WorldBounds(ForceInit);
+            const bool bWorldBoundsResolved =
+                Arena->GetBoardCellWorldBounds(Row, Column, WorldBounds);
+            const FVector WorldSize = bWorldBoundsResolved
+                ? WorldBounds.GetSize() : FVector::ZeroVector;
+            const bool bCenterInsideWorldBounds = bWorldBoundsResolved &&
+                WorldCenter.X >= WorldBounds.Min.X - 0.01f &&
+                WorldCenter.X <= WorldBounds.Max.X + 0.01f &&
+                WorldCenter.Y >= WorldBounds.Min.Y - 0.01f &&
+                WorldCenter.Y <= WorldBounds.Max.Y + 0.01f &&
+                WorldCenter.Z >= WorldBounds.Min.Z - 0.01f &&
+                WorldCenter.Z <= WorldBounds.Max.Z + 0.01f;
+            const bool bPhysicalCellSize =
+                FMath::IsNearlyEqual(WorldSize.X, Mapping.CellSize.X, 0.1f) &&
+                FMath::IsNearlyEqual(WorldSize.Y, Mapping.CellSize.Y, 0.1f) &&
+                WorldSize.Z >= 1.9f && WorldSize.Z <= 2.1f;
+            WorldBoundsValidated +=
+                bCenterInsideWorldBounds && bPhysicalCellSize ? 1 : 0;
+
+            FVector2D ScreenCenter = FVector2D::ZeroVector;
+            FBox2D ScreenBounds(ForceInit);
+            const bool bProjected = Arena->ProjectBoardPositionToScreen(
+                PC, Center, ScreenCenter);
+            const bool bInsideViewport = bProjected && bViewportValid &&
+                FMath::IsFinite(ScreenCenter.X) && FMath::IsFinite(ScreenCenter.Y) &&
+                ScreenCenter.X >= 0.0f && ScreenCenter.X < ViewportSize.X &&
+                ScreenCenter.Y >= 0.0f && ScreenCenter.Y < ViewportSize.Y;
+            const bool bScreenBounds = Arena->ProjectBoardCellBounds(
+                PC, Row, Column, ScreenBounds) && ScreenBounds.bIsValid &&
+                ScreenBounds.IsInside(ScreenCenter);
+            ScreenProjectionValidated +=
+                bInsideViewport && bScreenBounds ? 1 : 0;
+
+            FVector PickedWorld = FVector::ZeroVector;
+            int32 PickedRow = INDEX_NONE;
+            int32 PickedColumn = INDEX_NONE;
+            bool bScreenPicked = bInsideViewport && Arena->ScreenToBoardCell(
+                PC, ScreenCenter, PickedRow, PickedColumn, &PickedWorld) &&
+                PickedRow == Row && PickedColumn == Column;
+            if (bScreenPicked)
+            {
+                float PickedDepth = TNumericLimits<float>::Max();
+                const FVector2D PickedBoard = Arena->MapWorldToBoard(
+                    PickedWorld, &PickedDepth);
+                const float BoardError = FVector2D::Distance(PickedBoard, Center);
+                const float DepthError = FMath::Abs(PickedDepth);
+                MaximumScreenBoardError = FMath::Max(
+                    MaximumScreenBoardError, BoardError);
+                MaximumScreenDepthError = FMath::Max(
+                    MaximumScreenDepthError, DepthError);
+                bScreenPicked &= BoardError <= ScreenRoundTripTolerance &&
+                    DepthError <= ScreenRoundTripTolerance;
+                bFiniteDepth &= FMath::IsFinite(PickedDepth);
+            }
+            ScreenPickingValidated += bScreenPicked ? 1 : 0;
+
+            int32 ControllerRow = INDEX_NONE;
+            int32 ControllerColumn = INDEX_NONE;
+            FVector ControllerWorld = FVector::ZeroVector;
+            const bool bControllerPicked = bInsideViewport &&
+                PC->ResolveBoardCellAtScreenPosition(ScreenCenter,
+                    ControllerRow, ControllerColumn, &ControllerWorld) &&
+                ControllerRow == Row && ControllerColumn == Column &&
+                ControllerWorld.Equals(PickedWorld, 0.05f);
+            ControllerPickingValidated += bControllerPicked ? 1 : 0;
+        }
+    }
+
+    int32 EdgeRow = INDEX_NONE;
+    int32 EdgeColumn = INDEX_NONE;
+    bool bGlobalEdges =
+        FNSBoardSpaceMapper::TryBoardPositionToCell(
+            FVector2D(-NSBoardGrid::CellHalfExtent,
+                -NSBoardGrid::CellHalfExtent), EdgeRow, EdgeColumn) &&
+        EdgeRow == 0 && EdgeColumn == 0;
+    bGlobalEdges &= FNSBoardSpaceMapper::TryBoardPositionToCell(
+        FVector2D(static_cast<float>(NSBoardGrid::TotalColumns) -
+                NSBoardGrid::CellHalfExtent - EdgeEpsilon,
+            static_cast<float>(NSBoardGrid::Rows) -
+                NSBoardGrid::CellHalfExtent - EdgeEpsilon),
+        EdgeRow, EdgeColumn) &&
+        EdgeRow == NSBoardGrid::Rows - 1 &&
+        EdgeColumn == NSBoardGrid::TotalColumns - 1;
+    bGlobalEdges &= !FNSBoardSpaceMapper::TryBoardPositionToCell(
+        FVector2D(-NSBoardGrid::CellHalfExtent - EdgeEpsilon, 0.0f),
+        EdgeRow, EdgeColumn);
+    bGlobalEdges &= !FNSBoardSpaceMapper::TryBoardPositionToCell(
+        FVector2D(static_cast<float>(NSBoardGrid::TotalColumns) -
+            NSBoardGrid::CellHalfExtent, 0.0f), EdgeRow, EdgeColumn);
+    bGlobalEdges &= !FNSBoardSpaceMapper::TryBoardPositionToCell(
+        FVector2D(0.0f, -NSBoardGrid::CellHalfExtent - EdgeEpsilon),
+        EdgeRow, EdgeColumn);
+    bGlobalEdges &= !FNSBoardSpaceMapper::TryBoardPositionToCell(
+        FVector2D(0.0f, static_cast<float>(NSBoardGrid::Rows) -
+            NSBoardGrid::CellHalfExtent), EdgeRow, EdgeColumn);
+
+    bool bHalfOpenBoundaryOwnership = true;
+    int32 BoundaryChecks = 0;
+    for (int32 Row = 0; Row < NSBoardGrid::Rows; ++Row)
+    {
+        for (int32 Column = 0; Column < NSBoardGrid::TotalColumns - 1; ++Column)
+        {
+            int32 BoundaryRow = INDEX_NONE;
+            int32 BoundaryColumn = INDEX_NONE;
+            bHalfOpenBoundaryOwnership &=
+                FNSBoardSpaceMapper::TryBoardPositionToCell(
+                    FVector2D(static_cast<float>(Column) +
+                        NSBoardGrid::CellHalfExtent, static_cast<float>(Row)),
+                    BoundaryRow, BoundaryColumn) &&
+                BoundaryRow == Row && BoundaryColumn == Column + 1;
+            ++BoundaryChecks;
+        }
+    }
+    for (int32 Row = 0; Row < NSBoardGrid::Rows - 1; ++Row)
+    {
+        for (int32 Column = 0; Column < NSBoardGrid::TotalColumns; ++Column)
+        {
+            int32 BoundaryRow = INDEX_NONE;
+            int32 BoundaryColumn = INDEX_NONE;
+            bHalfOpenBoundaryOwnership &=
+                FNSBoardSpaceMapper::TryBoardPositionToCell(
+                    FVector2D(static_cast<float>(Column),
+                        static_cast<float>(Row) + NSBoardGrid::CellHalfExtent),
+                    BoundaryRow, BoundaryColumn) &&
+                BoundaryRow == Row + 1 && BoundaryColumn == Column;
+            ++BoundaryChecks;
+        }
+    }
+
+    const bool bAllCellsMapped = LogicalRoundTrips == ExpectedCellCount &&
+        BoardBoundsValidated == ExpectedCellCount &&
+        InteriorEdgesValidated == ExpectedCellCount &&
+        WorldBoundsValidated == ExpectedCellCount &&
+        ScreenProjectionValidated == ExpectedCellCount &&
+        ScreenPickingValidated == ExpectedCellCount &&
+        ControllerPickingValidated == ExpectedCellCount && bFiniteDepth &&
+        bGlobalEdges && bHalfOpenBoundaryOwnership;
+    const bool bArenaGridContract = Arena->IsFullscreen25D() &&
+        Arena->GetActorTransform().Equals(FTransform::Identity) &&
+        Arena->GetGridCellSurfaceCount() == ExpectedCellCount &&
+        Arena->GetBoardWorldSize().Equals(
+            FVector2D(Mapping.CellSize.X * NSBoardGrid::TotalColumns,
+                Mapping.CellSize.Y * NSBoardGrid::Rows), 0.01f);
+
+    TArray<const FNSCardDefinition*> Cards;
+    Catalog->GetCardsForDeck(ENSDeckTheme::LandsOfPharaoh, Cards, true);
+    const FNSCardDefinition* FixtureCard = nullptr;
+    for (const FNSCardDefinition* Card : Cards)
+    {
+        if (Card && Card->Type == ENSCardType::Warrior)
+        {
+            FixtureCard = Card;
+            break;
+        }
+    }
+
+    const int32 PresentationsBeforeFixtures =
+        Representation->GetActivePresentationCount();
+    UNSBoardStateComponent* IsolatedBoard =
+        NewObject<UNSBoardStateComponent>(
+            const_cast<UNSPrototypeTestRunner*>(this));
+    TArray<ANSBoardUnit*> FixtureUnits;
+    auto SpawnFixture = [World, &FixtureUnits](const ENSBoardUnitKind Kind,
+        const ENSBoardUnitTeam Team, const int32 Row, const int32 Column,
+        const FName VisualId, const FGuid& InstanceId,
+        const FName CardId, const int32 Variant)
+    {
+        ANSBoardUnit* Unit = World->SpawnActor<ANSBoardUnit>();
+        if (!Unit) return static_cast<ANSBoardUnit*>(nullptr);
+        Unit->InitializeUnit(Kind, Team, Row, Column, Variant, 1, 1,
+            VisualId, ENSCardAbility::None, InstanceId, CardId);
+        if (UNSPrototypePrimitiveUnitComponent* Primitive =
+            Unit->GetPrimitiveVisualComponent())
+            Primitive->SyncNowForTest();
+        FixtureUnits.Add(Unit);
+        return Unit;
+    };
+
+    const FGuid MovingIdentity = FGuid::NewGuid();
+    ANSBoardUnit* MovingWarrior = FixtureCard
+        ? SpawnFixture(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
+            0, 0, FixtureCard->VisualId, MovingIdentity,
+            FixtureCard->CardId, FixtureCard->UnitVariant)
+        : nullptr;
+    ANSBoardUnit* BlockingWarrior = FixtureCard
+        ? SpawnFixture(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
+            0, 1, FixtureCard->VisualId, FGuid::NewGuid(),
+            FixtureCard->CardId, FixtureCard->UnitVariant)
+        : nullptr;
+    ANSBoardUnit* SoldierA = SpawnFixture(ENSBoardUnitKind::Soldier,
+        ENSBoardUnitTeam::Player, 2, 2,
+        TEXT("unit_pharaoh_base_soldier"), FGuid(), NAME_None, 1);
+    ANSBoardUnit* SoldierB = SpawnFixture(ENSBoardUnitKind::Soldier,
+        ENSBoardUnitTeam::Player, 2, 2,
+        TEXT("unit_pharaoh_base_soldier"), FGuid(), NAME_None, 1);
+    ANSBoardUnit* Enemy = SpawnFixture(ENSBoardUnitKind::Enemy,
+        ENSBoardUnitTeam::Enemy, 2, NSBoardGrid::EnemyFrontColumn,
+        TEXT("unit_pharaoh_base_soldier"), FGuid(), NAME_None, 1);
+    const bool bFixtureSpawned = FixtureCard && IsolatedBoard && MovingWarrior &&
+        BlockingWarrior && SoldierA && SoldierB && Enemy;
+
+    const bool bSideRules = IsolatedBoard &&
+        IsolatedBoard->CanPlaceUnit(0, 0, ENSBoardUnitTeam::Player,
+            ENSBoardUnitKind::Warrior) &&
+        !IsolatedBoard->CanPlaceUnit(0, NSBoardGrid::EnemyFrontColumn,
+            ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior) &&
+        !IsolatedBoard->CanPlaceUnit(0, 0, ENSBoardUnitTeam::Enemy,
+            ENSBoardUnitKind::Enemy) &&
+        IsolatedBoard->CanPlaceUnit(0, NSBoardGrid::EnemyFrontColumn,
+            ENSBoardUnitTeam::Enemy, ENSBoardUnitKind::Enemy) &&
+        !IsolatedBoard->CanPlaceUnit(-1, 0, ENSBoardUnitTeam::Player,
+            ENSBoardUnitKind::Warrior) &&
+        !IsolatedBoard->IsCellFree(-1, 0);
+
+    bool bRegistrationAndOccupancy = bFixtureSpawned;
+    if (bRegistrationAndOccupancy)
+    {
+        bRegistrationAndOccupancy &= IsolatedBoard->RegisterUnit(MovingWarrior) &&
+            IsolatedBoard->IsCellOccupied(0, 0) &&
+            !IsolatedBoard->IsCellFree(0, 0) &&
+            IsolatedBoard->FindUnitAt(0, 0, ENSBoardUnitTeam::Player) ==
+                MovingWarrior &&
+            !IsolatedBoard->CanPlaceUnit(0, 0, ENSBoardUnitTeam::Player,
+                ENSBoardUnitKind::Warrior) &&
+            !IsolatedBoard->CanPlaceUnit(0, 0, ENSBoardUnitTeam::Player,
+                ENSBoardUnitKind::Soldier, true) &&
+            IsolatedBoard->RegisterUnit(BlockingWarrior);
+    }
+
+    const int32 OriginalRow = MovingWarrior ? MovingWarrior->GetGridRow() : INDEX_NONE;
+    const int32 OriginalColumn = MovingWarrior
+        ? MovingWarrior->GetGridColumn() : INDEX_NONE;
+    const FVector OriginalActorLocation = MovingWarrior
+        ? MovingWarrior->GetActorLocation() : FVector::ZeroVector;
+    UNSPrototypePrimitiveUnitComponent* MovingPrimitive = MovingWarrior
+        ? MovingWarrior->GetPrimitiveVisualComponent() : nullptr;
+    TWeakObjectPtr<ANSBoardUnit> MovingPointer = MovingWarrior;
+    const int32 IdentityPresentationsBeforeMove =
+        Representation->GetPresentationCountForEntity(MovingIdentity);
+    const bool bInvalidMoveRejected = bRegistrationAndOccupancy &&
+        IdentityPresentationsBeforeMove == 1 &&
+        !IsolatedBoard->MoveUnit(MovingWarrior, 0, 1) &&
+        MovingPointer.Get() == MovingWarrior &&
+        MovingWarrior->GetGridRow() == OriginalRow &&
+        MovingWarrior->GetGridColumn() == OriginalColumn &&
+        MovingWarrior->GetSourceCardInstanceId() == MovingIdentity &&
+        MovingWarrior->GetActorLocation().Equals(OriginalActorLocation, 0.01f) &&
+        Representation->GetPresentationCountForEntity(MovingIdentity) ==
+            IdentityPresentationsBeforeMove;
+
+    constexpr int32 DestinationRow = 3;
+    constexpr int32 DestinationColumn = NSBoardGrid::PlayerFrontColumn;
+    const bool bValidMoveCommitted = bInvalidMoveRejected &&
+        IsolatedBoard->MoveUnit(MovingWarrior, DestinationRow,
+            DestinationColumn);
+    if (bValidMoveCommitted && MovingPrimitive)
+        MovingPrimitive->SyncNowForTest();
+    const FVector ExpectedMovedWorld = Arena->MapBoardToWorld(
+        NSBoardGrid::ToBoardPosition(DestinationRow, DestinationColumn));
+    const bool bMovePreservedIdentity = bValidMoveCommitted && MovingPrimitive &&
+        MovingPointer.Get() == MovingWarrior &&
+        MovingWarrior->GetGridRow() == DestinationRow &&
+        MovingWarrior->GetGridColumn() == DestinationColumn &&
+        MovingWarrior->GetSourceCardInstanceId() == MovingIdentity &&
+        MovingWarrior->GetPrimitiveVisualComponent() == MovingPrimitive &&
+        MovingWarrior->GetActorLocation().Equals(ExpectedMovedWorld, 0.1f) &&
+        Representation->GetPresentationCountForEntity(MovingIdentity) ==
+            IdentityPresentationsBeforeMove &&
+        !IsolatedBoard->IsCellOccupied(OriginalRow, OriginalColumn) &&
+        IsolatedBoard->IsCellOccupied(DestinationRow, DestinationColumn) &&
+        IsolatedBoard->FindUnitAt(DestinationRow, DestinationColumn,
+            ENSBoardUnitTeam::Player) == MovingWarrior &&
+        IsolatedBoard->CanPlaceUnit(DestinationRow, DestinationColumn,
+            ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior, false,
+            MovingWarrior);
+
+    FVector2D PrimitiveBodyScreen = FVector2D::ZeroVector;
+    UNSBoardInteractionComponent* Interaction = PC->GetInteractionComponent();
+    const bool bPrimitivePickAuthority = bMovePreservedIdentity && Interaction &&
+        PC->ProjectWorldLocationToScreen(MovingWarrior->GetActorLocation() +
+            FVector(0.0f, 0.0f, 42.0f), PrimitiveBodyScreen, false) &&
+        Interaction->ResolvePrimitiveHit(PC, PrimitiveBodyScreen) == MovingWarrior;
+
+    bool bSoldierSharedOccupancy = bFixtureSpawned &&
+        IsolatedBoard->RegisterUnit(SoldierA, true) &&
+        IsolatedBoard->CanPlaceUnit(2, 2, ENSBoardUnitTeam::Player,
+            ENSBoardUnitKind::Soldier, true) &&
+        IsolatedBoard->RegisterUnit(SoldierB, true) &&
+        !IsolatedBoard->CanPlaceUnit(2, 2, ENSBoardUnitTeam::Player,
+            ENSBoardUnitKind::Warrior, false) &&
+        !IsolatedBoard->CanPlaceUnit(2, 2, ENSBoardUnitTeam::Enemy,
+            ENSBoardUnitKind::Soldier, true) &&
+        IsolatedBoard->RegisterUnit(Enemy);
+    TArray<ANSBoardUnit*> SharedOccupants;
+    if (IsolatedBoard) IsolatedBoard->GetCellOccupants(2, 2, SharedOccupants);
+    bSoldierSharedOccupancy &= SharedOccupants.Num() == 2 &&
+        SharedOccupants.Contains(SoldierA) && SharedOccupants.Contains(SoldierB) &&
+        IsolatedBoard->CountUnits(ENSBoardUnitTeam::Player,
+            ENSBoardUnitKind::Warrior) == 2 &&
+        IsolatedBoard->CountUnits(ENSBoardUnitTeam::Player,
+            ENSBoardUnitKind::Soldier) == 2 &&
+        IsolatedBoard->CountUnits(ENSBoardUnitTeam::Enemy,
+            ENSBoardUnitKind::Enemy) == 1;
+    const bool bOccupancyContract = bSideRules && bRegistrationAndOccupancy &&
+        bInvalidMoveRejected && bMovePreservedIdentity &&
+        bSoldierSharedOccupancy && bPrimitivePickAuthority;
+
+    const FNSPrototypePrimitiveTuning& Tuning = Profiles->GetTuning();
+    const FNSPrototypeRoleStyle* SoldierStyle =
+        Profiles->FindRoleStyle(ENSPrototypePrimitiveRole::Soldier);
+    const float SoldierRadius = SoldierStyle
+        ? Tuning.BodyRadius * SoldierStyle->BodyRadiusScale + 3.0f : 0.0f;
+    bool bFormationDeterministic = SoldierRadius > 0.0f;
+    bool bFormationBounded = SoldierRadius > 0.0f;
+    bool bFormationSeparated = SoldierRadius > 0.0f;
+    bool bFormationCentered = true;
+    float MinimumFormationDistance = TNumericLimits<float>::Max();
+    for (int32 Count = 1; Count <= 9; ++Count)
+    {
+        TArray<FVector2D> PhysicalOffsets;
+        TSet<FString> UniqueOffsets;
+        FVector2D Centroid = FVector2D::ZeroVector;
+        for (int32 Index = 0; Index < Count; ++Index)
+        {
+            const FVector2D First =
+                UNSPrototypePrimitiveUnitComponent::ResolveSoldierFormationOffset(
+                    Index, Count, Mapping.CellSize, SoldierRadius);
+            const FVector2D Second =
+                UNSPrototypePrimitiveUnitComponent::ResolveSoldierFormationOffset(
+                    Index, Count, Mapping.CellSize, SoldierRadius);
+            const FVector2D Physical(First.X * Mapping.CellSize.X,
+                First.Y * Mapping.CellSize.Y);
+            bFormationDeterministic &= First.Equals(Second,
+                KINDA_SMALL_NUMBER);
+            bFormationBounded &=
+                FMath::Abs(Physical.X) + SoldierRadius <=
+                    Mapping.CellSize.X * 0.5f + 0.01f &&
+                FMath::Abs(Physical.Y) + SoldierRadius <=
+                    Mapping.CellSize.Y * 0.5f + 0.01f;
+            UniqueOffsets.Add(FString::Printf(TEXT("%.4f|%.4f"),
+                First.X, First.Y));
+            PhysicalOffsets.Add(Physical);
+            Centroid += First;
+        }
+        bFormationSeparated &= UniqueOffsets.Num() == Count;
+        bFormationCentered &= Count == 1
+            ? PhysicalOffsets[0].IsNearlyZero(KINDA_SMALL_NUMBER)
+            : (Centroid / static_cast<float>(Count)).IsNearlyZero(0.0001f);
+        for (int32 A = 0; A < PhysicalOffsets.Num(); ++A)
+        {
+            for (int32 B = A + 1; B < PhysicalOffsets.Num(); ++B)
+            {
+                const float Distance = FVector2D::Distance(
+                    PhysicalOffsets[A], PhysicalOffsets[B]);
+                MinimumFormationDistance = FMath::Min(
+                    MinimumFormationDistance, Distance);
+                bFormationSeparated &= Distance + 0.1f >= SoldierRadius * 2.0f;
+            }
+        }
+    }
+    const bool bFormationContract = bFormationDeterministic &&
+        bFormationBounded && bFormationSeparated && bFormationCentered;
+
+    bool bMirrorOnce = FMath::IsNearlyEqual(Mapping.MirrorColumnSum,
+        static_cast<float>(NSBoardGrid::TotalColumns - 1));
+    bool bScoutingKeepsNativeCoordinates = true;
+    for (int32 HomeColumn = 0;
+        HomeColumn < NSBoardGrid::PlayerColumns; ++HomeColumn)
+    {
+        const int32 Row = HomeColumn % NSBoardGrid::Rows;
+        FNSPersistentUnitState ScoutedState;
+        ScoutedState.Row = Row;
+        ScoutedState.Column = HomeColumn;
+        const FVector2D ScoutingPosition(
+            static_cast<float>(ScoutedState.Column),
+            static_cast<float>(ScoutedState.Row));
+        const int32 CombatColumn =
+            NSFormationTransform::ToAttackerColumn(HomeColumn);
+        const FVector2D MirroredByMapper =
+            FNSBoardSpaceMapper::ApplyColumnOrientation(ScoutingPosition,
+                ENSBoardColumnOrientation::Mirrored, Mapping);
+        const FVector2D CombatPosition(
+            static_cast<float>(CombatColumn), static_cast<float>(Row));
+        const FVector CombatWorld = FNSBoardSpaceMapper::BoardToWorld(
+            CombatPosition, Mapping, 0.0f,
+            ENSBoardColumnOrientation::Native);
+        const FVector2D CombatRoundTrip = FNSBoardSpaceMapper::WorldToBoard(
+            CombatWorld, Mapping, ENSBoardColumnOrientation::Native);
+        bScoutingKeepsNativeCoordinates &=
+            ScoutingPosition.Equals(NSBoardGrid::ToBoardPosition(
+                ScoutedState.Row, ScoutedState.Column)) &&
+            ScoutedState.Column < NSBoardGrid::PlayerColumns;
+        bMirrorOnce &= CombatColumn ==
+                NSBoardGrid::TotalColumns - 1 - HomeColumn &&
+            CombatColumn >= NSBoardGrid::EnemyFrontColumn &&
+            NSFormationTransform::ToHomeColumn(CombatColumn) == HomeColumn &&
+            MirroredByMapper.Equals(CombatPosition, KINDA_SMALL_NUMBER) &&
+            CombatRoundTrip.Equals(CombatPosition, 0.001f);
+    }
+    const bool bFormationViewContract = bMirrorOnce &&
+        bScoutingKeepsNativeCoordinates;
+
+    if (IsolatedBoard) IsolatedBoard->ResetState();
+    bool bFixtureCleanup = true;
+    for (ANSBoardUnit* Unit : FixtureUnits)
+        bFixtureCleanup &= Unit && Unit->Destroy();
+    bFixtureCleanup &= Representation->GetActivePresentationCount() ==
+        PresentationsBeforeFixtures &&
+        Representation->GetPresentationCountForEntity(MovingIdentity) == 0;
+
+    const bool bSuccess = bPrototypeMapActive && bBackendContract &&
+        bArenaGridContract && bAllCellsMapped && bOccupancyContract &&
+        bFormationContract && bFormationViewContract && bFixtureCleanup;
+    OutDetails = FString::Printf(
+        TEXT("Map25D=%s Backend=%s FinalCharacter3D=false GridSurfaces=%d/40 RoundTrip=%d/40 BoardBounds=%d/40 InteriorEdges=%d/40 WorldBounds=%d/40 Projection=%d/40 ScreenWorldCell=%d/40 ControllerRoute=%d/40 ScreenError=%.4f DepthError=%.4f GlobalEdges=%s HalfOpenBoundaries=%d/%d Occupancy=%s InvalidMoveRejected=%s ValidMoveIdentityStable=%s PrimitivePickAuthority=%s SoldierSharedCell=%s Formation1to9=%s/%s/%s/%s Radius=%.2f MinDistance=%.2f ScoutingNative=%s MirrorAppliedOnce=%s Cleanup=%s Viewport=%dx%d"),
+        bPrototypeMapActive ? TEXT("true") : TEXT("false"),
+        bBackendContract ? TEXT("PrototypePrimitive3D") : TEXT("invalid"),
+        Arena->GetGridCellSurfaceCount(), LogicalRoundTrips,
+        BoardBoundsValidated, InteriorEdgesValidated, WorldBoundsValidated,
+        ScreenProjectionValidated, ScreenPickingValidated,
+        ControllerPickingValidated, MaximumScreenBoardError,
+        MaximumScreenDepthError, bGlobalEdges ? TEXT("true") : TEXT("false"),
+        bHalfOpenBoundaryOwnership ? BoundaryChecks : 0, BoundaryChecks,
+        bOccupancyContract ? TEXT("true") : TEXT("false"),
+        bInvalidMoveRejected ? TEXT("true") : TEXT("false"),
+        bMovePreservedIdentity ? TEXT("true") : TEXT("false"),
+        bPrimitivePickAuthority ? TEXT("true") : TEXT("false"),
+        bSoldierSharedOccupancy ? TEXT("true") : TEXT("false"),
+        bFormationDeterministic ? TEXT("deterministic") : TEXT("invalid"),
+        bFormationBounded ? TEXT("bounded") : TEXT("out_of_cell"),
+        bFormationSeparated ? TEXT("separated") : TEXT("overlap"),
+        bFormationCentered ? TEXT("centered") : TEXT("off_center"),
+        SoldierRadius, MinimumFormationDistance,
+        bScoutingKeepsNativeCoordinates ? TEXT("true") : TEXT("false"),
+        bMirrorOnce ? TEXT("true") : TEXT("false"),
+        bFixtureCleanup ? TEXT("true") : TEXT("false"),
+        ViewportSize.X, ViewportSize.Y);
+    return bSuccess;
+}
+
+bool UNSPrototypeTestRunner::RunPhase4LegacyRegressionTest(
+    FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UWorld* World = PC ? PC->GetWorld() : nullptr;
+    ANSBoardGameMode* Mode = World
+        ? World->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    UNSVisualRepresentationSubsystem* Representation = World
+        ? World->GetSubsystem<UNSVisualRepresentationSubsystem>() : nullptr;
+    ANSBoardArenaActor* Arena = Mode ? Mode->GetVisualArena() : nullptr;
+    ANSBoardHUD* HUD = PC ? Cast<ANSBoardHUD>(PC->GetHUD()) : nullptr;
+    if (!PC || !World || !Mode || !Representation || !Arena || !HUD)
+    {
+        OutDetails = TEXT("Phase 4 Legacy2D controller, world, mode, representation, arena, or HUD unavailable");
+        return false;
+    }
+
+    FString Phase3Details;
+    const bool bPhase3LegacyStillValid =
+        RunPhase3LegacyRegressionTest(Phase3Details);
+    const FString WorldPackage = World->GetOutermost()->GetName();
+    const bool bLegacyMapActive = WorldPackage.Contains(
+            TEXT("L_Board2D"), ESearchCase::IgnoreCase) &&
+        !WorldPackage.Contains(TEXT("L_Board25D_Prototype"),
+            ESearchCase::IgnoreCase);
+    const bool bMapsPreserved = FPackageName::DoesPackageExist(
+            TEXT("/Game/Core/L_Board2D")) &&
+        FPackageName::DoesPackageExist(
+            TEXT("/Game/Core/L_Board25D_Prototype"));
+    const bool bBackendRouting =
+        UNSVisualRepresentationSubsystem::ResolveRepresentationModeForMap(
+            TEXT("/Game/Core/L_Board2D")) ==
+                ENSVisualRepresentationMode::Legacy2D &&
+        UNSVisualRepresentationSubsystem::ResolveRepresentationModeForMap(
+            TEXT("/Game/Core/L_Board25D_Prototype")) ==
+                ENSVisualRepresentationMode::PrototypePrimitive3D &&
+        Representation->GetRequestedRepresentationMode() ==
+            ENSVisualRepresentationMode::Legacy2D &&
+        Representation->GetEffectiveRepresentationMode() ==
+            ENSVisualRepresentationMode::Legacy2D;
+    const bool bPrototypeGridDormant = !Mode->IsUsingFullscreen25DPresentation() &&
+        !Arena->IsFullscreen25D() && !Arena->IsGridPresentationVisible() &&
+        !Arena->IsActorTickEnabled();
+
+    const FNSBoardSpaceMappingConfig& Legacy =
+        FNSBoardSpaceMapper::GetLegacy2DConfig();
+    const bool bLegacyConfigUnchanged =
+        Legacy.Origin.Equals(FVector(-535.0f, 0.0f, 0.0f),
+            KINDA_SMALL_NUMBER) &&
+        Legacy.CellSize.Equals(FVector2D(152.8f, 95.0f),
+            KINDA_SMALL_NUMBER) &&
+        Legacy.BoardRotation.IsNearlyZero() &&
+        FMath::IsNearlyEqual(Legacy.GroundZ, 198.0f) &&
+        Legacy.RowOrientation == ENSBoardRowOrientation::TopToBottom &&
+        FMath::IsNearlyEqual(Legacy.MirrorColumnSum, 7.0f);
+
+    int32 LegacyRoundTrips = 0;
+    int32 LegacyBounds = 0;
+    int32 LegacyHUDSamples = 0;
+    int32 LegacyHUDPicking = 0;
+    for (int32 Row = 0; Row < NSBoardGrid::Rows; ++Row)
+    {
+        for (int32 Column = 0; Column < NSBoardGrid::TotalColumns; ++Column)
+        {
+            const FVector2D Center = NSBoardGrid::ToBoardPosition(Row, Column);
+            const FVector WorldPosition = FNSBoardSpaceMapper::BoardToWorld(
+                Center, Legacy);
+            float Depth = TNumericLimits<float>::Max();
+            const FVector2D RoundTrip = FNSBoardSpaceMapper::WorldToBoard(
+                WorldPosition, Legacy, ENSBoardColumnOrientation::Native,
+                &Depth);
+            int32 ResolvedRow = INDEX_NONE;
+            int32 ResolvedColumn = INDEX_NONE;
+            const bool bRoundTrip = RoundTrip.Equals(Center, 0.001f) &&
+                FMath::IsNearlyZero(Depth, 0.001f) &&
+                FNSBoardSpaceMapper::TryBoardPositionToCell(
+                    RoundTrip, ResolvedRow, ResolvedColumn) &&
+                ResolvedRow == Row && ResolvedColumn == Column;
+            LegacyRoundTrips += bRoundTrip ? 1 : 0;
+
+            const FBox2D Bounds =
+                FNSBoardSpaceMapper::GetCellBoardBounds(Row, Column);
+            LegacyBounds += Bounds.bIsValid &&
+                Bounds.GetCenter().Equals(Center, KINDA_SMALL_NUMBER) &&
+                Bounds.GetSize().Equals(FVector2D(1.0f, 1.0f),
+                    KINDA_SMALL_NUMBER) ? 1 : 0;
+
+            FVector2D LegacyScreenCenter = FVector2D::ZeroVector;
+            if (HUD->GetBoardCellCenter(Row, Column, LegacyScreenCenter))
+            {
+                ++LegacyHUDSamples;
+                int32 HUDRow = INDEX_NONE;
+                int32 HUDColumn = INDEX_NONE;
+                if (HUD->HitTestBoardCell(LegacyScreenCenter,
+                    HUDRow, HUDColumn) && HUDRow == Row && HUDColumn == Column)
+                    ++LegacyHUDPicking;
+            }
+        }
+    }
+    int32 EdgeRow = INDEX_NONE;
+    int32 EdgeColumn = INDEX_NONE;
+    const bool bLegacyEdges =
+        FNSBoardSpaceMapper::TryBoardPositionToCell(
+            FVector2D(-0.5f, -0.5f), EdgeRow, EdgeColumn) &&
+        EdgeRow == 0 && EdgeColumn == 0 &&
+        !FNSBoardSpaceMapper::TryBoardPositionToCell(
+            FVector2D(7.5f, 0.0f), EdgeRow, EdgeColumn) &&
+        !FNSBoardSpaceMapper::TryBoardPositionToCell(
+            FVector2D(0.0f, 4.5f), EdgeRow, EdgeColumn);
+    const bool bLegacyMapper = bLegacyConfigUnchanged &&
+        LegacyRoundTrips == NSBoardGrid::Rows * NSBoardGrid::TotalColumns &&
+        LegacyBounds == NSBoardGrid::Rows * NSBoardGrid::TotalColumns &&
+        bLegacyEdges;
+    // This test enters Preparation through the real deck/doctrine flow before
+    // sampling. Require the complete HUD route; a vacuous 0/0 is a failure.
+    const bool bLegacyHUDUnchanged =
+        LegacyHUDSamples == NSBoardGrid::Rows * NSBoardGrid::TotalColumns &&
+        LegacyHUDPicking == LegacyHUDSamples;
+
+    const bool bSuccess = bLegacyMapActive && bMapsPreserved &&
+        bBackendRouting && bPrototypeGridDormant && bPhase3LegacyStillValid &&
+        bLegacyMapper && bLegacyHUDUnchanged;
+    OutDetails = FString::Printf(
+        TEXT("LegacyMap=%s MapsPreserved=%s BackendRouting=%s EffectiveLegacy2D=%s PrototypeGridDormant=%s LegacyConfigUnchanged=%s RoundTrip=%d/40 Bounds=%d/40 Edges=%s HUDPicking=%d/%d Phase3Regression=%s FinalCharacter3D=false {%s}"),
+        bLegacyMapActive ? TEXT("true") : TEXT("false"),
+        bMapsPreserved ? TEXT("true") : TEXT("false"),
+        bBackendRouting ? TEXT("true") : TEXT("false"),
+        Representation->GetEffectiveRepresentationMode() ==
+            ENSVisualRepresentationMode::Legacy2D ? TEXT("true") : TEXT("false"),
+        bPrototypeGridDormant ? TEXT("true") : TEXT("false"),
+        bLegacyConfigUnchanged ? TEXT("true") : TEXT("false"),
+        LegacyRoundTrips, LegacyBounds,
+        bLegacyEdges ? TEXT("true") : TEXT("false"),
+        LegacyHUDPicking, LegacyHUDSamples,
+        bPhase3LegacyStillValid ? TEXT("true") : TEXT("false"),
+        *Phase3Details);
     return bSuccess;
 }
 

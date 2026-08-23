@@ -52,6 +52,9 @@ public:
     FNSPredictedTarget PredictCurrentTarget(const ANSBoardUnit* Requester) const;
     void GetAllies(const ANSBoardUnit* Requester, TArray<ANSBoardUnit*>& OutAllies) const;
     void GetUnits(TArray<ANSBoardUnit*>& OutUnits) const;
+    // Diagnostico read-only para testes de lifecycle: inclui weak slots ainda
+    // presentes, portanto detecta crescimento mesmo quando o Actor ja morreu.
+    int32 GetTrackedUnitSlotCountForTest() const { return Units.Num(); }
     void GetEnemies(ENSBoardUnitTeam Team, TArray<ANSBoardUnit*>& OutEnemies) const;
     int32 CountAlive(ENSBoardUnitTeam Team) const;
     float SumAliveHealth(ENSBoardUnitTeam Team) const;

@@ -54,7 +54,9 @@ public:
     FVector2D GetResolvedBoardPosition() const;
 
     static FVector2D ResolveSoldierFormationOffset(int32 FormationIndex,
-        int32 FormationCount);
+        int32 FormationCount,
+        FVector2D CellSize = FVector2D(180.0f, 180.0f),
+        float SoldierRadius = 26.56f);
 
 private:
     UStaticMeshComponent* CreateMeshPiece(const FName Name, UStaticMesh* Mesh,

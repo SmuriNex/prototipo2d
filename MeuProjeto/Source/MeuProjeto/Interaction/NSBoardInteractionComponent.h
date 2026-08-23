@@ -22,12 +22,15 @@ public:
         UNSCardActionComponent* CardActions, FString& OutMessage,
         bool bRequireConfirmation = true);
     ANSBoardUnit* GetSelectedUnit() const { return SelectedUnit.Get(); }
+    // Direct world-space primitive hit used consistently by selection, drag,
+    // merge/support drops and sale. Callers may fall back to the ground cell
+    // only when no pickable dummy was hit.
+    ANSBoardUnit* ResolvePrimitiveHit(ANSBoardPlayerController* Controller,
+        const FVector2D& ScreenPosition) const;
 
 private:
     bool SelectResolvedUnit(ANSBoardPlayerController* Controller,
         ANSBoardUnit* Unit, const FVector2D& EventBoardPosition);
-    ANSBoardUnit* ResolvePrimitiveHit(ANSBoardPlayerController* Controller,
-        const FVector2D& ScreenPosition) const;
 
     TWeakObjectPtr<ANSBoardUnit> SelectedUnit;
     FGuid PendingSaleInstanceId;

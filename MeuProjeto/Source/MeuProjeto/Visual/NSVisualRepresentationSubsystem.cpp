@@ -36,6 +36,15 @@ void UNSVisualRepresentationSubsystem::Deinitialize()
     Super::Deinitialize();
 }
 
+bool UNSVisualRepresentationSubsystem::IsGameplayEventObserverRegisteredForTest() const
+{
+    UWorld* World = GetWorld();
+    UNSVisualEffectSubsystem* Effects = World
+        ? World->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr;
+    return GameplayEventHandle.IsValid() && Effects &&
+        Effects->OnGameplayVisualEvent().IsBoundToObject(this);
+}
+
 void UNSVisualRepresentationSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
     Super::OnWorldBeginPlay(InWorld);
