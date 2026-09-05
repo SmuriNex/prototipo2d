@@ -1,5 +1,8 @@
 # Marco 1 — baseline seguro
 
+> [!warning] CHECKPOINT HISTÓRICO — BETA 2
+> Snapshot preservado para rastreabilidade; não é especificação atual. Consulte [[Rework 2.5D]].
+
 Data: 2026-08-09
 
 - Repositório: `main` no commit `cb5af57`, sem alterações locais antes deste registro.

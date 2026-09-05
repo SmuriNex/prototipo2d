@@ -22,7 +22,8 @@ void UNSCombatSummaryComponent::BuildSummary(
     for (const ANSBoardUnit* Unit : Units)
     {
         if (!Unit || Unit->GetUnitTeam() != ENSBoardUnitTeam::Player ||
-            Unit->GetUnitKind() != ENSBoardUnitKind::Warrior) continue;
+            Unit->GetUnitKind() != ENSBoardUnitKind::Warrior ||
+            !Unit->IsRosterSystemParticipant()) continue;
         FNSCombatantPerformance& Performance = LastSummary.Units.AddDefaulted_GetRef();
         Performance.InstanceId = Unit->GetSourceCardInstanceId();
         Performance.CardId = Unit->GetCardId();

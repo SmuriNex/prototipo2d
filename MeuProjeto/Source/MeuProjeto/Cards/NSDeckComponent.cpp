@@ -98,12 +98,17 @@ bool UNSDeckComponent::BuildDeckFromCatalog(const ENSDeckTheme DeckTheme)
     return InitialWarriorCount > 0;
 }
 
-bool UNSDeckComponent::MoveWarriorFromHandToBoard(const int32 HandIndex, FNSCardInstance& OutCard)
+bool UNSDeckComponent::MoveWarriorFromHandToBoard(const int32 HandIndex,
+    const int32 SettledDeploymentValue, FNSCardInstance& OutCard)
 {
     const FNSCardDefinition* Definition = Hand.IsValidIndex(HandIndex)
         ? GetCardDefinition(Hand[HandIndex]) : nullptr;
     if (!Definition || Definition->Type != ENSCardType::Warrior) return false;
     ClearRetiredSpecialization(Hand[HandIndex]);
+    const int32 RequiredValue = NSCardDeploymentValue::Required(Definition->GoldCost,
+        Hand[HandIndex].CopiesRepresented);
+    Hand[HandIndex].PaidDeploymentValue = FMath::Clamp(FMath::Max(
+        SettledDeploymentValue, Hand[HandIndex].PaidDeploymentValue), 0, RequiredValue);
     OutCard = Hand[HandIndex];
     DeployedCards.Add(OutCard);
     Hand.RemoveAt(HandIndex);
@@ -148,7 +153,7 @@ bool UNSDeckComponent::CanMergeInstances(const FNSCardInstance& Source,
         Source.CardId != Target.CardId || Source.Level != Target.Level ||
         Target.Level >= Definition->MaxLevel) return false;
     // A progressao e estritamente linear: duas copias do mesmo Guerreiro e
-    // mesmo nivel fundem de NV1 ate NV5. Campos de especializacao legados nao
+    // mesmo nivel fundem de NV1 ate NV4. Campos de especializacao legados nao
     // participam mais de nenhuma regra de validacao.
     return true;
 }
@@ -160,6 +165,7 @@ bool UNSDeckComponent::MergeHandCards(const int32 SourceIndex, const int32 Targe
     FNSCardInstance Upgraded = Hand[TargetIndex];
     Upgraded.Level++;
     Upgraded.CopiesRepresented += Hand[SourceIndex].CopiesRepresented;
+    Upgraded.PaidDeploymentValue += Hand[SourceIndex].PaidDeploymentValue;
     ClearRetiredSpecialization(Upgraded);
     const int32 AdjustedTarget = SourceIndex < TargetIndex ? TargetIndex - 1 : TargetIndex;
     Hand.RemoveAt(SourceIndex);
@@ -202,7 +208,8 @@ bool UNSDeckComponent::CanMergeHandCardWithDeployed(const int32 SourceIndex,
 }
 
 bool UNSDeckComponent::MergeHandCardIntoDeployed(const int32 SourceIndex,
-    const FGuid& TargetInstanceId, FNSCardInstance& OutUpgradedCard)
+    const FGuid& TargetInstanceId, const int32 SettledDeploymentValue,
+    FNSCardInstance& OutUpgradedCard)
 {
     if (!CanMergeHandCardWithDeployed(SourceIndex, TargetInstanceId)) return false;
     if (bForceNextDeployedMergeFailureForTest)
@@ -217,6 +224,14 @@ bool UNSDeckComponent::MergeHandCardIntoDeployed(const int32 SourceIndex,
     if (!Target) return false;
     Target->Level++;
     Target->CopiesRepresented += Hand[SourceIndex].CopiesRepresented;
+    Target->PaidDeploymentValue += Hand[SourceIndex].PaidDeploymentValue;
+    if (const FNSCardDefinition* Definition = GetCardDefinition(*Target))
+    {
+        const int32 RequiredValue = NSCardDeploymentValue::Required(
+            Definition->GoldCost, Target->CopiesRepresented);
+        Target->PaidDeploymentValue = FMath::Clamp(FMath::Max(
+            SettledDeploymentValue, Target->PaidDeploymentValue), 0, RequiredValue);
+    }
     ClearRetiredSpecialization(*Target);
     OutUpgradedCard = *Target;
     Hand.RemoveAt(SourceIndex);
@@ -224,6 +239,52 @@ bool UNSDeckComponent::MergeHandCardIntoDeployed(const int32 SourceIndex,
     UE_LOG(LogTemp, Display, TEXT("CARD_DEPLOYED_WARRIOR_EVOLUTION_SUCCESS: Card=%s Level=%d Copies=%d"),
         Definition ? *Definition->DisplayName : *Target->CardId.ToString(),
         Target->Level, Target->CopiesRepresented);
+    return true;
+}
+
+bool UNSDeckComponent::CanMergeDeployedCards(const FGuid& SourceInstanceId,
+    const FGuid& TargetInstanceId) const
+{
+    if (!SourceInstanceId.IsValid() || SourceInstanceId == TargetInstanceId) return false;
+    const FNSCardInstance* Source = FindDeployedCard(SourceInstanceId);
+    const FNSCardInstance* Target = FindDeployedCard(TargetInstanceId);
+    return Source && Target && CanMergeInstances(*Source, *Target);
+}
+
+bool UNSDeckComponent::MergeDeployedCards(const FGuid& SourceInstanceId,
+    const FGuid& TargetInstanceId, const int32 SettledDeploymentValue,
+    FNSCardInstance& OutUpgradedCard)
+{
+    if (!CanMergeDeployedCards(SourceInstanceId, TargetInstanceId)) return false;
+    const int32 SourceIndex = DeployedCards.IndexOfByPredicate(
+        [&SourceInstanceId](const FNSCardInstance& Card)
+        { return Card.InstanceId == SourceInstanceId; });
+    int32 TargetIndex = DeployedCards.IndexOfByPredicate(
+        [&TargetInstanceId](const FNSCardInstance& Card)
+        { return Card.InstanceId == TargetInstanceId; });
+    if (!DeployedCards.IsValidIndex(SourceIndex) || !DeployedCards.IsValidIndex(TargetIndex))
+        return false;
+
+    FNSCardInstance Upgraded = DeployedCards[TargetIndex];
+    Upgraded.Level++;
+    Upgraded.CopiesRepresented += DeployedCards[SourceIndex].CopiesRepresented;
+    Upgraded.PaidDeploymentValue += DeployedCards[SourceIndex].PaidDeploymentValue;
+    if (const FNSCardDefinition* Definition = GetCardDefinition(Upgraded))
+    {
+        const int32 RequiredValue = NSCardDeploymentValue::Required(
+            Definition->GoldCost, Upgraded.CopiesRepresented);
+        Upgraded.PaidDeploymentValue = FMath::Clamp(FMath::Max(
+            SettledDeploymentValue, Upgraded.PaidDeploymentValue), 0, RequiredValue);
+    }
+    ClearRetiredSpecialization(Upgraded);
+    DeployedCards.RemoveAt(SourceIndex);
+    if (SourceIndex < TargetIndex) --TargetIndex;
+    DeployedCards[TargetIndex] = Upgraded;
+    OutUpgradedCard = Upgraded;
+    UE_LOG(LogTemp, Display,
+        TEXT("CARD_FIELD_EVOLUTION_SUCCESS: Card=%s Level=%d Copies=%d Paid=%d"),
+        *Upgraded.CardId.ToString(), Upgraded.Level, Upgraded.CopiesRepresented,
+        Upgraded.PaidDeploymentValue);
     return true;
 }
 
@@ -291,7 +352,9 @@ int32 UNSDeckComponent::GetDeployedGoldCost() const
 {
     int32 Total = 0;
     for (const FNSCardInstance& Card : DeployedCards)
-        if (const FNSCardDefinition* Definition = GetCardDefinition(Card)) Total += Definition->GoldCost;
+        if (const FNSCardDefinition* Definition = GetCardDefinition(Card))
+            Total += NSCardDeploymentValue::Required(Definition->GoldCost,
+                Card.CopiesRepresented);
     return Total;
 }
 
@@ -307,7 +370,12 @@ bool UNSDeckComponent::IsSelectedDeckValid() const
         {
             const FNSCardDefinition* Definition = GetCardDefinition(Card);
             bMetadataValid &= Card.InstanceId.IsValid() && Definition &&
-                Definition->Deck == SelectedDeckTheme && Card.CopiesRepresented > 0;
+                Definition->Deck == SelectedDeckTheme && Card.CopiesRepresented > 0 &&
+                Card.CopiesRepresented ==
+                    NSCardDeploymentValue::EquivalentCopiesForLevel(Card.Level) &&
+                Card.PaidDeploymentValue >= 0 && Card.PaidDeploymentValue <=
+                    NSCardDeploymentValue::Required(Definition->GoldCost,
+                        Card.CopiesRepresented);
         }
     };
     Validate(Hand); Validate(DiscardPile); Validate(DeployedCards);
@@ -729,12 +797,11 @@ bool UNSDeckComponent::RunAutomatedEvolutionRulesTest()
             FNSCardInstance Result; if (!MergeHandCards(A, B, Result)) return false;
         }
     };
-    BuildCopies(WarriorCopy, 16);
+    BuildCopies(WarriorCopy, 8);
     bool bWarrior = MergeLevel(1) && MergeLevel(2);
-    // NV3 e somente mais um degrau da progressao linear. O teste garante
-    // explicitamente que nao existe uma escolha obrigatoria entre NV3 e NV4.
-    bWarrior &= MergeLevel(3) && MergeLevel(4);
-    bWarrior &= Hand.Num() == 1 && Hand[0].Level == 5 && Hand[0].CopiesRepresented == 16;
+    bWarrior &= MergeLevel(3);
+    bWarrior &= Hand.Num() == 1 && Hand[0].Level == 4 &&
+        Hand[0].CopiesRepresented == 8;
     bool bSupport = true;
     if (bHasSupportTemplate)
     {
@@ -746,7 +813,7 @@ bool UNSDeckComponent::RunAutomatedEvolutionRulesTest()
     if (bSuccess)
     {
         UE_LOG(LogTemp, Display,
-            TEXT("CARD_EVOLUTION_LIMITS_SUCCESS: LinearWarriorNV5=true SupportNoEvolution=true SupportPoolPresent=%s"),
+            TEXT("CARD_EVOLUTION_LIMITS_SUCCESS: LinearWarriorNV4=true Copies=8 SupportNoEvolution=true SupportPoolPresent=%s"),
             bHasSupportTemplate ? TEXT("true") : TEXT("false"));
     }
     else

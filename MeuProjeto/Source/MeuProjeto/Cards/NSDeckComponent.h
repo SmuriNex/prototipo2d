@@ -20,7 +20,8 @@ public:
     void InitializeTestDeck();
     void InitializeDeck(ENSDeckTheme DeckTheme);
     void DrawToHand(int32 TargetHandSize = 5);
-    bool MoveWarriorFromHandToBoard(int32 HandIndex, FNSCardInstance& OutCard);
+    bool MoveWarriorFromHandToBoard(int32 HandIndex, int32 SettledDeploymentValue,
+        FNSCardInstance& OutCard);
     bool MoveSupportFromHandToDiscard(int32 HandIndex, FNSCardInstance& OutCard);
     // Descarte voluntario da mao. A carta vai para o descarte e nunca concede Ouro.
     bool DiscardHandCardForSale(int32 HandIndex, FNSCardInstance& OutCard);
@@ -28,6 +29,11 @@ public:
     bool MergeHandCards(int32 SourceIndex, int32 TargetIndex, FNSCardInstance& OutUpgradedCard);
     bool CanMergeHandCardWithDeployed(int32 SourceIndex, const FGuid& TargetInstanceId) const;
     bool MergeHandCardIntoDeployed(int32 SourceIndex, const FGuid& TargetInstanceId,
+        int32 SettledDeploymentValue, FNSCardInstance& OutUpgradedCard);
+    bool CanMergeDeployedCards(const FGuid& SourceInstanceId,
+        const FGuid& TargetInstanceId) const;
+    bool MergeDeployedCards(const FGuid& SourceInstanceId,
+        const FGuid& TargetInstanceId, int32 SettledDeploymentValue,
         FNSCardInstance& OutUpgradedCard);
     void ForceNextDeployedMergeFailureForTest() { bForceNextDeployedMergeFailureForTest = true; }
     bool ChooseHandSpecialization(int32 HandIndex, FName SpecializationId,
@@ -60,6 +66,8 @@ public:
     void ClearHandForTest() { Hand.Reset(); }
 
     const TArray<FNSCardInstance>& GetHand() const { return Hand; }
+    const TArray<FNSCardInstance>& GetDiscardPile() const { return DiscardPile; }
+    const TArray<FNSCardInstance>& GetDeployedCards() const { return DeployedCards; }
     int32 GetDrawPileCount() const { return DrawPile.Num(); }
     int32 GetDiscardPileCount() const { return DiscardPile.Num(); }
     int32 GetDeployedCardCount() const { return DeployedCards.Num(); }

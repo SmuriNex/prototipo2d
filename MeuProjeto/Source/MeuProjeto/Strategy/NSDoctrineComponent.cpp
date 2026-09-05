@@ -1,5 +1,7 @@
 #include "Strategy/NSDoctrineComponent.h"
 
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
 #include "Match/NSMatchRandomComponent.h"
 #include "MeuProjeto.h"
 #include "Strategy/NSDoctrineCatalogSubsystem.h"

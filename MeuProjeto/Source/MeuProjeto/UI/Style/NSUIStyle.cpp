@@ -116,6 +116,10 @@ FString FNSUIStyle::HumanizePhase(const ENSMatchPhase Phase)
     case ENSMatchPhase::WarCouncil: return TEXT("CONSELHO DE GUERRA");
     case ENSMatchPhase::WarMarket: return TEXT("MERCADO DE GUERRA");
     case ENSMatchPhase::MatchEnded: return TEXT("FIM DA PARTIDA");
+    case ENSMatchPhase::MatchSetup: return TEXT("CONFIGURANDO PARTIDA");
+    case ENSMatchPhase::PreCombat: return TEXT("PRÉ-COMBATE");
+    case ENSMatchPhase::BaseRankingResolution: return TEXT("BASE E CLASSIFICAÇÃO");
+    case ENSMatchPhase::PostRound: return TEXT("PÓS-RODADA");
     default: return TEXT("PARTIDA");
     }
 }

@@ -1,5 +1,8 @@
 # Auditoria — Reconstrução visual e limpeza de sistemas
 
+> [!warning] CHECKPOINT HISTÓRICO — BETA 2 / ARTE 2D
+> Preservado como evidência anterior ao Rework 2.5D. Consulte [[Arquitetura 2.5D]].
+
 Data: 2026-08-13  
 Projeto: **Dimensional Collision**  
 Escopo: preservar a gameplay de Guerreiros, remover Campo/Campeão e reconstruir a apresentação por fases.

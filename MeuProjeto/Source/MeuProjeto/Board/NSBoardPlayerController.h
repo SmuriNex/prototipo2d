@@ -41,6 +41,7 @@ public:
     int32 GetUnitDragOriginalRow() const { return UnitDragOriginalRow; }
     int32 GetUnitDragOriginalColumn() const { return UnitDragOriginalColumn; }
     const FString& GetInteractionMessage() const { return InteractionMessage; }
+    bool IsFactionPowerTargetShortcutAvailable() const;
     bool TryDeployWarriorCard(int32 HandIndex, int32 Row, int32 Column);
     bool TryPlaySupportCard(int32 HandIndex, ANSBoardUnit* TargetUnit);
     bool IsAwaitingDeckSelection() const { return bAwaitingDeckSelection; }
@@ -91,6 +92,7 @@ private:
     void HandleLeftMouseReleased();
     void HandleRightMousePressed();
     void HandleEscapeKey();
+    void HandleFactionPowerTargetShortcut();
     void ToggleDebugBody();
     void ToggleDebugShadow();
     void ToggleDebugWeapon();
@@ -115,6 +117,7 @@ private:
     ANSBoardUnit* FindPlayerUnitAtCell(int32 Row, int32 Column) const;
     bool TryMergeHandCards(int32 SourceIndex, int32 TargetIndex);
     bool TryMergeWarriorIntoUnit(int32 SourceIndex, ANSBoardUnit* TargetUnit);
+    bool TryMergeDeployedUnits(ANSBoardUnit* SourceUnit, ANSBoardUnit* TargetUnit);
     void RunAutomatedCardDragTest();
     void RunAutomatedDragPreviewTest();
     void RunAutomatedDeckSelectionTest();

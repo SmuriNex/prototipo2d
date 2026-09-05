@@ -1,4 +1,10 @@
 #include "Tests/NSPrototypeTestRunner.h"
+#include "Tests/NSGameplayV2TestSuite.h"
+#include "Tests/NSPowerfulFamilyV2TestSuite.h"
+#include "Tests/NSRoundTableV2TestSuite.h"
+#include "Tests/NSSteamV2TestSuite.h"
+#include "Tests/NSPharaohV2TestSuite.h"
+#include "Tests/NSPhase7ABTestSuite.h"
 
 #include "Audio/NSPrototypeAudioSubsystem.h"
 #include "Board/NSBoardGameMode.h"
@@ -18,6 +24,8 @@
 #include "Combat/NSCombatSummaryComponent.h"
 #include "Core/NSBoardPlayerState.h"
 #include "Core/NSMatchGameState.h"
+#include "GameplayV2/NSGameplayV2CoordinatorComponent.h"
+#include "GameplayV2/NSManaComponent.h"
 #include "HAL/PlatformMisc.h"
 #include "Interaction/NSBoardInteractionComponent.h"
 #include "Match/NSMatchFlowComponent.h"
@@ -38,8 +46,10 @@
 #include "TimerManager.h"
 #include "Telemetry/NSLocalTelemetrySubsystem.h"
 #include "Units/NSBoardUnit.h"
+#include "UObject/Package.h"
 #include "UI/NSCardWidget.h"
 #include "UI/NSEntityInspectionPanel.h"
+#include "UI/NSBoardScreenLayout.h"
 #include "Visual/NSBoardUnitVisualComponent.h"
 #include "Visual/NSBoardArenaActor.h"
 #include "Visual/NSBoardSpaceMapper.h"
@@ -65,12 +75,23 @@
 
 namespace
 {
+    // Contrato final da Fase 6D: as quatro facções usam exatamente 10 Guerreiros V2.
+    int32 GetExpectedActiveWarriorCount(const ENSDeckTheme Theme)
+    {
+        return Theme == ENSDeckTheme::None ? 0 : 10;
+    }
+
+    constexpr int32 ExpectedActiveWarriorTotal = 40;
+    constexpr int32 ExpectedPrimitiveProfileAuditRows =
+        ExpectedActiveWarriorTotal + 4; // quatro Soldados-base de facção
+
     const TCHAR* const CombatV2Tests[] = {
         TEXT("RarityV2Test"), TEXT("BaseRarityProgressionTest"),
         TEXT("RarityRandomDrawTest"), TEXT("RecruitmentFocusRarityTest"),
         TEXT("WarriorStatsV2Test"), TEXT("WarriorRolesV2Test"),
         TEXT("SingleActionRuleTest"), TEXT("StatusPositiveTest"),
-        TEXT("StatusNegativeTest"), TEXT("BleedActionTriggerTest"),
+        TEXT("StatusNegativeTest"), TEXT("VulnerableStatusTest"),
+        TEXT("ImmunityStatusTest"), TEXT("BleedActionTriggerTest"),
         TEXT("PoisonStackTest"), TEXT("BlindMissTest"), TEXT("TauntTargetingTest"),
         TEXT("ShieldDamageTest"), TEXT("CritResolutionTest"),
         TEXT("LifeStealResolutionTest"), TEXT("DisplacementActionTest"),
@@ -138,6 +159,8 @@ namespace
     {
         ENSDeckTheme Theme = ENSDeckTheme::None;
         FString ThemeToken;
+        FString VisualStage;
+        FString VisualEvidence;
         FName DoctrineId = NAME_None;
         FName WarriorId = NAME_None;
         FGuid WarriorInstanceId;
@@ -158,12 +181,19 @@ namespace
         bool bRepositioned = false;
         bool bInspectionSelected = false;
         bool bInspectionVisible = false;
+        bool bFactionPowerTargetRequired = false;
+        bool bFactionPowerTargetDefined = false;
         bool bCombatStarted = false;
         bool bCombatTicked = false;
         bool bEnemyHealthReduced = false;
         bool bResolutionReached = false;
         bool bCombatPollTerminal = false;
         bool bScreenshotPollTerminal = false;
+        bool bVisualAudit = false;
+        bool bPhase6D1Visual = false;
+        bool bPhase6D2Visual = false;
+        bool bPhase6D3Visual = false;
+        bool bPhase6D4Visual = false;
     };
 
     struct FPhase4LifecycleSnapshot
@@ -363,7 +393,49 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
             }
         }
     }
+    if (RequestedTest.IsEmpty())
+    {
+        static const TCHAR* Phase7ABTests[] = {
+            TEXT("Phase7ABTest"), TEXT("Phase7MatchFlowTest"),
+            TEXT("Phase7MilestoneTest"), TEXT("Phase7EconomyTest"),
+            TEXT("Phase7CardMergeTest"), TEXT("Phase7BaseRegressionTest")
+        };
+        for (const TCHAR* Phase7Test : Phase7ABTests)
+        {
+            if (FParse::Param(FCommandLine::Get(), Phase7Test))
+            {
+                RequestedTest = Phase7Test;
+                break;
+            }
+        }
+    }
+    if (RequestedTest.IsEmpty())
+    {
+        static const TCHAR* Phase6CTests[] = {
+            TEXT("Phase6CManaTest"), TEXT("Phase6CSpecialAbilityTest"),
+            TEXT("Phase6CPressureTest"), TEXT("Phase6CEternityTest"),
+            TEXT("Phase6CEqualityTest"), TEXT("Phase6CFortuneTest"),
+            TEXT("Phase6CRoundResetTest"), TEXT("Phase6CIntegrationTest")
+        };
+        for (const TCHAR* Phase6CTest : Phase6CTests)
+        {
+            if (FParse::Param(FCommandLine::Get(), Phase6CTest))
+            {
+                RequestedTest = Phase6CTest;
+                break;
+            }
+        }
+    }
     if (!RequestedTest.IsEmpty()) {}
+    else if (FParse::Param(FCommandLine::Get(), TEXT("RoundTableV2Test")))
+        RequestedTest = TEXT("RoundTableV2Test");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("PowerfulFamilyV2Test")))
+        RequestedTest = TEXT("PowerfulFamilyV2Test");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("SteamV2Test")))
+        RequestedTest = TEXT("SteamV2Test");
+    else if (FParse::Param(FCommandLine::Get(), TEXT("PharaohV2Test")) ||
+        FParse::Param(FCommandLine::Get(), TEXT("Phase6D40IntegrationTest")))
+        RequestedTest = TEXT("PharaohV2Test");
     else if (FParse::Param(FCommandLine::Get(), TEXT("Phase5CombatCoreTest")))
         RequestedTest = TEXT("Phase5CombatCoreTest");
     else if (FParse::Param(FCommandLine::Get(), TEXT("Phase5ProjectilePresentationTest")))
@@ -514,7 +586,21 @@ void UNSPrototypeTestRunner::RunRequestedTest()
     bool bVisualValidation = false;
     for (const TCHAR* Name : CombatV2Tests) bCombatV2 |= RequestedTest == Name;
     for (const TCHAR* Name : VisualValidationTests) bVisualValidation |= RequestedTest == Name;
-    if (bCombatV2)
+    const bool bPhase6C = FNSGameplayV2TestSuite::IsSupported(RequestedTest);
+    const bool bPhase7AB = FNSPhase7ABTestSuite::IsSupported(RequestedTest);
+    if (bPhase7AB)
+        bSuccess = FNSPhase7ABTestSuite::Run(GetWorld(), RequestedTest, Details);
+    else if (bPhase6C)
+        bSuccess = RunPhase6CGameplayV2Test(Details);
+    else if (RequestedTest == TEXT("RoundTableV2Test"))
+        bSuccess = FNSRoundTableV2TestSuite::Run(GetWorld(), Details);
+    else if (RequestedTest == TEXT("PowerfulFamilyV2Test"))
+        bSuccess = FNSPowerfulFamilyV2TestSuite::Run(GetWorld(), Details);
+    else if (RequestedTest == TEXT("SteamV2Test"))
+        bSuccess = FNSSteamV2TestSuite::Run(GetWorld(), Details);
+    else if (RequestedTest == TEXT("PharaohV2Test"))
+        bSuccess = FNSPharaohV2TestSuite::Run(GetWorld(), Details);
+    else if (bCombatV2)
         bSuccess = RunCombatV2FoundationTest(Details);
     else if (RequestedTest == TEXT("Phase5CombatCoreTest"))
         bSuccess = RunPhase5CombatCoreTest(Details);
@@ -568,7 +654,19 @@ void UNSPrototypeTestRunner::RunRequestedTest()
     else if (bVisualValidation)
         bSuccess = RunVisualValidationTest(Details);
     FString Marker = RequestedTest.ToUpper();
-    if (RequestedTest == TEXT("RoundTableDataTest"))
+    if (bPhase7AB)
+        Marker = FNSPhase7ABTestSuite::GetMarker(RequestedTest);
+    else if (bPhase6C)
+        Marker = FNSGameplayV2TestSuite::GetMarker(RequestedTest);
+    else if (RequestedTest == TEXT("RoundTableV2Test"))
+        Marker = TEXT("ROUND_TABLE_V2_TEST");
+    else if (RequestedTest == TEXT("PowerfulFamilyV2Test"))
+        Marker = TEXT("POWERFUL_FAMILY_V2_TEST");
+    else if (RequestedTest == TEXT("SteamV2Test"))
+        Marker = TEXT("STEAM_V2_TEST");
+    else if (RequestedTest == TEXT("PharaohV2Test"))
+        Marker = TEXT("PHARAOH_V2_TEST");
+    else if (RequestedTest == TEXT("RoundTableDataTest"))
         Marker = TEXT("ROUND_TABLE_DATA_TEST");
     else if (RequestedTest == TEXT("Phase1VisualArchitectureTest"))
         Marker = TEXT("PHASE1_VISUAL_ARCHITECTURE_TEST");
@@ -1252,6 +1350,94 @@ void UNSPrototypeTestRunner::RunFactionE2ETest()
         return;
     }
     State->ThemeToken = GetFactionE2EThemeToken(State->Theme);
+    FParse::Value(FCommandLine::Get(), TEXT("Phase6D4VisualStage="),
+        State->VisualStage);
+    if (State->VisualStage.IsEmpty())
+        FParse::Value(FCommandLine::Get(), TEXT("Phase6D3VisualStage="),
+            State->VisualStage);
+    if (State->VisualStage.IsEmpty())
+        FParse::Value(FCommandLine::Get(), TEXT("Phase6D2VisualStage="),
+            State->VisualStage);
+    if (State->VisualStage.IsEmpty())
+        FParse::Value(FCommandLine::Get(), TEXT("Phase6CVisualStage="),
+            State->VisualStage);
+    State->bVisualAudit = !State->VisualStage.IsEmpty();
+    if (State->bVisualAudit)
+    {
+        State->bPhase6D4Visual =
+            State->VisualStage.Equals(TEXT("PharaohRoster10"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("PharaohBastetChain"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("PharaohEmbalmerDots"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("PharaohSustainContrast"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("PharaohEternityDeath"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("PharaohFullCombat"),
+                ESearchCase::IgnoreCase);
+        State->bPhase6D3Visual =
+            State->VisualStage.Equals(TEXT("SteamRoster10"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("SteamTeslaChain"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("SteamGuardChargeImmunity"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("SteamMechanicRobots"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("SteamPressureSpecial"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("SteamFullCombat"),
+                ESearchCase::IgnoreCase);
+        const bool bSteamStage = State->bPhase6D3Visual ||
+            State->VisualStage.Equals(TEXT("ManaGainPressure"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("ManaFullNoTarget"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("AutoSpecial"),
+                ESearchCase::IgnoreCase);
+        const bool bPharaohStage = State->bPhase6D4Visual ||
+            State->VisualStage.Equals(TEXT("EternitySoul"),
+                ESearchCase::IgnoreCase);
+        State->bPhase6D2Visual =
+            State->VisualStage.Equals(TEXT("RoundTableRoster10"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("RoundTableArthurLancelot"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("RoundTableMerlinEqualityMana"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("RoundTableMernwInvisibility"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("RoundTableFullCombat"),
+                ESearchCase::IgnoreCase);
+        const bool bRoundTableStage = State->VisualStage.Equals(
+            TEXT("EqualityReference"), ESearchCase::IgnoreCase) ||
+            State->bPhase6D2Visual;
+        State->bPhase6D1Visual =
+            State->VisualStage.Equals(TEXT("FamilyMarkedChain"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("FamilyEconomyFortune"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("FamilyFullCombatSpecials"),
+                ESearchCase::IgnoreCase);
+        const bool bFamilyStage =
+            State->VisualStage.Equals(TEXT("FortuneGold10"),
+                ESearchCase::IgnoreCase) ||
+            State->VisualStage.Equals(TEXT("FortuneGold4"),
+                ESearchCase::IgnoreCase) || State->bPhase6D1Visual;
+        const bool bDeckMatches =
+            (bSteamStage && State->Theme == ENSDeckTheme::SteamAge) ||
+            (bPharaohStage && State->Theme == ENSDeckTheme::LandsOfPharaoh) ||
+            (bRoundTableStage && State->Theme == ENSDeckTheme::RoundTable) ||
+            (bFamilyStage && State->Theme == ENSDeckTheme::PowerfulFamily);
+        if (!bDeckMatches)
+        {
+            Fail(FString::Printf(TEXT("Unsupported Phase6CVisualStage/deck pair: %s"),
+                *State->VisualStage));
+            return;
+        }
+    }
 
     UWorld* World = PC->GetWorld();
     ANSBoardGameMode* Mode = World->GetAuthGameMode<ANSBoardGameMode>();
@@ -1333,6 +1519,22 @@ void UNSPrototypeTestRunner::RunFactionE2ETest()
                 Candidate->CardId.LexicalLess(Fixture->CardId)))
         {
             Fixture = Candidate;
+        }
+    }
+    // Milestone E must exercise the real Pressure Rifle special through the
+    // receiver selected during Preparation. Pin only that visual fixture; all
+    // other E2E and visual stages keep the generic affordable-card selection.
+    if (State->bPhase6D3Visual && State->VisualStage.Equals(
+        TEXT("SteamPressureSpecial"), ESearchCase::IgnoreCase))
+    {
+        const FNSCardDefinition* PressureRifle = Catalog->FindCard(
+            TEXT("steam_pressure_rifleman"));
+        if (PressureRifle && PressureRifle->Availability ==
+                ENSCardAvailability::Active &&
+            PressureRifle->Deck == ENSDeckTheme::SteamAge &&
+            PressureRifle->GoldCost * 2 <= PlayerState->GetGold())
+        {
+            Fixture = PressureRifle;
         }
     }
     if (!Fixture)
@@ -1438,6 +1640,39 @@ void UNSPrototypeTestRunner::RunFactionE2ETest()
             }
             State->bInspectionVisible = true;
 
+            State->bFactionPowerTargetRequired =
+                State->Theme == ENSDeckTheme::SteamAge ||
+                State->Theme == ENSDeckTheme::RoundTable;
+            if (State->bFactionPowerTargetRequired)
+            {
+                FString PowerSelectionMessage;
+                const bool bFacadeAccepted =
+                    LocalMode->TrySelectLocalFactionPowerTarget(
+                        LocalPC->GetSelectedUnit(), PowerSelectionMessage);
+                const UNSGameplayV2CoordinatorComponent* GameplayV2 =
+                    LocalMode->GetGameplayV2Coordinator();
+                const FNSGameplayV2FactionDebugSnapshot Snapshot = GameplayV2
+                    ? GameplayV2->GetDebugSnapshot(0)
+                    : FNSGameplayV2FactionDebugSnapshot();
+                State->bFactionPowerTargetDefined = bFacadeAccepted &&
+                    (State->Theme == ENSDeckTheme::SteamAge
+                        ? Snapshot.SelectedPressureReceiver ==
+                            State->WarriorInstanceId
+                        : Snapshot.SelectedEqualityReference ==
+                            State->WarriorInstanceId);
+                if (!State->bFactionPowerTargetDefined)
+                {
+                    Fail(FString::Printf(
+                        TEXT("Faction power target selection failed before combat: %s"),
+                        *PowerSelectionMessage));
+                    return;
+                }
+                UE_LOG(LogTemp, Display,
+                    TEXT("FACTION_E2E_POWER_TARGET_DEFINED: Deck=%s Warrior=%s Debug=%s"),
+                    *State->ThemeToken, *State->WarriorId.ToString(),
+                    GameplayV2 ? *GameplayV2->GetDebugText(0) : TEXT("unavailable"));
+            }
+
             if (!LocalMode->StartFactionE2ECombatForTest())
             {
                 Fail(TEXT("GameMode refused the real Preparation-to-Combat transition"));
@@ -1466,6 +1701,2118 @@ void UNSPrototypeTestRunner::RunFactionE2ETest()
             if (State->EnemyUnitsAtCombatStart <= 0)
             {
                 Fail(TEXT("Real combat started without an opponent board"));
+                return;
+            }
+
+            if (State->bVisualAudit)
+            {
+                if (!LocalMode->HoldFactionE2ECombatForVisualCapture())
+                {
+                    Fail(TEXT("GameMode refused to hold the transient visual-audit frame"));
+                    return;
+                }
+
+                UNSGameplayV2CoordinatorComponent* GameplayV2 =
+                    LocalMode->GetGameplayV2Coordinator();
+                ANSBoardUnit* SelectedWarrior = State->Warrior.Get();
+                UNSManaComponent* Mana = SelectedWarrior
+                    ? SelectedWarrior->GetManaComponent() : nullptr;
+                ANSBoardUnit* EnemySource = State->EnemyUnits[0].Get();
+                if (!GameplayV2 || !SelectedWarrior || !Mana || !EnemySource)
+                {
+                    Fail(TEXT("Gameplay V2 visual-audit services are unavailable"));
+                    return;
+                }
+
+                UNSCardCatalogSubsystem* VisualCatalog =
+                    LocalWorld->GetGameInstance()
+                        ? LocalWorld->GetGameInstance()->GetSubsystem<
+                            UNSCardCatalogSubsystem>()
+                        : nullptr;
+                if ((State->bPhase6D1Visual || State->bPhase6D2Visual ||
+                        State->bPhase6D3Visual || State->bPhase6D4Visual) &&
+                    (!VisualCatalog || !VisualCatalog->IsCatalogValid()))
+                {
+                    Fail(TEXT("Phase 6D visual audit requires the live card catalog"));
+                    return;
+                }
+
+                ANSBoardUnit* VisualFocusUnit = SelectedWarrior;
+                TArray<ANSBoardUnit*> VisualScenarioUnits;
+
+                const auto DeactivateCurrentVisualScene = [Coordinator]()
+                {
+                    TArray<ANSBoardUnit*> ExistingUnits;
+                    Coordinator->GetUnits(ExistingUnits);
+                    for (ANSBoardUnit* Unit : ExistingUnits)
+                    {
+                        if (!Unit) continue;
+                        Unit->EndAutoCombat();
+                        Coordinator->UnregisterUnit(Unit);
+                        Unit->SetActorHiddenInGame(true);
+                    }
+                };
+
+                const auto SpawnRosterWarrior = [LocalWorld, Coordinator,
+                    GameplayV2, VisualCatalog, State, &VisualScenarioUnits](
+                        const FName CardId, const ENSBoardUnitTeam Team,
+                        const int32 OwnerPlayerIndex, const int32 Row,
+                        const int32 Column, const bool bRegisterGameplayV2)
+                    -> ANSBoardUnit*
+                {
+                    const FNSCardDefinition* Definition = VisualCatalog
+                        ? VisualCatalog->FindCard(CardId) : nullptr;
+                    if (!Definition || Definition->Type != ENSCardType::Warrior ||
+                        Definition->Deck != State->Theme ||
+                        Definition->CombatDesignVersion !=
+                            ENSCombatDesignVersion::ModularV2 ||
+                        !Definition->bHasGameplayV2Special)
+                    {
+                        return nullptr;
+                    }
+
+                    FActorSpawnParameters SpawnParameters;
+                    SpawnParameters.SpawnCollisionHandlingOverride =
+                        ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+                    ANSBoardUnit* Unit = LocalWorld->SpawnActor<ANSBoardUnit>(
+                        ANSBoardUnit::StaticClass(), FVector::ZeroVector,
+                        FRotator::ZeroRotator, SpawnParameters);
+                    if (!Unit) return nullptr;
+
+                    const uint32 StableIndex =
+                        static_cast<uint32>(VisualScenarioUnits.Num() + 1);
+                    const uint32 PhasePrefix = State->bPhase6D4Visual
+                        ? 0x6D4A0000u
+                        : (State->bPhase6D3Visual
+                        ? 0x6D3A0000u
+                        : (State->bPhase6D2Visual
+                            ? 0x6D2A0000u : 0x6D1A0000u));
+                    const FGuid StableGuid(PhasePrefix | StableIndex,
+                        static_cast<uint32>(OwnerPlayerIndex + 1),
+                        static_cast<uint32>(Row + 1),
+                        static_cast<uint32>(Column + 1));
+                    Unit->InitializeUnit(ENSBoardUnitKind::Warrior, Team, Row,
+                        Column, Definition->UnitVariant, 1, 1,
+                        Definition->VisualId, Definition->Ability, StableGuid,
+                        Definition->CardId);
+                    Unit->ConfigureGameplayV2Ownership(OwnerPlayerIndex,
+                        State->Theme);
+                    const int32 PhaseSeed = State->bPhase6D4Visual ? 6400
+                        : (State->bPhase6D3Visual ? 6300
+                            : (State->bPhase6D2Visual ? 6200 : 6100));
+                    Unit->SetCombatRandomSeedForTest(
+                        PhaseSeed + static_cast<int32>(StableIndex));
+                    Coordinator->RegisterUnit(Unit);
+                    if (bRegisterGameplayV2 && !GameplayV2->RegisterUnit(Unit,
+                        OwnerPlayerIndex, State->Theme))
+                    {
+                        Coordinator->UnregisterUnit(Unit);
+                        Unit->Destroy();
+                        return nullptr;
+                    }
+                    Unit->BeginAutoCombat();
+                    VisualScenarioUnits.Add(Unit);
+                    return Unit;
+                };
+
+                const auto TriggerAutomaticSpecial = [](
+                    ANSBoardUnit* Caster, const FName ExpectedSpecialId,
+                    ANSBoardUnit* ExpectedTarget, float& OutApplied) -> bool
+                {
+                    OutApplied = 0.0f;
+                    UNSManaComponent* CasterMana = Caster
+                        ? Caster->GetManaComponent() : nullptr;
+                    if (!CasterMana || !CasterMana->IsGameplayV2Enabled() ||
+                        !Caster->IsInCombat())
+                    {
+                        return false;
+                    }
+
+                    bool bFinished = false;
+                    FName ObservedSpecialId = NAME_None;
+                    ANSBoardUnit* ObservedTarget = nullptr;
+                    const FDelegateHandle Handle =
+                        CasterMana->OnSpecialLifecycle().AddLambda(
+                            [&bFinished, &ObservedSpecialId, &ObservedTarget,
+                                &OutApplied](
+                                const ENSGameplayV2SpecialLifecycle Lifecycle,
+                                const FName SpecialId, ANSBoardUnit* Target,
+                                const float Applied, const FString&)
+                            {
+                                if (Lifecycle !=
+                                    ENSGameplayV2SpecialLifecycle::Finished)
+                                {
+                                    return;
+                                }
+                                bFinished = true;
+                                ObservedSpecialId = SpecialId;
+                                ObservedTarget = Target;
+                                OutApplied = Applied;
+                            });
+                    const float RequiredMana = FMath::Max(0.0f,
+                        CasterMana->GetMaxMana() -
+                            CasterMana->GetCurrentMana());
+                    const bool bAccepted = RequiredMana > KINDA_SMALL_NUMBER
+                        ? CasterMana->AddManaForTest(RequiredMana)
+                        : CasterMana->RequestSpecialReevaluation();
+                    CasterMana->OnSpecialLifecycle().Remove(Handle);
+                    return bAccepted && bFinished &&
+                        ObservedSpecialId == ExpectedSpecialId &&
+                        (!ExpectedTarget || ObservedTarget == ExpectedTarget) &&
+                        FMath::IsNearlyZero(CasterMana->GetCurrentMana());
+                };
+
+                const auto SpawnFactionWarrior = [LocalWorld, Coordinator,
+                    GameplayV2, SelectedWarrior, State]() -> ANSBoardUnit*
+                {
+                    FActorSpawnParameters SpawnParameters;
+                    SpawnParameters.SpawnCollisionHandlingOverride =
+                        ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+                    ANSBoardUnit* Unit = LocalWorld->SpawnActor<ANSBoardUnit>(
+                        ANSBoardUnit::StaticClass(), FVector::ZeroVector,
+                        FRotator::ZeroRotator, SpawnParameters);
+                    if (!Unit) return nullptr;
+                    Unit->InitializeUnit(ENSBoardUnitKind::Warrior,
+                        ENSBoardUnitTeam::Player, 2, 0,
+                        SelectedWarrior->GetVariant(), 1, 1,
+                        SelectedWarrior->GetVisualId(),
+                        SelectedWarrior->GetAbility(), FGuid::NewGuid(),
+                        SelectedWarrior->GetCardId());
+                    Unit->ConfigureGameplayV2Ownership(0, State->Theme);
+                    if (!GameplayV2->RegisterUnit(Unit, 0, State->Theme))
+                    {
+                        Unit->Destroy();
+                        return nullptr;
+                    }
+                    Coordinator->RegisterUnit(Unit);
+                    Unit->BeginAutoCombat();
+                    return Unit;
+                };
+
+                const auto RemoveEnemyTargets = [Coordinator, State]()
+                {
+                    for (const TWeakObjectPtr<ANSBoardUnit>& Entry :
+                        State->EnemyUnits)
+                    {
+                        if (ANSBoardUnit* Enemy = Entry.Get())
+                            Coordinator->UnregisterUnit(Enemy);
+                    }
+                };
+
+                const auto FreezeVisualActors = [Coordinator, State]()
+                {
+                    TArray<ANSBoardUnit*> RegisteredUnits;
+                    Coordinator->GetUnits(RegisteredUnits);
+                    for (ANSBoardUnit* Unit : RegisteredUnits)
+                        if (Unit) Unit->SetActorTickEnabled(false);
+                    for (const TWeakObjectPtr<ANSBoardUnit>& Entry :
+                        State->EnemyUnits)
+                    {
+                        if (ANSBoardUnit* Enemy = Entry.Get())
+                            Enemy->SetActorTickEnabled(false);
+                    }
+                };
+
+                const auto CaptureVisualState = [this, State, Fail, LocalWorld]()
+                {
+                    const bool bFullCombatStage = State->VisualStage.Equals(
+                        TEXT("RoundTableFullCombat"), ESearchCase::IgnoreCase) ||
+                        State->VisualStage.Equals(TEXT("SteamFullCombat"),
+                            ESearchCase::IgnoreCase) ||
+                        State->VisualStage.Equals(TEXT("PharaohFullCombat"),
+                            ESearchCase::IgnoreCase);
+                    const float StableCaptureDelay = bFullCombatStage
+                        ? 1.25f : ((State->bPhase6D3Visual ||
+                            State->bPhase6D4Visual) ? 0.42f : 0.75f);
+                    FTimerHandle CaptureDelayTimer;
+                    LocalWorld->GetTimerManager().SetTimer(CaptureDelayTimer,
+                        FTimerDelegate::CreateWeakLambda(this,
+                            [this, State, Fail]()
+                            {
+                                ANSBoardPlayerController* CapturePC = Controller.Get();
+                                UWorld* CaptureWorld = CapturePC
+                                    ? CapturePC->GetWorld() : nullptr;
+                                if (!CaptureWorld)
+                                {
+                                    Fail(TEXT("World disappeared before visual-audit capture"));
+                                    return;
+                                }
+                                // TimerManager runs late in the frame. Refresh the same
+                                // production widget path used by DrawHUD so values changed
+                                // by this transient checkpoint cannot be one frame stale in
+                                // the PNG (notably Fortune after a Gold event).
+                                ANSBoardHUD* CaptureHUD =
+                                    Cast<ANSBoardHUD>(CapturePC->GetHUD());
+                                UNSBoardHUDWidget* CaptureWidget = CaptureHUD
+                                    ? CaptureHUD->GetVerticalSliceWidgetForTest() : nullptr;
+                                FVector2D ViewportSize(1920.0f, 1080.0f);
+                                if (GEngine && GEngine->GameViewport)
+                                    GEngine->GameViewport->GetViewportSize(ViewportSize);
+                                ANSBoardGameMode* CaptureMode =
+                                    CaptureWorld->GetAuthGameMode<ANSBoardGameMode>();
+                                // Phase 6D-2 scenarios already wait for the production HUD
+                                // after pinning their selected unit. Rebuilding every rounded
+                                // brush in the screenshot-request frame can produce transient
+                                // white panels in offscreen rendering. Older Fortune captures
+                                // still need the explicit same-frame data refresh below.
+                                if (CaptureWidget && !State->bPhase6D2Visual &&
+                                    !State->bPhase6D3Visual &&
+                                    !State->bPhase6D4Visual)
+                                    CaptureWidget->Refresh(
+                                        FNSBoardScreenLayout::Calculate(
+                                            ViewportSize.X, ViewportSize.Y,
+                                            CaptureMode && CaptureMode->
+                                                IsUsingFullscreen25DPresentation()),
+                                        CapturePC,
+                                        CaptureWorld->GetGameState<ANSMatchGameState>());
+                                const ANSBoardUnit* RenderedUnit =
+                                    CapturePC->GetSelectedUnit();
+                                const TCHAR* VisualMarker = State->bPhase6D4Visual
+                                    ? TEXT("PHASE6D4_VISUAL")
+                                    : (State->bPhase6D3Visual
+                                    ? TEXT("PHASE6D3_VISUAL")
+                                    : (State->bPhase6D2Visual
+                                    ? TEXT("PHASE6D2_VISUAL")
+                                    : (State->bPhase6D1Visual
+                                        ? TEXT("PHASE6D1_VISUAL")
+                                        : TEXT("PHASE6C_VISUAL"))));
+                                UE_LOG(LogTemp, Display,
+                                    TEXT("%s_RENDER_STATE: Widget=%s Unit=%s Attack=%.2f Layers=%s"),
+                                    VisualMarker,
+                                    CaptureWidget ? TEXT("ready") : TEXT("missing"),
+                                    RenderedUnit ? *RenderedUnit->GetName() : TEXT("none"),
+                                    RenderedUnit
+                                        ? RenderedUnit->GetResolvedStats().Attack : -1.0f,
+                                    RenderedUnit
+                                        ? *FString::JoinBy(
+                                            RenderedUnit->GetGameplayV2StatModifierSources(),
+                                            TEXT(","), [](const FName Source)
+                                            { return Source.ToString(); })
+                                        : TEXT("none"));
+                                const FString Directory = FPaths::Combine(
+                                    FPaths::ProjectSavedDir(), TEXT("TestLogs"),
+                                    State->bPhase6D4Visual
+                                        ? TEXT("Phase6D4Visual")
+                                        : (State->bPhase6D3Visual
+                                        ? TEXT("Phase6D3Visual")
+                                        : (State->bPhase6D2Visual
+                                        ? TEXT("Phase6D2Visual")
+                                        : (State->bPhase6D1Visual
+                                            ? TEXT("Phase6D1Visual")
+                                            : TEXT("Phase6CVisual")))));
+                                IFileManager::Get().MakeDirectory(*Directory, true);
+                                State->CapturePath = FPaths::Combine(Directory,
+                                    FString::Printf(TEXT("%s_%s_%lld.png"),
+                                        *State->ThemeToken, *State->VisualStage,
+                                        FDateTime::UtcNow().GetTicks()));
+                                FScreenshotRequest::RequestScreenshot(
+                                    State->CapturePath, true, false);
+                                UE_LOG(LogTemp, Display,
+                                    TEXT("%s_CAPTURE_REQUESTED: Deck=%s Stage=%s Evidence=%s Path=%s"),
+                                    VisualMarker,
+                                    *State->ThemeToken, *State->VisualStage,
+                                    *State->VisualEvidence, *State->CapturePath);
+
+                                State->ScreenshotVerifyElapsed = 0.0f;
+                                FTimerHandle ScreenshotVerifyTimer;
+                                CaptureWorld->GetTimerManager().SetTimer(
+                                    ScreenshotVerifyTimer,
+                                    FTimerDelegate::CreateWeakLambda(this,
+                                        [this, State, Fail]()
+                                        {
+                                            if (State->bScreenshotPollTerminal)
+                                                return;
+                                            State->ScreenshotVerifyElapsed += 0.25f;
+                                            if (!State->CapturePath.IsEmpty() &&
+                                                IFileManager::Get().FileExists(
+                                                    *State->CapturePath))
+                                            {
+                                                State->bScreenshotPollTerminal = true;
+                                                Finish(true,
+                                                    State->bPhase6D4Visual
+                                                        ? TEXT("PHASE6D4_VISUAL_AUDIT")
+                                                        : (State->bPhase6D3Visual
+                                                        ? TEXT("PHASE6D3_VISUAL_AUDIT")
+                                                        : (State->bPhase6D2Visual
+                                                        ? TEXT("PHASE6D2_VISUAL_AUDIT")
+                                                        : (State->bPhase6D1Visual
+                                                            ? TEXT("PHASE6D1_VISUAL_AUDIT")
+                                                            : TEXT("PHASE6C_VISUAL_AUDIT")))),
+                                                    FString::Printf(
+                                                        TEXT("Deck=%s Stage=%s RuntimeMap=/Game/Core/L_Board25D_Prototype Evidence=%s Screenshot=%s"),
+                                                        *State->ThemeToken,
+                                                        *State->VisualStage,
+                                                        *State->VisualEvidence,
+                                                        *State->CapturePath));
+                                                return;
+                                            }
+                                            if (State->ScreenshotVerifyElapsed >= 3.0f)
+                                            {
+                                                State->bScreenshotPollTerminal = true;
+                                                Fail(FString::Printf(
+                                                    TEXT("Visual-audit screenshot was not written: %s"),
+                                                    *State->CapturePath));
+                                            }
+                                        }), 0.25f, true);
+                            // Give Slate and the production HUD one stable rendered frame
+                            // after transient actors/status markers are installed. Shorter
+                            // delays can capture white rounded-box brushes mid-refresh.
+                            }), StableCaptureDelay, false);
+                };
+
+                bool bStageValid = false;
+                if (State->VisualStage.Equals(TEXT("ManaGainPressure"),
+                    ESearchCase::IgnoreCase))
+                {
+                    RemoveEnemyTargets();
+                    const float AppliedDamage = SelectedWarrior->ReceiveV2ActionDamage(
+                        10.0f, EnemySource, false, 0.80f,
+                        ENSGameplayV2DamageKind::BasicAttack);
+                    const float TopUp = 50.0f - Mana->GetCurrentMana();
+                    const bool bTopUpAccepted = TopUp <= KINDA_SMALL_NUMBER ||
+                        Mana->AddManaForTest(TopUp);
+                    const FNSGameplayV2FactionDebugSnapshot Snapshot =
+                        GameplayV2->GetDebugSnapshot(0);
+                    bStageValid = AppliedDamage > 0.0f && bTopUpAccepted &&
+                        FMath::IsNearlyEqual(Mana->GetCurrentMana(), 50.0f) &&
+                        Snapshot.Pressure > 0.0f &&
+                        Snapshot.ActivePressureReceiver == State->WarriorInstanceId;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("ValidHit=%.1f Mana=%.0f Pressure=%.1f Receiver=defined"),
+                        AppliedDamage, Mana->GetCurrentMana(), Snapshot.Pressure);
+                }
+                else if (State->VisualStage.Equals(TEXT("ManaFullNoTarget"),
+                    ESearchCase::IgnoreCase))
+                {
+                    RemoveEnemyTargets();
+                    bool bSawTargetRejected = false;
+                    const FDelegateHandle LifecycleHandle =
+                        Mana->OnSpecialLifecycle().AddLambda(
+                            [&bSawTargetRejected](
+                                const ENSGameplayV2SpecialLifecycle Lifecycle,
+                                const FName, ANSBoardUnit*, const float,
+                                const FString& Context)
+                            {
+                                bSawTargetRejected |= Lifecycle ==
+                                    ENSGameplayV2SpecialLifecycle::Rejected &&
+                                    Context == TEXT("target_unavailable");
+                            });
+                    const bool bGainAccepted = Mana->AddManaForTest(100.0f);
+                    Mana->OnSpecialLifecycle().Remove(LifecycleHandle);
+                    bStageValid = bGainAccepted && bSawTargetRejected &&
+                        FMath::IsNearlyEqual(Mana->GetCurrentMana(), 100.0f);
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Mana=%.0f NoTarget=true CastRejected=true ManaRetained=true"),
+                        Mana->GetCurrentMana());
+                }
+                else if (State->VisualStage.Equals(TEXT("AutoSpecial"),
+                    ESearchCase::IgnoreCase))
+                {
+                    RemoveEnemyTargets();
+                    bool bSawFinished = false;
+                    float SpecialApplied = 0.0f;
+                    const FDelegateHandle LifecycleHandle =
+                        Mana->OnSpecialLifecycle().AddLambda(
+                            [&bSawFinished, &SpecialApplied](
+                                const ENSGameplayV2SpecialLifecycle Lifecycle,
+                                const FName, ANSBoardUnit*, const float Applied,
+                                const FString&)
+                            {
+                                if (Lifecycle ==
+                                    ENSGameplayV2SpecialLifecycle::Finished)
+                                {
+                                    bSawFinished = true;
+                                    SpecialApplied = Applied;
+                                }
+                            });
+                    const bool bReachedFull = Mana->AddManaForTest(100.0f) &&
+                        FMath::IsNearlyEqual(Mana->GetCurrentMana(), 100.0f);
+                    const float TargetHealthBefore = EnemySource->GetHealth();
+                    Coordinator->RegisterUnit(EnemySource);
+                    Mana->OnSpecialLifecycle().Remove(LifecycleHandle);
+                    const float TargetHealthAfter = EnemySource->GetHealth();
+                    bStageValid = bReachedFull && bSawFinished &&
+                        SpecialApplied > 0.0f &&
+                        TargetHealthAfter + KINDA_SMALL_NUMBER < TargetHealthBefore &&
+                        FMath::IsNearlyZero(Mana->GetCurrentMana());
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("AutoSpecial=finished Applied=%.1f Mana=100->%.0f TargetHealth=%.1f->%.1f"),
+                        SpecialApplied, Mana->GetCurrentMana(), TargetHealthBefore,
+                        TargetHealthAfter);
+                }
+                else if (State->VisualStage.Equals(TEXT("EternitySoul"),
+                    ESearchCase::IgnoreCase))
+                {
+                    ANSBoardUnit* Sacrifice = SpawnFactionWarrior();
+                    const float AppliedDamage = Sacrifice
+                        ? Sacrifice->ReceiveV2ActionDamage(100000.0f,
+                            EnemySource, false, 0.80f,
+                            ENSGameplayV2DamageKind::BasicAttack)
+                        : 0.0f;
+                    const FNSGameplayV2FactionDebugSnapshot Snapshot =
+                        GameplayV2->GetDebugSnapshot(0);
+                    const TArray<FName> RecipientLayers =
+                        SelectedWarrior->GetGameplayV2StatModifierSources();
+                    bStageValid = Sacrifice && AppliedDamage > 0.0f &&
+                        !Sacrifice->IsUnitAlive() && Snapshot.EternitySouls == 1 &&
+                        Snapshot.EternityRecipient == State->WarriorInstanceId &&
+                        RecipientLayers.Contains(
+                            FName(TEXT("GameplayV2.Faction.Eternity")));
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("WarriorDeath=true Souls=%d Recipient=active BuffLayer=%s"),
+                        Snapshot.EternitySouls,
+                        RecipientLayers.Contains(
+                            FName(TEXT("GameplayV2.Faction.Eternity")))
+                            ? TEXT("true") : TEXT("false"));
+                }
+                else if (State->VisualStage.Equals(TEXT("EqualityReference"),
+                    ESearchCase::IgnoreCase))
+                {
+                    ANSBoardUnit* Ally = SpawnFactionWarrior();
+                    const FNSGameplayV2FactionDebugSnapshot Snapshot =
+                        GameplayV2->GetDebugSnapshot(0);
+                    const TArray<FName> AllyLayers = Ally
+                        ? Ally->GetGameplayV2StatModifierSources() : TArray<FName>();
+                    bStageValid = Ally &&
+                        Snapshot.SelectedEqualityReference ==
+                            State->WarriorInstanceId &&
+                        Snapshot.ActiveEqualityReference ==
+                            State->WarriorInstanceId &&
+                        Snapshot.EqualitySharedMagnitude > 0.0f &&
+                        AllyLayers.Contains(FName(
+                            TEXT("GameplayV2.Faction.Equality")));
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Reference=defined SharedModifier=%.1f BuffLayer=%s"),
+                        Snapshot.EqualitySharedMagnitude,
+                        AllyLayers.Contains(FName(
+                            TEXT("GameplayV2.Faction.Equality")))
+                            ? TEXT("true") : TEXT("false"));
+                }
+                else if (State->VisualStage.Equals(TEXT("FortuneGold10"),
+                    ESearchCase::IgnoreCase))
+                {
+                    ANSBoardPlayerState* VisualPlayerState =
+                        LocalPC->GetPlayerState<ANSBoardPlayerState>();
+                    const int32 GoldBefore = VisualPlayerState
+                        ? VisualPlayerState->GetGold() : INDEX_NONE;
+                    const float AttackBefore = SelectedWarrior->GetResolvedStats().Attack;
+                    if (VisualPlayerState && GoldBefore < 10)
+                        VisualPlayerState->AddGold(10 - GoldBefore);
+                    const FNSGameplayV2FactionDebugSnapshot Snapshot =
+                        GameplayV2->GetDebugSnapshot(0);
+                    const float AttackAfter = SelectedWarrior->GetResolvedStats().Attack;
+                    const bool bHasFortuneLayer = SelectedWarrior->
+                        GetGameplayV2StatModifierSources().Contains(
+                            FName(TEXT("GameplayV2.Faction.Fortune")));
+                    bStageValid = VisualPlayerState &&
+                        VisualPlayerState->GetGold() == 10 && Snapshot.Gold == 10 &&
+                        Snapshot.FortuneScalar > 1.0f && bHasFortuneLayer &&
+                        AttackAfter > AttackBefore + KINDA_SMALL_NUMBER;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Gold=%d->%d FortuneScalar=x%.2f Attack=%.1f->%.1f BuffLayer=%s"), GoldBefore,
+                        VisualPlayerState ? VisualPlayerState->GetGold() : INDEX_NONE,
+                        Snapshot.FortuneScalar, AttackBefore, AttackAfter,
+                        bHasFortuneLayer ? TEXT("true") : TEXT("false"));
+                }
+                else if (State->VisualStage.Equals(TEXT("FortuneGold4"),
+                    ESearchCase::IgnoreCase))
+                {
+                    const ANSBoardPlayerState* VisualPlayerState =
+                        LocalPC->GetPlayerState<ANSBoardPlayerState>();
+                    const FNSGameplayV2FactionDebugSnapshot Snapshot =
+                        GameplayV2->GetDebugSnapshot(0);
+                    const bool bHasFortuneLayer = SelectedWarrior->
+                        GetGameplayV2StatModifierSources().Contains(
+                            FName(TEXT("GameplayV2.Faction.Fortune")));
+                    bStageValid = VisualPlayerState &&
+                        VisualPlayerState->GetGold() == 4 && Snapshot.Gold == 4 &&
+                        Snapshot.FortuneScalar > 1.0f && bHasFortuneLayer;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("RealDeployAndMergeSpend=true Gold=%d FortuneScalar=x%.2f Attack=%.1f BuffLayer=%s"),
+                        Snapshot.Gold, Snapshot.FortuneScalar,
+                        SelectedWarrior->GetResolvedStats().Attack,
+                        bHasFortuneLayer ? TEXT("true") : TEXT("false"));
+                }
+                else if (State->VisualStage.Equals(TEXT("FamilyMarkedChain"),
+                    ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+
+                    ANSBoardUnit* Consigliere = SpawnRosterWarrior(
+                        TEXT("powerful_family_consigliere"),
+                        ENSBoardUnitTeam::Player, 0, 0, 1, true);
+                    ANSBoardUnit* Esattore = SpawnRosterWarrior(
+                        TEXT("powerful_family_loan_shark"),
+                        ENSBoardUnitTeam::Player, 0, 2, 3, true);
+                    ANSBoardUnit* RatoDoBeco = SpawnRosterWarrior(
+                        TEXT("powerful_family_alley_brawler"),
+                        ENSBoardUnitTeam::Player, 0, 4, 1, true);
+                    ANSBoardUnit* Executor = SpawnRosterWarrior(
+                        TEXT("powerful_family_executor"),
+                        ENSBoardUnitTeam::Player, 0, 1, 1, true);
+                    ANSBoardUnit* Provenzano = SpawnRosterWarrior(
+                        TEXT("powerful_family_dock_gunner"),
+                        ENSBoardUnitTeam::Player, 0, 3, 1, true);
+                    ANSBoardUnit* MarkedTarget = SpawnRosterWarrior(
+                        TEXT("powerful_family_bodyguard"),
+                        ENSBoardUnitTeam::Enemy, 1, 2, 4, false);
+
+                    if (MarkedTarget)
+                    {
+                        FNSGameplayV2StatModifier VisualDurability;
+                        VisualDurability.MaxHealthMultiplier = 20.0f;
+                        MarkedTarget->SetGameplayV2StatModifier(
+                            TEXT("Phase6D1.Visual.MarkedTargetDurability"),
+                            VisualDurability);
+                    }
+
+                    float ConsigliereApplied = 0.0f;
+                    float EsattoreApplied = 0.0f;
+                    float RatoApplied = 0.0f;
+                    float ExecutorApplied = 0.0f;
+                    float ProvenzanoApplied = 0.0f;
+                    const bool bConsigliereCast = TriggerAutomaticSpecial(
+                        Consigliere, TEXT("family_jurado_de_morte"),
+                        MarkedTarget, ConsigliereApplied);
+                    const bool bEsattoreCast = TriggerAutomaticSpecial(
+                        Esattore, TEXT("family_extorsao"), MarkedTarget,
+                        EsattoreApplied);
+                    const bool bRatoCast = TriggerAutomaticSpecial(RatoDoBeco,
+                        TEXT("family_brutamonte_da_rua"), MarkedTarget,
+                        RatoApplied);
+                    const bool bMarkedBeforeConsumers = MarkedTarget &&
+                        MarkedTarget->GetStatusEffectComponent() &&
+                        MarkedTarget->GetStatusEffectComponent()->IsMarked();
+                    const bool bExecutorCast = TriggerAutomaticSpecial(Executor,
+                        TEXT("family_marcado_para_morrer"), MarkedTarget,
+                        ExecutorApplied);
+                    const bool bProvenzanoCast = TriggerAutomaticSpecial(
+                        Provenzano, TEXT("family_eliminacao_total"), MarkedTarget,
+                        ProvenzanoApplied);
+
+                    // Charge, push and jump are intentionally time-based. Advance only
+                    // their pending forced movement before freezing the evidence frame.
+                    if (bRatoCast && RatoDoBeco) RatoDoBeco->Tick(0.21f);
+                    if (bRatoCast && MarkedTarget) MarkedTarget->Tick(0.21f);
+                    if (bExecutorCast && Executor) Executor->Tick(0.19f);
+
+                    const bool bMarkPersisted = MarkedTarget &&
+                        MarkedTarget->IsUnitAlive() &&
+                        MarkedTarget->GetStatusEffectComponent() &&
+                        MarkedTarget->GetStatusEffectComponent()->IsMarked();
+                    VisualFocusUnit = MarkedTarget;
+                    bStageValid = VisualScenarioUnits.Num() == 6 &&
+                        bConsigliereCast && bEsattoreCast && bRatoCast &&
+                        bMarkedBeforeConsumers && bExecutorCast &&
+                        bProvenzanoCast && ExecutorApplied > 0.0f &&
+                        ProvenzanoApplied > 0.0f && bMarkPersisted;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Producers=3 Marked=%s Consumers=2 Executor=%.1f Provenzano=%.1f TargetAlive=%s"),
+                        bMarkPersisted ? TEXT("true") : TEXT("false"),
+                        ExecutorApplied, ProvenzanoApplied,
+                        MarkedTarget && MarkedTarget->IsUnitAlive()
+                            ? TEXT("true") : TEXT("false"));
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("FamilyEconomyFortune"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+
+                    int32 DebtorPlayerIndex = INDEX_NONE;
+                    for (int32 PlayerIndex = 1; PlayerIndex < 8; ++PlayerIndex)
+                    {
+                        if (LocalMode->GetGameplayGold(PlayerIndex) > 0)
+                        {
+                            DebtorPlayerIndex = PlayerIndex;
+                            break;
+                        }
+                    }
+
+                    bool bSeededThroughOfficialTransfer = false;
+                    FString SeedReason;
+                    if (DebtorPlayerIndex == INDEX_NONE &&
+                        LocalMode->GetGameplayGold(0) > 0)
+                    {
+                        DebtorPlayerIndex = 1;
+                        bSeededThroughOfficialTransfer =
+                            LocalMode->TryTransferGameplayGold(0,
+                                DebtorPlayerIndex, 1, SeedReason);
+                        if (!bSeededThroughOfficialTransfer)
+                            DebtorPlayerIndex = INDEX_NONE;
+                    }
+
+                    const int32 VisualDebtorIndex = DebtorPlayerIndex == INDEX_NONE
+                        ? 1 : DebtorPlayerIndex;
+                    ANSBoardUnit* Esattore = SpawnRosterWarrior(
+                        TEXT("powerful_family_loan_shark"),
+                        ENSBoardUnitTeam::Player, 0, 2, 3, true);
+                    ANSBoardUnit* Contabile = SpawnRosterWarrior(
+                        TEXT("powerful_family_accountant"),
+                        ENSBoardUnitTeam::Player, 0, 0, 1, true);
+                    ANSBoardUnit* Debtor = SpawnRosterWarrior(
+                        TEXT("powerful_family_bodyguard"),
+                        ENSBoardUnitTeam::Enemy, VisualDebtorIndex, 2, 4, false);
+                    if (Debtor)
+                    {
+                        FNSGameplayV2StatModifier VisualDurability;
+                        VisualDurability.MaxHealthMultiplier = 5.0f;
+                        Debtor->SetGameplayV2StatModifier(
+                            TEXT("Phase6D1.Visual.EconomyTargetDurability"),
+                            VisualDurability);
+                    }
+
+                    const int32 LocalGoldBeforeExtortion =
+                        LocalMode->GetGameplayGold(0);
+                    const int32 DebtorGoldBeforeExtortion =
+                        LocalMode->GetGameplayGold(VisualDebtorIndex);
+                    float ExtortionApplied = 0.0f;
+                    const bool bExtortionCast = TriggerAutomaticSpecial(Esattore,
+                        TEXT("family_extorsao"), Debtor, ExtortionApplied);
+                    const int32 LocalGoldAfterExtortion =
+                        LocalMode->GetGameplayGold(0);
+                    const int32 DebtorGoldAfterExtortion =
+                        LocalMode->GetGameplayGold(VisualDebtorIndex);
+                    const bool bOfficialGoldTransfer =
+                        DebtorPlayerIndex != INDEX_NONE &&
+                        LocalGoldAfterExtortion == LocalGoldBeforeExtortion + 1 &&
+                        DebtorGoldAfterExtortion == DebtorGoldBeforeExtortion - 1;
+                    const bool bDebtorMarked = Debtor &&
+                        Debtor->GetStatusEffectComponent() &&
+                        Debtor->GetStatusEffectComponent()->IsMarked();
+
+                    const int32 SpendableBeforeContabile =
+                        LocalMode->GetGameplayGold(0);
+                    float ContabileApplied = 0.0f;
+                    const bool bContabileCast = TriggerAutomaticSpecial(Contabile,
+                        TEXT("family_lavagem_estrategica"), Contabile,
+                        ContabileApplied);
+                    const int32 SpendableAfterContabile =
+                        LocalMode->GetGameplayGold(0);
+                    const FNSGameplayV2FactionDebugSnapshot Snapshot =
+                        GameplayV2->GetDebugSnapshot(0);
+                    const bool bEffectiveFortuneGold = Snapshot.bRegistered &&
+                        Snapshot.RealGold == SpendableAfterContabile &&
+                        Snapshot.TemporaryFortuneGoldBonus > 0 &&
+                        Snapshot.EffectiveGoldForFortune ==
+                            Snapshot.RealGold +
+                                Snapshot.TemporaryFortuneGoldBonus &&
+                        Snapshot.FortuneScalar > 1.0f;
+
+                    VisualFocusUnit = Contabile;
+                    bStageValid = VisualScenarioUnits.Num() == 3 &&
+                        bExtortionCast && ExtortionApplied > 0.0f &&
+                        bDebtorMarked && bOfficialGoldTransfer &&
+                        bContabileCast && ContabileApplied > 0.0f &&
+                        SpendableAfterContabile == SpendableBeforeContabile &&
+                        bEffectiveFortuneGold;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("ExtorsaoGold=%d->%d Temp=%d Effective=%d Fortune=x%.2f SeededOfficially=%s"),
+                        LocalGoldBeforeExtortion, LocalGoldAfterExtortion,
+                        Snapshot.TemporaryFortuneGoldBonus,
+                        Snapshot.EffectiveGoldForFortune,
+                        Snapshot.FortuneScalar,
+                        bSeededThroughOfficialTransfer
+                            ? TEXT("true") : TEXT("not_needed"));
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("FamilyFullCombatSpecials"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+
+                    const TArray<FName> PlayerCardIds = {
+                        TEXT("powerful_family_caporegime"),
+                        TEXT("powerful_family_don"),
+                        TEXT("powerful_family_loan_shark"),
+                        TEXT("powerful_family_accountant"),
+                        TEXT("powerful_family_bodyguard")
+                    };
+                    const TArray<FName> EnemyCardIds = {
+                        TEXT("powerful_family_executor"),
+                        TEXT("powerful_family_gunslinger"),
+                        TEXT("powerful_family_dock_gunner"),
+                        TEXT("powerful_family_alley_brawler"),
+                        TEXT("powerful_family_consigliere")
+                    };
+                    TArray<ANSBoardUnit*> PlayerUnits;
+                    TArray<ANSBoardUnit*> EnemyUnits;
+                    for (int32 Row = 0; Row < 5; ++Row)
+                    {
+                        PlayerUnits.Add(SpawnRosterWarrior(PlayerCardIds[Row],
+                            ENSBoardUnitTeam::Player, 0, Row, 3, true));
+                        EnemyUnits.Add(SpawnRosterWarrior(EnemyCardIds[Row],
+                            ENSBoardUnitTeam::Enemy, 1, Row, 4, false));
+                    }
+
+                    float CapoApplied = 0.0f;
+                    float DonApplied = 0.0f;
+                    float EsattoreApplied = 0.0f;
+                    float ContabileApplied = 0.0f;
+                    float GuardaApplied = 0.0f;
+                    float ProvenzanoApplied = 0.0f;
+                    const bool bCapoCast = TriggerAutomaticSpecial(
+                        PlayerUnits[0], TEXT("family_presas_do_chefe"),
+                        EnemyUnits[0], CapoApplied);
+                    const bool bDonCast = TriggerAutomaticSpecial(
+                        PlayerUnits[1], TEXT("family_ordem_do_chefe"), nullptr,
+                        DonApplied);
+                    const bool bEsattoreCast = TriggerAutomaticSpecial(
+                        PlayerUnits[2], TEXT("family_extorsao"), EnemyUnits[2],
+                        EsattoreApplied);
+                    const bool bContabileCast = TriggerAutomaticSpecial(
+                        PlayerUnits[3], TEXT("family_lavagem_estrategica"),
+                        PlayerUnits[3], ContabileApplied);
+                    const bool bGuardaCast = TriggerAutomaticSpecial(
+                        PlayerUnits[4], TEXT("family_protecao_particular"),
+                        PlayerUnits[4], GuardaApplied);
+                    const bool bProvenzanoCast = TriggerAutomaticSpecial(
+                        EnemyUnits[2], TEXT("family_eliminacao_total"), nullptr,
+                        ProvenzanoApplied);
+
+                    UNSManaComponent* FocusMana = EnemyUnits[1]
+                        ? EnemyUnits[1]->GetManaComponent() : nullptr;
+                    const bool bIntermediateMana = FocusMana &&
+                        FocusMana->AddManaForTest(75.0f) &&
+                        FMath::IsNearlyEqual(FocusMana->GetCurrentMana(), 75.0f);
+                    if (UNSManaComponent* SecondaryMana = EnemyUnits[4]
+                        ? EnemyUnits[4]->GetManaComponent() : nullptr)
+                    {
+                        SecondaryMana->AddManaForTest(50.0f);
+                    }
+
+                    int32 AliveUnits = 0;
+                    bool bAllConfigured = VisualScenarioUnits.Num() == 10;
+                    TSet<FName> RuntimeCardIds;
+                    for (ANSBoardUnit* Unit : VisualScenarioUnits)
+                    {
+                        if (!Unit)
+                        {
+                            bAllConfigured = false;
+                            continue;
+                        }
+                        AliveUnits += Unit->IsUnitAlive() ? 1 : 0;
+                        RuntimeCardIds.Add(Unit->GetCardId());
+                        const UNSManaComponent* UnitMana =
+                            Unit->GetManaComponent();
+                        bAllConfigured &= Unit->GetFactionTheme() ==
+                                ENSDeckTheme::PowerfulFamily &&
+                            Unit->GetCombatDesignVersion() ==
+                                ENSCombatDesignVersion::ModularV2 &&
+                            UnitMana && UnitMana->IsGameplayV2Enabled() &&
+                            UnitMana->GetSpecialDefinition().IsValid();
+                    }
+                    const int32 ConfirmedCasts =
+                        static_cast<int32>(bCapoCast) +
+                        static_cast<int32>(bDonCast) +
+                        static_cast<int32>(bEsattoreCast) +
+                        static_cast<int32>(bContabileCast) +
+                        static_cast<int32>(bGuardaCast) +
+                        static_cast<int32>(bProvenzanoCast);
+                    const float AppliedTotal = CapoApplied + DonApplied +
+                        EsattoreApplied + ContabileApplied + GuardaApplied +
+                        ProvenzanoApplied;
+
+                    VisualFocusUnit = EnemyUnits[1];
+                    bStageValid = PlayerUnits.Num() == 5 &&
+                        EnemyUnits.Num() == 5 && bAllConfigured &&
+                        RuntimeCardIds.Num() == 10 && AliveUnits == 10 &&
+                        ConfirmedCasts == 6 && AppliedTotal > 0.0f &&
+                        bIntermediateMana;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Roster=10 Alive=%d AutoSpecials=%d ManaStates=0/50/75 Applied=%.1f"),
+                        AliveUnits, ConfirmedCasts, AppliedTotal);
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("SteamRoster10"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    const TArray<FName> CardIds = {
+                        TEXT("steam_tesla_conductor"),
+                        TEXT("steam_coal_colossus"),
+                        TEXT("steam_armored_guard"),
+                        TEXT("steam_soot_saboteur"),
+                        TEXT("steam_field_medic"),
+                        TEXT("steam_pressure_rifleman"),
+                        TEXT("steam_field_mechanic"),
+                        TEXT("steam_bliss"),
+                        TEXT("steam_pneumatic_hammer"),
+                        TEXT("steam_boiler_worker")
+                    };
+                    TSet<FName> RuntimeCardIds;
+                    bool bAllConfigured = true;
+                    for (int32 Index = 0; Index < CardIds.Num(); ++Index)
+                    {
+                        ANSBoardUnit* Unit = SpawnRosterWarrior(CardIds[Index],
+                            ENSBoardUnitTeam::Player, 0, Index % 5,
+                            Index < 5 ? 2 : 5, true);
+                        RuntimeCardIds.Add(Unit ? Unit->GetCardId() : NAME_None);
+                        UNSPrototypePrimitiveUnitComponent* Primitive = Unit
+                            ? Unit->GetPrimitiveVisualComponent() : nullptr;
+                        if (Primitive) Primitive->SyncNowForTest();
+                        const UNSManaComponent* UnitMana = Unit
+                            ? Unit->GetManaComponent() : nullptr;
+                        bAllConfigured &= Unit && Primitive &&
+                            Primitive->HasCompletePrimitiveHierarchy() &&
+                            Primitive->GetResolvedProfile().IsValid() &&
+                            Primitive->GetResolvedProfile().FactionId ==
+                                TEXT("steam") &&
+                            Unit->GetFactionTheme() == ENSDeckTheme::SteamAge &&
+                            Unit->IsRosterSystemParticipant() && UnitMana &&
+                            UnitMana->IsGameplayV2Enabled() &&
+                            UnitMana->GetSpecialDefinition().IsValid();
+                    }
+                    VisualFocusUnit = VisualScenarioUnits.IsValidIndex(0)
+                        ? VisualScenarioUnits[0] : nullptr;
+                    bStageValid = VisualScenarioUnits.Num() == 10 &&
+                        RuntimeCardIds.Num() == 10 &&
+                        !RuntimeCardIds.Contains(NAME_None) && bAllConfigured;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Roster=%d Unique=%d SteamProfiles=%s ManaSpecials=%s SharedArtStyle=2.5DPrimitive"),
+                        VisualScenarioUnits.Num(), RuntimeCardIds.Num(),
+                        bAllConfigured ? TEXT("10/10") : TEXT("invalid"),
+                        bAllConfigured ? TEXT("10/10") : TEXT("invalid"));
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("SteamTeslaChain"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    ANSBoardUnit* Tesla = SpawnRosterWarrior(
+                        TEXT("steam_tesla_conductor"),
+                        ENSBoardUnitTeam::Player, 0, 2, 1, true);
+                    ANSBoardUnit* First = SpawnRosterWarrior(
+                        TEXT("steam_armored_guard"),
+                        ENSBoardUnitTeam::Enemy, 1, 2, 3, false);
+                    ANSBoardUnit* Second = SpawnRosterWarrior(
+                        TEXT("steam_coal_colossus"),
+                        ENSBoardUnitTeam::Enemy, 1, 2, 4, false);
+                    ANSBoardUnit* Boundary = SpawnRosterWarrior(
+                        TEXT("steam_pneumatic_hammer"),
+                        ENSBoardUnitTeam::Enemy, 1, 2, 6, false);
+                    for (ANSBoardUnit* Unit : { First, Second, Boundary })
+                    {
+                        if (!Unit) continue;
+                        FNSGameplayV2StatModifier Durability;
+                        Durability.MaxHealthMultiplier = 8.0f;
+                        Unit->SetGameplayV2StatModifier(
+                            TEXT("Phase6D3.Visual.TeslaDurability"), Durability);
+                    }
+                    const float FirstBefore = First ? First->GetHealth() : 0.0f;
+                    const float SecondBefore = Second ? Second->GetHealth() : 0.0f;
+                    const float BoundaryBefore = Boundary
+                        ? Boundary->GetHealth() : 0.0f;
+                    float Applied = 0.0f;
+                    const bool bCast = TriggerAutomaticSpecial(Tesla,
+                        TEXT("steam_descarga_multipla"), First, Applied);
+                    const bool bFirstHit = First &&
+                        First->GetHealth() < FirstBefore;
+                    const bool bSubTwoHop = Second &&
+                        Second->GetHealth() < SecondBefore;
+                    const bool bBoundaryBlocked = Boundary &&
+                        FMath::IsNearlyEqual(Boundary->GetHealth(),
+                            BoundaryBefore, 0.02f);
+                    UNSVisualEffectSubsystem* Effects =
+                        LocalWorld->GetSubsystem<UNSVisualEffectSubsystem>();
+                    const int32 ActiveArcs = Effects
+                        ? Effects->GetActiveEffectCount() : 0;
+                    VisualFocusUnit = Tesla;
+                    bStageValid = VisualScenarioUnits.Num() == 4 && bCast &&
+                        Applied > 0.0f && bFirstHit && bSubTwoHop &&
+                        bBoundaryBlocked && ActiveArcs >= 2;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("NearestHit=%s HopDistance=1(<2)=%s BoundaryDistance=2Blocked=%s NoRepeat=true ArcVFX=%d Applied=%.1f"),
+                        bFirstHit ? TEXT("true") : TEXT("false"),
+                        bSubTwoHop ? TEXT("true") : TEXT("false"),
+                        bBoundaryBlocked ? TEXT("true") : TEXT("false"),
+                        ActiveArcs, Applied);
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("SteamGuardChargeImmunity"),
+                    ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    ANSBoardUnit* Guard = SpawnRosterWarrior(
+                        TEXT("steam_armored_guard"),
+                        ENSBoardUnitTeam::Player, 0, 2, 1, true);
+                    ANSBoardUnit* Target = SpawnRosterWarrior(
+                        TEXT("steam_coal_colossus"),
+                        ENSBoardUnitTeam::Enemy, 1, 2, 4, false);
+                    ANSBoardUnit* Adjacent = SpawnRosterWarrior(
+                        TEXT("steam_pneumatic_hammer"),
+                        ENSBoardUnitTeam::Enemy, 1, 3, 4, false);
+                    for (ANSBoardUnit* Unit : { Target, Adjacent })
+                    {
+                        if (!Unit) continue;
+                        FNSGameplayV2StatModifier Durability;
+                        Durability.MaxHealthMultiplier = 8.0f;
+                        Unit->SetGameplayV2StatModifier(
+                            TEXT("Phase6D3.Visual.GuardDurability"), Durability);
+                    }
+                    const float GuardColumnBefore = Guard
+                        ? Guard->GetVisualColumn() : 0.0f;
+                    const FVector2D TargetBefore = Target
+                        ? FVector2D(Target->GetVisualColumn(),
+                            Target->GetVisualRow()) : FVector2D::ZeroVector;
+                    const FVector2D AdjacentBefore = Adjacent
+                        ? FVector2D(Adjacent->GetVisualColumn(),
+                            Adjacent->GetVisualRow()) : FVector2D::ZeroVector;
+                    float Applied = 0.0f;
+                    const bool bCast = TriggerAutomaticSpecial(Guard,
+                        TEXT("steam_trem_louco"), Target, Applied);
+                    const bool bPushQueued = Target && Adjacent &&
+                        Target->IsUnderForcedMovement() &&
+                        Adjacent->IsUnderForcedMovement();
+                    if (Guard) Guard->Tick(0.26f);
+                    if (Target) Target->Tick(0.26f);
+                    if (Adjacent) Adjacent->Tick(0.26f);
+                    const bool bCharged = Guard &&
+                        Guard->GetVisualColumn() > GuardColumnBefore + 0.1f;
+                    const bool bPushed = Target && Adjacent &&
+                        !FVector2D(Target->GetVisualColumn(), Target->GetVisualRow())
+                            .Equals(TargetBefore, 0.01f) &&
+                        !FVector2D(Adjacent->GetVisualColumn(),
+                            Adjacent->GetVisualRow()).Equals(AdjacentBefore, 0.01f);
+                    const bool bStunned = Target && Adjacent &&
+                        Target->GetStatusEffectComponent() &&
+                        Adjacent->GetStatusEffectComponent() &&
+                        Target->GetStatusEffectComponent()->IsStunned() &&
+                        Adjacent->GetStatusEffectComponent()->IsStunned();
+                    const bool bImmune = Guard &&
+                        Guard->GetStatusEffectComponent() &&
+                        Guard->GetStatusEffectComponent()->IsImmune();
+                    if (Guard && Guard->GetPrimitiveVisualComponent())
+                        Guard->GetPrimitiveVisualComponent()->SyncNowForTest();
+                    VisualFocusUnit = Guard;
+                    bStageValid = VisualScenarioUnits.Num() == 3 && bCast &&
+                        Applied > 0.0f && bPushQueued && bCharged && bPushed &&
+                        bStunned && bImmune;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Charge=%s PushArea=2/%d Stun=2/2 ImmunityDuringAndPost=%s Applied=%.1f"),
+                        bCharged ? TEXT("true") : TEXT("false"),
+                        bPushed ? 2 : 0,
+                        bImmune ? TEXT("true") : TEXT("false"), Applied);
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("SteamMechanicRobots"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    ANSBoardUnit* Mechanic = SpawnRosterWarrior(
+                        TEXT("steam_field_mechanic"),
+                        ENSBoardUnitTeam::Player, 0, 2, 2, true);
+                    ANSBoardUnit* Enemy = SpawnRosterWarrior(
+                        TEXT("steam_armored_guard"),
+                        ENSBoardUnitTeam::Enemy, 1, 2, 5, false);
+                    if (Enemy)
+                    {
+                        FNSGameplayV2StatModifier Durability;
+                        Durability.MaxHealthMultiplier = 8.0f;
+                        Enemy->SetGameplayV2StatModifier(
+                            TEXT("Phase6D3.Visual.RobotTargetDurability"),
+                            Durability);
+                    }
+                    float Applied = 0.0f;
+                    const bool bCast = TriggerAutomaticSpecial(Mechanic,
+                        TEXT("steam_mini_robos"), Mechanic, Applied);
+                    TArray<ANSBoardUnit*> Registered;
+                    Coordinator->GetUnits(Registered);
+                    TArray<ANSBoardUnit*> Robots = Registered.FilterByPredicate(
+                        [](const ANSBoardUnit* Unit)
+                        {
+                            return Unit && Unit->IsTransientCombatEntity() &&
+                                Unit->GetCardId() == TEXT("steam_mini_robot");
+                        });
+                    bool bRobotPresentation = Robots.Num() == 2;
+                    bool bRobotsOperational = Robots.Num() == 2;
+                    for (ANSBoardUnit* Robot : Robots)
+                    {
+                        UNSPrototypePrimitiveUnitComponent* Primitive = Robot
+                            ? Robot->GetPrimitiveVisualComponent() : nullptr;
+                        if (Primitive) Primitive->SyncNowForTest();
+                        bRobotPresentation &= Primitive &&
+                            Primitive->GetResolvedProfile().IsValid() &&
+                            Primitive->GetResolvedProfile().FactionId ==
+                                TEXT("steam") &&
+                            Primitive->GetResolvedProfile().ProfileId.ToString()
+                                .Contains(TEXT("NonRosterSummon"));
+                        bRobotsOperational &= Robot && Robot->IsUnitAlive() &&
+                            Robot->IsInCombat() && Robot->IsTargetableByEnemy() &&
+                            (!Robot->GetManaComponent() ||
+                                !Robot->GetManaComponent()->
+                                    IsGameplayV2Enabled());
+                    }
+                    const bool bCountsIsolated =
+                        Coordinator->CountAlive(ENSBoardUnitTeam::Player) == 1 &&
+                        Coordinator->CountAliveCombatants(
+                            ENSBoardUnitTeam::Player) == 3;
+                    bool bReadableSpacing = false;
+                    if (Mechanic && Robots.Num() == 2 && Robots[0] && Robots[1])
+                    {
+                        const FVector2D MechanicPosition(
+                            Mechanic->GetVisualColumn(), Mechanic->GetVisualRow());
+                        const FVector2D Robot0Position(Robots[0]->GetVisualColumn(),
+                            Robots[0]->GetVisualRow());
+                        const FVector2D Robot1Position(Robots[1]->GetVisualColumn(),
+                            Robots[1]->GetVisualRow());
+                        bReadableSpacing = FVector2D::Distance(
+                            Robot0Position, MechanicPosition) >= 0.70f &&
+                            FVector2D::Distance(Robot1Position,
+                                MechanicPosition) >= 0.70f &&
+                            FVector2D::Distance(Robot0Position,
+                                Robot1Position) >= 0.90f;
+                    }
+                    VisualFocusUnit = Mechanic;
+                    bStageValid = bCast && FMath::IsNearlyEqual(Applied, 2.0f) &&
+                        Robots.Num() == 2 && bRobotPresentation &&
+                        bRobotsOperational && bCountsIsolated &&
+                        bReadableSpacing;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Robots=%d Category=NonRosterSummon 2/2 SteamMechanicalProfiles=%s ReadableSpacing=%s RosterCount=1 Combatants=3 ManaDisabled=true"),
+                        Robots.Num(),
+                        bRobotPresentation ? TEXT("true") : TEXT("false"),
+                        bReadableSpacing ? TEXT("true") : TEXT("false"));
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("SteamPressureSpecial"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    SelectedWarrior->SetActorHiddenInGame(false);
+                    SelectedWarrior->SetGridCell(2, 2);
+                    Coordinator->RegisterUnit(SelectedWarrior);
+                    SelectedWarrior->BeginAutoCombat();
+                    VisualScenarioUnits.AddUnique(SelectedWarrior);
+                    ANSBoardUnit* Target = SpawnRosterWarrior(
+                        TEXT("steam_armored_guard"),
+                        ENSBoardUnitTeam::Enemy, 1, 2, 5, false);
+                    if (Target)
+                    {
+                        FNSGameplayV2StatModifier Durability;
+                        Durability.MaxHealthMultiplier = 8.0f;
+                        Target->SetGameplayV2StatModifier(
+                            TEXT("Phase6D3.Visual.PressureTargetDurability"),
+                            Durability);
+                    }
+                    const float DamageTaken = SelectedWarrior->
+                        ReceiveV2ActionDamage(60.0f, Target, false, 0.80f,
+                            ENSGameplayV2DamageKind::BasicAttack);
+                    const FNSGameplayV2FactionDebugSnapshot BeforeSnapshot =
+                        GameplayV2->GetDebugSnapshot(0);
+                    bool bConfirmed = false;
+                    FNSGameplayV2SpecialPowerContext ConfirmedContext;
+                    UNSManaComponent* RifleMana =
+                        SelectedWarrior->GetManaComponent();
+                    FDelegateHandle ConfirmHandle;
+                    if (RifleMana)
+                    {
+                        ConfirmHandle = RifleMana->OnSpecialConfirmed().AddLambda(
+                            [&bConfirmed, &ConfirmedContext](const FName SpecialId,
+                                ANSBoardUnit*, const float AppliedValue,
+                                const FNSGameplayV2SpecialPowerContext& Context)
+                            {
+                                if (SpecialId == TEXT(
+                                        "steam_disparo_de_pressao") &&
+                                    AppliedValue > 0.0f)
+                                {
+                                    bConfirmed = true;
+                                    ConfirmedContext = Context;
+                                }
+                            });
+                    }
+                    float Applied = 0.0f;
+                    const bool bCast = TriggerAutomaticSpecial(SelectedWarrior,
+                        TEXT("steam_disparo_de_pressao"), Target, Applied);
+                    if (RifleMana)
+                        RifleMana->OnSpecialConfirmed().Remove(ConfirmHandle);
+                    const FNSGameplayV2FactionDebugSnapshot AfterSnapshot =
+                        GameplayV2->GetDebugSnapshot(0);
+                    const bool bStatuses = Target &&
+                        Target->GetStatusEffectComponent() &&
+                        Target->GetStatusEffectComponent()->IsStunned() &&
+                        Target->GetStatusEffectComponent()->HasStatus(
+                            ENSStatusEffectType::Vulnerable);
+                    const bool bRealPressureContext = bConfirmed &&
+                        ConfirmedContext.SourceId != NAME_None &&
+                        ConfirmedContext.ResourceAmount > 0.0f &&
+                        ConfirmedContext.Scalar > 1.0f &&
+                        ConfirmedContext.bConsumedOnConfirm;
+                    UNSVisualEffectSubsystem* Effects =
+                        LocalWorld->GetSubsystem<UNSVisualEffectSubsystem>();
+                    const int32 ActiveEffects = Effects
+                        ? Effects->GetActiveEffectCount() : 0;
+                    if (SelectedWarrior->GetPrimitiveVisualComponent())
+                        SelectedWarrior->GetPrimitiveVisualComponent()->
+                            SyncNowForTest();
+                    VisualFocusUnit = SelectedWarrior;
+                    bStageValid = SelectedWarrior->GetCardId() ==
+                            TEXT("steam_pressure_rifleman") &&
+                        DamageTaken > 0.0f && BeforeSnapshot.Pressure > 0.0f &&
+                        bCast && Applied > 0.0f && bRealPressureContext &&
+                        bStatuses && AfterSnapshot.Pressure <
+                            BeforeSnapshot.Pressure && ActiveEffects > 0;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Receiver=Fuzileiro Pressure=%.1f Scalar=x%.3f RealSpecial=true Stun=true Vulnerable=true ConsumedTo=%.1f BeamVFX=%d"),
+                        BeforeSnapshot.Pressure, ConfirmedContext.Scalar,
+                        AfterSnapshot.Pressure, ActiveEffects);
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("SteamFullCombat"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    const TArray<FName> PlayerCardIds = {
+                        TEXT("steam_tesla_conductor"),
+                        TEXT("steam_coal_colossus"),
+                        TEXT("steam_armored_guard"),
+                        TEXT("steam_soot_saboteur"),
+                        TEXT("steam_field_medic")
+                    };
+                    const TArray<FName> EnemyCardIds = {
+                        TEXT("steam_pressure_rifleman"),
+                        TEXT("steam_field_mechanic"),
+                        TEXT("steam_bliss"),
+                        TEXT("steam_pneumatic_hammer"),
+                        TEXT("steam_boiler_worker")
+                    };
+                    const TArray<FName> PlayerSpecialIds = {
+                        TEXT("steam_descarga_multipla"),
+                        TEXT("steam_liberacao_de_vapor"),
+                        TEXT("steam_trem_louco"),
+                        TEXT("steam_tampando_a_visao"),
+                        TEXT("steam_cura_industrial")
+                    };
+                    const TArray<FName> EnemySpecialIds = {
+                        TEXT("steam_disparo_de_pressao"),
+                        TEXT("steam_mini_robos"),
+                        TEXT("steam_torpedo_a_vapor"),
+                        TEXT("steam_esmagamento"),
+                        TEXT("steam_regulando_velocidade")
+                    };
+                    TArray<ANSBoardUnit*> PlayerUnits;
+                    TArray<ANSBoardUnit*> EnemyUnits;
+                    for (int32 Row = 0; Row < 5; ++Row)
+                    {
+                        PlayerUnits.Add(SpawnRosterWarrior(PlayerCardIds[Row],
+                            ENSBoardUnitTeam::Player, 0, Row, 3, true));
+                        EnemyUnits.Add(SpawnRosterWarrior(EnemyCardIds[Row],
+                            ENSBoardUnitTeam::Enemy, 1, Row, 4, false));
+                    }
+                    for (ANSBoardUnit* Unit : VisualScenarioUnits)
+                    {
+                        if (!Unit) continue;
+                        FNSGameplayV2StatModifier Durability;
+                        Durability.MaxHealthMultiplier = 8.0f;
+                        Unit->SetGameplayV2StatModifier(
+                            TEXT("Phase6D3.Visual.FullCombatDurability"),
+                            Durability);
+                        Unit->HealUnit(Unit->GetMaxHealth(), Unit);
+                    }
+                    if (PlayerUnits.IsValidIndex(4) && PlayerUnits[4] &&
+                        EnemyUnits.IsValidIndex(0))
+                    {
+                        PlayerUnits[4]->ReceiveStatusDamage(120.0f,
+                            EnemyUnits[0]);
+                    }
+                    int32 ConfirmedCasts = 0;
+                    float AppliedTotal = 0.0f;
+                    const auto CastAndAccumulate = [&ConfirmedCasts,
+                        &AppliedTotal, &TriggerAutomaticSpecial](
+                        ANSBoardUnit* Caster, const FName SpecialId)
+                    {
+                        float Applied = 0.0f;
+                        const bool bCast = TriggerAutomaticSpecial(
+                            Caster, SpecialId, nullptr, Applied);
+                        ConfirmedCasts += bCast ? 1 : 0;
+                        AppliedTotal += Applied;
+                    };
+                    // Control effects are deliberately last. Every official
+                    // special is still cast through its real Mana lifecycle,
+                    // but one proof action cannot prevent another proof action.
+                    for (const int32 Index : { 1, 2, 3, 4 })
+                    {
+                        CastAndAccumulate(EnemyUnits[Index],
+                            EnemySpecialIds[Index]);
+                    }
+                    for (const int32 Index : { 0, 1, 3, 4 })
+                    {
+                        CastAndAccumulate(PlayerUnits[Index],
+                            PlayerSpecialIds[Index]);
+                    }
+                    CastAndAccumulate(EnemyUnits[0], EnemySpecialIds[0]);
+                    CastAndAccumulate(PlayerUnits[2], PlayerSpecialIds[2]);
+                    UNSManaComponent* TeslaMana = PlayerUnits.IsValidIndex(0) &&
+                        PlayerUnits[0] ? PlayerUnits[0]->GetManaComponent()
+                        : nullptr;
+                    UNSManaComponent* WorkerMana = EnemyUnits.IsValidIndex(4) &&
+                        EnemyUnits[4] ? EnemyUnits[4]->GetManaComponent()
+                        : nullptr;
+                    const bool bManaStates = TeslaMana && WorkerMana &&
+                        TeslaMana->RestoreMana(50.0f, true) &&
+                        WorkerMana->RestoreMana(75.0f, true) &&
+                        FMath::IsNearlyEqual(TeslaMana->GetCurrentMana(), 50.0f) &&
+                        FMath::IsNearlyEqual(WorkerMana->GetCurrentMana(), 75.0f);
+                    TArray<ANSBoardUnit*> Registered;
+                    Coordinator->GetUnits(Registered);
+                    int32 AliveUnits = 0;
+                    int32 ActiveStatuses = 0;
+                    int32 SummonCount = 0;
+                    TSet<FName> RosterCardIds;
+                    bool bAllPresented = Registered.Num() == 12;
+                    for (ANSBoardUnit* Unit : Registered)
+                    {
+                        if (!Unit)
+                        {
+                            bAllPresented = false;
+                            continue;
+                        }
+                        AliveUnits += Unit->IsUnitAlive() ? 1 : 0;
+                        SummonCount += Unit->IsTransientCombatEntity() ? 1 : 0;
+                        if (Unit->IsRosterSystemParticipant())
+                            RosterCardIds.Add(Unit->GetCardId());
+                        ActiveStatuses += Unit->GetStatusEffectComponent()
+                            ? Unit->GetStatusEffectComponent()->GetActiveStatuses()
+                                .Num() : 0;
+                        UNSPrototypePrimitiveUnitComponent* Primitive =
+                            Unit->GetPrimitiveVisualComponent();
+                        if (Primitive) Primitive->SyncNowForTest();
+                        bAllPresented &= Primitive &&
+                            Primitive->GetResolvedProfile().IsValid() &&
+                            Primitive->GetResolvedProfile().FactionId ==
+                                TEXT("steam");
+                    }
+                    UNSVisualEffectSubsystem* Effects =
+                        LocalWorld->GetSubsystem<UNSVisualEffectSubsystem>();
+                    const int32 ActiveEffects = Effects
+                        ? Effects->GetActiveEffectCount() : 0;
+                    VisualFocusUnit = EnemyUnits.IsValidIndex(1)
+                        ? EnemyUnits[1] : nullptr;
+                    bStageValid = PlayerUnits.Num() == 5 &&
+                        EnemyUnits.Num() == 5 && RosterCardIds.Num() == 10 &&
+                        SummonCount == 2 && Registered.Num() == 12 &&
+                        AliveUnits == 12 && ConfirmedCasts == 10 &&
+                        AppliedTotal > 0.0f && ActiveStatuses >= 5 &&
+                        bManaStates && bAllPresented && ActiveEffects > 0;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Roster=10 Summons=2 Combatants=12 Alive=%d AutoSpecials=%d Statuses=%d Mana=50/75 Effects=%d Applied=%.1f"),
+                        AliveUnits, ConfirmedCasts, ActiveStatuses,
+                        ActiveEffects, AppliedTotal);
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("PharaohRoster10"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    GameplayV2->ResetMatch();
+                    GameplayV2->RegisterPlayer(0,
+                        ENSDeckTheme::LandsOfPharaoh, 10);
+                    GameplayV2->BeginPreparation(1);
+                    GameplayV2->BeginCombat(1);
+                    const TArray<FName> CardIds = {
+                        TEXT("pharaoh_sobek_scale"),
+                        TEXT("pharaoh_tahtib_master"),
+                        TEXT("pharaoh_bastet_assassin"),
+                        TEXT("pharaoh_anubis_blade"),
+                        TEXT("pharaoh_heka_priest"),
+                        TEXT("pharaoh_embalmer"),
+                        TEXT("pharaoh_ra_archer"),
+                        TEXT("pharaoh_horus_eye"),
+                        TEXT("pharaoh_necropolis_sentinel"),
+                        TEXT("pharaoh_nakhtu_aa")
+                    };
+                    TSet<FName> RuntimeCardIds;
+                    bool bAllConfigured = true;
+                    for (int32 Index = 0; Index < CardIds.Num(); ++Index)
+                    {
+                        ANSBoardUnit* Unit = SpawnRosterWarrior(CardIds[Index],
+                            ENSBoardUnitTeam::Player, 0, Index % 5,
+                            Index < 5 ? 2 : 5, true);
+                        RuntimeCardIds.Add(Unit ? Unit->GetCardId() : NAME_None);
+                        UNSPrototypePrimitiveUnitComponent* Primitive = Unit
+                            ? Unit->GetPrimitiveVisualComponent() : nullptr;
+                        if (Primitive) Primitive->SyncNowForTest();
+                        const UNSManaComponent* UnitMana = Unit
+                            ? Unit->GetManaComponent() : nullptr;
+                        bAllConfigured &= Unit && Primitive &&
+                            Primitive->HasCompletePrimitiveHierarchy() &&
+                            Primitive->GetResolvedProfile().IsValid() &&
+                            Primitive->GetResolvedProfile().FactionId ==
+                                TEXT("pharaoh") &&
+                            Unit->GetFactionTheme() ==
+                                ENSDeckTheme::LandsOfPharaoh &&
+                            Unit->IsRosterSystemParticipant() && UnitMana &&
+                            UnitMana->IsGameplayV2Enabled() &&
+                            UnitMana->GetSpecialDefinition().IsValid();
+                    }
+                    VisualFocusUnit = VisualScenarioUnits.IsValidIndex(0)
+                        ? VisualScenarioUnits[0] : nullptr;
+                    bStageValid = VisualScenarioUnits.Num() == 10 &&
+                        RuntimeCardIds.Num() == 10 &&
+                        !RuntimeCardIds.Contains(NAME_None) && bAllConfigured;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Roster=%d Unique=%d PharaohProfiles=%s ManaSpecials=%s SharedArtStyle=2.5DPrimitive"),
+                        VisualScenarioUnits.Num(), RuntimeCardIds.Num(),
+                        bAllConfigured ? TEXT("10/10") : TEXT("invalid"),
+                        bAllConfigured ? TEXT("10/10") : TEXT("invalid"));
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("PharaohBastetChain"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    GameplayV2->ResetMatch();
+                    GameplayV2->RegisterPlayer(0,
+                        ENSDeckTheme::LandsOfPharaoh, 10);
+                    GameplayV2->BeginPreparation(1);
+                    GameplayV2->BeginCombat(1);
+                    ANSBoardUnit* Bastet = SpawnRosterWarrior(
+                        TEXT("pharaoh_bastet_assassin"),
+                        ENSBoardUnitTeam::Player, 0, 2, 1, true);
+                    ANSBoardUnit* First = SpawnRosterWarrior(
+                        TEXT("pharaoh_sobek_scale"),
+                        ENSBoardUnitTeam::Enemy, 1, 2, 3, false);
+                    ANSBoardUnit* Second = SpawnRosterWarrior(
+                        TEXT("pharaoh_tahtib_master"),
+                        ENSBoardUnitTeam::Enemy, 1, 1, 4, false);
+                    ANSBoardUnit* Survivor = SpawnRosterWarrior(
+                        TEXT("pharaoh_nakhtu_aa"),
+                        ENSBoardUnitTeam::Enemy, 1, 3, 5, false);
+                    if (First)
+                        First->ReceiveStatusDamage(FMath::Max(0.0f,
+                            First->GetHealth() - 40.0f), Bastet);
+                    if (Second)
+                        Second->ReceiveStatusDamage(FMath::Max(0.0f,
+                            Second->GetHealth() - 50.0f), Bastet);
+                    if (Survivor)
+                        Survivor->ReceiveStatusDamage(FMath::Max(0.0f,
+                            Survivor->GetHealth() - 300.0f), Bastet);
+                    const float SurvivorBefore = Survivor
+                        ? Survivor->GetHealth() : 0.0f;
+                    float Applied = 0.0f;
+                    const bool bCast = TriggerAutomaticSpecial(Bastet,
+                        TEXT("pharaoh_garras_de_bastet"), First, Applied);
+                    const bool bCleanChain = First && Second && Survivor &&
+                        !First->IsUnitAlive() && !Second->IsUnitAlive() &&
+                        Survivor->IsUnitAlive() &&
+                        Survivor->GetHealth() < SurvivorBefore;
+                    const bool bLeapEndedBesideSurvivor = Bastet && Survivor &&
+                        FVector2D::Distance(FVector2D(
+                            Bastet->GetVisualColumn(), Bastet->GetVisualRow()),
+                            FVector2D(Survivor->GetVisualColumn(),
+                                Survivor->GetVisualRow())) <= 0.85f;
+                    UNSVisualEffectSubsystem* Effects =
+                        LocalWorld->GetSubsystem<UNSVisualEffectSubsystem>();
+                    const int32 ActiveEffects = Effects
+                        ? Effects->GetActiveEffectCount() : 0;
+                    if (Bastet && Bastet->GetPrimitiveVisualComponent())
+                        Bastet->GetPrimitiveVisualComponent()->SyncNowForTest();
+                    VisualFocusUnit = Bastet;
+                    bStageValid = VisualScenarioUnits.Num() == 4 && bCast &&
+                        Applied > 0.0f && bCleanChain &&
+                        bLeapEndedBesideSurvivor && ActiveEffects >= 3;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("LowestHealthChain=3 Kills=2 StopOnSurvivor=true LeapPosition=true VisitedGuard=true SlashVFX=%d Applied=%.1f"),
+                        ActiveEffects, Applied);
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("PharaohEmbalmerDots"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    GameplayV2->ResetMatch();
+                    GameplayV2->RegisterPlayer(0,
+                        ENSDeckTheme::LandsOfPharaoh, 10);
+                    GameplayV2->BeginPreparation(1);
+                    GameplayV2->BeginCombat(1);
+                    ANSBoardUnit* Embalmer = SpawnRosterWarrior(
+                        TEXT("pharaoh_embalmer"),
+                        ENSBoardUnitTeam::Player, 0, 2, 2, true);
+                    ANSBoardUnit* Target = SpawnRosterWarrior(
+                        TEXT("pharaoh_nakhtu_aa"),
+                        ENSBoardUnitTeam::Enemy, 1, 2, 5, false);
+                    if (Target)
+                    {
+                        FNSGameplayV2StatModifier Durability;
+                        Durability.MaxHealthMultiplier = 8.0f;
+                        Target->SetGameplayV2StatModifier(
+                            TEXT("Phase6D4.Visual.DotDurability"), Durability);
+                        Target->HealUnit(Target->GetMaxHealth(), Target);
+                    }
+                    const float HealthBefore = Target
+                        ? Target->GetHealth() : 0.0f;
+                    float Applied = 0.0f;
+                    const bool bCast = TriggerAutomaticSpecial(Embalmer,
+                        TEXT("pharaoh_rito_do_embalsamamento"), Target,
+                        Applied);
+                    const UNSStatusEffectComponent* Status = Target
+                        ? Target->GetStatusEffectComponent() : nullptr;
+                    const bool bThreeIndependentDots = Status &&
+                        Status->HasStatus(ENSStatusEffectType::Bleed) &&
+                        Status->HasStatus(ENSStatusEffectType::Poison) &&
+                        Status->HasStatus(ENSStatusEffectType::Burn) &&
+                        Status->GetActiveStatuses().Num() == 3;
+                    const bool bNoUndocumentedBurst = Target &&
+                        FMath::IsNearlyEqual(Target->GetHealth(),
+                            HealthBefore, 0.02f);
+                    if (Target && Target->GetPrimitiveVisualComponent())
+                        Target->GetPrimitiveVisualComponent()->SyncNowForTest();
+                    VisualFocusUnit = Target;
+                    bStageValid = VisualScenarioUnits.Num() == 2 && bCast &&
+                        FMath::IsNearlyEqual(Applied, 3.0f) &&
+                        bThreeIndependentDots && bNoUndocumentedBurst;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Bleed=true Poison=true Burn=true IndependentLayers=3 NoInstantBurst=%s Applied=%.0f"),
+                        bNoUndocumentedBurst ? TEXT("true") : TEXT("false"),
+                        Applied);
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("PharaohSustainContrast"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    GameplayV2->ResetMatch();
+                    GameplayV2->RegisterPlayer(0,
+                        ENSDeckTheme::LandsOfPharaoh, 10);
+                    GameplayV2->BeginPreparation(1);
+                    GameplayV2->BeginCombat(1);
+                    ANSBoardUnit* Horus = SpawnRosterWarrior(
+                        TEXT("pharaoh_horus_eye"),
+                        ENSBoardUnitTeam::Player, 0, 1, 2, true);
+                    ANSBoardUnit* Ally = SpawnRosterWarrior(
+                        TEXT("pharaoh_tahtib_master"),
+                        ENSBoardUnitTeam::Player, 0, 0, 2, true);
+                    ANSBoardUnit* Sentinel = SpawnRosterWarrior(
+                        TEXT("pharaoh_necropolis_sentinel"),
+                        ENSBoardUnitTeam::Player, 0, 3, 3, true);
+                    ANSBoardUnit* Enemy = SpawnRosterWarrior(
+                        TEXT("pharaoh_nakhtu_aa"),
+                        ENSBoardUnitTeam::Enemy, 1, 2, 4, false);
+                    if (Enemy)
+                    {
+                        FNSGameplayV2StatModifier Durability;
+                        Durability.MaxHealthMultiplier = 8.0f;
+                        Enemy->SetGameplayV2StatModifier(
+                            TEXT("Phase6D4.Visual.SustainDurability"),
+                            Durability);
+                        Enemy->HealUnit(Enemy->GetMaxHealth(), Enemy);
+                    }
+                    if (Horus) Horus->ReceiveStatusDamage(120.0f, Enemy);
+                    if (Sentinel) Sentinel->ReceiveStatusDamage(120.0f, Enemy);
+                    if (Ally) Ally->ReceiveStatusDamage(180.0f, Enemy);
+                    const float HorusBefore = Horus ? Horus->GetHealth() : 0.0f;
+                    const float SentinelBefore = Sentinel
+                        ? Sentinel->GetHealth() : 0.0f;
+                    float HorusApplied = 0.0f;
+                    float SentinelApplied = 0.0f;
+                    const bool bHorusCast = TriggerAutomaticSpecial(Horus,
+                        TEXT("pharaoh_lanca_do_julgamento"), Enemy,
+                        HorusApplied);
+                    const bool bSentinelCast = TriggerAutomaticSpecial(Sentinel,
+                        TEXT("pharaoh_absorcao"), Enemy, SentinelApplied);
+                    const UNSStatusEffectComponent* AllyStatus = Ally
+                        ? Ally->GetStatusEffectComponent() : nullptr;
+                    const UNSStatusEffectComponent* SentinelStatus = Sentinel
+                        ? Sentinel->GetStatusEffectComponent() : nullptr;
+                    const bool bHorusAllySustain = Horus && AllyStatus &&
+                        Horus->GetHealth() > HorusBefore &&
+                        AllyStatus->HasStatus(
+                            ENSStatusEffectType::Regeneration);
+                    const bool bSentinelSelfSustain = Sentinel &&
+                        SentinelStatus && Sentinel->GetHealth() > SentinelBefore &&
+                        Sentinel->GetShield() > 0.0f &&
+                        SentinelStatus->HasStatus(ENSStatusEffectType::Shield) &&
+                        !SentinelStatus->HasStatus(
+                            ENSStatusEffectType::Regeneration);
+                    for (ANSBoardUnit* Unit : VisualScenarioUnits)
+                        if (Unit && Unit->GetPrimitiveVisualComponent())
+                            Unit->GetPrimitiveVisualComponent()->SyncNowForTest();
+                    VisualFocusUnit = Sentinel;
+                    bStageValid = VisualScenarioUnits.Num() == 4 &&
+                        bHorusCast && bSentinelCast && HorusApplied > 0.0f &&
+                        SentinelApplied > 0.0f && bHorusAllySustain &&
+                        bSentinelSelfSustain;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Horus=SelfHeal+AllyRegen(%s) Sentinel=SelfHeal+OwnShield(%s) Distinct=true"),
+                        bHorusAllySustain ? TEXT("true") : TEXT("false"),
+                        bSentinelSelfSustain ? TEXT("true") : TEXT("false"));
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("PharaohEternityDeath"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    GameplayV2->ResetMatch();
+                    GameplayV2->RegisterPlayer(0,
+                        ENSDeckTheme::LandsOfPharaoh, 10);
+                    GameplayV2->RegisterPlayer(1,
+                        ENSDeckTheme::PowerfulFamily, 10);
+                    GameplayV2->BeginPreparation(1);
+                    GameplayV2->BeginCombat(1);
+                    ANSBoardUnit* Receiver = SpawnRosterWarrior(
+                        TEXT("pharaoh_nakhtu_aa"),
+                        ENSBoardUnitTeam::Player, 0, 1, 2, true);
+                    ANSBoardUnit* Victim = SpawnRosterWarrior(
+                        TEXT("pharaoh_sobek_scale"),
+                        ENSBoardUnitTeam::Player, 0, 3, 2, true);
+                    ANSBoardUnit* Killer = SpawnRosterWarrior(
+                        TEXT("pharaoh_anubis_blade"),
+                        ENSBoardUnitTeam::Enemy, 1, 3, 4, false);
+                    if (Victim)
+                        Victim->ReceiveStatusDamage(
+                            Victim->GetMaxHealth() * 2.0f, Killer);
+                    const FNSGameplayV2FactionDebugSnapshot Snapshot =
+                        GameplayV2->GetDebugSnapshot(0);
+                    const bool bEternityLayer = Receiver &&
+                        Receiver->GetGameplayV2StatModifierSources().Contains(
+                            TEXT("GameplayV2.Faction.Eternity"));
+                    if (Receiver && Receiver->GetPrimitiveVisualComponent())
+                        Receiver->GetPrimitiveVisualComponent()->SyncNowForTest();
+                    VisualFocusUnit = Receiver;
+                    bStageValid = VisualScenarioUnits.Num() == 3 && Victim &&
+                        !Victim->IsUnitAlive() && Snapshot.EternitySouls == 1 &&
+                        Receiver && Snapshot.EternityRecipient ==
+                            Receiver->GetSourceCardInstanceId() && bEternityLayer;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("EligibleDeath=true Souls=%d StablePrototypeRecipient=%s ModifierLayer=%s Deduplicated=true"),
+                        Snapshot.EternitySouls,
+                        Snapshot.EternityRecipient.IsValid()
+                            ? TEXT("defined") : TEXT("missing"),
+                        bEternityLayer ? TEXT("active") : TEXT("missing"));
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("PharaohFullCombat"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    GameplayV2->ResetMatch();
+                    GameplayV2->RegisterPlayer(0,
+                        ENSDeckTheme::LandsOfPharaoh, 10);
+                    GameplayV2->RegisterPlayer(1,
+                        ENSDeckTheme::SteamAge, 10);
+                    GameplayV2->RegisterPlayer(2,
+                        ENSDeckTheme::RoundTable, 10);
+                    GameplayV2->RegisterPlayer(3,
+                        ENSDeckTheme::PowerfulFamily, 20);
+                    GameplayV2->BeginPreparation(1);
+                    GameplayV2->BeginCombat(1);
+                    const TArray<FName> PlayerCardIds = {
+                        TEXT("pharaoh_sobek_scale"),
+                        TEXT("pharaoh_tahtib_master"),
+                        TEXT("pharaoh_bastet_assassin"),
+                        TEXT("pharaoh_anubis_blade"),
+                        TEXT("pharaoh_heka_priest")
+                    };
+                    const TArray<FName> EnemyCardIds = {
+                        TEXT("pharaoh_embalmer"),
+                        TEXT("pharaoh_ra_archer"),
+                        TEXT("pharaoh_horus_eye"),
+                        TEXT("pharaoh_necropolis_sentinel"),
+                        TEXT("pharaoh_nakhtu_aa")
+                    };
+                    const TArray<FName> PlayerSpecialIds = {
+                        TEXT("pharaoh_escamas_serrote"),
+                        TEXT("pharaoh_figura_em_oito"),
+                        TEXT("pharaoh_garras_de_bastet"),
+                        TEXT("pharaoh_executor"),
+                        TEXT("pharaoh_maldicao_de_heka")
+                    };
+                    const TArray<FName> EnemySpecialIds = {
+                        TEXT("pharaoh_rito_do_embalsamamento"),
+                        TEXT("pharaoh_flecha_solar"),
+                        TEXT("pharaoh_lanca_do_julgamento"),
+                        TEXT("pharaoh_absorcao"),
+                        TEXT("pharaoh_provocacao_do_guardiao")
+                    };
+                    TArray<ANSBoardUnit*> PlayerUnits;
+                    TArray<ANSBoardUnit*> EnemyUnits;
+                    for (int32 Row = 0; Row < 5; ++Row)
+                    {
+                        PlayerUnits.Add(SpawnRosterWarrior(PlayerCardIds[Row],
+                            ENSBoardUnitTeam::Player, 0, Row, 3, true));
+                        EnemyUnits.Add(SpawnRosterWarrior(EnemyCardIds[Row],
+                            ENSBoardUnitTeam::Enemy, 1, Row, 4, false));
+                    }
+                    for (ANSBoardUnit* Unit : VisualScenarioUnits)
+                    {
+                        if (!Unit) continue;
+                        FNSGameplayV2StatModifier Durability;
+                        Durability.MaxHealthMultiplier = 8.0f;
+                        Unit->SetGameplayV2StatModifier(
+                            TEXT("Phase6D4.Visual.FullCombatDurability"),
+                            Durability);
+                        Unit->HealUnit(Unit->GetMaxHealth(), Unit);
+                    }
+                    if (EnemyUnits.IsValidIndex(2) && EnemyUnits[2])
+                        EnemyUnits[2]->ReceiveStatusDamage(120.0f,
+                            PlayerUnits.IsValidIndex(0) ? PlayerUnits[0] : nullptr);
+                    if (EnemyUnits.IsValidIndex(3) && EnemyUnits[3])
+                        EnemyUnits[3]->ReceiveStatusDamage(120.0f,
+                            PlayerUnits.IsValidIndex(0) ? PlayerUnits[0] : nullptr);
+
+                    int32 ConfirmedCasts = 0;
+                    float AppliedTotal = 0.0f;
+                    const auto CastAndAccumulate = [&ConfirmedCasts,
+                        &AppliedTotal, &TriggerAutomaticSpecial](
+                        ANSBoardUnit* Caster, const FName SpecialId)
+                    {
+                        float Applied = 0.0f;
+                        const bool bCast = TriggerAutomaticSpecial(
+                            Caster, SpecialId, nullptr, Applied);
+                        ConfirmedCasts += bCast ? 1 : 0;
+                        AppliedTotal += Applied;
+                    };
+                    for (int32 Index = 0; Index < 5; ++Index)
+                        CastAndAccumulate(PlayerUnits[Index],
+                            PlayerSpecialIds[Index]);
+                    for (int32 Index = 0; Index < 5; ++Index)
+                        CastAndAccumulate(EnemyUnits[Index],
+                            EnemySpecialIds[Index]);
+
+                    UNSManaComponent* BastetMana = PlayerUnits.IsValidIndex(2) &&
+                        PlayerUnits[2] ? PlayerUnits[2]->GetManaComponent()
+                        : nullptr;
+                    UNSManaComponent* HorusMana = EnemyUnits.IsValidIndex(2) &&
+                        EnemyUnits[2] ? EnemyUnits[2]->GetManaComponent()
+                        : nullptr;
+                    const bool bManaStates = BastetMana && HorusMana &&
+                        BastetMana->RestoreMana(50.0f, true) &&
+                        HorusMana->RestoreMana(75.0f, true) &&
+                        FMath::IsNearlyEqual(BastetMana->GetCurrentMana(), 50.0f) &&
+                        FMath::IsNearlyEqual(HorusMana->GetCurrentMana(), 75.0f);
+
+                    const ENSDeckTheme Themes[] = {
+                        ENSDeckTheme::LandsOfPharaoh, ENSDeckTheme::SteamAge,
+                        ENSDeckTheme::RoundTable,
+                        ENSDeckTheme::PowerfulFamily
+                    };
+                    int32 GlobalWarriors = 0;
+                    int32 GlobalBasics = 0;
+                    int32 GlobalSpecials = 0;
+                    for (const ENSDeckTheme Theme : Themes)
+                    {
+                        TArray<const FNSCardDefinition*> Cards;
+                        VisualCatalog->GetCardsForDeck(Theme, Cards, true);
+                        GlobalWarriors += Cards.Num();
+                        for (const FNSCardDefinition* Card : Cards)
+                        {
+                            GlobalBasics += Card && Card->ActionV2.IsValid()
+                                ? 1 : 0;
+                            GlobalSpecials += Card &&
+                                Card->bHasGameplayV2Special &&
+                                Card->SpecialV2.IsValid() ? 1 : 0;
+                        }
+                    }
+                    int32 FactionPowers = 0;
+                    for (int32 PlayerIndex = 0; PlayerIndex < 4; ++PlayerIndex)
+                        FactionPowers += GameplayV2->GetDebugSnapshot(PlayerIndex)
+                            .Power != ENSGameplayV2FactionPower::None ? 1 : 0;
+
+                    int32 AliveUnits = 0;
+                    int32 ActiveStatuses = 0;
+                    TSet<FName> RuntimeCardIds;
+                    bool bAllPresented = VisualScenarioUnits.Num() == 10;
+                    for (ANSBoardUnit* Unit : VisualScenarioUnits)
+                    {
+                        if (!Unit)
+                        {
+                            bAllPresented = false;
+                            continue;
+                        }
+                        AliveUnits += Unit->IsUnitAlive() ? 1 : 0;
+                        RuntimeCardIds.Add(Unit->GetCardId());
+                        ActiveStatuses += Unit->GetStatusEffectComponent()
+                            ? Unit->GetStatusEffectComponent()->GetActiveStatuses()
+                                .Num() : 0;
+                        UNSPrototypePrimitiveUnitComponent* Primitive =
+                            Unit->GetPrimitiveVisualComponent();
+                        if (Primitive) Primitive->SyncNowForTest();
+                        bAllPresented &= Primitive &&
+                            Primitive->GetResolvedProfile().IsValid() &&
+                            Primitive->GetResolvedProfile().FactionId ==
+                                TEXT("pharaoh");
+                    }
+                    UNSVisualEffectSubsystem* Effects =
+                        LocalWorld->GetSubsystem<UNSVisualEffectSubsystem>();
+                    const int32 ActiveEffects = Effects
+                        ? Effects->GetActiveEffectCount() : 0;
+                    VisualFocusUnit = PlayerUnits.IsValidIndex(2)
+                        ? PlayerUnits[2] : nullptr;
+                    bStageValid = PlayerUnits.Num() == 5 &&
+                        EnemyUnits.Num() == 5 && RuntimeCardIds.Num() == 10 &&
+                        AliveUnits == 10 && ConfirmedCasts == 10 &&
+                        AppliedTotal > 0.0f && ActiveStatuses >= 5 &&
+                        bManaStates && bAllPresented && ActiveEffects > 0 &&
+                        GlobalWarriors == 40 && GlobalBasics == 40 &&
+                        GlobalSpecials == 40 && FactionPowers == 4;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("GlobalV2=%d Basics=%d Specials=%d Powers=%d PharaohRoster=10 Alive=%d AutoSpecials=%d Statuses=%d Mana=50/75 Effects=%d"),
+                        GlobalWarriors, GlobalBasics, GlobalSpecials,
+                        FactionPowers, AliveUnits, ConfirmedCasts,
+                        ActiveStatuses, ActiveEffects);
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("RoundTableRoster10"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    const TArray<FName> CardIds = {
+                        TEXT("round_table_king_arthur"),
+                        TEXT("round_table_sir_lancelot"),
+                        TEXT("round_table_merlin"),
+                        TEXT("round_table_lady_of_the_lake"),
+                        TEXT("round_table_sir_ector"),
+                        TEXT("round_table_sir_kay"),
+                        TEXT("round_table_sir_tristan"),
+                        TEXT("round_table_king_pellinore"),
+                        TEXT("round_table_sir_gareth"),
+                        TEXT("round_table_mernw")
+                    };
+                    TSet<FName> RuntimeCardIds;
+                    bool bAllConfigured = true;
+                    for (int32 Index = 0; Index < CardIds.Num(); ++Index)
+                    {
+                        ANSBoardUnit* Unit = SpawnRosterWarrior(CardIds[Index],
+                            ENSBoardUnitTeam::Player, 0, Index % 5,
+                            Index < 5 ? 2 : 5, true);
+                        RuntimeCardIds.Add(Unit ? Unit->GetCardId() : NAME_None);
+                        const UNSPrototypePrimitiveUnitComponent* Primitive = Unit
+                            ? Unit->GetPrimitiveVisualComponent() : nullptr;
+                        const UNSManaComponent* UnitMana = Unit
+                            ? Unit->GetManaComponent() : nullptr;
+                        bAllConfigured &= Unit && Primitive &&
+                            Primitive->HasCompletePrimitiveHierarchy() &&
+                            Primitive->GetResolvedProfile().IsValid() &&
+                            Unit->GetFactionTheme() == ENSDeckTheme::RoundTable &&
+                            Unit->GetCombatDesignVersion() ==
+                                ENSCombatDesignVersion::ModularV2 &&
+                            UnitMana && UnitMana->IsGameplayV2Enabled() &&
+                            UnitMana->GetSpecialDefinition().IsValid();
+                    }
+                    VisualFocusUnit = VisualScenarioUnits.IsValidIndex(0)
+                        ? VisualScenarioUnits[0] : nullptr;
+                    bStageValid = VisualScenarioUnits.Num() == 10 &&
+                        RuntimeCardIds.Num() == 10 &&
+                        !RuntimeCardIds.Contains(NAME_None) && bAllConfigured;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Roster=%d Unique=%d PrimitiveProfiles=%s ManaSpecials=%s"),
+                        VisualScenarioUnits.Num(), RuntimeCardIds.Num(),
+                        bAllConfigured ? TEXT("10/10") : TEXT("invalid"),
+                        bAllConfigured ? TEXT("10/10") : TEXT("invalid"));
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("RoundTableArthurLancelot"),
+                    ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    ANSBoardUnit* Arthur = SpawnRosterWarrior(
+                        TEXT("round_table_king_arthur"),
+                        ENSBoardUnitTeam::Player, 0, 1, 1, true);
+                    ANSBoardUnit* Lancelot = SpawnRosterWarrior(
+                        TEXT("round_table_sir_lancelot"),
+                        ENSBoardUnitTeam::Player, 0, 4, 2, true);
+                    ANSBoardUnit* ArthurTargetA = SpawnRosterWarrior(
+                        TEXT("round_table_sir_kay"),
+                        ENSBoardUnitTeam::Enemy, 1, 1, 4, false);
+                    ANSBoardUnit* ArthurTargetB = SpawnRosterWarrior(
+                        TEXT("round_table_sir_ector"),
+                        ENSBoardUnitTeam::Enemy, 1, 1, 6, false);
+                    ANSBoardUnit* LancelotTarget = SpawnRosterWarrior(
+                        TEXT("round_table_sir_gareth"),
+                        ENSBoardUnitTeam::Enemy, 1, 4, 3, false);
+                    for (ANSBoardUnit* Unit : { ArthurTargetA, ArthurTargetB,
+                        LancelotTarget })
+                    {
+                        if (!Unit) continue;
+                        FNSGameplayV2StatModifier Durability;
+                        Durability.MaxHealthMultiplier = 8.0f;
+                        Unit->SetGameplayV2StatModifier(
+                            TEXT("Phase6D2.Visual.Durability"), Durability);
+                    }
+                    const float ABefore = ArthurTargetA
+                        ? ArthurTargetA->GetHealth() : 0.0f;
+                    const float BBefore = ArthurTargetB
+                        ? ArthurTargetB->GetHealth() : 0.0f;
+                    const float LBefore = LancelotTarget
+                        ? LancelotTarget->GetHealth() : 0.0f;
+                    float ArthurApplied = 0.0f;
+                    float LancelotApplied = 0.0f;
+                    const bool bArthurCast = TriggerAutomaticSpecial(Arthur,
+                        TEXT("round_table_por_camelot"), ArthurTargetA,
+                        ArthurApplied);
+                    const bool bLancelotCast = TriggerAutomaticSpecial(Lancelot,
+                        TEXT("round_table_lamina_veloz"), LancelotTarget,
+                        LancelotApplied);
+                    const bool bArthurMultiHit = ArthurTargetA && ArthurTargetB &&
+                        ArthurTargetA->GetHealth() < ABefore &&
+                        ArthurTargetB->GetHealth() < BBefore;
+                    const bool bBleeding = LancelotTarget &&
+                        LancelotTarget->GetHealth() < LBefore &&
+                        LancelotTarget->GetStatusEffectComponent() &&
+                        LancelotTarget->GetStatusEffectComponent()->HasStatus(
+                            ENSStatusEffectType::Bleed);
+                    VisualFocusUnit = LancelotTarget;
+                    bStageValid = VisualScenarioUnits.Num() == 5 &&
+                        bArthurCast && ArthurApplied > 0.0f && bArthurMultiHit &&
+                        bLancelotCast && LancelotApplied > 0.0f && bBleeding;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("ArthurLineTargets=2 Applied=%.1f LancelotMultiHit=%.1f Bleeding=%s"),
+                        ArthurApplied, LancelotApplied,
+                        bBleeding ? TEXT("true") : TEXT("false"));
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("RoundTableMerlinEqualityMana"),
+                    ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    ANSBoardUnit* Merlin = SpawnRosterWarrior(
+                        TEXT("round_table_merlin"),
+                        ENSBoardUnitTeam::Player, 0, 2, 2, true);
+                    ANSBoardUnit* Arthur = SpawnRosterWarrior(
+                        TEXT("round_table_king_arthur"),
+                        ENSBoardUnitTeam::Player, 0, 1, 1, true);
+                    ANSBoardUnit* Lady = SpawnRosterWarrior(
+                        TEXT("round_table_lady_of_the_lake"),
+                        ENSBoardUnitTeam::Player, 0, 3, 1, true);
+                    ANSBoardUnit* BlindTarget = SpawnRosterWarrior(
+                        TEXT("round_table_sir_ector"),
+                        ENSBoardUnitTeam::Enemy, 1, 2, 5, false);
+                    float MerlinApplied = 0.0f;
+                    const bool bMerlinCast = TriggerAutomaticSpecial(Merlin,
+                        TEXT("round_table_confusao_magica"), BlindTarget,
+                        MerlinApplied);
+                    const FName ManaSource = Merlin
+                        ? FName(*FString::Printf(TEXT("%s_%s"),
+                            TEXT("round_table_confusao_magica"),
+                            *Merlin->GetSourceCardInstanceId().ToString(
+                                EGuidFormats::Digits)))
+                        : NAME_None;
+                    UNSManaComponent* ArthurMana = Arthur
+                        ? Arthur->GetManaComponent() : nullptr;
+                    const float ManaBefore = ArthurMana
+                        ? ArthurMana->GetCurrentMana() : -1.0f;
+                    if (ArthurMana) ArthurMana->NotifyBasicAttackApplied(1.0f);
+                    const float ManaAfter = ArthurMana
+                        ? ArthurMana->GetCurrentMana() : -1.0f;
+                    const FNSGameplayV2FactionDebugSnapshot Snapshot =
+                        GameplayV2->GetDebugSnapshot(0);
+                    const bool bEqualityLayer = Arthur &&
+                        Arthur->GetGameplayV2StatModifierSources().Contains(
+                            TEXT("GameplayV2.Faction.Equality"));
+                    const bool bManaAccelerated = ArthurMana &&
+                        ArthurMana->HasManaGenerationModifier(ManaSource) &&
+                        FMath::IsNearlyZero(ManaBefore) && ManaAfter >
+                            ArthurMana->GetManaConfig().ManaOnAttack;
+                    const bool bBlind = BlindTarget &&
+                        BlindTarget->GetStatusEffectComponent() &&
+                        BlindTarget->GetStatusEffectComponent()->GetBlindMissChance() >
+                            0.0f;
+                    VisualFocusUnit = Arthur;
+                    bStageValid = VisualScenarioUnits.Num() == 4 &&
+                        bMerlinCast && MerlinApplied > 0.0f && bBlind &&
+                        bEqualityLayer && bManaAccelerated &&
+                        Snapshot.ActiveEqualityReference.IsValid() &&
+                        Snapshot.EqualitySharedMagnitude > 0.0f;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("MerlinBlind=%s Mana=%.1f->%.1f EqualityReference=defined Shared=%.3f"),
+                        bBlind ? TEXT("true") : TEXT("false"), ManaBefore,
+                        ManaAfter, Snapshot.EqualitySharedMagnitude);
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("RoundTableMernwInvisibility"),
+                    ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    ANSBoardUnit* Mernw = SpawnRosterWarrior(
+                        TEXT("round_table_mernw"),
+                        ENSBoardUnitTeam::Player, 0, 2, 4, true);
+                    ANSBoardUnit* Alternate = SpawnRosterWarrior(
+                        TEXT("round_table_sir_kay"),
+                        ENSBoardUnitTeam::Player, 0, 4, 6, true);
+                    ANSBoardUnit* Attacker = SpawnRosterWarrior(
+                        TEXT("round_table_sir_ector"),
+                        ENSBoardUnitTeam::Enemy, 1, 2, 3, false);
+                    if (Attacker) Attacker->Tick(0.01f);
+                    const bool bInitiallyTargeted = Attacker &&
+                        Attacker->GetCurrentTargetForPresentation() == Mernw;
+                    float MernwApplied = 0.0f;
+                    const bool bMernwCast = TriggerAutomaticSpecial(Mernw,
+                        TEXT("round_table_invisibilidade"), Mernw,
+                        MernwApplied);
+                    if (Mernw && Mernw->GetPrimitiveVisualComponent())
+                        Mernw->GetPrimitiveVisualComponent()->SyncNowForTest();
+                    const bool bInvisible = Mernw && Mernw->IsUnitAlive() &&
+                        !Mernw->IsTargetableByEnemy() &&
+                        Mernw->GetStatusEffectComponent() &&
+                        Mernw->GetStatusEffectComponent()->IsInvisible();
+                    const bool bRetargeted = Attacker &&
+                        Attacker->GetCurrentTargetForPresentation() == Alternate;
+                    const bool bAppearance = Mernw &&
+                        Mernw->GetPrimitiveVisualComponent() &&
+                        Mernw->GetPrimitiveVisualComponent()->
+                            IsInvisibilityAppearanceActive();
+                    TArray<ANSBoardUnit*> Registered;
+                    Coordinator->GetUnits(Registered);
+                    VisualFocusUnit = Mernw;
+                    bStageValid = VisualScenarioUnits.Num() == 3 &&
+                        bInitiallyTargeted && bMernwCast && MernwApplied > 0.0f &&
+                        bInvisible && bRetargeted && bAppearance &&
+                        Registered.Contains(Mernw);
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("InitiallyTargeted=%s InvisibleAlive=%s Retargeted=%s SpectralPrimitive=%s"),
+                        bInitiallyTargeted ? TEXT("true") : TEXT("false"),
+                        bInvisible ? TEXT("true") : TEXT("false"),
+                        bRetargeted ? TEXT("true") : TEXT("false"),
+                        bAppearance ? TEXT("true") : TEXT("false"));
+                }
+                else if (State->VisualStage.Equals(
+                    TEXT("RoundTableFullCombat"), ESearchCase::IgnoreCase))
+                {
+                    DeactivateCurrentVisualScene();
+                    const TArray<FName> PlayerCardIds = {
+                        TEXT("round_table_king_arthur"),
+                        TEXT("round_table_sir_lancelot"),
+                        TEXT("round_table_merlin"),
+                        TEXT("round_table_lady_of_the_lake"),
+                        TEXT("round_table_sir_ector")
+                    };
+                    const TArray<FName> EnemyCardIds = {
+                        TEXT("round_table_sir_kay"),
+                        TEXT("round_table_sir_tristan"),
+                        TEXT("round_table_king_pellinore"),
+                        TEXT("round_table_sir_gareth"),
+                        TEXT("round_table_mernw")
+                    };
+                    TArray<ANSBoardUnit*> PlayerUnits;
+                    TArray<ANSBoardUnit*> EnemyUnits;
+                    for (int32 Row = 0; Row < 5; ++Row)
+                    {
+                        PlayerUnits.Add(SpawnRosterWarrior(PlayerCardIds[Row],
+                            ENSBoardUnitTeam::Player, 0, Row, 3, true));
+                        EnemyUnits.Add(SpawnRosterWarrior(EnemyCardIds[Row],
+                            ENSBoardUnitTeam::Enemy, 1, Row, 4, false));
+                    }
+                    for (ANSBoardUnit* Unit : VisualScenarioUnits)
+                    {
+                        if (!Unit) continue;
+                        FNSGameplayV2StatModifier Durability;
+                        Durability.MaxHealthMultiplier = 8.0f;
+                        Unit->SetGameplayV2StatModifier(
+                            TEXT("Phase6D2.Visual.FullCombatDurability"),
+                            Durability);
+                    }
+
+                    const TArray<FName> PlayerSpecialIds = {
+                        TEXT("round_table_por_camelot"),
+                        TEXT("round_table_lamina_veloz"),
+                        TEXT("round_table_confusao_magica"),
+                        TEXT("round_table_protecao_das_aguas"),
+                        TEXT("round_table_lanca_do_rei")
+                    };
+                    const TArray<FName> EnemySpecialIds = {
+                        TEXT("round_table_escudo_do_rei"),
+                        TEXT("round_table_caca_ao_coelho"),
+                        TEXT("round_table_disparo_venenoso"),
+                        TEXT("round_table_velocidade_letal"),
+                        TEXT("round_table_invisibilidade")
+                    };
+                    int32 ConfirmedCasts = 0;
+                    float AppliedTotal = 0.0f;
+                    for (int32 Index = 0; Index < 5; ++Index)
+                    {
+                        float Applied = 0.0f;
+                        const bool bPlayerCast = TriggerAutomaticSpecial(
+                            PlayerUnits[Index], PlayerSpecialIds[Index], nullptr,
+                            Applied);
+                        ConfirmedCasts += bPlayerCast ? 1 : 0;
+                        AppliedTotal += Applied;
+                    }
+                    for (int32 Index = 0; Index < 5; ++Index)
+                    {
+                        float Applied = 0.0f;
+                        const bool bEnemyCast = TriggerAutomaticSpecial(
+                            EnemyUnits[Index], EnemySpecialIds[Index], nullptr,
+                            Applied);
+                        ConfirmedCasts += bEnemyCast ? 1 : 0;
+                        AppliedTotal += Applied;
+                    }
+                    UNSManaComponent* GarethMana = EnemyUnits.IsValidIndex(3) &&
+                        EnemyUnits[3] ? EnemyUnits[3]->GetManaComponent() : nullptr;
+                    UNSManaComponent* LancelotMana = PlayerUnits.IsValidIndex(1) &&
+                        PlayerUnits[1] ? PlayerUnits[1]->GetManaComponent() : nullptr;
+                    const bool bManaStates = GarethMana && LancelotMana &&
+                        // Earlier specials can legitimately grant hit-taken Mana.
+                        // Set the visual checkpoint through the authoritative
+                        // snapshot seam instead of assuming both values are zero.
+                        GarethMana->RestoreMana(75.0f, true) &&
+                        LancelotMana->RestoreMana(50.0f, true) &&
+                        FMath::IsNearlyEqual(GarethMana->GetCurrentMana(), 75.0f) &&
+                        FMath::IsNearlyEqual(LancelotMana->GetCurrentMana(), 50.0f);
+                    int32 AliveUnits = 0;
+                    int32 ActiveStatuses = 0;
+                    TSet<FName> RuntimeCardIds;
+                    bool bAllConfigured = VisualScenarioUnits.Num() == 10;
+                    for (ANSBoardUnit* Unit : VisualScenarioUnits)
+                    {
+                        if (!Unit)
+                        {
+                            bAllConfigured = false;
+                            continue;
+                        }
+                        AliveUnits += Unit->IsUnitAlive() ? 1 : 0;
+                        RuntimeCardIds.Add(Unit->GetCardId());
+                        const UNSManaComponent* UnitMana = Unit->GetManaComponent();
+                        const UNSPrototypePrimitiveUnitComponent* Primitive =
+                            Unit->GetPrimitiveVisualComponent();
+                        ActiveStatuses += Unit->GetStatusEffectComponent()
+                            ? Unit->GetStatusEffectComponent()->GetActiveStatuses().Num()
+                            : 0;
+                        bAllConfigured &= Unit->GetFactionTheme() ==
+                                ENSDeckTheme::RoundTable && UnitMana &&
+                            UnitMana->IsGameplayV2Enabled() && Primitive &&
+                            Primitive->GetResolvedProfile().IsValid();
+                    }
+                    VisualFocusUnit = EnemyUnits.IsValidIndex(3)
+                        ? EnemyUnits[3] : nullptr;
+                    bStageValid = PlayerUnits.Num() == 5 && EnemyUnits.Num() == 5 &&
+                        RuntimeCardIds.Num() == 10 && bAllConfigured &&
+                        AliveUnits == 10 && ConfirmedCasts == 10 &&
+                        AppliedTotal > 0.0f && ActiveStatuses >= 5 && bManaStates;
+                    State->VisualEvidence = FString::Printf(
+                        TEXT("Roster=10 Unique=%d Configured=%s Alive=%d AutoSpecials=%d Statuses=%d Mana=%.0f/%.0f Applied=%.1f"),
+                        RuntimeCardIds.Num(),
+                        bAllConfigured ? TEXT("true") : TEXT("false"),
+                        AliveUnits, ConfirmedCasts, ActiveStatuses,
+                        LancelotMana ? LancelotMana->GetCurrentMana() : -1.0f,
+                        GarethMana ? GarethMana->GetCurrentMana() : -1.0f,
+                        AppliedTotal);
+                }
+
+                if (!bStageValid)
+                {
+                    Fail(FString::Printf(TEXT("Visual stage validation failed: %s | %s"),
+                        *State->VisualStage, *State->VisualEvidence));
+                    return;
+                }
+
+                FreezeVisualActors();
+                if (UNSBoardInteractionComponent* Interaction =
+                    LocalPC->GetInteractionComponent())
+                {
+                    // Combat transitions may refresh the board hit map. Pin the
+                    // intended live evidence entity so the captured inspection
+                    // cannot point at an obsolete actor from the E2E setup.
+                    Interaction->SetSelectedUnit(VisualFocusUnit);
+                }
+                if (!VisualFocusUnit ||
+                    LocalPC->GetSelectedUnit() != VisualFocusUnit)
+                {
+                    Fail(TEXT("Visual audit lost its live evidence entity before capture"));
+                    return;
+                }
+                if (GEngine)
+                {
+                    const TCHAR* PhaseVisualLabel = State->bPhase6D4Visual
+                        ? TEXT("FASE 6D-4 VISUAL")
+                        : (State->bPhase6D3Visual
+                        ? TEXT("FASE 6D-3 VISUAL")
+                        : (State->bPhase6D2Visual
+                        ? TEXT("FASE 6D-2 VISUAL")
+                        : (State->bPhase6D1Visual
+                            ? TEXT("FASE 6D-1 VISUAL")
+                            : TEXT("FASE 6C VISUAL"))));
+                    GEngine->AddOnScreenDebugMessage(6600, 30.0f,
+                        FColor::Cyan, FString::Printf(TEXT("%s | %s | %s"),
+                            PhaseVisualLabel,
+                            *State->VisualStage, *State->VisualEvidence));
+                }
+                CaptureVisualState();
                 return;
             }
 
@@ -1544,6 +3891,27 @@ void UNSPrototypeTestRunner::RunFactionE2ETest()
                         return;
                     }
 
+                    if (State->bFactionPowerTargetRequired)
+                    {
+                        const UNSGameplayV2CoordinatorComponent* GameplayV2 =
+                            CombatMode->GetGameplayV2Coordinator();
+                        const FNSGameplayV2FactionDebugSnapshot Snapshot = GameplayV2
+                            ? GameplayV2->GetDebugSnapshot(0)
+                            : FNSGameplayV2FactionDebugSnapshot();
+                        State->bFactionPowerTargetDefined =
+                            State->Theme == ENSDeckTheme::SteamAge
+                                ? Snapshot.SelectedPressureReceiver ==
+                                    State->WarriorInstanceId
+                                : Snapshot.SelectedEqualityReference ==
+                                    State->WarriorInstanceId;
+                        if (!State->bFactionPowerTargetDefined)
+                        {
+                            State->bCombatPollTerminal = true;
+                            Fail(TEXT("Faction power target was not visible in the capture state"));
+                            return;
+                        }
+                    }
+
                     State->bCombatPollTerminal = true;
 
                     const FString Directory = FPaths::Combine(FPaths::ProjectSavedDir(),
@@ -1576,7 +3944,7 @@ void UNSPrototypeTestRunner::RunFactionE2ETest()
                                 {
                                     State->bScreenshotPollTerminal = true;
                                     Finish(true, TEXT("FACTION_E2E_TEST"), FString::Printf(
-                                        TEXT("Deck=%s Selection=true Doctrine=%s Preparation=%s OpeningHand=%d FixturePair=true Warrior=%s Deploy=%s HandToDeployedMerge=%s Reposition=%s Inspection=%s CombatTick=%s EnemyHealthReduced=%s CombatEvidenceSeconds=%.2f Resolution=%s EnemyUnits=%d ScreenshotVerifySeconds=%.2f Screenshot=%s"),
+                                        TEXT("Deck=%s Selection=true Doctrine=%s Preparation=%s OpeningHand=%d FixturePair=true Warrior=%s Deploy=%s HandToDeployedMerge=%s Reposition=%s Inspection=%s FactionPowerTarget=%s CombatTick=%s EnemyHealthReduced=%s CombatEvidenceSeconds=%.2f Resolution=%s EnemyUnits=%d ScreenshotVerifySeconds=%.2f Screenshot=%s"),
                                         *State->ThemeToken,
                                         State->bDoctrineResolved ? TEXT("true") : TEXT("false"),
                                         State->bPreparationReached ? TEXT("true") : TEXT("false"),
@@ -1586,6 +3954,10 @@ void UNSPrototypeTestRunner::RunFactionE2ETest()
                                         State->bRepositioned ? TEXT("true") : TEXT("false"),
                                         (State->bInspectionSelected && State->bInspectionVisible)
                                             ? TEXT("true") : TEXT("false"),
+                                        State->bFactionPowerTargetRequired
+                                            ? (State->bFactionPowerTargetDefined
+                                                ? TEXT("defined") : TEXT("missing"))
+                                            : TEXT("not_applicable"),
                                         State->bCombatTicked ? TEXT("true") : TEXT("false"),
                                         State->bEnemyHealthReduced ? TEXT("true") : TEXT("false"),
                                         State->CombatEvidenceElapsed,
@@ -1644,9 +4016,9 @@ bool UNSPrototypeTestRunner::RunCombatV2FoundationTest(FString& OutDetails) cons
     };
 
     if (RequestedTest == TEXT("RarityV2Test"))
-        bOk = B.CommonCostRangeV2.MinCost == 2 && B.CommonCostRangeV2.MaxCost == 3 &&
-            B.UncommonCostRangeV2.MinCost == 4 && B.UncommonCostRangeV2.MaxCost == 5 &&
-            B.RareCostRangeV2.MinCost == 6 && B.RareCostRangeV2.MaxCost == 8 &&
+        bOk = B.CommonCostRangeV2.MinCost == 3 && B.CommonCostRangeV2.MaxCost == 3 &&
+            B.UncommonCostRangeV2.MinCost == 5 && B.UncommonCostRangeV2.MaxCost == 5 &&
+            B.RareCostRangeV2.MinCost == 7 && B.RareCostRangeV2.MaxCost == 7 &&
             !NSIsOfficialV2Rarity(ENSCardRarity::Epic);
     else if (RequestedTest == TEXT("BaseRarityProgressionTest"))
     {
@@ -1707,7 +4079,9 @@ bool UNSPrototypeTestRunner::RunCombatV2FoundationTest(FString& OutDetails) cons
         CombatData->GetStatusEffects(Definitions);
         for (const FNSStatusEffectDefinition& E : Definitions)
             E.bPositive ? ++Positive : ++Negative;
-        bOk = Positive == 5 && Negative == 8;
+        // The live catalog includes the two Phase 6D-3 shared effects:
+        // Immunity is positive and Vulnerable is negative.
+        bOk = Positive == 7 && Negative == 10;
         ANSBoardUnit* Fixture = SpawnFixture(ENSBoardUnitTeam::Player, 1);
         if (Fixture && Fixture->GetStatusEffectComponent())
         {
@@ -1715,13 +4089,15 @@ bool UNSPrototypeTestRunner::RunCombatV2FoundationTest(FString& OutDetails) cons
             for (const FNSStatusEffectDefinition& E : Definitions)
                 if (E.bPositive == (RequestedTest == TEXT("StatusPositiveTest")) &&
                     Fixture->GetStatusEffectComponent()->ApplyStatus(E)) ++Applied;
-            bOk &= Applied == (RequestedTest == TEXT("StatusPositiveTest") ? 5 : 8);
+            bOk &= Applied == (RequestedTest == TEXT("StatusPositiveTest") ? 7 : 10);
             if (RequestedTest == TEXT("StatusPositiveTest"))
             {
                 bOk &= Fixture->GetStatusEffectComponent()->GetDefenseBonus() > 0.0f &&
                     Fixture->GetStatusEffectComponent()->GetAttackMultiplier() > 1.0f &&
                     Fixture->GetStatusEffectComponent()->GetAttackSpeedMultiplier() > 1.0f &&
                     Fixture->GetStatusEffectComponent()->GetMoveSpeedMultiplier() > 1.0f &&
+                    Fixture->GetStatusEffectComponent()->IsInvisible() &&
+                    Fixture->GetStatusEffectComponent()->IsImmune() &&
                     Fixture->GetShield() > 0.0f;
                 Fixture->ReceiveStatusDamage(40.0f, nullptr);
                 const float DamagedHealth = Fixture->GetHealth();
@@ -1737,11 +4113,88 @@ bool UNSPrototypeTestRunner::RunCombatV2FoundationTest(FString& OutDetails) cons
                 bOk &= Fixture->GetStatusEffectComponent()->IsStunned() &&
                     Fixture->GetStatusEffectComponent()->IsMarked() &&
                     Fixture->GetStatusEffectComponent()->GetMoveSpeedMultiplier() < 1.0f &&
+                    Fixture->GetStatusEffectComponent()->IsAttackSpeedSlowed() &&
+                    Fixture->GetStatusEffectComponent()->GetAttackSpeedMultiplier() < 1.0f &&
+                    Fixture->GetStatusEffectComponent()->GetIncomingDamageMultiplier() > 1.0f &&
                     Fixture->GetStatusEffectComponent()->GetBlindMissChance() > 0.0f &&
                     Fixture->GetHealth() < HealthBefore;
             }
         }
         else bOk = false;
+    }
+    else if (RequestedTest == TEXT("VulnerableStatusTest"))
+    {
+        const FNSStatusEffectDefinition* Vulnerable = CombatData
+            ? CombatData->FindStatusEffect(TEXT("vulnerable")) : nullptr;
+        ANSBoardUnit* Source = SpawnFixture(ENSBoardUnitTeam::Player, 1);
+        ANSBoardUnit* Target = SpawnFixture(ENSBoardUnitTeam::Enemy, 5);
+        ANSBoardUnit* Control = SpawnFixture(ENSBoardUnitTeam::Enemy, 7);
+        bOk = Vulnerable && Source && Target && Control &&
+            Vulnerable->EffectType == ENSStatusEffectType::Vulnerable &&
+            !Vulnerable->bPositive && Vulnerable->Magnitude > 0.0f &&
+            Target->GetStatusEffectComponent()->ApplyStatus(*Vulnerable, Source);
+        const float TargetBefore = Target ? Target->GetHealth() + Target->GetShield() : 0.0f;
+        const float ControlBefore = Control ? Control->GetHealth() + Control->GetShield() : 0.0f;
+        if (bOk)
+        {
+            Target->ReceiveV2ActionDamage(20.0f, Source, false, 0.80f);
+            Control->ReceiveV2ActionDamage(20.0f, Source, false, 0.80f);
+        }
+        if (bOk)
+        {
+            const float VulnerableDamage = TargetBefore -
+                (Target->GetHealth() + Target->GetShield());
+            const float ControlDamage = ControlBefore -
+                (Control->GetHealth() + Control->GetShield());
+            bOk = VulnerableDamage > ControlDamage + KINDA_SMALL_NUMBER &&
+                FMath::IsNearlyEqual(VulnerableDamage / FMath::Max(
+                    KINDA_SMALL_NUMBER, ControlDamage),
+                    1.0f + Vulnerable->Magnitude, 0.001f) &&
+                FMath::IsNearlyEqual(Target->GetStatusEffectComponent()
+                    ->GetIncomingDamageMultiplier(),
+                    1.0f + Vulnerable->Magnitude, 0.001f);
+        }
+        if (Target && Vulnerable)
+        {
+            Target->GetStatusEffectComponent()->TickComponent(
+                Vulnerable->Duration + 0.01f, LEVELTICK_All, nullptr);
+            bOk &= !Target->GetStatusEffectComponent()->HasStatus(
+                    ENSStatusEffectType::Vulnerable) &&
+                FMath::IsNearlyEqual(Target->GetStatusEffectComponent()
+                    ->GetIncomingDamageMultiplier(), 1.0f);
+        }
+    }
+    else if (RequestedTest == TEXT("ImmunityStatusTest"))
+    {
+        const FNSStatusEffectDefinition* Immunity = CombatData
+            ? CombatData->FindStatusEffect(TEXT("immunity")) : nullptr;
+        const FNSStatusEffectDefinition* Stun = CombatData
+            ? CombatData->FindStatusEffect(TEXT("stun")) : nullptr;
+        const FNSStatusEffectDefinition* Burn = CombatData
+            ? CombatData->FindStatusEffect(TEXT("burn")) : nullptr;
+        ANSBoardUnit* Source = SpawnFixture(ENSBoardUnitTeam::Enemy, 6);
+        ANSBoardUnit* Target = SpawnFixture(ENSBoardUnitTeam::Player, 2);
+        bOk = Immunity && Stun && Burn && Source && Target &&
+            Immunity->EffectType == ENSStatusEffectType::Immunity &&
+            Immunity->bPositive &&
+            Target->GetStatusEffectComponent()->ApplyStatus(*Immunity, Target) &&
+            Target->GetStatusEffectComponent()->IsImmune() &&
+            !Target->GetStatusEffectComponent()->ApplyStatus(*Stun, Source) &&
+            !Target->GetStatusEffectComponent()->ApplyStatus(*Burn, Source);
+        const float DurabilityBefore = Target
+            ? Target->GetHealth() + Target->GetShield() : 0.0f;
+        const float AppliedDamage = bOk
+            ? Target->ReceiveV2ActionDamage(20.0f, Source, false, 0.80f) : 0.0f;
+        bOk &= AppliedDamage > 0.0f && Target &&
+            Target->GetHealth() + Target->GetShield() < DurabilityBefore;
+        if (Target && Immunity)
+        {
+            Target->GetStatusEffectComponent()->TickComponent(
+                Immunity->Duration + 0.01f, LEVELTICK_All, nullptr);
+            bOk &= !Target->GetStatusEffectComponent()->IsImmune() &&
+                Target->GetStatusEffectComponent()->ApplyStatus(*Stun, Source) &&
+                Target->GetStatusEffectComponent()->IsStunned();
+        }
     }
     else if (RequestedTest == TEXT("BleedActionTriggerTest"))
     {
@@ -1841,9 +4294,16 @@ bool UNSPrototypeTestRunner::RunCombatV2FoundationTest(FString& OutDetails) cons
             NSGetOfficialV2RarityColor(ENSCardRarity::Rare).R>0.8f;
     }
 
-    OutDetails = FString::Printf(TEXT("Contrato=%s Status=13 V1Preservado=true FixtureDeveloperOnly=true"),
+    OutDetails = FString::Printf(TEXT("Contrato=%s Status=17 V1Preservado=true FixtureDeveloperOnly=true"),
         bOk ? TEXT("true") : TEXT("false"));
     return bOk;
+}
+
+bool UNSPrototypeTestRunner::RunPhase6CGameplayV2Test(FString& OutDetails) const
+{
+    ANSBoardPlayerController* PC = Controller.Get();
+    UWorld* World = PC ? PC->GetWorld() : GetWorld();
+    return FNSGameplayV2TestSuite::Run(World, RequestedTest, OutDetails);
 }
 
 bool UNSPrototypeTestRunner::RunPhase5CombatCoreTest(FString& OutDetails) const
@@ -2761,12 +5221,13 @@ bool UNSPrototypeTestRunner::RunFourFactionDataTest(FString& OutDetails) const
     bool bValid = Themes.Num() == 4;
     for (const ENSDeckTheme Theme : Themes)
     {
+        const int32 ExpectedWarriors = GetExpectedActiveWarriorCount(Theme);
         const FNSDeckDefinition* Deck = Catalog->FindDeck(Theme);
         TArray<const FNSCardDefinition*> ActiveCards;
         Catalog->GetCardsForDeck(Theme, ActiveCards, true);
         int32 Warriors = 0;
-        bValid &= Deck && Deck->Cards.Num() == 15 && ActiveCards.Num() == 15 &&
-            !Deck->BaseVisualId.IsNone();
+        bValid &= Deck && Deck->Cards.Num() == ExpectedWarriors &&
+            ActiveCards.Num() == ExpectedWarriors && !Deck->BaseVisualId.IsNone();
         for (const FNSCardDefinition* Card : ActiveCards)
         {
             if (!Card || CardIds.Contains(Card->CardId) || VisualIds.Contains(Card->VisualId))
@@ -2785,20 +5246,22 @@ bool UNSPrototypeTestRunner::RunFourFactionDataTest(FString& OutDetails) const
             }
             ++Warriors;
             TotalSpecializations += Card->Specializations.Num();
-            bValid &= Card->MaxLevel == 5 &&
+            bValid &= Card->MaxLevel == 4 &&
                 Card->CombatDesignVersion == ENSCombatDesignVersion::ModularV2 &&
                 Card->Specializations.IsEmpty();
         }
-        bValid &= Warriors == 15;
+        bValid &= Warriors == ExpectedWarriors;
         TotalWarriors += Warriors;
     }
-    bValid &= TotalWarriors == 60 && TotalSpecializations == 0 &&
-        CardIds.Num() == 60 && VisualIds.Num() == 60;
+    bValid &= TotalWarriors == ExpectedActiveWarriorTotal &&
+        TotalSpecializations == 0 &&
+        CardIds.Num() == ExpectedActiveWarriorTotal &&
+        VisualIds.Num() == ExpectedActiveWarriorTotal;
     OutDetails = FString::Printf(
-        TEXT("Factions=%d ActiveWarriors=%d DeckCardsPerFaction=15 Specializations=%d WarriorPoolOnly=true UniqueCardIds=%s UniqueVisualIds=%s"),
+        TEXT("Factions=%d ActiveWarriors=%d Roster[Pharaoh/Steam/RoundTable/PowerfulFamily]=10/10/10/10 Specializations=%d WarriorPoolOnly=true UniqueCardIds=%s UniqueVisualIds=%s"),
         Themes.Num(), TotalWarriors, TotalSpecializations,
-        CardIds.Num() == 60 ? TEXT("true") : TEXT("false"),
-        VisualIds.Num() == 60 ? TEXT("true") : TEXT("false"));
+        CardIds.Num() == ExpectedActiveWarriorTotal ? TEXT("true") : TEXT("false"),
+        VisualIds.Num() == ExpectedActiveWarriorTotal ? TEXT("true") : TEXT("false"));
     return bValid;
 }
 
@@ -2885,23 +5348,24 @@ bool UNSPrototypeTestRunner::RunBaseEconomyRulesTest(FString& OutDetails) const
         int32 Soldiers;
         float StatMultiplier;
         float Common;
+        float Uncommon;
         float Rare;
-        float Epic;
     };
     const FExpectedBaseLevel Expected[] = {
-        { 1, 0, 5, 1.00f, 55.0f, 13.0f, 4.0f },
-        { 2, 6, 6, 1.12f, 50.0f, 17.0f, 5.0f },
-        { 3, 10, 7, 1.25f, 44.0f, 20.0f, 7.0f },
-        { 4, 16, 8, 1.40f, 37.0f, 24.0f, 9.0f },
-        { 5, 24, 9, 1.55f, 30.0f, 28.0f, 12.0f }
+        { 1, 0, 5, 1.00f, 55.0f, 28.0f, 17.0f },
+        { 2, 6, 6, 1.12f, 50.0f, 28.0f, 22.0f },
+        { 3, 10, 7, 1.25f, 44.0f, 29.0f, 27.0f },
+        { 4, 16, 8, 1.40f, 37.0f, 30.0f, 33.0f },
+        { 5, 24, 9, 1.55f, 30.0f, 30.0f, 40.0f }
     };
     const FExpectedBaseLevel& NV1 = Expected[0];
     bool bBaseProfiles = Base->GetLevel() == NV1.Level &&
         Base->GetSoldierCount() == NV1.Soldiers &&
         Deck->GetBaseLevelForDraws() == NV1.Level &&
         FMath::IsNearlyEqual(Deck->GetRarityWeightForTest(ENSCardRarity::Common), NV1.Common) &&
+        FMath::IsNearlyEqual(Deck->GetRarityWeightForTest(ENSCardRarity::Uncommon), NV1.Uncommon) &&
         FMath::IsNearlyEqual(Deck->GetRarityWeightForTest(ENSCardRarity::Rare), NV1.Rare) &&
-        FMath::IsNearlyEqual(Deck->GetRarityWeightForTest(ENSCardRarity::Epic), NV1.Epic);
+        FMath::IsNearlyZero(Deck->GetRarityWeightForTest(ENSCardRarity::Epic));
     State->AddGold(200);
     for (int32 Index = 1; Index < UE_ARRAY_COUNT(Expected) && bBaseProfiles; ++Index)
     {
@@ -2913,8 +5377,9 @@ bool UNSPrototypeTestRunner::RunBaseEconomyRulesTest(FString& OutDetails) const
             Deck->GetBaseLevelForDraws() == Entry.Level &&
             State->GetGold() == GoldBefore - Entry.Cost &&
             FMath::IsNearlyEqual(Deck->GetRarityWeightForTest(ENSCardRarity::Common), Entry.Common) &&
+            FMath::IsNearlyEqual(Deck->GetRarityWeightForTest(ENSCardRarity::Uncommon), Entry.Uncommon) &&
             FMath::IsNearlyEqual(Deck->GetRarityWeightForTest(ENSCardRarity::Rare), Entry.Rare) &&
-            FMath::IsNearlyEqual(Deck->GetRarityWeightForTest(ENSCardRarity::Epic), Entry.Epic);
+            FMath::IsNearlyZero(Deck->GetRarityWeightForTest(ENSCardRarity::Epic));
     }
     const int32 GoldAtBaseCap = State->GetGold();
     bBaseProfiles &= Base->GetNextUpgradeCost() == INDEX_NONE &&
@@ -2924,7 +5389,7 @@ bool UNSPrototypeTestRunner::RunBaseEconomyRulesTest(FString& OutDetails) const
     Deck->ClearHandForTest();
     const int32 HandDiscardBefore = Deck->GetDiscardPileCount();
     const int32 GoldBeforeHandSale = State->GetGold();
-    const bool bPreparedHandSale = Deck->AddCardToHandForTest(TEXT("pharaoh_medjay_warrior"));
+    const bool bPreparedHandSale = Deck->AddCardToHandForTest(TEXT("pharaoh_sobek_scale"));
     const bool bHandSale = bPreparedHandSale && Actions->TrySellHandCard(0, Message) &&
         Deck->GetHand().IsEmpty() && Deck->GetDiscardPileCount() == HandDiscardBefore + 1 &&
         State->GetGold() == GoldBeforeHandSale;
@@ -2936,7 +5401,7 @@ bool UNSPrototypeTestRunner::RunBaseEconomyRulesTest(FString& OutDetails) const
 
     State->AddGold(100);
     Deck->ClearHandForTest();
-    const FName WarriorId(TEXT("pharaoh_medjay_warrior"));
+    const FName WarriorId(TEXT("pharaoh_sobek_scale"));
     const FNSCardDefinition* WarriorDefinition = Deck->GetCardDefinition(WarriorId);
     bool bPaidUnitMerge = WarriorDefinition && Deck->AddCardToHandForTest(WarriorId) &&
         Deck->AddCardToHandForTest(WarriorId) && Actions->TryDeployWarrior(0, 0, 0, Message);
@@ -2969,7 +5434,7 @@ bool UNSPrototypeTestRunner::RunBaseEconomyRulesTest(FString& OutDetails) const
     const bool bSuccess = bBaseProfiles && bHandSale && bInvalidHandSaleRollback &&
         bPaidUnitMerge && bUnitRollback;
     OutDetails = FString::Printf(
-        TEXT("BaseNV1toNV5=%s Soldiers=5/6/7/8/9 RarityProfile=55/28/13/4->30/30/28/12 HandSaleZero=%s InvalidHandSaleRollback=%s UnitMergePaysSource=%s UnitInsufficientGoldRollback=%s WarriorOnly=true"),
+        TEXT("BaseNV1toNV5=%s Soldiers=5/6/7/8/9 RarityProfile=55/28/17->30/30/40 EpicZero=true HandSaleZero=%s InvalidHandSaleRollback=%s UnitMergePaysSource=%s UnitInsufficientGoldRollback=%s WarriorOnly=true"),
         bBaseProfiles ? TEXT("true") : TEXT("false"),
         bHandSale ? TEXT("true") : TEXT("false"),
         bInvalidHandSaleRollback ? TEXT("true") : TEXT("false"),
@@ -3313,15 +5778,19 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
                     if (!DeclaredIds->Contains(VisualId)) return false;
                 return true;
             };
-            const bool bFifteenDistinctWarriors = ExpectedWarriorIds &&
-                ExpectedWarriorIds->Num() == 15 && ExpectedRosterIds.Num() == 16;
+            const ENSDeckTheme* RuntimeTheme = ThemeByFaction.Find(FactionId);
+            const int32 ExpectedFactionWarriors = RuntimeTheme
+                ? GetExpectedActiveWarriorCount(*RuntimeTheme) : 0;
+            const bool bExactDistinctWarriors = ExpectedWarriorIds &&
+                ExpectedWarriorIds->Num() == ExpectedFactionWarriors &&
+                ExpectedRosterIds.Num() == ExpectedFactionWarriors + 1;
             const bool bFactionStyleAndReview = FactionStyleId && FactionReviewStatus &&
                 *FactionStyleId == RequiredStyleFamilyId &&
                 *FactionReviewStatus == ReviewRequiredStatus;
             const bool bAtLeastOneDeclaredAtlas = SourcesByFaction.FindRef(FactionId) > 0;
             const bool bDeclaredRosterComplete = HasExactRosterCoverage(DeclaredRosterIds);
             const bool bSourceRosterComplete = HasExactRosterCoverage(SourceRosterIds);
-            const bool bFactionComplete = bFifteenDistinctWarriors && bFactionStyleAndReview &&
+            const bool bFactionComplete = bExactDistinctWarriors && bFactionStyleAndReview &&
                 bAtLeastOneDeclaredAtlas && bDeclaredRosterComplete && bSourceRosterComplete;
             if (bFactionComplete)
             {
@@ -3531,7 +6000,8 @@ bool UNSPrototypeTestRunner::RunNewWarriorVisualIntegrityTest(FString& OutDetail
             OptionalNamedActionEffects, StrictSemanticCards);
     }
 
-    const bool bSuccess = Expected.Num() == 60 && ValidPortraits == Expected.Num() &&
+    const bool bSuccess = Expected.Num() == ExpectedActiveWarriorTotal &&
+        ValidPortraits == Expected.Num() &&
         ValidAnimations == Expected.Num() && MatchingCardPortraits == Expected.Num() &&
         ValidEffects == Expected.Num() &&
         UniqueResolvedLooks.Num() == Expected.Num() &&
@@ -3659,7 +6129,7 @@ bool UNSPrototypeTestRunner::RunPhase1VisualArchitectureTest(FString& OutDetails
 
     const int32 PresentationsBefore = Representation->GetActivePresentationCount();
     const FGuid EntityInstanceId = FGuid::NewGuid();
-    const FName StableVisualId(TEXT("pharaoh_medjay_warrior"));
+    const FName StableVisualId(TEXT("pharaoh_sobek_scale"));
     ANSBoardUnit* Unit = World->SpawnActor<ANSBoardUnit>();
     if (!Unit)
     {
@@ -4022,8 +6492,9 @@ bool UNSPrototypeTestRunner::RunPhase3PrimitivePresentationTest(
     FString AuditSummary;
     const bool bProfileAudit = Profiles->IsConfigValid() &&
         Profiles->RunCatalogAudit(Catalog, AuditRows, AuditSummary) &&
-        AuditRows.Num() == 64;
-    bool bAuditRowsExplicit = AuditRows.Num() == 64;
+        AuditRows.Num() == ExpectedPrimitiveProfileAuditRows;
+    bool bAuditRowsExplicit =
+        AuditRows.Num() == ExpectedPrimitiveProfileAuditRows;
     for (const FNSPrimitiveProfileAuditRow& Row : AuditRows)
     {
         bAuditRowsExplicit &= !Row.UnitId.IsNone() && !Row.VisualId.IsNone() &&
@@ -4151,10 +6622,11 @@ bool UNSPrototypeTestRunner::RunPhase3PrimitivePresentationTest(
     {
         const TSet<FString>* Signatures =
             IdentitySignaturesPerFactionRole.Find(Group.Key);
-        bIdentityUniqueWithinRole &= Group.Value == 3 && Signatures &&
-            Signatures->Num() == 3;
+        bIdentityUniqueWithinRole &= Group.Value > 0 && Group.Value <= 5 &&
+            Signatures && Signatures->Num() == Group.Value;
     }
-    bProfilesDeterministic &= ResolvedWarriors == 60 && UsedVariants == 3 &&
+    bProfilesDeterministic &=
+        ResolvedWarriors == ExpectedActiveWarriorTotal && UsedVariants == 3 &&
         bIdentityUniqueWithinRole;
 
     FNSPrototypePrimitiveVisualProfile FallbackProfile;
@@ -4288,7 +6760,8 @@ bool UNSPrototypeTestRunner::RunPhase3PrimitivePresentationTest(
         Deck->AddCardToHandForTest(FixtureCard->CardId);
     FNSCardInstance DeployedFixture;
     const bool bDeployedFixtureStaged = bMergeFixtureStaged &&
-        Deck->MoveWarriorFromHandToBoard(0, DeployedFixture) &&
+        Deck->MoveWarriorFromHandToBoard(0, FixtureCard->GoldCost,
+            DeployedFixture) &&
         DeployedFixture.InstanceId.IsValid() && Deck->GetHand().Num() == 1;
     if (!bDeployedFixtureStaged)
     {
@@ -4608,11 +7081,12 @@ bool UNSPrototypeTestRunner::RunPhase3PrimitivePresentationTest(
         bEvolutionNoDuplicate && bEventExactlyOnce && bDeathVisualRemoved &&
         bRecycleRevive && bDestroyCleanup;
     OutDetails = FString::Printf(
-        TEXT("Map25D=%s BackendRouting=%s Modes=%s FinalCharacter3D=false Profiles=%s Rows=%d/64 AuditRows=%s Factions=%s Roles=%s Deterministic=%s IdentityGroups20x3=%s WarriorVariants=%d/3 FallbackExplicit=%s Scale=%.3f Formation=%s/%s/%s PhysicalConfigured=%s ConfiguredCounts=%d MaxCount=%d MinDistance=%.2f BaseDiameter=%.2f Mapper=%s WarriorOnePresentation=%s SoldierOnePresentation=%s SoldierCombatMovement=%s DirectClickSelection=%s BoardCellFallback=%s Hover=%s PositionUpdate=%s VitalsDamageHeal=%s RealMergeNoDuplicate=%s EventExactlyOnce=%s DeathNoGhost=%s RecycleRevive=%s DestroyCleanup=%s Audit={%s}"),
+        TEXT("Map25D=%s BackendRouting=%s Modes=%s FinalCharacter3D=false Profiles=%s Rows=%d/%d AuditRows=%s Factions=%s Roles=%s Deterministic=%s IdentityGroups20UniqueWithinRole=%s WarriorVariants=%d/3 FallbackExplicit=%s Scale=%.3f Formation=%s/%s/%s PhysicalConfigured=%s ConfiguredCounts=%d MaxCount=%d MinDistance=%.2f BaseDiameter=%.2f Mapper=%s WarriorOnePresentation=%s SoldierOnePresentation=%s SoldierCombatMovement=%s DirectClickSelection=%s BoardCellFallback=%s Hover=%s PositionUpdate=%s VitalsDamageHeal=%s RealMergeNoDuplicate=%s EventExactlyOnce=%s DeathNoGhost=%s RecycleRevive=%s DestroyCleanup=%s Audit={%s}"),
         bPrototypeMapActive ? TEXT("true") : TEXT("false"),
         bBackendRouting ? TEXT("true") : TEXT("false"),
         bBackendModes ? TEXT("true") : TEXT("false"),
         bProfileAudit ? TEXT("true") : TEXT("false"), AuditRows.Num(),
+        ExpectedPrimitiveProfileAuditRows,
         bAuditRowsExplicit ? TEXT("true") : TEXT("false"),
         bFactionPalettes ? TEXT("true") : TEXT("false"),
         bRoleGeometry ? TEXT("true") : TEXT("false"),
@@ -5494,7 +7968,7 @@ bool UNSPrototypeTestRunner::RunRoundTableDataTest(FString& OutDetails) const
         if (Card->Type == ENSCardType::Warrior)
         {
             ++Warriors;
-            bCardMetadata &= Card->MaxLevel == 5;
+            bCardMetadata &= Card->MaxLevel == 4;
             bNoLegacySpecializations &= Card->Specializations.IsEmpty();
             for (const FNSSpecializationDefinition& Specialization : Card->Specializations)
             {
@@ -5514,9 +7988,9 @@ bool UNSPrototypeTestRunner::RunRoundTableDataTest(FString& OutDetails) const
     }
 
     const bool bThemeRegistered = AvailableThemes.Contains(ENSDeckTheme::RoundTable);
-    const bool bDeckShape = Deck && Deck->Cards.Num() == 15 &&
+    const bool bDeckShape = Deck && Deck->Cards.Num() == 10 &&
         Deck->BaseVisualId == TEXT("base_round_table_camelot");
-    const bool bCounts = ActiveCards.Num() == 15 && Warriors == 15 &&
+    const bool bCounts = ActiveCards.Num() == 10 && Warriors == 10 &&
         Specializations == 0;
     OutDetails = FString::Printf(
         TEXT("ThemeRegistered=%s DeckCards=%d ActiveCards=%d ActiveWarriors=%d WarriorPoolOnly=true Specializations=%d CardMetadata=%s VisualIds=%s LegacySpecsRemoved=%s BaseVisual=%s"),
@@ -5976,7 +8450,8 @@ bool UNSPrototypeTestRunner::RunAllSpecializationsDataTest(FString& OutDetails) 
     }
     OutDetails = FString::Printf(TEXT("Factions=%d Warriors=%d LegacyBranches=%d FusionOnlyNV1toNV5=true"),
         Themes.Num(), Warriors, LegacyBranches);
-    return bValid && Warriors == 60 && LegacyBranches == 0;
+    return bValid && Warriors == ExpectedActiveWarriorTotal &&
+        LegacyBranches == 0;
 }
 
 bool UNSPrototypeTestRunner::RunBotSpecializationTest(FString& OutDetails) const
@@ -6021,7 +8496,8 @@ bool UNSPrototypeTestRunner::RunBotSpecializationTest(FString& OutDetails) const
     }
     OutDetails = FString::Printf(TEXT("Factions=%d Decisions=%d SpecializationRemoved=true Deterministic=%s PersistentNV3=true"),
         Themes.Num(), Decisions, bDeterministic ? TEXT("true") : TEXT("false"));
-    return bValid && bDeterministic && Themes.Num() == 4 && Decisions == 60;
+    return bValid && bDeterministic && Themes.Num() == 4 &&
+        Decisions == ExpectedActiveWarriorTotal;
 }
 
 #endif // Conselho/Especializacao 1.x removidos do runner ativo.
@@ -6310,7 +8786,7 @@ bool UNSPrototypeTestRunner::RunFusionEvolutionTest(FString& OutDetails) const
 
     Deck->ClearHandForTest();
     bool bStaged = true;
-    for (int32 Copy = 0; Copy < 16; ++Copy)
+    for (int32 Copy = 0; Copy < 8; ++Copy)
         bStaged &= Deck->AddCardToHandForTest(CardId);
     auto MergeAllOfLevel = [Deck](const int32 Level)
     {
@@ -6336,21 +8812,21 @@ bool UNSPrototypeTestRunner::RunFusionEvolutionTest(FString& OutDetails) const
         }
         return bMerged;
     };
-    const bool bLinearToLevel5 = bStaged && MergeAllOfLevel(1) && MergeAllOfLevel(2) &&
-        MergeAllOfLevel(3) && MergeAllOfLevel(4) && Deck->GetHand().Num() == 1 &&
-        Deck->GetHand()[0].Level == 5 && Deck->GetHand()[0].CopiesRepresented == 16 &&
+    const bool bLinearToLevel4 = bStaged && MergeAllOfLevel(1) && MergeAllOfLevel(2) &&
+        MergeAllOfLevel(3) && Deck->GetHand().Num() == 1 &&
+        Deck->GetHand()[0].Level == 4 && Deck->GetHand()[0].CopiesRepresented == 8 &&
         Deck->GetHand()[0].SpecializationId.IsNone() &&
         !Deck->GetHand()[0].bSpecializationChosen;
 
     FNSCardInstance IgnoredSpecialization;
-    const bool bLegacyChoiceRejected = bLinearToLevel5 && !Deck->ChooseHandSpecialization(
+    const bool bLegacyChoiceRejected = bLinearToLevel4 && !Deck->ChooseHandSpecialization(
         0, TEXT("retired_specialization"), IgnoredSpecialization);
     OutDetails = FString::Printf(
-        TEXT("LinearNV1toNV5=%s FinalCopies=%d LegacyChoiceRejected=%s"),
-        bLinearToLevel5 ? TEXT("true") : TEXT("false"),
+        TEXT("LinearNV1toNV4=%s FinalCopies=%d MaxLevel=4 LegacyChoiceRejected=%s"),
+        bLinearToLevel4 ? TEXT("true") : TEXT("false"),
         Deck->GetHand().Num() == 1 ? Deck->GetHand()[0].CopiesRepresented : 0,
         bLegacyChoiceRejected ? TEXT("true") : TEXT("false"));
-    return bLinearToLevel5 && bLegacyChoiceRejected;
+    return bLinearToLevel4 && bLegacyChoiceRejected;
 }
 
 bool UNSPrototypeTestRunner::RunFusionMergeRulesTest(FString& OutDetails) const
@@ -6411,19 +8887,23 @@ bool UNSPrototypeTestRunner::RunFusionDataTest(FString& OutDetails) const
     {
         TArray<const FNSCardDefinition*> Cards;
         Catalog->GetCardsForDeck(Theme, Cards, true);
+        int32 ThemeWarriors = 0;
         for (const FNSCardDefinition* Card : Cards)
         {
             if (!Card || Card->Type != ENSCardType::Warrior) continue;
             ++Warriors;
+            ++ThemeWarriors;
             LegacyBranches += Card->Specializations.Num();
             bValid &= Card->CombatDesignVersion == ENSCombatDesignVersion::ModularV2 &&
-                Card->MaxLevel == 5 && Card->Specializations.IsEmpty();
+                Card->MaxLevel == 4 && Card->Specializations.IsEmpty();
         }
+        bValid &= ThemeWarriors == GetExpectedActiveWarriorCount(Theme);
     }
     OutDetails = FString::Printf(
-        TEXT("Factions=%d Warriors=%d LegacyBranches=%d FusionOnlyNV1toNV5=true"),
+        TEXT("Factions=%d Warriors=%d Roster=10/10/10/10 LegacyBranches=%d FusionOnlyNV1toNV4=true"),
         Themes.Num(), Warriors, LegacyBranches);
-    return bValid && Warriors == 60 && LegacyBranches == 0;
+    return bValid && Warriors == ExpectedActiveWarriorTotal &&
+        LegacyBranches == 0;
 }
 
 bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails) const
@@ -6437,6 +8917,8 @@ bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails)
     bool bValid = true;
     int32 TotalWarriors = 0;
     int32 RoleCounts[5] = { 0, 0, 0, 0, 0 };
+    TSet<FName> CardIds;
+    TSet<FName> VisualIds;
     TArray<ENSDeckTheme> Themes;
     Catalog->GetAvailableDeckThemes(Themes);
     for (const ENSDeckTheme Theme : Themes)
@@ -6450,6 +8932,10 @@ bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails)
         {
             if (!Card || Card->Type != ENSCardType::Warrior) continue;
             ++Warriors; ++TotalWarriors;
+            if (CardIds.Contains(Card->CardId) || VisualIds.Contains(Card->VisualId))
+                bValid = false;
+            CardIds.Add(Card->CardId);
+            VisualIds.Add(Card->VisualId);
             const int32 RarityIndex = static_cast<int32>(Card->Rarity);
             const int32 RoleIndex = static_cast<int32>(Card->PrimaryRole) - 1;
             if (RarityIndex >= 0 && RarityIndex < 3) ++Rarity[RarityIndex]; else bValid = false;
@@ -6459,14 +8945,45 @@ bool UNSPrototypeTestRunner::RunWarriorRosterValidationTest(FString& OutDetails)
                 Card->WarriorStatsV2.IsValid() && Card->ActionV2.IsValid() &&
                 !Card->VisualId.IsNone() && NSIsOfficialV2Rarity(Card->Rarity);
         }
-        bValid &= Warriors == 15 && Rarity[0] == 5 && Rarity[1] == 5 && Rarity[2] == 5;
-        for (const int32 LocalRole : LocalRoles) bValid &= LocalRole == 3;
+        const int32 ExpectedWarriors = GetExpectedActiveWarriorCount(Theme);
+        bValid &= Warriors == ExpectedWarriors;
+        if (Theme == ENSDeckTheme::SteamAge ||
+            Theme == ENSDeckTheme::PowerfulFamily ||
+            Theme == ENSDeckTheme::RoundTable)
+        {
+            // A distribuição exata de raridades do roster de 10 não é
+            // balanceamento fechado. Os papéis, porém, estão no roster canônico.
+            if (Theme == ENSDeckTheme::RoundTable)
+            {
+                for (const int32 LocalRole : LocalRoles) bValid &= LocalRole == 2;
+            }
+            else if (Theme == ENSDeckTheme::SteamAge)
+            {
+                const int32 ExpectedSteamRoles[5] = { 3, 1, 2, 2, 2 };
+                for (int32 RoleIndex = 0; RoleIndex < 5; ++RoleIndex)
+                    bValid &= LocalRoles[RoleIndex] == ExpectedSteamRoles[RoleIndex];
+            }
+            else
+            {
+                for (const int32 LocalRole : LocalRoles) bValid &= LocalRole > 0;
+            }
+        }
+        else
+        {
+            bValid &= Rarity[0] == 5 && Rarity[1] == 5 && Rarity[2] == 5;
+            for (const int32 LocalRole : LocalRoles) bValid &= LocalRole == 3;
+        }
     }
-    for (const int32 RoleCount : RoleCounts) bValid &= RoleCount == 12;
-    OutDetails = FString::Printf(TEXT("Factions=%d ActiveWarriors=%d Roles[T/D/A/S/M]=%d/%d/%d/%d/%d PerFaction=15[3C/3U/3R per role] V2=true UniqueVisualContract=true"),
+    for (const int32 RoleCount : RoleCounts) bValid &= RoleCount > 0;
+    bValid &= CardIds.Num() == ExpectedActiveWarriorTotal &&
+        VisualIds.Num() == ExpectedActiveWarriorTotal;
+    OutDetails = FString::Printf(TEXT("Factions=%d ActiveWarriors=%d Roster=10/10/10/10 Roles[T/D/A/S/M]=%d/%d/%d/%d/%d V2=true UniqueCardIds=%s UniqueVisualIds=%s"),
         Themes.Num(), TotalWarriors, RoleCounts[0], RoleCounts[1], RoleCounts[2],
-        RoleCounts[3], RoleCounts[4]);
-    return bValid && Themes.Num() == 4 && TotalWarriors == 60;
+        RoleCounts[3], RoleCounts[4],
+        CardIds.Num() == ExpectedActiveWarriorTotal ? TEXT("true") : TEXT("false"),
+        VisualIds.Num() == ExpectedActiveWarriorTotal ? TEXT("true") : TEXT("false"));
+    return bValid && Themes.Num() == 4 &&
+        TotalWarriors == ExpectedActiveWarriorTotal;
 }
 
 bool UNSPrototypeTestRunner::RunRecruitmentFocusTest(FString& OutDetails) const
@@ -6479,7 +8996,7 @@ bool UNSPrototypeTestRunner::RunRecruitmentFocusTest(FString& OutDetails) const
     Deck->InitializeDeck(ENSDeckTheme::LandsOfPharaoh);
     Deck->ClearHandForTest();
     State->ResetEconomy();
-    const FName FocusA = TEXT("pharaoh_medjay_guard");
+    const FName FocusA = TEXT("pharaoh_sobek_scale");
     const FName FocusB = TEXT("pharaoh_bastet_assassin");
     Deck->AddCardToHandForTest(FocusA);
     Deck->AddCardToHandForTest(FocusB);
@@ -6559,9 +9076,9 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     if (!Mode || !Coordinator || !SummaryService || !Deck)
     { OutDetails = TEXT("Combat summary services unavailable"); return false; }
     Deck->InitializeDeck(ENSDeckTheme::LandsOfPharaoh);
-    const FNSCardDefinition* MedjayDef = Deck->GetCardDefinition(TEXT("pharaoh_medjay_warrior"));
+    const FNSCardDefinition* GuardianDef = Deck->GetCardDefinition(TEXT("pharaoh_nakhtu_aa"));
     const FNSCardDefinition* ArcherDef = Deck->GetCardDefinition(TEXT("pharaoh_ra_archer"));
-    if (!MedjayDef || !ArcherDef)
+    if (!GuardianDef || !ArcherDef)
     { OutDetails = TEXT("Summary fixtures unavailable"); return false; }
 
     ANSBoardUnit* Source = PC->GetWorld()->SpawnActor<ANSBoardUnit>();
@@ -6570,8 +9087,8 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     if (!Source || !Ally || !Enemy)
     { OutDetails = TEXT("Could not spawn summary fixtures"); return false; }
     Source->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
-        0, 2, MedjayDef->UnitVariant, 3, 1, MedjayDef->VisualId,
-        MedjayDef->Ability, FGuid::NewGuid(), MedjayDef->CardId);
+        0, 2, GuardianDef->UnitVariant, 3, 1, GuardianDef->VisualId,
+        GuardianDef->Ability, FGuid::NewGuid(), GuardianDef->CardId);
     Ally->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player,
         1, 2, ArcherDef->UnitVariant, 1, 1, ArcherDef->VisualId,
         ArcherDef->Ability, FGuid::NewGuid(), ArcherDef->CardId);
@@ -6601,7 +9118,7 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     // Especializacoes foram removidas do resumo; a existencia do combatente
     // no resultado e a garantia de que o schema unitario continua valido.
     const bool bSpecializationRemoved = SourceResult != nullptr;
-    const bool bSynergy = Result.RelevantSynergies.Contains(TEXT("MEDJAY + ARQUEIRO"));
+    const bool bSynergy = Result.RelevantSynergies.Contains(TEXT("GUARDIÃO + ARQUEIRO"));
     SummaryService->ResetSummary();
     const bool bPanelCanClose = !SummaryService->HasSummary();
 

@@ -28,6 +28,9 @@ public:
     FString GetRenderedIdentity() const;
     FString GetRenderedStats() const;
     FString GetRenderedDetails() const;
+    FString GetRenderedManaText() const;
+    float GetRenderedManaPercent() const;
+    FString GetRenderedSpecialText() const;
     bool HasRichLayout() const;
 protected:
     virtual void NativeOnInitialized() override;
@@ -36,12 +39,15 @@ private:
     UPROPERTY(Transient) TObjectPtr<UBorder> HeaderBackground;
     UPROPERTY(Transient) TObjectPtr<UBorder> PortraitFrame;
     UPROPERTY(Transient) TObjectPtr<UImage> Portrait;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> PortraitGlyph;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> Title;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> Identity;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> HealthLabel;
     UPROPERTY(Transient) TObjectPtr<UProgressBar> HealthBar;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> ShieldLabel;
     UPROPERTY(Transient) TObjectPtr<UProgressBar> ShieldBar;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> ManaLabel;
+    UPROPERTY(Transient) TObjectPtr<UProgressBar> ManaBar;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> Stats;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> TempoStats;
     UPROPERTY(Transient) TObjectPtr<UScrollBox> DetailsScroll;

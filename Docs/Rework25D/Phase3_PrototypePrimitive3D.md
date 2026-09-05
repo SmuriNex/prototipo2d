@@ -195,7 +195,7 @@ ProfileId: MISSING_PROFILE
 
 O warning `PROTOTYPE_PRIMITIVE_MISSING_PROFILE` é emitido uma vez por `VisualId`, evitando tanto erro silencioso quanto spam por frame.
 
-`UNSPrototypePrimitiveProfileSubsystem::RunCatalogAudit` percorre os Guerreiros reais das quatro facções e acrescenta um Soldado-base por facção. O contrato atual da auditoria é 60 Guerreiros + 4 Soldados, com uma linha por entidade contendo:
+`UNSPrototypePrimitiveProfileSubsystem::RunCatalogAudit` percorre os Guerreiros V2 ativos das quatro facções e acrescenta um Soldado-base por facção. Desde o fechamento da Fase 6D-4, o contrato atual da auditoria é **40 Guerreiros + 4 Soldados**, exatamente `10/10/10/10`; o contrato anterior de 60 pertence apenas à fotografia histórica da Fase 3. Cada entidade produz uma linha contendo:
 
 ```text
 UnitId | VisualId | FactionId | Role | ProfileId | Status

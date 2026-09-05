@@ -80,7 +80,7 @@ namespace
         case ENSDeckTheme::SteamAge:
         {
             static const FName SteamWarriors[] = {
-                TEXT("steam_armored_guard"), TEXT("steam_bastion_automaton"),
+                TEXT("steam_armored_guard"), TEXT("steam_pressure_rifleman"),
                 TEXT("steam_coal_colossus"), TEXT("steam_boiler_worker"),
                 TEXT("steam_pneumatic_hammer") };
             return SteamWarriors[FMath::Clamp(Index, 0,
@@ -89,8 +89,8 @@ namespace
         case ENSDeckTheme::RoundTable:
         {
             static const FName RoundTableWarriors[] = {
-                TEXT("round_table_guardian"), TEXT("round_table_iron_knight"),
-                TEXT("round_table_grail_knight"), TEXT("round_table_sir_gawain"),
+                TEXT("round_table_sir_ector"), TEXT("round_table_sir_kay"),
+                TEXT("round_table_lady_of_the_lake"), TEXT("round_table_king_arthur"),
                 TEXT("round_table_sir_lancelot") };
             return RoundTableWarriors[FMath::Clamp(Index, 0,
                 static_cast<int32>(UE_ARRAY_COUNT(RoundTableWarriors)) - 1)];
@@ -99,7 +99,7 @@ namespace
         {
             static const FName FamilyWarriors[] = {
                 TEXT("powerful_family_don"), TEXT("powerful_family_bodyguard"),
-                TEXT("powerful_family_giant"), TEXT("powerful_family_caporegime"),
+                TEXT("powerful_family_alley_brawler"), TEXT("powerful_family_caporegime"),
                 TEXT("powerful_family_executor") };
             return FamilyWarriors[FMath::Clamp(Index, 0,
                 static_cast<int32>(UE_ARRAY_COUNT(FamilyWarriors)) - 1)];
@@ -108,7 +108,7 @@ namespace
         {
             static const FName PharaohWarriors[] = {
                 TEXT("pharaoh_nakhtu_aa"), TEXT("pharaoh_sobek_scale"),
-                TEXT("pharaoh_necropolis_sentinel"), TEXT("pharaoh_medjay_warrior"),
+                TEXT("pharaoh_necropolis_sentinel"), TEXT("pharaoh_ra_archer"),
                 TEXT("pharaoh_tahtib_master") };
             return PharaohWarriors[FMath::Clamp(Index, 0,
                 static_cast<int32>(UE_ARRAY_COUNT(PharaohWarriors)) - 1)];
@@ -292,6 +292,8 @@ void ANSBoardPlayerController::SetupInputComponent()
         this, &ANSBoardPlayerController::HandleRightMousePressed);
     InputComponent->BindKey(EKeys::Escape, IE_Pressed,
         this, &ANSBoardPlayerController::HandleEscapeKey);
+    InputComponent->BindKey(EKeys::F, IE_Pressed,
+        this, &ANSBoardPlayerController::HandleFactionPowerTargetShortcut);
     InputComponent->BindKey(EKeys::F8, IE_Pressed,
         this, &ANSBoardPlayerController::ToggleSpatialGridDebug);
     InputComponent->BindKey(EKeys::F9, IE_Pressed,
@@ -693,6 +695,32 @@ void ANSBoardPlayerController::HandleEscapeKey()
     InteractionMessage.Empty();
 }
 
+bool ANSBoardPlayerController::IsFactionPowerTargetShortcutAvailable() const
+{
+    const ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    return MatchState && MatchState->GetMatchPhase() == ENSMatchPhase::Preparation;
+}
+
+void ANSBoardPlayerController::HandleFactionPowerTargetShortcut()
+{
+    if (!IsFactionPowerTargetShortcutAvailable())
+    {
+        InteractionMessage = TEXT("O alvo do poder de faccao so pode ser escolhido na Preparacao");
+        return;
+    }
+    ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (!Mode)
+    {
+        InteractionMessage = TEXT("Poder de faccao indisponivel");
+        return;
+    }
+    FString ResultMessage;
+    Mode->TrySelectLocalFactionPowerTarget(GetSelectedUnit(), ResultMessage);
+    InteractionMessage = MoveTemp(ResultMessage);
+}
+
 void ANSBoardPlayerController::ClearEntitySelection()
 {
     if (InteractionComponent) InteractionComponent->ClearSelection();
@@ -800,6 +828,10 @@ bool ANSBoardPlayerController::EndUnitDragAtScreenPosition(const FVector2D& Scre
     bDraggingUnit = false;
     DraggedUnit.Reset();
     bHoveredCellValid = false;
+    if (DirectTarget && Unit && DirectTarget != Unit)
+    {
+        return TryMergeDeployedUnits(Unit, DirectTarget);
+    }
     if (!bOnCell || !TryRepositionUnit(Unit, Row, Column))
     {
         InteractionMessage = TEXT("Movimento cancelado; Guerreiro voltou a posicao original");
@@ -1203,6 +1235,13 @@ bool ANSBoardPlayerController::TryMergeHandCards(const int32 SourceIndex, const 
 bool ANSBoardPlayerController::TryMergeWarriorIntoUnit(const int32 SourceIndex, ANSBoardUnit* TargetUnit)
 {
     return CardActions && CardActions->TryMergeIntoUnit(SourceIndex, TargetUnit, InteractionMessage);
+}
+
+bool ANSBoardPlayerController::TryMergeDeployedUnits(ANSBoardUnit* SourceUnit,
+    ANSBoardUnit* TargetUnit)
+{
+    return CardActions && CardActions->TryMergeUnits(SourceUnit, TargetUnit,
+        InteractionMessage);
 }
 
 void ANSBoardPlayerController::RunAutomatedCardDragTest()
@@ -1647,12 +1686,46 @@ void ANSBoardPlayerController::RunAutomatedEvolutionTest()
         return;
     }
     UE_LOG(LogTemp, Display,
-        TEXT("CARD_HAND_EVOLUTION_TEST_SUCCESS: Input=HandToHand Level=2 Copies=2 SupportEvolution=false WarriorMaxLevel=5"));
+        TEXT("CARD_HAND_EVOLUTION_TEST_SUCCESS: Input=HandToHand Level=2 Copies=2 SupportEvolution=false WarriorMaxLevel=4"));
     FinishStandaloneAutomationTest();
 }
 
 void ANSBoardPlayerController::RunAutomatedCardActionTest()
 {
+    auto Fail = [](const FString& Reason)
+    {
+        UE_LOG(LogTemp, Error, TEXT("CARD_ACTION_TEST_FAILED: %s"), *Reason);
+        FPlatformMisc::RequestExitWithStatus(false, 19);
+    };
+
+    // Follow the real first-round flow. The transaction is valid only after
+    // the mandatory Doctrine choice has advanced the match to Preparation.
+    ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (MatchState && MatchState->GetMatchPhase() == ENSMatchPhase::Doctrine)
+    {
+        ANSBoardGameMode* Mode = GetWorld()->GetAuthGameMode<ANSBoardGameMode>();
+        UNSDoctrineComponent* Doctrine = Mode ? Mode->GetDoctrineComponent() : nullptr;
+        const TArray<FNSDoctrineDefinition>* Options = Doctrine
+            ? &Doctrine->GetPendingOptions(0) : nullptr;
+        FString ChoiceMessage;
+        if (!Mode || !Options || Options->IsEmpty() ||
+            !Mode->ChooseLocalDoctrine((*Options)[0].DoctrineId, ChoiceMessage))
+        {
+            Fail(TEXT("Could not resolve Doctrine before Preparation"));
+            return;
+        }
+        FTimerHandle RetryTimer;
+        GetWorldTimerManager().SetTimer(RetryTimer, this,
+            &ANSBoardPlayerController::RunAutomatedCardActionTest, 0.08f, false);
+        return;
+    }
+    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+    {
+        Fail(TEXT("Expected Preparation before Warrior transaction"));
+        return;
+    }
+
     // A cobertura transacional do combate usa somente Guerreiros. Suportes pertencem
     // a um teste próprio e somente Guerreiros entram no combate.
     const FName WarriorId = GetAutomatedWarriorFixture(DeckComponent->GetSelectedDeckTheme(), 0);
@@ -1661,8 +1734,9 @@ void ANSBoardPlayerController::RunAutomatedCardActionTest()
     const bool bDeployed = bAdded && TryDeployWarriorCard(0, 0, 0);
     if (!bDeployed)
     {
-        UE_LOG(LogTemp, Error, TEXT("CARD_ACTION_TEST_FAILED: Warrior transaction rejected"));
-        FPlatformMisc::RequestExitWithStatus(false, 19);
+        Fail(FString::Printf(TEXT("Warrior transaction rejected Card=%s Added=%s Detail=%s"),
+            *WarriorId.ToString(), bAdded ? TEXT("true") : TEXT("false"),
+            *InteractionMessage));
         return;
     }
     UE_LOG(LogTemp, Display,
@@ -1829,7 +1903,7 @@ void ANSBoardPlayerController::RunAutomatedCombatRolesTest()
     FinishStandaloneAutomationTest();
 }
 
-#if 0 // Fixture de papéis do roster anterior, mantida fora da compilação durante a migração V2.
+#if 0 // Fixture especializada desativada; IDs mantidos alinhados ao roster V2 ativo.
 void ANSBoardPlayerController::RunAutomatedCombatRolesTest()
 {
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
@@ -1869,18 +1943,18 @@ void ANSBoardPlayerController::RunAutomatedCombatRolesTest()
     TArray<ANSBoardUnit*> TestUnits;
     const bool bRoundTable = DeckComponent &&
         DeckComponent->GetSelectedDeckTheme() == ENSDeckTheme::RoundTable;
-    const FName AssassinId = bRoundTable ? TEXT("round_table_sir_lancelot")
+    const FName AssassinId = bRoundTable ? TEXT("round_table_sir_gareth")
         : TEXT("pharaoh_bastet_assassin");
     const FName FragileSupportId = bRoundTable ? TEXT("round_table_merlin")
-        : TEXT("pharaoh_ra_priest");
-    const FName HeavyId = bRoundTable ? TEXT("round_table_black_knight")
+        : TEXT("pharaoh_heka_priest");
+    const FName HeavyId = bRoundTable ? TEXT("round_table_sir_kay")
         : TEXT("steam_coal_colossus");
-    const FName AntiTankId = bRoundTable ? TEXT("round_table_sir_percival")
-        : TEXT("steam_armored_welder");
-    const FName RangedId = bRoundTable ? TEXT("round_table_royal_archer")
-        : TEXT("pharaoh_nile_archer");
-    const FName TankId = bRoundTable ? TEXT("round_table_sir_galahad")
-        : TEXT("pharaoh_medjay_guard");
+    const FName AntiTankId = bRoundTable ? TEXT("round_table_king_arthur")
+        : TEXT("steam_pneumatic_hammer");
+    const FName RangedId = bRoundTable ? TEXT("round_table_king_pellinore")
+        : TEXT("pharaoh_ra_archer");
+    const FName TankId = bRoundTable ? TEXT("round_table_sir_ector")
+        : TEXT("pharaoh_nakhtu_aa");
     const FName BruiserId = bRoundTable ? TEXT("round_table_king_arthur")
         : TEXT("steam_boiler_worker");
 
@@ -2350,6 +2424,8 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
     // para que o HUD atualize suas hitboxes antes das entradas simuladas.
     const bool bRequiresPreparation = Test == TEXT("SellCardTest") ||
         Test == TEXT("BoardScoutingTest") ||
+        Test == TEXT("BoardLimitsTest") ||
+        Test == TEXT("PermanentBuffTest") ||
         Test == TEXT("BaseInteractionVisualTest");
     if (bRequiresPreparation)
     {
@@ -2540,7 +2616,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
     if (Test == TEXT("BoardLimitsTest"))
     {
         TestPlayerState->AddGold(200);
-        const FName WarriorId(TEXT("pharaoh_medjay_guard"));
+        const FName WarriorId(TEXT("pharaoh_nakhtu_aa"));
         for (int32 Index = 0; Index < 5; ++Index)
         {
             if (!DeckComponent->AddCardToHandForTest(WarriorId))
@@ -2563,7 +2639,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         DeckComponent->ClearHandForTest();
 
         // Exercita o fluxo real de venda: botao direito na carta descarta sem Ouro.
-        DeckComponent->AddCardToHandForTest(TEXT("pharaoh_medjay_warrior"));
+        DeckComponent->AddCardToHandForTest(TEXT("pharaoh_nakhtu_aa"));
         ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
         FVector2D HandCardCenter;
         const int32 HandDiscardBefore = DeckComponent->GetDiscardPileCount();
@@ -2596,7 +2672,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
 
         const int32 DirectHandDiscardBefore = DeckComponent->GetDiscardPileCount();
         const int32 DirectGoldBeforeHandSale = TestPlayerState->GetGold();
-        if (!DeckComponent->AddCardToHandForTest(TEXT("pharaoh_medjay_warrior")) ||
+        if (!DeckComponent->AddCardToHandForTest(TEXT("pharaoh_nakhtu_aa")) ||
             !CardActions->TrySellHandCard(0, Message) || !DeckComponent->GetHand().IsEmpty() ||
             DeckComponent->GetDiscardPileCount() != DirectHandDiscardBefore + 1 ||
             TestPlayerState->GetGold() != DirectGoldBeforeHandSale)
@@ -2623,7 +2699,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
 
     if (Test == TEXT("SynergyTest"))
     {
-        const FNSCardDefinition* GuardDef = Catalog->FindCard(TEXT("pharaoh_medjay_warrior"));
+        const FNSCardDefinition* GuardDef = Catalog->FindCard(TEXT("pharaoh_nakhtu_aa"));
         const FNSCardDefinition* ArcherDef = Catalog->FindCard(TEXT("pharaoh_ra_archer"));
         if (!GuardDef || !ArcherDef) { Fail(TEXT("cartas de teste ausentes")); return; }
         ANSBoardUnit* Guard = GetWorld()->SpawnActor<ANSBoardUnit>();
@@ -2700,7 +2776,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
     {
         TestPlayerState->AddGold(50);
         DeckComponent->ClearHandForTest();
-        DeckComponent->AddCardToHandForTest(TEXT("pharaoh_medjay_guard"));
+        DeckComponent->AddCardToHandForTest(TEXT("pharaoh_nakhtu_aa"));
         if (!TryDeployWarriorCard(0, 0, 0))
         { Fail(TEXT("Guerreiro de teste nao posicionou")); return; }
         ANSBoardUnit* Unit = FindPlayerUnitAtCell(0, 0);
@@ -2900,7 +2976,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
 
     if (Test == TEXT("SynergyPanelTest"))
     {
-        const FNSCardDefinition* GuardDef = Catalog->FindCard(TEXT("pharaoh_medjay_warrior"));
+        const FNSCardDefinition* GuardDef = Catalog->FindCard(TEXT("pharaoh_nakhtu_aa"));
         const FNSCardDefinition* ArcherDef = Catalog->FindCard(TEXT("pharaoh_ra_archer"));
         if (!GuardDef || !ArcherDef) { Fail(TEXT("cartas de sinergia ausentes")); return; }
         ANSBoardUnit* Guard = GetWorld()->SpawnActor<ANSBoardUnit>();
@@ -2916,9 +2992,9 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
             UNSSynergyPanelWidget::StaticClass());
         if (Panel) Panel->RefreshFrom(Coordinator);
         const bool bStatus = Coordinator->GetSynergyStatuses().ContainsByPredicate(
-            [](const FNSSynergyStatus& S) { return S.Id == TEXT("MEDJAY + ARQUEIRO") &&
+            [](const FNSSynergyStatus& S) { return S.Id == TEXT("GUARDIÃO + ARQUEIRO") &&
                 S.bActive && S.Current == 2 && S.Contributors.Num() == 2; });
-        const bool bRendered = Panel && Panel->GetRenderedText().Contains(TEXT("MEDJAY + ARQUEIRO")) &&
+        const bool bRendered = Panel && Panel->GetRenderedText().Contains(TEXT("GUARDIÃO + ARQUEIRO")) &&
             Panel->GetRenderedText().Contains(TEXT("2/2"));
         Coordinator->UnregisterUnit(Guard); Coordinator->UnregisterUnit(Archer);
         Guard->Destroy(); Archer->Destroy();
@@ -3115,14 +3191,14 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         if (UniqueAttackEffects.Num() != UE_ARRAY_COUNT(RequiredProfiles))
         { Fail(TEXT("Guerreiros ainda compartilham um unico efeito generico")); return; }
 
-        const FNSCardDefinition* ArcherDefinition = Catalog->FindCard(TEXT("pharaoh_nile_archer"));
+        const FNSCardDefinition* ArcherDefinition = Catalog->FindCard(TEXT("pharaoh_ra_archer"));
         const FNSCardDefinition* TargetDefinition = Catalog->FindCard(TEXT("steam_boiler_worker"));
         ANSBoardUnit* Archer = ArcherDefinition ? GetWorld()->SpawnActor<ANSBoardUnit>() : nullptr;
         ANSBoardUnit* Target = TargetDefinition ? GetWorld()->SpawnActor<ANSBoardUnit>() : nullptr;
         if (!Archer || !Target)
         { if (Archer) Archer->Destroy(); if (Target) Target->Destroy(); Fail(TEXT("unidades de teste nao criadas")); return; }
         Archer->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Player, 2, 2,
-            ArcherDefinition->UnitVariant, 1, 1, ArcherDefinition->VisualId,
+            ArcherDefinition->UnitVariant, 1, 1, TEXT("pharaoh_nile_archer"),
             ArcherDefinition->Ability, FGuid::NewGuid(), ArcherDefinition->CardId);
         Target->InitializeUnit(ENSBoardUnitKind::Warrior, ENSBoardUnitTeam::Enemy, 2, 4,
             TargetDefinition->UnitVariant, 1, 1, TargetDefinition->VisualId,
@@ -3497,9 +3573,9 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
             MakeShared<TArray<TWeakObjectPtr<ANSBoardUnit>>>();
         const TSharedRef<TArray<FName>> OriginalVisualIds = MakeShared<TArray<FName>>();
         const FName PlayerIds[] = { TEXT("pharaoh_bastet_assassin"),
-            TEXT("pharaoh_medjay_guard"), TEXT("pharaoh_nile_archer") };
+            TEXT("pharaoh_nakhtu_aa"), TEXT("pharaoh_ra_archer") };
         const FName EnemyIds[] = { TEXT("steam_boiler_worker"),
-            TEXT("steam_pressure_rifleman"), TEXT("steam_armored_welder") };
+            TEXT("steam_pressure_rifleman"), TEXT("steam_armored_guard") };
         auto SpawnUnit = [this, Catalog, Coordinator, Units, OriginalVisualIds](const FName CardId,
             const ENSBoardUnitTeam Team, const int32 Row, const int32 Column,
             const bool bSoldier = false)
@@ -3616,7 +3692,7 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
                         const UNSCardCatalogSubsystem* TestCatalog = World->GetGameInstance()
                             ? World->GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
                         const FNSCardDefinition* Definition = TestCatalog
-                            ? TestCatalog->FindCard(TEXT("pharaoh_nile_archer")) : nullptr;
+                            ? TestCatalog->FindCard(TEXT("pharaoh_ra_archer")) : nullptr;
                         ANSBoardUnit* Replacement = Definition
                             ? World->SpawnActor<ANSBoardUnit>() : nullptr;
                         if (Replacement)
@@ -3725,10 +3801,10 @@ void ANSBoardPlayerController::RunAutomatedNewSystemsTest()
         Effects->ClearAllEffects();
         TArray<TWeakObjectPtr<ANSBoardUnit>> StressUnits;
         const FName PharaohWarriors[] = { TEXT("pharaoh_bastet_assassin"),
-            TEXT("pharaoh_medjay_guard"), TEXT("pharaoh_ra_priest"),
-            TEXT("pharaoh_nile_archer") };
+            TEXT("pharaoh_nakhtu_aa"), TEXT("pharaoh_heka_priest"),
+            TEXT("pharaoh_ra_archer") };
         const FName SteamWarriors[] = { TEXT("steam_boiler_worker"),
-            TEXT("steam_pressure_rifleman"), TEXT("steam_armored_welder"),
+            TEXT("steam_pressure_rifleman"), TEXT("steam_armored_guard"),
             TEXT("steam_coal_colossus") };
         auto SpawnArmy = [this, Catalog, Coordinator, &StressUnits](const ENSBoardUnitTeam Team,
             const FName SoldierVisualId, const FName* Warriors, const int32 SoldierColumn,

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Combat/NSCombatV2Types.h"
+#include "GameplayV2/NSGameplayV2Types.h"
 #include "NSCardTypes.generated.h"
 
 UENUM(BlueprintType)
@@ -270,6 +271,9 @@ struct MEUPROJETO_API FNSCardDefinition
     UPROPERTY(BlueprintReadOnly) float AttackRange = 0.0f;
     UPROPERTY(BlueprintReadOnly) FNSWarriorStatsV2 WarriorStatsV2;
     UPROPERTY(BlueprintReadOnly) FNSWarriorActionDefinition ActionV2;
+    UPROPERTY(BlueprintReadOnly) FNSManaConfig ManaV2;
+    UPROPERTY(BlueprintReadOnly) FNSPrototypeSpecialDefinition SpecialV2;
+    UPROPERTY(BlueprintReadOnly) bool bHasGameplayV2Special = false;
     UPROPERTY(BlueprintReadOnly) TMap<FName, float> AbilityParameters;
     UPROPERTY(BlueprintReadOnly) TArray<FNSSpecializationDefinition> Specializations;
     UPROPERTY(BlueprintReadOnly) TArray<FName> SynergyTags;
@@ -302,12 +306,13 @@ struct MEUPROJETO_API FNSBaseLevelDefinition
     UPROPERTY(BlueprintReadOnly) int32 UpgradeCost = 0;
     UPROPERTY(BlueprintReadOnly) int32 SoldierCount = 5;
     UPROPERTY(BlueprintReadOnly) float SoldierStatMultiplier = 1.0f;
-    // A Base tambem controla a qualidade do recrutamento. Os quatro valores
-    // formam o peso relativo usado no pool infinito daquela Base.
+    // A Base controla a qualidade do pool infinito oficial de tres raridades.
     UPROPERTY(BlueprintReadOnly) float CommonRarityWeight = 55.0f;
     UPROPERTY(BlueprintReadOnly) float UncommonRarityWeight = 28.0f;
-    UPROPERTY(BlueprintReadOnly) float RareRarityWeight = 13.0f;
-    UPROPERTY(BlueprintReadOnly) float EpicRarityWeight = 4.0f;
+    UPROPERTY(BlueprintReadOnly) float RareRarityWeight = 17.0f;
+    // Campo legado mantido para compatibilidade de dados antigos. Nunca entra
+    // no sorteio V2 e deve permanecer zero em dados novos.
+    UPROPERTY(BlueprintReadOnly) float EpicRarityWeight = 0.0f;
 
     float GetRarityWeight(const ENSCardRarity Rarity) const
     {
@@ -316,7 +321,7 @@ struct MEUPROJETO_API FNSBaseLevelDefinition
         case ENSCardRarity::Common: return CommonRarityWeight;
         case ENSCardRarity::Uncommon: return UncommonRarityWeight;
         case ENSCardRarity::Rare: return RareRarityWeight;
-        case ENSCardRarity::Epic: return EpicRarityWeight;
+        case ENSCardRarity::Epic: return 0.0f;
         default: return 0.0f;
         }
     }
@@ -327,7 +332,9 @@ struct MEUPROJETO_API FNSGameplayBalance
 {
     GENERATED_BODY()
     UPROPERTY(BlueprintReadOnly) int32 InitialGold = 10;
-    UPROPERTY(BlueprintReadOnly) int32 GoldPerRound = 5;
+    UPROPERTY(BlueprintReadOnly) int32 VictoryIncome = 3;
+    UPROPERTY(BlueprintReadOnly) int32 DefeatIncome = 2;
+    UPROPERTY(BlueprintReadOnly) int32 LossProtectionThreshold = 3;
     UPROPERTY(BlueprintReadOnly) float PreparationDuration = 30.0f;
     UPROPERTY(BlueprintReadOnly) float CombatDuration = 8.0f;
     UPROPERTY(BlueprintReadOnly) float ResolutionDuration = 4.0f;
@@ -345,8 +352,8 @@ struct MEUPROJETO_API FNSGameplayBalance
     UPROPERTY(BlueprintReadOnly) int32 ScoutingCost = 0;
     UPROPERTY(BlueprintReadOnly) float CommonRarityWeight = 55.0f;
     UPROPERTY(BlueprintReadOnly) float UncommonRarityWeight = 28.0f;
-    UPROPERTY(BlueprintReadOnly) float RareRarityWeight = 13.0f;
-    UPROPERTY(BlueprintReadOnly) float EpicRarityWeight = 4.0f;
+    UPROPERTY(BlueprintReadOnly) float RareRarityWeight = 17.0f;
+    UPROPERTY(BlueprintReadOnly) float EpicRarityWeight = 0.0f;
     // Combat V2 usa faixas disjuntas e três raridades oficiais.
     UPROPERTY(BlueprintReadOnly) FNSRarityCostRangeV2 CommonCostRangeV2;
     UPROPERTY(BlueprintReadOnly) FNSRarityCostRangeV2 UncommonCostRangeV2;
@@ -378,6 +385,8 @@ struct MEUPROJETO_API FNSGameplayBalance
     UPROPERTY(BlueprintReadOnly) int32 WarMarketWarriorOffers = 0;
     UPROPERTY(BlueprintReadOnly) int32 WarMarketBaseVoucherDiscount = 0;
     UPROPERTY(BlueprintReadOnly) TArray<int32> WarCouncilRounds;
+    UPROPERTY(BlueprintReadOnly) int32 FractureWarningRound = 10;
+    UPROPERTY(BlueprintReadOnly) int32 FractureActivationRound = 11;
     // Legado vazio: nenhuma configuracao ativa preenche esta lista.
     UPROPERTY(BlueprintReadOnly) TArray<int32> WarMarketRounds;
     UPROPERTY(BlueprintReadOnly) TArray<float> CardLevelMultipliers;
@@ -412,6 +421,12 @@ struct MEUPROJETO_API FNSCardInstance
     UPROPERTY(BlueprintReadOnly, Category = "Carta")
     int32 CopiesRepresented = 1;
 
+    // Parte da obrigacao de implantacao ja liquidada. Um desconto confirmado
+    // tambem liquida a parcela descontada, evitando cobrar o cupom novamente
+    // numa fusao futura. O valor acompanha mao, campo, bots e snapshots.
+    UPROPERTY(BlueprintReadOnly, Category = "Carta")
+    int32 PaidDeploymentValue = 0;
+
     UPROPERTY(BlueprintReadOnly, Category = "Carta")
     TMap<FName, float> TemporaryValues;
 
@@ -425,3 +440,22 @@ struct MEUPROJETO_API FNSCardInstance
     UPROPERTY(BlueprintReadOnly, Category = "Carta")
     bool bSpecializationChosen = false;
 };
+
+namespace NSCardDeploymentValue
+{
+    inline int32 EquivalentCopiesForLevel(const int32 Level)
+    {
+        return 1 << FMath::Clamp(Level - 1, 0, 3);
+    }
+
+    inline int32 Required(const int32 BaseCost, const int32 CopiesRepresented)
+    {
+        return FMath::Max(0, BaseCost) * FMath::Max(1, CopiesRepresented);
+    }
+
+    inline int32 Outstanding(const int32 BaseCost, const FNSCardInstance& Card)
+    {
+        return FMath::Max(0, Required(BaseCost, Card.CopiesRepresented) -
+            FMath::Max(0, Card.PaidDeploymentValue));
+    }
+}

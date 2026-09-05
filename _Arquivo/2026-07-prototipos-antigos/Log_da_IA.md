@@ -1,5 +1,8 @@
 # Log da IA
 
+> [!warning] REGISTRO HISTÓRICO — PROTÓTIPOS ANTIGOS / BETA 2
+> Preservado apenas para rastreabilidade. Para o estado atual, consulte [[Rework 2.5D]].
+
 ## 2026-07-21 — Esqueleto principal pronto
 
 ### Estado
@@ -81,7 +84,7 @@ O projeto agora abre diretamente em uma partida testável. Foi implementada uma 
 - `U`: evoluir a Base.
 - `Espaço`: iniciar o combate imediatamente.
 
-As instruções completas estão em [[Como_testar_o_prototipo]].
+As instruções completas estavam em `Como_testar_o_prototipo.md`, nota obsoleta removida do Vault e recuperável pelo Git.
 
 ### Evidências de validação
 
@@ -613,7 +616,7 @@ A partida agora abre em uma tela provisória de escolha. Nenhuma rodada, compra 
 ### Obsidian
 
 - A nota [[decks]] foi preenchida como índice oficial.
-- Criadas [[Terras do Faraó]] e [[Era do Vapor]].
+- Criadas as antigas notas Terras do Faraó e Era do Vapor; os rosters atuais estão em [[Facções V2]].
 - [[decks iniciais]] foi atualizado para remover o planejamento antigo.
 
 ### Validação

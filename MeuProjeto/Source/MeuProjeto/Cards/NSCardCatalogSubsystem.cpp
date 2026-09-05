@@ -2,6 +2,10 @@
 
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
+#include "GameplayV2/PowerfulFamily/NSPowerfulFamilySpecialStrategies.h"
+#include "GameplayV2/Pharaoh/NSPharaohSpecialStrategies.h"
+#include "GameplayV2/RoundTable/NSRoundTableSpecialStrategies.h"
+#include "GameplayV2/Steam/NSSteamSpecialStrategies.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -311,6 +315,118 @@ bool UNSCardCatalogSubsystem::LoadCardsFile(const FString& RelativePath,
                 }
             }
             else bValid = false;
+
+            const bool bRequiresIndividualSpecial =
+                ExpectedDeck == ENSDeckTheme::LandsOfPharaoh ||
+                ExpectedDeck == ENSDeckTheme::SteamAge ||
+                ExpectedDeck == ENSDeckTheme::PowerfulFamily ||
+                ExpectedDeck == ENSDeckTheme::RoundTable;
+            const TSharedPtr<FJsonObject>* Mana = nullptr;
+            if (Object->TryGetObjectField(TEXT("mana"), Mana) && Mana && Mana->IsValid())
+            {
+                double InitialMana = -1.0;
+                bValid &= (*Mana)->TryGetNumberField(TEXT("initial_mana"), InitialMana) &&
+                    FMath::IsNearlyZero(InitialMana);
+                auto RequiredManaValue = [&bValid, &Number, Mana](const TCHAR* Key,
+                    float& Out)
+                {
+                    if ((*Mana)->TryGetNumberField(Key, Number)) Out = Number;
+                    else bValid = false;
+                };
+                RequiredManaValue(TEXT("max_mana"), Definition.ManaV2.MaxMana);
+                RequiredManaValue(TEXT("mana_on_attack"), Definition.ManaV2.ManaOnAttack);
+                RequiredManaValue(TEXT("mana_on_hit_taken"), Definition.ManaV2.ManaOnHitTaken);
+                RequiredManaValue(TEXT("passive_mana_regen"), Definition.ManaV2.PassiveManaRegen);
+                RequiredManaValue(TEXT("passive_regen_step_seconds"),
+                    Definition.ManaV2.PassiveRegenStepSeconds);
+                RequiredManaValue(TEXT("special_cost"), Definition.ManaV2.SpecialCost);
+            }
+            else if (bRequiresIndividualSpecial)
+            {
+                bValid = false;
+            }
+
+            const TSharedPtr<FJsonObject>* Special = nullptr;
+            if (Object->TryGetObjectField(TEXT("special"), Special) && Special &&
+                Special->IsValid())
+            {
+                FString SpecialId, SpecialType, TargetPolicy, PowerScaling;
+                bValid &= (*Special)->TryGetStringField(TEXT("special_id"), SpecialId);
+                bValid &= (*Special)->TryGetStringField(TEXT("name"),
+                    Definition.SpecialV2.DisplayName);
+                bValid &= (*Special)->TryGetStringField(TEXT("description"),
+                    Definition.SpecialV2.Description);
+                bValid &= (*Special)->TryGetStringField(TEXT("type"), SpecialType);
+                bValid &= (*Special)->TryGetStringField(TEXT("target_policy"), TargetPolicy);
+                Definition.SpecialV2.SpecialId = FName(SpecialId);
+                bValid &= NSCatalog::ParseEnum(SpecialType, Definition.SpecialV2.Type);
+                bValid &= NSCatalog::ParseEnum(TargetPolicy,
+                    Definition.SpecialV2.TargetPolicy);
+                if ((*Special)->TryGetStringField(TEXT("pressure_scaling"),
+                    PowerScaling))
+                {
+                    bValid &= NSCatalog::ParseEnum(PowerScaling,
+                        Definition.SpecialV2.PowerScalingCategory);
+                }
+                switch (Definition.SpecialV2.TargetPolicy)
+                {
+                case ENSGameplayV2SpecialTargetPolicy::NearestAlly:
+                    Definition.SpecialV2.Target = ENSGameplayV2SpecialTarget::Ally;
+                    break;
+                case ENSGameplayV2SpecialTargetPolicy::Self:
+                    Definition.SpecialV2.Target = ENSGameplayV2SpecialTarget::Self;
+                    break;
+                default:
+                    Definition.SpecialV2.Target = ENSGameplayV2SpecialTarget::Enemy;
+                    break;
+                }
+                if ((*Special)->TryGetNumberField(TEXT("base"), Number))
+                    Definition.SpecialV2.BaseValue = Number;
+                else bValid = false;
+                if ((*Special)->TryGetNumberField(TEXT("range"), Number))
+                    Definition.SpecialV2.Range = Number;
+                else bValid = false;
+                if (!(*Special)->TryGetBoolField(TEXT("can_critical"),
+                    Definition.SpecialV2.bCanCritical))
+                    bValid = false;
+
+                const TSharedPtr<FJsonObject>* SpecialParameters = nullptr;
+                if ((*Special)->TryGetObjectField(TEXT("parameters"), SpecialParameters) &&
+                    SpecialParameters && SpecialParameters->IsValid())
+                {
+                    for (const TPair<FString, TSharedPtr<FJsonValue>>& Parameter :
+                        (*SpecialParameters)->Values)
+                    {
+                        if (!Parameter.Value.IsValid() || Parameter.Key.IsEmpty())
+                        {
+                            bValid = false;
+                            continue;
+                        }
+                        Definition.SpecialV2.Parameters.Add(FName(Parameter.Key),
+                            Parameter.Value->AsNumber());
+                    }
+                }
+                else bValid = false;
+
+                const TArray<TSharedPtr<FJsonValue>>* SpecialStatuses = nullptr;
+                if ((*Special)->TryGetArrayField(TEXT("statuses"), SpecialStatuses) &&
+                    SpecialStatuses)
+                {
+                    for (const TSharedPtr<FJsonValue>& StatusValue : *SpecialStatuses)
+                    {
+                        const FString StatusId = StatusValue.IsValid()
+                            ? StatusValue->AsString() : FString();
+                        if (StatusId.IsEmpty()) bValid = false;
+                        else Definition.SpecialV2.StatusEffectIds.Add(FName(StatusId));
+                    }
+                }
+                else bValid = false;
+                Definition.bHasGameplayV2Special = true;
+            }
+            else if (bRequiresIndividualSpecial)
+            {
+                bValid = false;
+            }
         }
         const TSharedPtr<FJsonObject>* Parameters = nullptr;
         if (Object->TryGetObjectField(TEXT("ability_parameters"), Parameters) && Parameters && Parameters->IsValid())
@@ -430,7 +546,9 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
     double Number = 0.0;
     bool bValid = true;
     if (Root->TryGetNumberField(TEXT("initial_gold"), Number)) Balance.InitialGold = FMath::RoundToInt(Number); else bValid = false;
-    if (Root->TryGetNumberField(TEXT("gold_per_round"), Number)) Balance.GoldPerRound = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("victory_income"), Number)) Balance.VictoryIncome = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("defeat_income"), Number)) Balance.DefeatIncome = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("loss_protection_threshold"), Number)) Balance.LossProtectionThreshold = FMath::RoundToInt(Number); else bValid = false;
     if (Root->TryGetNumberField(TEXT("preparation_duration"), Number)) Balance.PreparationDuration = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("combat_duration"), Number)) Balance.CombatDuration = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("resolution_duration"), Number)) Balance.ResolutionDuration = Number; else bValid = false;
@@ -449,7 +567,8 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
     if (Root->TryGetNumberField(TEXT("rarity_weight_common"), Number)) Balance.CommonRarityWeight = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("rarity_weight_uncommon"), Number)) Balance.UncommonRarityWeight = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("rarity_weight_rare"), Number)) Balance.RareRarityWeight = Number; else bValid = false;
-    if (Root->TryGetNumberField(TEXT("rarity_weight_epic"), Number)) Balance.EpicRarityWeight = Number; else bValid = false;
+    // Epic is a read-compatible legacy enum only; no active V2 weight is loaded.
+    Balance.EpicRarityWeight = 0.0f;
     const TSharedPtr<FJsonObject>* CombatV2 = nullptr;
     if (Root->TryGetObjectField(TEXT("combat_v2"), CombatV2) && CombatV2 && CombatV2->IsValid())
     {
@@ -486,6 +605,8 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
     if (Root->TryGetNumberField(TEXT("recruitment_focus_extra_change_cost"), Number)) Balance.RecruitmentFocusExtraChangeCost = FMath::RoundToInt(Number); else bValid = false;
     if (Root->TryGetNumberField(TEXT("duplicate_protection_threshold"), Number)) Balance.DuplicateProtectionThreshold = FMath::RoundToInt(Number); else bValid = false;
     if (Root->TryGetNumberField(TEXT("war_council_duration"), Number)) Balance.WarCouncilDuration = Number; else bValid = false;
+    if (Root->TryGetNumberField(TEXT("fracture_warning_round"), Number)) Balance.FractureWarningRound = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("fracture_activation_round"), Number)) Balance.FractureActivationRound = FMath::RoundToInt(Number); else bValid = false;
     const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
     if (Root->TryGetArrayField(TEXT("card_level_multipliers"), Values) && Values)
         for (const TSharedPtr<FJsonValue>& Value : *Values) Balance.CardLevelMultipliers.Add(Value->AsNumber());
@@ -525,7 +646,7 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
             if (Object->TryGetNumberField(TEXT("common_rarity_weight"), Number)) Level.CommonRarityWeight = Number; else bValid = false;
             if (Object->TryGetNumberField(TEXT("uncommon_rarity_weight"), Number)) Level.UncommonRarityWeight = Number; else bValid = false;
             if (Object->TryGetNumberField(TEXT("rare_rarity_weight"), Number)) Level.RareRarityWeight = Number; else bValid = false;
-            if (Object->TryGetNumberField(TEXT("epic_rarity_weight"), Number)) Level.EpicRarityWeight = Number; else bValid = false;
+            Level.EpicRarityWeight = 0.0f;
         }
     }
     else bValid = false;
@@ -536,8 +657,12 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
 bool UNSCardCatalogSubsystem::ValidateCatalog()
 {
     bool bValid = DecksByTheme.Num() == NSCatalog::GetSupportedThemes().Num() &&
-        Balance.CardLevelMultipliers.Num() == 5 &&
-        Balance.BaseLevels.Num() == 5 && Balance.InitialGold >= 0 && Balance.GoldPerRound >= 0;
+        Balance.CardLevelMultipliers.Num() == 4 && Balance.BaseLevels.Num() == 5 &&
+        Balance.InitialGold >= 0 && Balance.VictoryIncome > Balance.DefeatIncome &&
+        Balance.DefeatIncome >= 0 && Balance.LossProtectionThreshold == 3 &&
+        Balance.WarCouncilRounds.Num() == 2 && Balance.WarCouncilRounds[0] == 4 &&
+        Balance.WarCouncilRounds[1] == 20 &&
+        Balance.FractureWarningRound == 10 && Balance.FractureActivationRound == 11;
     for (const ENSDeckTheme Theme : NSCatalog::GetSupportedThemes())
     {
         bValid &= DecksByTheme.Contains(Theme);
@@ -569,11 +694,13 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
                 }
             }
         }
-        // O manifesto e a única fonte do pool. Cada facção jogável disponibiliza
-        // quinze guerreiros ativos para sustentar a mão de cinco e o limite de implantação.
+        // O manifesto é a única fonte do pool V2. A Fase 6D-4 promoveu as
+        // quatro facções para exatamente dez Guerreiros oficiais cada.
+        constexpr int32 ExpectedWarriors = 10;
         bValid &= !DeckPair.Value.DisplayName.IsEmpty() && !DeckPair.Value.BaseName.IsEmpty() &&
             !DeckPair.Value.BaseVisualId.IsNone() && SeenIds.Num() == DeckPair.Value.Cards.Num() &&
-            Warriors == 15 && Supports == 0 && ActiveWarriors == 15 && ActiveSupports == 0;
+            Warriors == ExpectedWarriors && Supports == 0 &&
+            ActiveWarriors == ExpectedWarriors && ActiveSupports == 0;
 
         // Nenhuma carta marcada como ativa pode ficar fora do manifesto. Isso
         // evita que uma unidade em preparacao/futura escape para o pool por
@@ -601,16 +728,78 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
                 bValid &= NSIsOfficialV2Rarity(Card.Rarity) && Card.WarriorStatsV2.IsValid() &&
                     Card.PrimaryRole != ENSWarriorRole::None &&
                     Card.PrimaryRole != Card.SecondaryRole && Card.ActionV2.IsValid();
+                if (Card.Deck == ENSDeckTheme::PowerfulFamily)
+                {
+                    const bool bSpecialRegistered =
+                        NSPowerfulFamilySpecialStrategies::IsRegistered(
+                            Card.SpecialV2.SpecialId);
+                    bValid &= Card.ManaV2.IsValid() && Card.SpecialV2.IsValid() &&
+                        Card.bHasGameplayV2Special && bSpecialRegistered;
+                    if (!bSpecialRegistered)
+                    {
+                        UE_LOG(LogTemp, Error,
+                            TEXT("CARD_CATALOG_UNREGISTERED_FAMILY_SPECIAL: Card=%s Special=%s"),
+                            *Card.CardId.ToString(),
+                            *Card.SpecialV2.SpecialId.ToString());
+                    }
+                }
+                else if (Card.Deck == ENSDeckTheme::LandsOfPharaoh)
+                {
+                    const bool bSpecialRegistered =
+                        NSPharaohSpecialStrategies::IsRegistered(
+                            Card.SpecialV2.SpecialId);
+                    bValid &= Card.ManaV2.IsValid() && Card.SpecialV2.IsValid() &&
+                        Card.bHasGameplayV2Special && bSpecialRegistered;
+                    if (!bSpecialRegistered)
+                    {
+                        UE_LOG(LogTemp, Error,
+                            TEXT("CARD_CATALOG_UNREGISTERED_PHARAOH_SPECIAL: Card=%s Special=%s"),
+                            *Card.CardId.ToString(),
+                            *Card.SpecialV2.SpecialId.ToString());
+                    }
+                }
+                else if (Card.Deck == ENSDeckTheme::SteamAge)
+                {
+                    const bool bSpecialRegistered =
+                        NSSteamSpecialStrategies::IsRegistered(
+                            Card.SpecialV2.SpecialId);
+                    bValid &= Card.ManaV2.IsValid() && Card.SpecialV2.IsValid() &&
+                        Card.bHasGameplayV2Special && bSpecialRegistered &&
+                        Card.SpecialV2.PowerScalingCategory !=
+                            ENSGameplayV2PowerScalingCategory::None;
+                    if (!bSpecialRegistered)
+                    {
+                        UE_LOG(LogTemp, Error,
+                            TEXT("CARD_CATALOG_UNREGISTERED_STEAM_SPECIAL: Card=%s Special=%s"),
+                            *Card.CardId.ToString(),
+                            *Card.SpecialV2.SpecialId.ToString());
+                    }
+                }
+                else if (Card.Deck == ENSDeckTheme::RoundTable)
+                {
+                    const bool bSpecialRegistered =
+                        NSRoundTableSpecialStrategies::IsRegistered(
+                            Card.SpecialV2.SpecialId);
+                    bValid &= Card.ManaV2.IsValid() && Card.SpecialV2.IsValid() &&
+                        Card.bHasGameplayV2Special && bSpecialRegistered;
+                    if (!bSpecialRegistered)
+                    {
+                        UE_LOG(LogTemp, Error,
+                            TEXT("CARD_CATALOG_UNREGISTERED_ROUND_TABLE_SPECIAL: Card=%s Special=%s"),
+                            *Card.CardId.ToString(),
+                            *Card.SpecialV2.SpecialId.ToString());
+                    }
+                }
                 const FNSRarityCostRangeV2* CostRange = Card.Rarity == ENSCardRarity::Common
                     ? &Balance.CommonCostRangeV2 : Card.Rarity == ENSCardRarity::Uncommon
                     ? &Balance.UncommonCostRangeV2 : &Balance.RareCostRangeV2;
-                bValid &= CostRange->Contains(Card.GoldCost) && Card.MaxLevel == 5;
+                bValid &= CostRange->Contains(Card.GoldCost) && Card.MaxLevel == 4;
             }
             else
             {
                 bValid &= Card.BaseHealth > 0.0f && Card.BaseDamage > 0.0f && Card.MoveSpeed > 0.0f &&
                     Card.AttackInterval > 0.0f && Card.AttackRange > 0.0f &&
-                    Card.CombatRole != ENSCombatRole::None && Card.MaxLevel == 5;
+                    Card.CombatRole != ENSCombatRole::None && Card.MaxLevel == 4;
                 bValid &= Card.Specializations.Num() == 2 &&
                     Card.Specializations[0].SpecializationId !=
                         Card.Specializations[1].SpecializationId &&
@@ -677,12 +866,12 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
         {
             const FNSBaseLevelDefinition& Level = Balance.BaseLevels[Index];
             const float WeightSum = Level.CommonRarityWeight + Level.UncommonRarityWeight +
-                Level.RareRarityWeight + Level.EpicRarityWeight;
-            const float RareOrBetterWeight = Level.RareRarityWeight + Level.EpicRarityWeight;
+                Level.RareRarityWeight;
+            const float RareOrBetterWeight = Level.RareRarityWeight;
             bValid &= Level.Level == Index + 1 && Level.UpgradeCost >= 0 &&
                 Level.SoldierCount == 5 + Index && Level.SoldierStatMultiplier >= 1.0f &&
                 Level.CommonRarityWeight > 0.0f && Level.UncommonRarityWeight > 0.0f &&
-                Level.RareRarityWeight > 0.0f && Level.EpicRarityWeight > 0.0f &&
+                Level.RareRarityWeight > 0.0f && FMath::IsNearlyZero(Level.EpicRarityWeight) &&
                 FMath::IsNearlyEqual(WeightSum, 100.0f, 0.01f) &&
                 RareOrBetterWeight > PreviousRareOrBetterWeight &&
                 Level.CommonRarityWeight < PreviousCommonWeight;
@@ -692,6 +881,9 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
     }
     bValid &= Balance.CommonCostRangeV2.IsValid() && Balance.UncommonCostRangeV2.IsValid() &&
         Balance.RareCostRangeV2.IsValid() &&
+        Balance.CommonCostRangeV2.MinCost == 3 && Balance.CommonCostRangeV2.MaxCost == 3 &&
+        Balance.UncommonCostRangeV2.MinCost == 5 && Balance.UncommonCostRangeV2.MaxCost == 5 &&
+        Balance.RareCostRangeV2.MinCost == 7 && Balance.RareCostRangeV2.MaxCost == 7 &&
         Balance.CommonCostRangeV2.MaxCost < Balance.UncommonCostRangeV2.MinCost &&
         Balance.UncommonCostRangeV2.MaxCost < Balance.RareCostRangeV2.MinCost &&
         Balance.RarityByBaseLevelV2.Num() == 5 &&

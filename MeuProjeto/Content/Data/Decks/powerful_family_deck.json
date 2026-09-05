@@ -4,10 +4,10 @@
   "base_name": "Mansão da Família",
   "base_visual_id": "base_powerful_family_mansion",
   "cards": [
-    {"card_id":"powerful_family_don","copies":16},{"card_id":"powerful_family_bodyguard","copies":16},{"card_id":"powerful_family_giant","copies":16},
-    {"card_id":"powerful_family_caporegime","copies":16},{"card_id":"powerful_family_executor","copies":16},{"card_id":"powerful_family_alley_brawler","copies":16},
-    {"card_id":"powerful_family_infiltrator","copies":16},{"card_id":"powerful_family_shadow_rat","copies":16},{"card_id":"powerful_family_professional_killer","copies":16},
-    {"card_id":"powerful_family_medic","copies":16},{"card_id":"powerful_family_loan_shark","copies":16},{"card_id":"powerful_family_consigliere","copies":16},
-    {"card_id":"powerful_family_gunslinger","copies":16},{"card_id":"powerful_family_shotgunner","copies":16},{"card_id":"powerful_family_dock_gunner","copies":16}
+    {"card_id":"powerful_family_caporegime","copies":16},{"card_id":"powerful_family_don","copies":16},
+    {"card_id":"powerful_family_loan_shark","copies":16},{"card_id":"powerful_family_accountant","copies":16},
+    {"card_id":"powerful_family_bodyguard","copies":16},{"card_id":"powerful_family_executor","copies":16},
+    {"card_id":"powerful_family_gunslinger","copies":16},{"card_id":"powerful_family_dock_gunner","copies":16},
+    {"card_id":"powerful_family_alley_brawler","copies":16},{"card_id":"powerful_family_consigliere","copies":16}
   ]
 }

@@ -1,19 +1,38 @@
-# Tipos de cartas
+# Tipos de cartas — contrato atual
+
+> [!important] FONTE CANÔNICA
+> O contrato completo está em [[Docs/Rework25D/Phase7/Phase 7B - Economia Cartas Base|Fase 7B]], agora implementada tecnicamente. A Fase 7 inteira ainda não está concluída.
 
 ## Guerreiro
 
-Cria uma unidade persistente no tabuleiro. Duas cartas idênticas e do mesmo nível podem ser fundidas na mão ou sobre a unidade no campo. Nível máximo: **5**.
+Guerreiro é a unidade comprável, posicionável e evoluível. O pool jogável atual não trata Suporte como carta comprável.
 
-## Suporte
+## Raridade e custo
 
-Aplica bônus em aliados, economia ou efeito pendente. **Não evolui.** As seis definições de Suporte estão preservadas como conteúdo futuro e não aparecem no pool jogável atual.
+| Raridade | Custo atual |
+| --- | ---: |
+| Comum | `3` Gold |
+| Incomum | `5` Gold |
+| Rara | `7` Gold |
 
-## Regras comuns
+Não existem raridades Épica ou Lendária no design atual. O pool é ilimitado: uma compra não reduz a disponibilidade para outros participantes.
 
-- Mão máxima de 5 cartas.
-- Compras vêm do pool infinito da Facção usando o perfil de raridade da Base: NV1 55/28/13/4 até NV5 30/30/28/12.
-- O pool jogável atual contém somente Guerreiros; as definições de Suporte não entram na mão inicial, compra ou reroll.
-- Fusão na mão não custa Ouro. Fusão sobre uma unidade já implantada consome a cópia da mão e cobra o custo normal dessa cópia; sem Ouro suficiente, carta, alvo e Ouro permanecem inalterados.
-- Dados e visuais usam IDs estáveis para futura troca por sprites e VFX.
+## Merge
 
-Composição e listas: [[decks]], [[Terras do Faraó]] e [[Era do Vapor]].
+- nível máximo: **NV4**;
+- `2 NV1 → NV2`;
+- `2 NV2 → NV3`;
+- `2 NV3 → NV4`;
+- equivalência: NV1/NV2/NV3/NV4 representam `1 / 2 / 4 / 8` cópias NV1.
+
+A evolução fortalece números e atributos, sem mudar a identidade do ataque básico nem a regra conceitual do especial.
+
+## Implantação
+
+`Custo necessário = CustoBase × cópias NV1 equivalentes`.
+
+`Custo a pagar = custo necessário − valor de implantação já pago`.
+
+Assim, um NV2 fundido de dois NV1 já pagos no campo custa `0` adicional; um NV2 formado inteiramente na mão paga o equivalente a dois NV1 quando for implantado. A mesma regra vale para NV3 e NV4.
+
+Venda, limites e mão permanecem aprovados como estão e não serão redesenhados nesta fase.

@@ -4,6 +4,8 @@
 #include "GameFramework/PlayerState.h"
 #include "NSBoardPlayerState.generated.h"
 
+DECLARE_MULTICAST_DELEGATE_OneParam(FNSOnGoldChanged, int32);
+
 UCLASS()
 class MEUPROJETO_API ANSBoardPlayerState : public APlayerState
 {
@@ -19,8 +21,15 @@ public:
     bool TrySpendGold(int32 Cost);
     void AddGold(int32 Amount);
     void ResetEconomy();
+    FNSOnGoldChanged& OnGoldChanged() { return GoldChanged; }
 
 private:
-    UPROPERTY(Replicated)
+    UFUNCTION()
+    void OnRep_Gold();
+    void SetGold(int64 NewGold);
+
+    UPROPERTY(ReplicatedUsing = OnRep_Gold)
     int32 Gold = 10;
+
+    FNSOnGoldChanged GoldChanged;
 };

@@ -8,6 +8,7 @@
 
 class UCanvasPanel;
 class UNSCardCatalogSubsystem;
+class UNSPrototypePrimitiveProfileSubsystem;
 class UNSVisualCatalogSubsystem;
 struct FNSCardDefinition;
 
@@ -24,7 +25,7 @@ class MEUPROJETO_API UNSVisualGalleryWidget : public UUserWidget
 
 public:
     /**
-     * Inicia uma sequ\u00eancia ass\u00edncrona de 16 capturas (4 por fac\u00e7\u00e3o). O
+     * Inicia uma sequ\u00eancia ass\u00edncrona de 12 capturas (pol\u00edtica 3/3/3/3). O
      * retorno false significa que a sequ\u00eancia n\u00e3o p\u00f4de ser criada; nesse
      * caso o callback n\u00e3o \u00e9 chamado e o runner pode falhar imediatamente.
      */
@@ -62,6 +63,9 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<UNSVisualCatalogSubsystem> VisualCatalog;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UNSPrototypePrimitiveProfileSubsystem> PrimitiveProfiles;
 
     TArray<FGalleryPage> Pages;
     TArray<FString> CapturedPaths;

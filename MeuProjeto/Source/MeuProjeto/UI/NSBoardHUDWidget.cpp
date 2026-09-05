@@ -32,6 +32,7 @@
 #include "UI/Match/NSBaseInfoWidget.h"
 #include "UI/Match/NSMatchTopBarWidget.h"
 #include "UI/Match/NSStandingsWidget.h"
+#include "UI/Style/NSUIStyle.h"
 #include "UI/Strategy/NSDoctrineRouletteWidget.h"
 #include "UI/Strategy/NSWarCouncilWidget.h"
 #include "Visual/NSVisualCatalogSubsystem.h"
@@ -43,6 +44,9 @@
 #include "Visual/NSVisualRepresentationSubsystem.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Combat/NSCombatSummaryComponent.h"
+#include "GameplayV2/NSGameplayV2CoordinatorComponent.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Strategy/NSDoctrineComponent.h"
 #include "Strategy/NSWarCouncilComponent.h"
 #include "Strategy/NSWarCouncilV2Component.h"
@@ -282,10 +286,19 @@ void UNSBoardHUDWidget::BuildGameLayer()
     InteractionText->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.78f, 0.18f)));
     InteractionText->SetShadowOffset(FVector2D(2.0f, 2.0f));
     InteractionText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 10));
+    RoundBannerPanel = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer,
+        TEXT("RoundBannerPanel"), 24);
+    RoundBannerPanel->SetBrush(FSlateRoundedBoxBrush(
+        FLinearColor(0.018f, 0.035f, 0.044f, 0.94f), 7.0f,
+        FLinearColor(0.64f, 0.52f, 0.20f, 0.88f), 1.0f));
+    RoundBannerPanel->SetPadding(FMargin(4.0f));
+    RoundBannerPanel->SetVisibility(ESlateVisibility::Collapsed);
     RoundBanner = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer, TEXT("RoundBanner"), 25);
     RoundBanner->SetJustification(ETextJustify::Center);
     RoundBanner->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.92f, 0.64f)));
-    RoundBanner->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 16));
+    RoundBanner->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
+    RoundBanner->SetAutoWrapText(false);
+    RoundBanner->SetVisibility(ESlateVisibility::Collapsed);
 
     for (int32 Index = 0; Index < NSBoardGrid::TotalColumns * NSBoardGrid::Rows; ++Index)
     {
@@ -582,6 +595,72 @@ void UNSBoardHUDWidget::Refresh(const FNSBoardScreenLayout& Layout,
 
     if (MatchTopBarWidget) MatchTopBarWidget->Refresh(VisualLayout, Controller, MatchState);
     else RefreshTopBar(VisualLayout, Controller, MatchState);
+
+    // A autoridade de marcos/economia pertence ao GameState. Este banner
+    // apenas torna observavel o estado que ja foi resolvido pelo fluxo 7A/7B.
+    FString MatchBanner = MatchState ? MatchState->GetLastRoundMessage() : FString();
+    const FNSMatchPlayerData* LocalPlayer = nullptr;
+    if (MatchState)
+    {
+        LocalPlayer = MatchState->GetMatchPlayers().FindByPredicate(
+            [](const FNSMatchPlayerData& Player) { return Player.bLocalPlayer; });
+    }
+    if (LocalPlayer && LocalPlayer->LastRoundResult != ENSRoundResult::None)
+    {
+        FString ResultLabel = TEXT("EMPATE");
+        if (LocalPlayer->LastRoundResult == ENSRoundResult::Victory)
+            ResultLabel = TEXT("VITORIA");
+        else if (LocalPlayer->LastRoundResult == ENSRoundResult::Defeat)
+            ResultLabel = TEXT("DERROTA");
+        const FString EconomySummary = FString::Printf(
+            TEXT("RESULTADO %s  |  RENDA +%d  |  DERROTAS %d%s"),
+            *ResultLabel, LocalPlayer->LastRoundIncome,
+            LocalPlayer->ConsecutiveLosses,
+            LocalPlayer->bLossProtectionActive ? TEXT("  |  PROTECAO ATIVA") : TEXT(""));
+        MatchBanner = MatchBanner.IsEmpty()
+            ? EconomySummary : MatchBanner + TEXT("  |  ") + EconomySummary;
+    }
+    if (RoundBannerPanel && RoundBanner)
+    {
+        const bool bShowBanner = !MatchBanner.IsEmpty();
+        RoundBannerPanel->SetVisibility(bShowBanner
+            ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        RoundBanner->SetVisibility(bShowBanner
+            ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        if (bShowBanner)
+        {
+            const float BannerHeight = FMath::Clamp(28.0f * VisualLayout.PixelScale,
+                22.0f, 40.0f);
+            const float BannerWidth = FMath::Min(VisualLayout.ViewWidth * 0.74f,
+                FMath::Max(320.0f, VisualLayout.ArenaBox.GetSize().X * 0.76f));
+            const float BannerX = FMath::Clamp(
+                VisualLayout.ArenaBox.GetCenter().X - BannerWidth * 0.5f,
+                4.0f, VisualLayout.ViewWidth - BannerWidth - 4.0f);
+            // A mensagem contextual do cursor ocupa a primeira linha abaixo
+            // da TopBar. O estado autoritativo fica na linha seguinte para os
+            // dois textos nunca se sobreporem em resolucoes compactas.
+            const float BannerY = FMath::Max(VisualLayout.StatusBox.Max.Y +
+                28.0f * VisualLayout.PixelScale,
+                VisualLayout.ArenaBox.Min.Y + 4.0f);
+            NSBoardUMG::Place(RoundBannerPanel, FVector2D(BannerX, BannerY),
+                FVector2D(BannerWidth, BannerHeight));
+            NSBoardUMG::Place(RoundBanner, FVector2D(BannerX + 7.0f, BannerY + 2.0f),
+                FVector2D(BannerWidth - 14.0f, BannerHeight - 4.0f));
+            RoundBanner->SetText(FText::FromString(MatchBanner.ToUpper()));
+            RoundBanner->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
+                FMath::RoundToInt(FNSUIStyle::ScaledFont(10.0f,
+                    VisualLayout.PixelScale))));
+            const bool bWarning = MatchState &&
+                (MatchState->GetLastRoundMilestone() == ENSRoundMilestone::FractureWarning ||
+                 MatchState->GetLastRoundMilestone() == ENSRoundMilestone::FractureActivation);
+            const FLinearColor Accent = LocalPlayer && LocalPlayer->bLossProtectionActive
+                ? FNSUIStyle::Teal() : (bWarning ? FNSUIStyle::Warning() : FNSUIStyle::Gold());
+            RoundBannerPanel->SetBrush(FNSUIStyle::MakePanelBrush(
+                FLinearColor(Accent.R * 0.09f, Accent.G * 0.09f,
+                    Accent.B * 0.09f, 0.95f), 7.0f, Accent, 1.0f));
+            RoundBanner->SetColorAndOpacity(FSlateColor(Accent));
+        }
+    }
     RefreshWorldPresentations(VisualLayout);
     RefreshVisualEffects(VisualLayout);
     RefreshSpriteArtifactDebug(VisualLayout, Controller);
@@ -2288,11 +2367,24 @@ void UNSBoardHUDWidget::RefreshHand(const FNSBoardScreenLayout& Layout,
     DeckPile->SetVisibility(ESlateVisibility::Collapsed);
     const int32 Warriors = Mode && Mode->GetBoardState()
         ? Mode->GetBoardState()->CountUnits(ENSBoardUnitTeam::Player, ENSBoardUnitKind::Warrior) : 0;
-    HandHeader->SetText(FText::FromString(FString::Printf(
-        TEXT("MAO %d/5  |  %d OURO  |  GUERREIROS %d/4\nARRASTE PARA JOGAR  |  BOTAO DIREITO: VENDER"),
-        Hand.Num(), State ? State->GetGold() : 0, Warriors)));
+    FString Phase6D2VisualStage;
+    const bool bPhase6D2VisualAudit = FParse::Value(FCommandLine::Get(),
+        TEXT("Phase6D2VisualStage="), Phase6D2VisualStage) &&
+        !Phase6D2VisualStage.IsEmpty();
+    if (bPhase6D2VisualAudit)
+    {
+        HandHeader->SetText(FText::FromString(FString::Printf(
+            TEXT("AUDITORIA FASE 6D-2  |  CENA: %s\nENTIDADES DE EVIDENCIA NAO ALTERAM O LIMITE 4/4 DA PARTIDA"),
+            *Phase6D2VisualStage)));
+    }
+    else
+    {
+        HandHeader->SetText(FText::FromString(FString::Printf(
+            TEXT("MAO %d/5  |  %d OURO  |  GUERREIROS %d/4\nARRASTE PARA JOGAR  |  BOTAO DIREITO: VENDER"),
+            Hand.Num(), State ? State->GetGold() : 0, Warriors)));
+    }
     const FName FocusId = Deck->GetRecruitmentFocusState().FocusCardId;
-    if (!FocusId.IsNone())
+    if (!bPhase6D2VisualAudit && !FocusId.IsNone())
         if (const FNSCardDefinition* Focus = Deck->GetCardDefinition(FocusId))
             HandHeader->SetText(FText::FromString(FString::Printf(
                 TEXT("MAO %d/5  |  %d OURO  |  GUERREIROS %d/4\nFOCO: %s +40%%  |  BOTAO DIREITO: VENDER"),
@@ -2331,7 +2423,8 @@ void UNSBoardHUDWidget::RefreshInformationRail(const FNSBoardScreenLayout& Layou
     NSBoardUMG::Place(InspectionPanel, Layout.InspectionBox);
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     SynergyPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
-    SynergyPanel->RefreshFrom(Mode ? Mode->GetCombatCoordinator() : nullptr);
+    SynergyPanel->RefreshFrom(Mode ? Mode->GetCombatCoordinator() : nullptr,
+        Mode ? Mode->GetGameplayV2Coordinator() : nullptr);
     if (ANSBoardUnit* Unit = Controller->GetSelectedUnit(); IsValid(Unit))
         InspectionPanel->ShowUnit(Unit);
     else
@@ -2638,6 +2731,10 @@ FText UNSBoardHUDWidget::PhaseText(const ANSMatchGameState* MatchState)
     case ENSMatchPhase::WarCouncil: return NSLOCTEXT("NSVisual", "WarCouncil", "CONSELHO DE GUERRA");
     case ENSMatchPhase::WarMarket: return NSLOCTEXT("NSVisual", "LegacyMarket", "EVENTO LEGADO INATIVO");
     case ENSMatchPhase::MatchEnded: return NSLOCTEXT("NSVisual", "MatchEnd", "FIM DA PARTIDA");
+    case ENSMatchPhase::MatchSetup: return NSLOCTEXT("NSVisual", "MatchSetup", "CONFIGURANDO PARTIDA");
+    case ENSMatchPhase::PreCombat: return NSLOCTEXT("NSVisual", "PreCombat", "PRÉ-COMBATE");
+    case ENSMatchPhase::BaseRankingResolution: return NSLOCTEXT("NSVisual", "BaseRanking", "BASE E CLASSIFICAÇÃO");
+    case ENSMatchPhase::PostRound: return NSLOCTEXT("NSVisual", "PostRound", "PÓS-RODADA");
     default: return NSLOCTEXT("NSVisual", "FactionSelection", "SELEÇÃO DE FACÇÃO");
     }
 }

@@ -1,0 +1,20 @@
+{
+  "auditStage": "ActiveRuntimeV2",
+  "activeRosterPolicy": "10/10/10/10",
+  "canvas": "1920x1080",
+  "gridPerCapture": "2x2",
+  "maxPagesPerFaction": 3,
+  "pagePolicy": "3/3/3/3",
+  "requiredVisualIdentities": 44,
+  "pharaohRepresentation": "PrototypePrimitive3D",
+  "pharaohFinalArtDeclared": false,
+  "steamRepresentation": "PrototypePrimitive3D",
+  "steamFinalArtDeclared": false,
+  "roundTableRepresentation": "PrototypePrimitive3D",
+  "roundTableFinalArtDeclared": false,
+  "powerfulFamilyRepresentation": "PrototypePrimitive3D",
+  "powerfulFamilyFinalArtDeclared": false,
+  "historicalPart2PromotionSourceForMigratedV2": false,
+  "manualArtReviewStatus": "REVIEW_REQUIRED",
+  "pages": [{"theme":"Pharaoh","warriors":10,"baseVisualId":"unit_pharaoh_base_soldier","identities":11,"pages":3,"cardsPerPage":4,"representation":"PrototypePrimitive3D","finalArtDeclared":false},{"theme":"Steam","warriors":10,"baseVisualId":"unit_steam_base_soldier","identities":11,"pages":3,"cardsPerPage":4,"representation":"PrototypePrimitive3D","finalArtDeclared":false},{"theme":"RoundTable","warriors":10,"baseVisualId":"unit_round_table_base_soldier","identities":11,"pages":3,"cardsPerPage":4,"representation":"PrototypePrimitive3D","finalArtDeclared":false},{"theme":"PowerfulFamily","warriors":10,"baseVisualId":"unit_powerful_family_base_soldier","identities":11,"pages":3,"cardsPerPage":4,"representation":"PrototypePrimitive3D","finalArtDeclared":false}]
+}

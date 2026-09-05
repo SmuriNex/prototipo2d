@@ -7,6 +7,8 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
 #include "Components/ProgressBar.h"
 #include "Components/ScrollBox.h"
 #include "Components/SizeBox.h"
@@ -14,11 +16,13 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/GameInstance.h"
+#include "GameplayV2/NSManaComponent.h"
 #include "Styling/CoreStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Units/NSBoardUnit.h"
 #include "Visual/NSVisualBrush.h"
 #include "Visual/NSVisualCatalogSubsystem.h"
+#include "Visual/NSVisualRepresentationSubsystem.h"
 
 namespace
 {
@@ -34,6 +38,7 @@ namespace
     constexpr FLinearColor InspectionGold(1.0f, 0.79f, 0.31f, 1.0f);
     constexpr FLinearColor InspectionPositive(0.32f, 0.90f, 0.57f, 1.0f);
     constexpr FLinearColor InspectionNegative(1.0f, 0.46f, 0.35f, 1.0f);
+    constexpr FLinearColor InspectionMana(0.48f, 0.82f, 1.0f, 1.0f);
 
     UTextBlock* MakeLine(UWidgetTree* Tree, UVerticalBox* Box, const FName Name,
         const int32 Size, const FLinearColor& Color, const FMargin& Padding = FMargin())
@@ -137,6 +142,19 @@ namespace
         case ENSWarriorRole::Support: return TEXT("SUPORTE");
         case ENSWarriorRole::Marksman: return TEXT("ATIRADOR");
         default: return TEXT("COMBATENTE");
+        }
+    }
+
+    FString PrototypeRoleBadge(const ENSWarriorRole Role)
+    {
+        switch (Role)
+        {
+        case ENSWarriorRole::Tank: return TEXT("TAN");
+        case ENSWarriorRole::Duelist: return TEXT("DUE");
+        case ENSWarriorRole::Assassin: return TEXT("ASS");
+        case ENSWarriorRole::Support: return TEXT("SUP");
+        case ENSWarriorRole::Marksman: return TEXT("ATI");
+        default: return TEXT("COM");
         }
     }
 
@@ -261,17 +279,38 @@ namespace
         return ENSDeckTheme::LandsOfPharaoh;
     }
 
-    void ApplyPortrait(UImage* Portrait, UBorder* Frame, const UWorld* World,
+    void ApplyPortrait(UImage* Portrait, UTextBlock* PrototypeGlyph, UBorder* Frame,
+        const UWorld* World,
         const ANSBoardUnit* Unit, const FNSCardDefinition* Definition,
         const FLinearColor& Accent)
     {
-        if (!Portrait || !Frame) return;
+        if (!Portrait || !PrototypeGlyph || !Frame) return;
         Frame->SetBrush(FSlateRoundedBoxBrush(FLinearColor(Accent.R * 0.16f,
             Accent.G * 0.16f, Accent.B * 0.16f, 1.0f), 6.0f, Accent, 1.2f));
         Portrait->SetVisibility(ESlateVisibility::Collapsed);
+        PrototypeGlyph->SetVisibility(ESlateVisibility::Collapsed);
         // A ficha nunca inventa uma ilustracao de carta: somente a VisualId da
         // unidade atualmente em campo pode preencher o retrato.
         if (!World || !Unit || Unit->GetVisualId().IsNone()) return;
+
+        // O backend de primitives nao possui retratos finais por contrato. Em vez
+        // de consultar o catalogo historico (e exibir um quadro vazio/fallback), a
+        // ficha usa o mesmo badge geometrico de funcao para todas as faccoes.
+        // Isto deixa explicito que a representacao e provisoria sem inventar arte.
+        const UNSVisualRepresentationSubsystem* Representation =
+            World->GetSubsystem<UNSVisualRepresentationSubsystem>();
+        if (Representation && Representation->GetEffectiveRepresentationMode() ==
+            ENSVisualRepresentationMode::PrototypePrimitive3D)
+        {
+            Frame->SetBrush(FSlateRoundedBoxBrush(FLinearColor(Accent.R * 0.24f,
+                Accent.G * 0.24f, Accent.B * 0.24f, 1.0f), 6.0f, Accent, 1.2f));
+            PrototypeGlyph->SetText(FText::FromString(FString::Printf(TEXT("3D\n%s"),
+                *PrototypeRoleBadge(Unit->GetPrimaryRoleV2()))));
+            PrototypeGlyph->SetColorAndOpacity(FSlateColor(Accent));
+            PrototypeGlyph->SetVisibility(ESlateVisibility::HitTestInvisible);
+            return;
+        }
+
         const UGameInstance* GI = World->GetGameInstance();
         const UNSVisualCatalogSubsystem* Catalog = GI
             ? GI->GetSubsystem<UNSVisualCatalogSubsystem>() : nullptr;
@@ -299,6 +338,27 @@ namespace
             Names.Add(PublicName(Source));
         return FString::Join(Names, TEXT("  |  "));
     }
+
+    FString SpecialTypeLabel(const ENSGameplayV2SpecialType Type)
+    {
+        switch (Type)
+        {
+        case ENSGameplayV2SpecialType::Damage: return TEXT("DANO");
+        case ENSGameplayV2SpecialType::Heal: return TEXT("CURA");
+        case ENSGameplayV2SpecialType::Utility: return TEXT("UTILIDADE");
+        default: return TEXT("SEM EFEITO");
+        }
+    }
+
+    FString SpecialTargetLabel(const ENSGameplayV2SpecialTarget Target)
+    {
+        switch (Target)
+        {
+        case ENSGameplayV2SpecialTarget::Ally: return TEXT("ALIADO");
+        case ENSGameplayV2SpecialTarget::Self: return TEXT("PROPRIA UNIDADE");
+        default: return TEXT("INIMIGO");
+        }
+    }
 }
 
 void UNSEntityInspectionPanel::NativeOnInitialized()
@@ -325,8 +385,20 @@ void UNSEntityInspectionPanel::NativeOnInitialized()
     PortraitSize->SetHeightOverride(62.0f);
     PortraitFrame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("InspectPortraitFrame"));
     PortraitFrame->SetPadding(FMargin(2.0f));
+    UOverlay* PortraitLayers = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("InspectPortraitLayers"));
     Portrait = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("InspectPortrait"));
-    PortraitFrame->SetContent(Portrait);
+    PortraitLayers->AddChildToOverlay(Portrait);
+    PortraitGlyph = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("InspectPrototypeGlyph"));
+    PortraitGlyph->SetJustification(ETextJustify::Center);
+    PortraitGlyph->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 11));
+    PortraitGlyph->SetShadowOffset(FVector2D(1.0f, 1.0f));
+    PortraitGlyph->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.75f));
+    if (UOverlaySlot* GlyphSlot = PortraitLayers->AddChildToOverlay(PortraitGlyph))
+    {
+        GlyphSlot->SetHorizontalAlignment(HAlign_Center);
+        GlyphSlot->SetVerticalAlignment(VAlign_Center);
+    }
+    PortraitFrame->SetContent(PortraitLayers);
     PortraitSize->AddChild(PortraitFrame);
     if (UHorizontalBoxSlot* PortraitSlot = HeaderRow->AddChildToHorizontalBox(PortraitSize))
         PortraitSlot->SetPadding(FMargin(0.0f, 0.0f, 7.0f, 0.0f));
@@ -360,6 +432,13 @@ void UNSEntityInspectionPanel::NativeOnInitialized()
     ShieldBar->SetFillColorAndOpacity(FLinearColor(0.30f, 0.66f, 0.96f));
     if (UVerticalBoxSlot* ShieldBarSlot = Vitals->AddChildToVerticalBox(ShieldBar))
         ShieldBarSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
+    ManaLabel = MakeLine(WidgetTree, Vitals, TEXT("InspectMana"), 9,
+        InspectionMana, FMargin(0.0f, 4.0f, 0.0f, 0.0f));
+    ManaBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), TEXT("InspectManaBar"));
+    ManaBar->SetPercent(0.0f);
+    ManaBar->SetFillColorAndOpacity(InspectionMana);
+    if (UVerticalBoxSlot* ManaBarSlot = Vitals->AddChildToVerticalBox(ManaBar))
+        ManaBarSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
 
     UBorder* AttributeSection = MakeSection(WidgetTree, Root, TEXT("InspectAttributes"),
         FLinearColor(0.038f, 0.056f, 0.072f, 0.98f), FLinearColor(0.28f, 0.42f, 0.52f, 0.52f));
@@ -416,7 +495,7 @@ void UNSEntityInspectionPanel::ShowUnit(const ANSBoardUnit* Unit)
     const FLinearColor Accent = bV2 ? NSGetOfficialV2RarityColor(S.Rarity) : RarityColor(S.Rarity);
     HeaderBackground->SetBrush(FSlateRoundedBoxBrush(FLinearColor(Accent.R * 0.12f,
         Accent.G * 0.12f, Accent.B * 0.12f, 0.98f), 5.0f, Accent, 1.0f));
-    ApplyPortrait(Portrait, PortraitFrame, GetWorld(), Unit, Definition, Accent);
+    ApplyPortrait(Portrait, PortraitGlyph, PortraitFrame, GetWorld(), Unit, Definition, Accent);
 
     Title->SetColorAndOpacity(FSlateColor(Accent));
     Title->SetText(FText::FromString(UnitNameFor(GetWorld(), Unit)));
@@ -439,6 +518,20 @@ void UNSEntityInspectionPanel::ShowUnit(const ANSBoardUnit* Unit)
     ShieldLabel->SetText(FText::FromString(FString::Printf(TEXT("ESCUDO  %.0f"), S.Shield)));
     ShieldBar->SetPercent(S.MaxHealth > KINDA_SMALL_NUMBER
         ? FMath::Clamp(S.Shield / S.MaxHealth, 0.0f, 1.0f) : 0.0f);
+    const UNSManaComponent* Mana = Unit->GetManaComponent();
+    if (Mana && Mana->IsGameplayV2Enabled())
+    {
+        ManaLabel->SetText(FText::FromString(FString::Printf(TEXT("MANA  %.0f / %.0f"),
+            Mana->GetCurrentMana(), Mana->GetMaxMana())));
+        ManaBar->SetPercent(Mana->GetManaNormalized());
+        ManaBar->SetFillColorAndOpacity(Mana->IsManaFull() ? InspectionGold : InspectionMana);
+    }
+    else
+    {
+        ManaLabel->SetText(FText::FromString(TEXT("MANA  INDISPONIVEL")));
+        ManaBar->SetPercent(0.0f);
+        ManaBar->SetFillColorAndOpacity(InspectionMana);
+    }
 
     const float Dps = S.Attack * S.AttackSpeed;
     if (bV2)
@@ -485,6 +578,20 @@ void UNSEntityInspectionPanel::ShowUnit(const ANSBoardUnit* Unit)
     {
         AbilityText = TEXT("Esta unidade nao possui habilidade adicional visivel.");
     }
+    if (Mana && Mana->IsGameplayV2Enabled() &&
+        Mana->GetSpecialDefinition().IsValid())
+    {
+        const FNSPrototypeSpecialDefinition& Special = Mana->GetSpecialDefinition();
+        const FString SpecialName = Special.DisplayName.IsEmpty()
+            ? PublicName(Special.SpecialId) : Special.DisplayName;
+        FString SpecialText = FString::Printf(
+            TEXT("ESPECIAL V2: %s\n%s  |  ALVO: %s  |  MANA: 100\nAUTOATIVA AO ATINGIR 100 MANA"),
+            *SpecialName, *SpecialTypeLabel(Special.Type),
+            *SpecialTargetLabel(Special.Target));
+        if (!Special.Description.IsEmpty())
+            SpecialText += TEXT("\n") + Special.Description;
+        AbilityText = SpecialText + TEXT("\n\nATAQUE BASICO\n") + AbilityText;
+    }
     ActionDetails->SetText(FText::FromString(AbilityText));
     Footer->SetText(FText::FromString(TEXT("ESC ou clique em uma area vazia para fechar")));
     SetVisibility(ESlateVisibility::SelfHitTestInvisible);
@@ -500,6 +607,8 @@ void UNSEntityInspectionPanel::ClearEntity()
     if (HealthBar) HealthBar->SetPercent(0.0f);
     if (ShieldLabel) ShieldLabel->SetText(FText::GetEmpty());
     if (ShieldBar) ShieldBar->SetPercent(0.0f);
+    if (ManaLabel) ManaLabel->SetText(FText::GetEmpty());
+    if (ManaBar) ManaBar->SetPercent(0.0f);
     if (Stats) Stats->SetText(FText::GetEmpty());
     if (TempoStats) TempoStats->SetText(FText::GetEmpty());
     if (CombatDetails) CombatDetails->SetText(FText::GetEmpty());
@@ -536,10 +645,26 @@ FString UNSEntityInspectionPanel::GetRenderedDetails() const
         ActionDetails ? *ActionDetails->GetText().ToString() : TEXT(""));
 }
 
+FString UNSEntityInspectionPanel::GetRenderedManaText() const
+{
+    return ManaLabel ? ManaLabel->GetText().ToString() : FString();
+}
+
+float UNSEntityInspectionPanel::GetRenderedManaPercent() const
+{
+    return ManaBar ? ManaBar->GetPercent() : 0.0f;
+}
+
+FString UNSEntityInspectionPanel::GetRenderedSpecialText() const
+{
+    return ActionDetails ? ActionDetails->GetText().ToString() : FString();
+}
+
 bool UNSEntityInspectionPanel::HasRichLayout() const
 {
     return Background && HeaderBackground && PortraitFrame && Portrait && Title && Identity &&
-        HealthLabel && HealthBar && ShieldLabel && ShieldBar && Stats && TempoStats &&
+        HealthLabel && HealthBar && ShieldLabel && ShieldBar && ManaLabel && ManaBar &&
+        Stats && TempoStats &&
         DetailsScroll && DetailsBox && CombatSection && CombatDetails && SynergySection &&
         SynergyDetails && EffectsSection && EffectsDetails && ActionSection && ActionDetails && Footer;
 }

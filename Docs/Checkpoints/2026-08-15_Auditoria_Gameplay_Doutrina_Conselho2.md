@@ -1,5 +1,8 @@
 # Auditoria de gameplay — 15/08/2026
 
+> [!warning] CHECKPOINT HISTÓRICO — BETA 2
+> Snapshot do runtime anterior às Fases 6A/6B. Consulte [[Gameplay V2]] para o design atual.
+
 ## Fonte de verdade e validação inicial
 
 Esta auditoria foi feita no código e nos dados ativos. A documentação anterior foi tratada apenas como contexto.
@@ -43,4 +46,3 @@ Esta auditoria foi feita no código e nos dados ativos. A documentação anterio
 
 - Sprites, recortes, VFX, arte de facção, redesign visual da roleta/conselho/cartas e painéis finais.
 - Itens/equipamentos, segunda moeda, reroll TFT, talentos individuais e habilidades manuais.
-

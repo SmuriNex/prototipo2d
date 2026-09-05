@@ -20,6 +20,8 @@ public:
     bool TrySellHandCard(int32 HandIndex, FString& OutMessage);
     bool TryMergeHand(int32 SourceIndex, int32 TargetIndex, FString& OutMessage);
     bool TryMergeIntoUnit(int32 SourceIndex, ANSBoardUnit* TargetUnit, FString& OutMessage);
+    bool TryMergeUnits(ANSBoardUnit* SourceUnit, ANSBoardUnit* TargetUnit,
+        FString& OutMessage);
     bool TryChooseHandSpecialization(int32 HandIndex, FName SpecializationId,
         FString& OutMessage);
     bool TryChooseUnitSpecialization(ANSBoardUnit* Unit, FName SpecializationId,

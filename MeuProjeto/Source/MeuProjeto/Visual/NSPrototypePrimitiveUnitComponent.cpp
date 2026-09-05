@@ -224,8 +224,26 @@ bool UNSPrototypePrimitiveUnitComponent::ResolveProfileFromUnit()
     const ENSPrototypePrimitiveRole Role =
         UNSPrototypePrimitiveProfileSubsystem::ResolveWarriorRole(
             Unit->GetPrimaryRoleV2(), Unit->GetCombatRole());
-    return Profiles->ResolveProfile(Unit->GetVisualId(), FactionId, Role,
-        false, ResolvedProfile);
+    const bool bResolved = Profiles->ResolveProfile(Unit->GetVisualId(),
+        FactionId, Role, false, ResolvedProfile);
+    if (bResolved && Unit->IsTransientCombatEntity())
+    {
+        // Generic summon presentation: keep the faction palette and role
+        // language, but make the combat body visibly smaller and mechanical.
+        // This is category-driven, so future summons do not require roster IDs
+        // or a chain of gameplay exceptions.
+        ResolvedProfile.ProfileId = FName(*FString::Printf(
+            TEXT("%s.NonRosterSummon.%s"), *FactionId.ToString(),
+            *Unit->GetVisualId().ToString()));
+        ResolvedProfile.BodyScale.X *= 0.72f;
+        ResolvedProfile.BodyScale.Y *= 0.72f;
+        ResolvedProfile.BodyScale.Z *= 0.62f;
+        ResolvedProfile.AccessoryScale *= 0.68f;
+        ResolvedProfile.IdentityAccessory =
+            ENSPrototypeIdentityAccessory::FrontCube;
+        ResolvedProfile.VariantIndex = 3;
+    }
+    return bResolved;
 }
 
 void UNSPrototypePrimitiveUnitComponent::RefreshPresentation()
@@ -344,6 +362,7 @@ void UNSPrototypePrimitiveUnitComponent::ApplyProfileGeometry()
                 ? BodyHeight + 22.0f
                 : FMath::Max(Tuning.WorldUIHeight, BodyHeight + 30.0f)));
     }
+    ApplyPersistentStatusAppearance();
     UpdateVisibilityState();
 }
 
@@ -518,6 +537,7 @@ void UNSPrototypePrimitiveUnitComponent::UpdateObservedState()
         ? Unit->GetShield() / Unit->GetMaxHealth() : 0.0f;
     const UNSStatusEffectComponent* Status = Unit->GetStatusEffectComponent();
     const int32 ActiveStatusCount = Status ? Status->GetActiveStatuses().Num() : 0;
+    const bool bNewInvisible = Status && Status->IsInvisible();
     if (!FMath::IsNearlyEqual(HealthRatio, LastHealthRatio, 0.001f) ||
         !FMath::IsNearlyEqual(ShieldRatio, LastShieldRatio, 0.001f))
     {
@@ -533,6 +553,11 @@ void UNSPrototypePrimitiveUnitComponent::UpdateObservedState()
         bHasActiveStatus = ActiveStatusCount > 0;
         bHasShieldMarker = bNewHasShieldMarker;
         UpdateVisibilityState();
+    }
+    if (bLastInvisible != bNewInvisible)
+    {
+        bLastInvisible = bNewInvisible;
+        RestoreProfileAppearance();
     }
 
     bool bSelected = false;
@@ -800,6 +825,29 @@ void UNSPrototypePrimitiveUnitComponent::HandlePresentationEvent(
 void UNSPrototypePrimitiveUnitComponent::RestoreProfileAppearance()
 {
     ApplyProfileGeometry();
+}
+
+void UNSPrototypePrimitiveUnitComponent::ApplyPersistentStatusAppearance()
+{
+    const ANSBoardUnit* Unit = UnitOwner.Get();
+    const UNSStatusEffectComponent* Status = Unit
+        ? Unit->GetStatusEffectComponent() : nullptr;
+    if (!Status || !Status->IsInvisible()) return;
+
+    // Invisibility is targetability, not death. Keep the complete primitive
+    // silhouette readable while giving it one coherent spectral/cyan palette.
+    const FLinearColor GhostPrimary(0.16f, 0.92f, 1.0f);
+    const FLinearColor GhostSecondary(0.055f, 0.42f, 0.58f);
+    const FLinearColor GhostAccent(0.66f, 1.0f, 1.0f);
+    SetPieceColor(GroundBase, GhostSecondary);
+    SetPieceColor(Body, GhostPrimary);
+    SetPieceColor(FactionBand, GhostSecondary);
+    SetPieceColor(RoleAccessoryA, GhostAccent);
+    SetPieceColor(RoleAccessoryB, GhostAccent);
+    SetPieceColor(RoleOrb, GhostAccent);
+    SetPieceColor(IdentityAccessoryA, GhostAccent);
+    SetPieceColor(IdentityAccessoryB, GhostAccent);
+    SetPieceColor(StatusMarker, GhostPrimary);
 }
 
 void UNSPrototypePrimitiveUnitComponent::ClearFeedback()

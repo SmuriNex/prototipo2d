@@ -1,0 +1,28 @@
+{
+  "test": "VisualGalleryTest",
+  "audit_stage": "ActiveRuntime_Transitional",
+  "resolution": "1920x1080",
+  "page_policy": "4/4/3/3",
+  "warrior_policy": "15/15/10/10",
+  "active_warriors": 50,
+  "round_table_representation": "PrototypePrimitive3D",
+  "round_table_final_art": false,
+  "powerful_family_representation": "PrototypePrimitive3D",
+  "powerful_family_final_art": false,
+  "captured_screenshots": [
+    "D:/NexStudio/projetos/prototipo2d/MeuProjeto/Saved/TestLogs/VisualValidation/ActiveRuntime_Transitional/01_Faction_Farao_Page_01.png",
+    "D:/NexStudio/projetos/prototipo2d/MeuProjeto/Saved/TestLogs/VisualValidation/ActiveRuntime_Transitional/02_Faction_Farao_Page_02.png",
+    "D:/NexStudio/projetos/prototipo2d/MeuProjeto/Saved/TestLogs/VisualValidation/ActiveRuntime_Transitional/03_Faction_Farao_Page_03.png",
+    "D:/NexStudio/projetos/prototipo2d/MeuProjeto/Saved/TestLogs/VisualValidation/ActiveRuntime_Transitional/04_Faction_Farao_Page_04.png",
+    "D:/NexStudio/projetos/prototipo2d/MeuProjeto/Saved/TestLogs/VisualValidation/ActiveRuntime_Transitional/05_Faction_Vapor_Page_01.png",
+    "D:/NexStudio/projetos/prototipo2d/MeuProjeto/Saved/TestLogs/VisualValidation/ActiveRuntime_Transitional/06_Faction_Vapor_Page_02.png",
+    "D:/NexStudio/projetos/prototipo2d/MeuProjeto/Saved/TestLogs/VisualValidation/ActiveRuntime_Transitional/07_Faction_Vapor_Page_03.png",
+    "D:/NexStudio/projetos/prototipo2d/MeuProjeto/Saved/TestLogs/VisualValidation/ActiveRuntime_Transitional/08_Faction_Vapor_Page_04.png",
+    "D:/NexStudio/projetos/prototipo2d/MeuProjeto/Saved/TestLogs/VisualValidation/ActiveRuntime_Transitional/09_Faction_Tavola_Page_01.png",
+    "D:/NexStudio/projetos/prototipo2d/MeuProjeto/Saved/TestLogs/VisualValidation/ActiveRuntime_Transitional/10_Faction_Tavola_Page_02.png",
+    "D:/NexStudio/projetos/prototipo2d/MeuProjeto/Saved/TestLogs/VisualValidation/ActiveRuntime_Transitional/11_Faction_Tavola_Page_03.png",
+    "D:/NexStudio/projetos/prototipo2d/MeuProjeto/Saved/TestLogs/VisualValidation/ActiveRuntime_Transitional/12_Faction_Ratos_Page_01.png",
+    "D:/NexStudio/projetos/prototipo2d/MeuProjeto/Saved/TestLogs/VisualValidation/ActiveRuntime_Transitional/13_Faction_Ratos_Page_02.png",
+    "D:/NexStudio/projetos/prototipo2d/MeuProjeto/Saved/TestLogs/VisualValidation/ActiveRuntime_Transitional/14_Faction_Ratos_Page_03.png"
+  ]
+}

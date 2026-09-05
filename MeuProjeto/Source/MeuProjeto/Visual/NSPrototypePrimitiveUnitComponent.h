@@ -48,6 +48,7 @@ public:
     bool IsHoverIndicatorVisible() const;
     bool HasCompletePrimitiveHierarchy() const;
     bool IsBodyPickable() const;
+    bool IsInvisibilityAppearanceActive() const { return bLastInvisible; }
     int32 GetPresentedLevel() const;
     uint64 GetReceivedPresentationEventCount() const
         { return ReceivedPresentationEvents; }
@@ -74,6 +75,7 @@ private:
     void UpdateFacing();
     void SyncPresentationContext();
     void RestoreProfileAppearance();
+    void ApplyPersistentStatusAppearance();
     void ClearFeedback();
     void SetPieceColor(UStaticMeshComponent* Piece,
         const FLinearColor& Color) const;
@@ -141,6 +143,7 @@ private:
     int32 LastActiveStatusCount = INDEX_NONE;
     bool bHasActiveStatus = false;
     bool bHasShieldMarker = false;
+    bool bLastInvisible = false;
     FVector RoleABaseScale = FVector::OneVector;
     uint64 ReceivedPresentationEvents = 0;
     FTimerHandle FlashTimer;

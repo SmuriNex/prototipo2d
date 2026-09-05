@@ -13,7 +13,31 @@ enum class ENSMatchPhase : uint8
     Resolution UMETA(DisplayName = "Resultado"),
     WarCouncil UMETA(DisplayName = "Conselho de Guerra"),
     WarMarket UMETA(DisplayName = "Mercado de Guerra"),
-    MatchEnded UMETA(DisplayName = "Fim da partida")
+    MatchEnded UMETA(DisplayName = "Fim da partida"),
+    // Appended to preserve serialized values from the pre-7A phase enum.
+    MatchSetup UMETA(DisplayName = "Configuracao da partida"),
+    PreCombat UMETA(DisplayName = "Pre-combate"),
+    BaseRankingResolution UMETA(DisplayName = "Base e classificacao"),
+    PostRound UMETA(DisplayName = "Pos-rodada")
+};
+
+UENUM(BlueprintType)
+enum class ENSRoundMilestone : uint8
+{
+    None,
+    CouncilI,
+    FractureWarning,
+    FractureActivation,
+    CouncilII
+};
+
+UENUM(BlueprintType)
+enum class ENSRoundResult : uint8
+{
+    None,
+    Victory,
+    Defeat,
+    Draw
 };
 
 USTRUCT(BlueprintType)
@@ -53,4 +77,27 @@ struct MEUPROJETO_API FNSMatchPlayerData
 
     UPROPERTY(BlueprintReadOnly, Category = "Estrategia")
     FName LastCouncilRewardId = NAME_None;
+
+    // Match-authoritative economy state. The actual wallet remains in the
+    // PlayerState/persistent board; this replicates result, streak and income.
+    UPROPERTY(BlueprintReadOnly, Category = "Economia")
+    ENSRoundResult LastRoundResult = ENSRoundResult::None;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Economia")
+    int32 ConsecutiveLosses = 0;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Economia")
+    bool bLossProtectionActive = false;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Economia")
+    int32 PendingRoundIncome = 0;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Economia")
+    int32 LastRoundIncome = 0;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Partida")
+    int32 RankingPosition = 0;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Partida")
+    int32 EliminatedAtRound = INDEX_NONE;
 };

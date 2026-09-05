@@ -1,5 +1,8 @@
 # Telemetria local e resumo de combate
 
+> [!note] RUNTIME ATÉ A FASE 5
+> Campos de especialização citados nesta nota são legado técnico da Beta 2. Especializações NV3/NV5 não fazem parte do [[Gameplay V2]].
+
 ## Objetivo
 
 O protótipo registra dados de balanceamento somente no computador do jogador. Não existe envio para servidor, conta, analytics externo ou coleta de dados pessoais.

@@ -1,5 +1,8 @@
 # Status Effects V2
 
+> [!note] CATÁLOGO TÉCNICO DO RUNTIME ATÉ A FASE 5
+> Os valores abaixo documentam o runtime congelado e não balanceiam automaticamente o Gameplay V2. O catálogo conceitual canônico dos próximos passos está em [[Efeitos do Gameplay V2]]; divergências numéricas permanecem [[Pendências de Balanceamento|pendentes de balanceamento]].
+
 | Efeito | Tipo | O que faz | Stack | Duração | Quem afeta |
 |---|---|---|---|---:|---|
 | Fortificado | Positivo | Ataque e Defesa temporários | Mais forte | 4s | Aliado/Próprio |

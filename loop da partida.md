@@ -1,31 +1,36 @@
-# Loop da partida
+# Loop da partida — Fase 7A implementada tecnicamente
 
-## Início
+> [!success] ESTADO ATUAL
+> A máquina de estados, as rodadas e os hooks estruturais da [[Docs/Rework25D/Phase7/Phase 7A - Estrutura da Partida|Fase 7A]] estão implementados tecnicamente. Pareamento, dano/ranking profundo, conteúdo final dos eventos, telas e E2E de 7C–7H continuam pendentes.
 
-1. Escolher `Terras do Faraó` ou `Era do Vapor`.
-2. Criar 8 participantes com 100 de Vida.
-3. Iniciar com 10 de Ouro, Base nível 1, 5 Soldados comuns e mão de 5 cartas.
+```text
+início da partida
+→ roleta e escolha de 1 Doutrina
+→ rodadas 1–3
+→ Conselho de Guerra I após a rodada 4
+→ rodadas 5–9
+→ aviso da Fratura na rodada 10
+→ Fratura ativa a partir da rodada 11
+→ rodadas 12–19
+→ Conselho de Guerra II após a rodada 20
+→ reta final
+→ último jogador vivo
+→ campeão e resultado final
+```
 
-## Rodada
+As rodadas `4 / 11 / 20` são configuração inicial de playtest. O baseline atual é uma partida de `25` rodadas em `28 min 06 s`, não uma duração-alvo definitiva.
 
-1. **Preparação — 30 s:** completar a mão, posicionar/evoluir Guerreiros e consultar o adversário. A renda normal é concedida a partir da segunda rodada; efeitos recorrentes do Conselho, quando existirem, são aplicados nesta entrada de Preparação.
-2. **Combate — 8 s:** bloquear input; exércitos buscam o inimigo mais próximo, movem e atacam automaticamente.
-3. **Resultado — 4 s:** comparar sobreviventes e Vida restante, aplicar dano, atualizar a classificação e persistir os tabuleiros.
-4. **Conselho de Guerra — 40 s, somente após as rodadas 3, 6, 9 e 12:** cada participante vivo recebe três Diretivas próprias. O jogador confirma uma delas ou recebe um autopick seguro quando o tempo acaba; bots resolvem suas escolhas pelo mesmo sistema. Depois da confirmação, começa a Preparação da rodada seguinte.
-5. Nas rodadas sem Conselho, o Resultado segue diretamente para a Preparação seguinte e para o novo pareamento.
+## Ordem de encerramento de rodada
 
-O Mercado de Guerra não é uma etapa ativa do loop.
+```text
+combate
+→ resultado
+→ dano da Base
+→ ranking atualizado
+→ Conselho, quando for rodada 4 ou 20
+→ próxima Preparação
+```
 
-## Dano provisório
+O dano candidato é `4 + (diferença de sobreviventes × 3)`, sem bônus ou penalidade automática por atacar/defender. Empate em sobreviventes compara Vida total restante; empate total não causa dano.
 
-`Dano = 4 + (diferença de sobreviventes × 3)`
-
-Se o derrotado estava defendendo, multiplicar por `1,5` e arredondar para cima. Empate em quantidade usa a soma da Vida; empate total não causa dano.
-
-## Fim
-
-Jogadores com Vida 0 são eliminados. Ao restar um participante, a partida termina e reinicia após 8 segundos no protótipo. Os sete adversários mantêm tabuleiro e estado estratégico persistentes; confrontos externos ainda usam uma resolução abreviada baseada nesses estados.
-
-## Estado de validação
-
-O Conselho de Guerra já está descrito como a etapa pretendida no código do Marco 3, mas seu fluxo completo ainda requer validação automatizada e visual antes de ser considerado aprovado. Ver [[Docs/Conselho_de_Guerra]].
+Consulte [[Docs/Rework25D/Phase7/Phase 7A - Estrutura da Partida|Fase 7A]], [[Docs/Rework25D/Phase7/Phase 7E - Eventos Macro|Fase 7E]] e [[Docs/Rework25D/Phase7/Phase 7H - E2E|Fase 7H]].

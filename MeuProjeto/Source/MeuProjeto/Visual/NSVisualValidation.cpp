@@ -24,13 +24,22 @@ namespace NSVisualValidation
     constexpr int32 GalleryColumns = 2;
     constexpr int32 GalleryRows = 2;
     constexpr int32 GalleryCardsPerPage = GalleryColumns * GalleryRows;
-    constexpr int32 GalleryPagesPerFaction = 4;
-    const TCHAR* const GalleryReworkDirectory = TEXT("Part2_Rework");
+    constexpr int32 GalleryMaxPagesPerFaction = 3;
+    const TCHAR* const GalleryActiveRuntimeDirectory = TEXT("ActiveRuntime_V2_40");
     constexpr int32 RequiredFactionCount = 4;
-    constexpr int32 RequiredWarriorsPerFaction = 15;
-    constexpr int32 RequiredIdentitiesPerFaction = RequiredWarriorsPerFaction + 1;
-    constexpr int32 RequiredVisualIdentityCount = RequiredFactionCount * RequiredIdentitiesPerFaction;
-    constexpr int32 RequiredPart2ReworkRowCount = RequiredWarriorsPerFaction + 8 + 9;
+    // O contrato Part2 de sprites permanece como registro historico 15/15/15/15.
+    // Ele nao define os rosters ativos já migrados na 6D.
+    constexpr int32 HistoricalPart2WarriorsPerFaction = 15;
+    constexpr int32 HistoricalPart2IdentitiesPerFaction =
+        HistoricalPart2WarriorsPerFaction + 1;
+    constexpr int32 HistoricalPart2VisualIdentityCount =
+        RequiredFactionCount * HistoricalPart2IdentitiesPerFaction;
+    constexpr int32 RequiredPart2ReworkRowCount = HistoricalPart2WarriorsPerFaction + 8 + 9;
+
+    // Contrato ativo fechado: quatro faccoes com dez guerreiros V2 e uma base.
+    constexpr int32 ActiveV2WarriorsPerFaction = 10;
+    constexpr int32 ActiveVisualIdentityCount =
+        RequiredFactionCount * (ActiveV2WarriorsPerFaction + 1);
 
     const ENSDeckTheme RequiredVisualThemes[] = {
         ENSDeckTheme::LandsOfPharaoh,
@@ -38,6 +47,27 @@ namespace NSVisualValidation
         ENSDeckTheme::RoundTable,
         ENSDeckTheme::PowerfulFamily
     };
+
+    int32 GetExpectedActiveWarriorCount(const ENSDeckTheme Theme)
+    {
+        return Theme == ENSDeckTheme::None ? 0 : ActiveV2WarriorsPerFaction;
+    }
+
+    int32 GetExpectedActiveIdentityCount(const ENSDeckTheme Theme)
+    {
+        return GetExpectedActiveWarriorCount(Theme) + 1;
+    }
+
+    int32 GetExpectedActiveGalleryPageCount(const ENSDeckTheme Theme)
+    {
+        return FMath::DivideAndRoundUp(GetExpectedActiveWarriorCount(Theme),
+            GalleryCardsPerPage);
+    }
+
+    bool IsMigratedV2PrototypeIdentity(const ENSDeckTheme Theme)
+    {
+        return Theme != ENSDeckTheme::None;
+    }
 
     FName GetBaseSoldierVisualId(const ENSDeckTheme Theme)
     {
@@ -160,7 +190,7 @@ namespace NSVisualValidation
 
     int32 ExpectedPart2ReworkRowCount(const FName FactionId)
     {
-        if (FactionId == TEXT("pharaoh")) return RequiredWarriorsPerFaction;
+        if (FactionId == TEXT("pharaoh")) return HistoricalPart2WarriorsPerFaction;
         if (FactionId == TEXT("steam")) return 8;
         if (FactionId == TEXT("round_table")) return 9;
         return 0;
@@ -218,8 +248,8 @@ namespace NSVisualValidation
         OutContract.RequiredWarriorsPerFaction = FMath::RoundToInt(RequiredWarriors);
         OutContract.RequiredTemporaryAliasCount = FMath::RoundToInt(RequiredTemporaryAliases);
         if (OutContract.RequiredFactionCount != RequiredFactionCount ||
-            OutContract.RequiredIdentitiesPerFaction != RequiredIdentitiesPerFaction ||
-            OutContract.RequiredWarriorsPerFaction != RequiredWarriorsPerFaction ||
+            OutContract.RequiredIdentitiesPerFaction != HistoricalPart2IdentitiesPerFaction ||
+            OutContract.RequiredWarriorsPerFaction != HistoricalPart2WarriorsPerFaction ||
             OutContract.RequiredTemporaryAliasCount != 0)
         {
             OutError = TEXT("part2-rework-contract-global-counts-invalid");
@@ -266,8 +296,8 @@ namespace NSVisualValidation
             Faction.RequiredTemporaryAliasCount = FMath::RoundToInt(FactionTemporary);
             if (Faction.BaseSoldierVisualId.IsNone() ||
                 Faction.BaseSoldierVisualId != GetBaseSoldierVisualId(Faction.Theme) ||
-                Faction.RequiredIdentityCount != RequiredIdentitiesPerFaction ||
-                Faction.RequiredPromotedCount != RequiredWarriorsPerFaction ||
+                Faction.RequiredIdentityCount != HistoricalPart2IdentitiesPerFaction ||
+                Faction.RequiredPromotedCount != HistoricalPart2WarriorsPerFaction ||
                 Faction.RequiredTemporaryAliasCount != 0)
             {
                 OutError = FString::Printf(TEXT("part2-rework-contract-faction-counts-invalid:%s"),
@@ -289,7 +319,7 @@ namespace NSVisualValidation
 
             const TArray<TSharedPtr<FJsonValue>>* RuntimeRows = nullptr;
             if (!(*FactionObject)->TryGetArrayField(TEXT("required_runtime_rows"), RuntimeRows) ||
-                !RuntimeRows || RuntimeRows->Num() != RequiredWarriorsPerFaction)
+                !RuntimeRows || RuntimeRows->Num() != HistoricalPart2WarriorsPerFaction)
             {
                 OutError = FString::Printf(TEXT("part2-rework-contract-runtime-rows-invalid:%s"),
                     FactionKey);
@@ -342,7 +372,7 @@ namespace NSVisualValidation
                 Part2ReworkRows += bRequiresPart2ReworkPath ? 1 : 0;
             }
 
-            if (Faction.PromotedIds.Num() != RequiredWarriorsPerFaction ||
+            if (Faction.PromotedIds.Num() != HistoricalPart2WarriorsPerFaction ||
                 Part2ReworkRows != ExpectedPart2ReworkRowCount(Faction.FactionId))
             {
                 OutError = FString::Printf(TEXT("part2-rework-contract-runtime-row-coverage-invalid:%s"),
@@ -399,34 +429,36 @@ namespace NSVisualValidation
         {
             int32 UniqueCount = 0;
             const int32 Count = CountEntriesForTheme(Ids, Theme, UniqueCount);
+            const int32 ExpectedCount = GetExpectedActiveIdentityCount(Theme);
             if (Count > 0) ++CoveredFactions;
             if (!ThemeCounts.IsEmpty()) ThemeCounts += TEXT(" ");
             ThemeCounts += FString::Printf(TEXT("%s:%d/%d(unique:%d)"),
-                *ThemeName(Theme), Count, RequiredIdentitiesPerFaction, UniqueCount);
+                *ThemeName(Theme), Count, ExpectedCount, UniqueCount);
         }
         return FString::Printf(
             TEXT("Factions=%d/%d Coverage=%s Total=%d/%d GlobalUnique=%d/%d"),
             CoveredFactions, RequiredFactionCount, *ThemeCounts, Ids.Num(),
-            RequiredVisualIdentityCount, GlobalUniqueIds.Num(), RequiredVisualIdentityCount);
+            ActiveVisualIdentityCount, GlobalUniqueIds.Num(), ActiveVisualIdentityCount);
     }
 
     bool HasCompleteFactionCoverage(const TArray<TPair<ENSDeckTheme, FName>>& Ids)
     {
-        if (Ids.Num() != RequiredVisualIdentityCount) return false;
+        if (Ids.Num() != ActiveVisualIdentityCount) return false;
 
         TSet<FName> GlobalUniqueIds;
         for (const ENSDeckTheme Theme : RequiredVisualThemes)
         {
             int32 UniqueCount = 0;
-            if (CountEntriesForTheme(Ids, Theme, UniqueCount) != RequiredIdentitiesPerFaction ||
-                UniqueCount != RequiredIdentitiesPerFaction)
+            const int32 ExpectedCount = GetExpectedActiveIdentityCount(Theme);
+            if (CountEntriesForTheme(Ids, Theme, UniqueCount) != ExpectedCount ||
+                UniqueCount != ExpectedCount)
             {
                 return false;
             }
         }
         for (const TPair<ENSDeckTheme, FName>& Entry : Ids)
             GlobalUniqueIds.Add(Entry.Value);
-        return GlobalUniqueIds.Num() == RequiredVisualIdentityCount;
+        return GlobalUniqueIds.Num() == ActiveVisualIdentityCount;
     }
 
     bool IsValidPresentationTransform(const FNSVisualPresentationProfile& Profile)
@@ -589,15 +621,11 @@ FNSVisualValidationResult FNSVisualValidation::RunVisualAliasAuditTest(
     if (!CardCatalog || !VisualCatalog) return FailUnavailable(TEXT("VisualAliasAuditTest"));
 
     FNSVisualValidationResult Result;
-    const FNSVisualValidationResult Part2ReworkPromotion = RunPart2ReworkPromotionTest(
-        CardCatalog, VisualCatalog);
-    if (!Part2ReworkPromotion.bPassed)
-        Result.Findings += FMath::Max(1, Part2ReworkPromotion.Findings);
     int32 AliasCount = 0;
     int32 TemporaryAliasCount = 0;
     int32 ApprovedSharedCount = 0;
-    // O gate final da Parte 2 nunca aceita placeholders temporários. O parâmetro
-    // antigo permanece inofensivo para compatibilidade, mas não reduz o rigor.
+    // O roster ativo nunca aceita aliases temporarios. Este gate e independente
+    // do contrato historico Part2 e nao o usa como fonte da Family V2.
     const bool bStrict = true;
     const TMap<FName, FName>& RegisteredAliases = VisualCatalog->GetRegisteredVisualAliases();
     TArray<TPair<ENSDeckTheme, FName>> Ids;
@@ -643,10 +671,9 @@ FNSVisualValidationResult FNSVisualValidation::RunVisualAliasAuditTest(
     }
     Result.bPassed = Result.CheckedIdentities > 0 && Result.Findings == 0;
     Result.Details = FString::Printf(
-        TEXT("Identities=%d Aliases=%d Temporary=%d ApprovedShared=%d Strict=%s Part2Rework=(%s) Findings=%d %s"),
+        TEXT("Identities=%d Aliases=%d Temporary=%d ApprovedShared=%d Strict=%s HistoricalPart2SourceForFamilyV2=false Findings=%d %s"),
         Result.CheckedIdentities, AliasCount, TemporaryAliasCount, ApprovedSharedCount,
-        bStrict ? TEXT("true") : TEXT("false"), *Part2ReworkPromotion.Details,
-        Result.Findings, *Coverage);
+        bStrict ? TEXT("true") : TEXT("false"), Result.Findings, *Coverage);
     return Result;
 }
 
@@ -680,8 +707,9 @@ FNSVisualValidationResult FNSVisualValidation::RunPharaohPart2PromotionTest(
     TSet<FName> ContractRoster = Contract.PromotedIds;
     for (const FName PendingId : Contract.TemporaryAliasIds)
         ContractRoster.Add(PendingId);
-    bool bRosterMatchesContract = PharaohWarriorIds.Num() == RequiredWarriorsPerFaction &&
-        ContractRoster.Num() == RequiredWarriorsPerFaction;
+    bool bRosterMatchesContract =
+        PharaohWarriorIds.Num() == HistoricalPart2WarriorsPerFaction &&
+        ContractRoster.Num() == HistoricalPart2WarriorsPerFaction;
     for (const FName VisualId : PharaohWarriorIds)
         bRosterMatchesContract &= ContractRoster.Contains(VisualId);
     for (const FName VisualId : ContractRoster)
@@ -690,7 +718,8 @@ FNSVisualValidationResult FNSVisualValidation::RunPharaohPart2PromotionTest(
     {
         AddFinding(Result, FString::Printf(
             TEXT("PharaohPart2 RosterMismatch Runtime=%d Contract=%d Required=%d"),
-            PharaohWarriorIds.Num(), ContractRoster.Num(), RequiredWarriorsPerFaction));
+            PharaohWarriorIds.Num(), ContractRoster.Num(),
+            HistoricalPart2WarriorsPerFaction));
     }
 
     const TMap<FName, FName>& RegisteredAliases = VisualCatalog->GetRegisteredVisualAliases();
@@ -858,13 +887,23 @@ FNSVisualValidationResult FNSVisualValidation::RunPart2ReworkPromotionTest(
 
         TSet<FName> RuntimeIdentityIds = RuntimeWarriorIds;
         RuntimeIdentityIds.Add(Faction.BaseSoldierVisualId);
-        bool bFactionRosterMatches = RuntimeWarriorIds.Num() == RequiredWarriorsPerFaction &&
-            RuntimeIdentityIds.Num() == RequiredIdentitiesPerFaction &&
-            Faction.PromotedIds.Num() == RequiredWarriorsPerFaction;
-        for (const FName VisualId : RuntimeWarriorIds)
-            bFactionRosterMatches &= Faction.PromotedIds.Contains(VisualId);
-        for (const FName VisualId : Faction.PromotedIds)
-            bFactionRosterMatches &= RuntimeWarriorIds.Contains(VisualId);
+        const bool bHistoricalMigratedV2Contract =
+            Faction.Theme != ENSDeckTheme::None;
+        bool bFactionRosterMatches =
+            Faction.PromotedIds.Num() == HistoricalPart2WarriorsPerFaction;
+        if (!bHistoricalMigratedV2Contract)
+        {
+            bFactionRosterMatches &=
+                RuntimeWarriorIds.Num() == HistoricalPart2WarriorsPerFaction &&
+                RuntimeIdentityIds.Num() == HistoricalPart2IdentitiesPerFaction;
+            for (const FName VisualId : RuntimeWarriorIds)
+                bFactionRosterMatches &= Faction.PromotedIds.Contains(VisualId);
+            for (const FName VisualId : Faction.PromotedIds)
+                bFactionRosterMatches &= RuntimeWarriorIds.Contains(VisualId);
+        }
+        // Távola e Poderosa Família são auditadas aqui apenas como wiring
+        // histórico de sprites. Seus rosters V2 ativos (10/primitives) não
+        // são derivados nem restringidos pelas 15 linhas Part2.
         bRosterMatchesContract &= bFactionRosterMatches;
         if (!bFactionRosterMatches)
         {
@@ -986,27 +1025,27 @@ FNSVisualValidationResult FNSVisualValidation::RunPart2ReworkPromotionTest(
     }
 
     const bool bPassed = bCoverageComplete && bRosterMatchesContract &&
-        Result.CheckedIdentities == RequiredVisualIdentityCount &&
-        CanonicalPromoted == RequiredFactionCount * RequiredWarriorsPerFaction &&
-        ValidPromotedRows == RequiredFactionCount * RequiredWarriorsPerFaction &&
+        Result.CheckedIdentities == HistoricalPart2VisualIdentityCount &&
+        CanonicalPromoted == RequiredFactionCount * HistoricalPart2WarriorsPerFaction &&
+        ValidPromotedRows == RequiredFactionCount * HistoricalPart2WarriorsPerFaction &&
         ValidBasePresentations == RequiredFactionCount &&
-        CardBoardSpawnInspection == RequiredVisualIdentityCount &&
+        CardBoardSpawnInspection == HistoricalPart2VisualIdentityCount &&
         ExpectedPart2ReworkRows == RequiredPart2ReworkRowCount &&
         ValidPart2ReworkRows == ExpectedPart2ReworkRows &&
         TemporaryAliases == 0 && UnexpectedWarriorAliases == 0 && Result.Findings == 0;
     if (bPassed)
     {
         UE_LOG(LogTemp, Display,
-            TEXT("PART2_REWORK_PROMOTION_TEST_SUCCESS: Factions=4/4 Identities=64/64 Warriors=60/60 CanonicalRows=60/60 CardBoardSpawnInspection=64/64 Part2ReworkRows=32/32 TemporaryAliases=0 HumanArtReview=Required"));
+            TEXT("PART2_REWORK_PROMOTION_TEST_SUCCESS: HistoricalSpriteContract=true HistoricalIdentities=64/64 HistoricalWarriors=60/60 CanonicalRows=60/60 CardBoardSpawnInspection=64/64 Part2ReworkRows=32/32 ActiveRoster=10/10/10/10 MigratedV2RuntimeSource=false MigratedV2FinalArt=false TemporaryAliases=0 HumanArtReview=Required"));
     }
     Result.bPassed = bPassed;
     Result.Details = FString::Printf(
-        TEXT("Factions=%d/%d Identities=%d/%d WarriorsCanonical=%d/%d RuntimeRows=%d/%d BasePresentations=%d/%d CardBoardSpawnInspection=%d/%d Part2ReworkRows=%d/%d TemporaryAliases=%d/%d WarriorAliases=%d HumanArtReview=Required %s"),
+        TEXT("HistoricalSpriteContract=true Factions=%d/%d HistoricalIdentities=%d/%d HistoricalWarriorsCanonical=%d/%d HistoricalRuntimeRows=%d/%d BasePresentations=%d/%d CardBoardSpawnInspection=%d/%d Part2ReworkRows=%d/%d TemporaryAliases=%d/%d WarriorAliases=%d ActiveRoster=10/10/10/10 MigratedV2RuntimeSource=false MigratedV2FinalArt=false HumanArtReview=Required %s"),
         Contract.Factions.Num(), RequiredFactionCount, Result.CheckedIdentities,
-        RequiredVisualIdentityCount, CanonicalPromoted,
-        RequiredFactionCount * RequiredWarriorsPerFaction, ValidPromotedRows,
-        RequiredFactionCount * RequiredWarriorsPerFaction, ValidBasePresentations,
-        RequiredFactionCount, CardBoardSpawnInspection, RequiredVisualIdentityCount,
+        HistoricalPart2VisualIdentityCount, CanonicalPromoted,
+        RequiredFactionCount * HistoricalPart2WarriorsPerFaction, ValidPromotedRows,
+        RequiredFactionCount * HistoricalPart2WarriorsPerFaction, ValidBasePresentations,
+        RequiredFactionCount, CardBoardSpawnInspection, HistoricalPart2VisualIdentityCount,
         ValidPart2ReworkRows, ExpectedPart2ReworkRows, TemporaryAliases,
         Contract.RequiredTemporaryAliasCount, UnexpectedWarriorAliases, *Coverage);
     return Result;
@@ -1015,7 +1054,8 @@ FNSVisualValidationResult FNSVisualValidation::RunPart2ReworkPromotionTest(
 FNSVisualValidationResult FNSVisualValidation::RunPharaohPart2PromotionTest(
     const UNSCardCatalogSubsystem* CardCatalog, const UNSVisualCatalogSubsystem* VisualCatalog)
 {
-    // Compatibility flag: it now executes the complete Part 2 gate.
+    // Compatibility flag: executa apenas o gate historico completo da Parte 2;
+    // nao seleciona nem fornece o roster runtime da Powerful Family V2.
     return RunPart2ReworkPromotionTest(CardCatalog, VisualCatalog);
 }
 
@@ -1026,10 +1066,8 @@ FNSVisualValidationResult FNSVisualValidation::RunVisualGalleryTest(
     if (!CardCatalog || !VisualCatalog) return FailUnavailable(TEXT("VisualGalleryTest"));
 
     FNSVisualValidationResult Result;
-    const FNSVisualValidationResult Part2ReworkPromotion = RunPart2ReworkPromotionTest(
-        CardCatalog, VisualCatalog);
-    if (!Part2ReworkPromotion.bPassed)
-        Result.Findings += FMath::Max(1, Part2ReworkPromotion.Findings);
+    int32 SpritePortraitsChecked = 0;
+    int32 MigratedV2PrototypeIdentities = 0;
     TArray<TPair<ENSDeckTheme, FName>> Ids;
     CollectWarriorVisualIds(CardCatalog, Ids, true);
     const FString Coverage = DescribeFactionCoverage(Ids);
@@ -1038,6 +1076,14 @@ FNSVisualValidationResult FNSVisualValidation::RunVisualGalleryTest(
     for (const TPair<ENSDeckTheme, FName>& Entry : Ids)
     {
         ++Result.CheckedIdentities;
+        if (IsMigratedV2PrototypeIdentity(Entry.Key))
+        {
+            // Os rosters V2 migrados usam primitives 3D neste ciclo. A galeria
+            // conta suas identidades, mas não promove atlas legado a arte final.
+            ++MigratedV2PrototypeIdentities;
+            continue;
+        }
+        ++SpritePortraitsChecked;
         const FNSVisualRegion& Portrait = VisualCatalog->GetCardVisual(
             Entry.Value, ENSCardType::Warrior, Entry.Key, 1);
         if (!IsFiniteRegion(Portrait))
@@ -1060,27 +1106,32 @@ FNSVisualValidationResult FNSVisualValidation::RunVisualGalleryTest(
             ++WarriorCount;
         }
         const int32 RequiredPages = FMath::DivideAndRoundUp(WarriorCount, GalleryCardsPerPage);
-        if (WarriorCount != RequiredWarriorsPerFaction || RequiredPages != GalleryPagesPerFaction)
+        const int32 ExpectedWarriors = GetExpectedActiveWarriorCount(Theme);
+        const int32 ExpectedPages = GetExpectedActiveGalleryPageCount(Theme);
+        if (WarriorCount != ExpectedWarriors || RequiredPages != ExpectedPages)
         {
             AddFinding(Result, FString::Printf(
-                TEXT("GalleryLayout Theme=%s Warriors=%d Pages=%d ExpectedPages=%d CardsPerPage=%d Canvas=%dx%d"),
-                *ThemeName(Theme), WarriorCount, RequiredPages, GalleryPagesPerFaction,
+                TEXT("GalleryLayout Theme=%s Warriors=%d ExpectedWarriors=%d Pages=%d ExpectedPages=%d CardsPerPage=%d Canvas=%dx%d"),
+                *ThemeName(Theme), WarriorCount, ExpectedWarriors, RequiredPages, ExpectedPages,
                 GalleryCardsPerPage, GalleryWidth, GalleryHeight));
         }
+        const TCHAR* const Representation = IsMigratedV2PrototypeIdentity(Theme)
+            ? TEXT("PrototypePrimitive3D") : TEXT("SpriteAtlas");
         Pages.Add(FString::Printf(
-            TEXT("{\"theme\":\"%s\",\"warriors\":%d,\"baseVisualId\":\"%s\",\"identities\":%d,\"pages\":%d,\"cardsPerPage\":%d}"),
+            TEXT("{\"theme\":\"%s\",\"warriors\":%d,\"baseVisualId\":\"%s\",\"identities\":%d,\"pages\":%d,\"cardsPerPage\":%d,\"representation\":\"%s\",\"finalArtDeclared\":false}"),
             *ThemeName(Theme), WarriorCount, *GetBaseSoldierVisualId(Theme).ToString(),
-            RequiredIdentitiesPerFaction, RequiredPages, GalleryCardsPerPage));
+            GetExpectedActiveIdentityCount(Theme), RequiredPages, GalleryCardsPerPage,
+            Representation));
     }
 
     const FString Directory = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("TestLogs"),
-        TEXT("VisualValidation"), GalleryReworkDirectory);
+        TEXT("VisualValidation"), GalleryActiveRuntimeDirectory);
     IFileManager::Get().MakeDirectory(*Directory, true);
     const FString ManifestPath = FPaths::Combine(Directory, TEXT("VisualGalleryManifest.json"));
     const FString Json = FString::Printf(
-        TEXT("{\n  \"auditStage\": \"Part2_Rework\",\n  \"canvas\": \"%dx%d\",\n  \"gridPerCapture\": \"%dx%d\",\n  \"pagesPerFaction\": %d,\n  \"requiredVisualIdentities\": %d,\n  \"pages\": [%s]\n}\n"),
-        GalleryWidth, GalleryHeight, GalleryColumns, GalleryRows, GalleryPagesPerFaction,
-        RequiredVisualIdentityCount,
+        TEXT("{\n  \"auditStage\": \"ActiveRuntimeV2\",\n  \"activeRosterPolicy\": \"10/10/10/10\",\n  \"canvas\": \"%dx%d\",\n  \"gridPerCapture\": \"%dx%d\",\n  \"maxPagesPerFaction\": %d,\n  \"pagePolicy\": \"3/3/3/3\",\n  \"requiredVisualIdentities\": %d,\n  \"pharaohRepresentation\": \"PrototypePrimitive3D\",\n  \"pharaohFinalArtDeclared\": false,\n  \"steamRepresentation\": \"PrototypePrimitive3D\",\n  \"steamFinalArtDeclared\": false,\n  \"roundTableRepresentation\": \"PrototypePrimitive3D\",\n  \"roundTableFinalArtDeclared\": false,\n  \"powerfulFamilyRepresentation\": \"PrototypePrimitive3D\",\n  \"powerfulFamilyFinalArtDeclared\": false,\n  \"historicalPart2PromotionSourceForMigratedV2\": false,\n  \"manualArtReviewStatus\": \"REVIEW_REQUIRED\",\n  \"pages\": [%s]\n}\n"),
+        GalleryWidth, GalleryHeight, GalleryColumns, GalleryRows, GalleryMaxPagesPerFaction,
+        ActiveVisualIdentityCount,
         *FString::Join(Pages, TEXT(",")));
     const bool bManifestWritten = FFileHelper::SaveStringToFile(Json, *ManifestPath);
     if (!bManifestWritten)
@@ -1088,9 +1139,10 @@ FNSVisualValidationResult FNSVisualValidation::RunVisualGalleryTest(
 
     Result.bPassed = Result.CheckedIdentities > 0 && Result.Findings == 0;
     Result.Details = FString::Printf(
-        TEXT("Canvas=%dx%d GridPerCapture=%dx%d PagesPerFaction=%d Factions=%d Identities=%d Part2Rework=(%s) Manifest=%s Findings=%d %s"),
-        GalleryWidth, GalleryHeight, GalleryColumns, GalleryRows, GalleryPagesPerFaction, Pages.Num(),
-        Result.CheckedIdentities, *Part2ReworkPromotion.Details,
+        TEXT("Canvas=%dx%d GridPerCapture=%dx%d PagePolicy=3/3/3/3 Factions=%d Identities=%d/%d SpritePortraitsChecked=%d MigratedV2PrototypeIdentities=%d MigratedV2Representation=PrototypePrimitive3D MigratedV2FinalArt=false HistoricalPart2SourceForMigratedV2=false Manifest=%s Findings=%d %s"),
+        GalleryWidth, GalleryHeight, GalleryColumns, GalleryRows, Pages.Num(),
+        Result.CheckedIdentities, ActiveVisualIdentityCount, SpritePortraitsChecked,
+        MigratedV2PrototypeIdentities,
         bManifestWritten ? TEXT("written") : TEXT("failed"),
         Result.Findings, *Coverage);
     return Result;

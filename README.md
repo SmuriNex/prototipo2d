@@ -1,62 +1,57 @@
-# Protótipo 2D — Auto-battler horizontal
+# Dimensional Collision — Rework 2.5D
 
-Vertical slice em Unreal Engine 5.7 inspirado na leitura estratégica de TFT e 9 Kings, com câmera horizontal e arte 2D simples. O jogador escolhe uma **Facção**, prepara um tabuleiro persistente e alterna entre defender sua arena e invadir a arena real de outro participante.
+Auto-battler em Unreal Engine 5.7. O gameplay continua lógico e baseado em board/grid, enquanto a apresentação atual usa mundo 3D com leitura 2.5D.
+
+> A fonte de verdade da versão atual está em [Rework 2.5D](Docs/Rework25D/Rework%202.5D.md). A produção 2D anterior é Beta 2 / `Legacy2D` e não representa a direção final.
+
+## Estado atual
+
+- Fases 0–5 concluídas: freeze da Beta 2, arquitetura, arena fullscreen, câmera/HUD, primitives 3D, interação espacial e combate 2.5D;
+- Gameplay V2 e Facções V2 com design fechado;
+- Fases 6A–6D concluídas: Gameplay V2, Facções V2, Mana, quatro poderes e 40 Guerreiros V2 (`10/10/10/10`) com 40 ataques básicos e 40 especiais;
+- Fase 7 em andamento: **7A + 7B implementadas tecnicamente**; 7C–7H ainda pendentes;
+- personagens finais/arte 3D somente na Fase 9;
+- filosofia atual: **funcionalidade primeiro, arte e polish depois**.
+
+Consulte o [roadmap canônico](Docs/Rework25D/Roadmap%20Rework%202.5D.md).
 
 ## Abrir e compilar
 
 1. Abra `MeuProjeto/MeuProjeto.uproject` no Unreal Engine 5.7.
-2. O mapa inicial é `/Game/Core/L_Board2D`.
-3. Compile o Editor com:
+2. O fluxo inicia em `/Game/Core/L_MainMenu`.
+3. **Jogar** leva ao mapa atual do Rework, `/Game/Core/L_Board25D_Prototype`.
+4. `/Game/Core/L_Board2D` permanece apenas como mapa legado da Beta 2.
+
+Build do Editor:
 
 ```powershell
 & 'C:\Program Files\Epic Games\UE_5.7\Engine\Build\BatchFiles\Build.bat' MeuProjetoEditor Win64 Development 'D:\NexStudio\projetos\prototipo2d\MeuProjeto\MeuProjeto.uproject' -WaitMutex -NoUBA
 ```
 
-## Loop e controles
+## Arquitetura visual
 
-- Escolha uma das quatro Facções disponíveis.
-- Na Preparação, arraste Guerreiros; o limite é 4 Guerreiros implantados.
-- Solte Guerreiros idênticos e de mesmo nível uma sobre a outra para fundir. Guerreiro chega ao NV5.
-- Arraste unidades implantadas para reposicionar. Soldados da Base compartilham um slot lógico, mas lutam individualmente.
-- Clique em unidades para inspecionar atributos finais, buffs e sinergias. `Esc` fecha o painel.
-- Clique com o botão direito numa carta da mão para descartá-la por **+0 Ouro**. Clique com o botão direito num Guerreiro implantado para vendê-lo imediatamente durante a Preparação; o reembolso é `máximo(1, piso(custo × cópias × 50%))`.
-- Clique num participante da lista para observar seu tabuleiro gratuitamente e em tempo real. A mão fica oculta e o modo é somente leitura.
-- No Combate, o input estratégico é bloqueado. Ao atacar, suas tropas são espelhadas horizontalmente na arena do defensor; a Base ofensora permanece em casa.
-- O Combate termina por eliminação de Soldados e Guerreiros do lado inteiro; há apenas um timeout de segurança de 60 segundos contra impasses.
-- Clique em uma área vazia, na mão ou fora da entidade selecionada para fechar o painel de informações; `Esc` continua disponível.
+- `Legacy2D`: preservado para Beta 2/regressão;
+- `PrototypePrimitive3D`: backend atual do protótipo 2.5D;
+- `FinalCharacter3D`: futuro;
+- `VisualId`: identidade estável, independente da representação;
+- `BoardPosition → Mapper → World Space`: conversão do grid lógico para o mundo.
 
-## Facções, compras e raridades
+A arena ocupa a viewport inteira. O HUD fica sobreposto ao mundo, com Standings à esquerda, controles/cartas nas bordas e o centro livre para gameplay. Detalhes em [Arquitetura 2.5D](Docs/Rework25D/Arquitetura%202.5D.md).
 
-Não há monte finito. O pool ativo contém somente Guerreiros e aplica raridade e `draw_weight` orientados pelos JSONs. As definições de Suporte estão preservadas como `FutureContent`, fora da abertura, compra e reroll.
+## Gameplay V2 — Fase 6 concluída
 
-Dados editáveis ficam em `MeuProjeto/Content/Data`. Consulte [Faccoes_Pool_Raridades.md](Docs/Faccoes_Pool_Raridades.md) e [Balanceamento_Raridades.md](Docs/Balanceamento_Raridades.md).
+Cada um dos 40 Guerreiros V2 possui:
 
-## Arte e apresentação
+```text
+Ataque Básico + Mana (0–100) + Especial de custo 100
+```
 
-- UMG é a interface principal; `-LegacyHUD` mantém apenas o fallback procedural.
-- Cenários Faraó e Vapor V4 usam formas grandes, contorno escuro, cores chapadas e quase nenhuma microtextura, alinhados aos bonecos. V2/V3 permanecem preservados.
-- Guerreiros e Soldados possuem duas poses reais de Idle e duas de Walk. Cada instância usa fase própria; ao fim do Combate, unidades do jogador voltam a olhar para a direita.
-- Recortes de atlas usam `Clamp`, margem de meio texel e `NoTile`. Unidades mortas escondem barras/marcas, dissipam em 0,7 s e não deixam fragmentos ou pilhas de sprites.
-- Cada Guerreiro possui perfil de ataque próprio. Ataques usam VFX reutilizáveis com projéteis, impactos atrasados, auras e feedback de status.
-- Não há grade ou painéis translúcidos permanentes. A grade aparece somente ao arrastar; estados aparecem como sinais compactos.
-- Os PNGs-fonte estão em `Content/Art/Board`; os assets importados equivalentes ficam no mesmo diretório.
+Os quatro poderes canônicos são Pressão, Eternidade, Igualdade e Fortuna. Consulte [Gameplay V2](Docs/Rework25D/Gameplay%20V2.md), [Sistema de Mana](Docs/Rework25D/Sistema%20de%20Mana.md) e [Facções V2](Docs/Rework25D/Facções%20V2.md).
 
-## Testes obrigatórios
+A Fase 6C provou a infraestrutura inicialmente com Combat Dummies e fixtures genéricas; a 6D conectou os 40 Guerreiros oficiais. Todo número temporário continua marcado `PROTOTYPE_TUNING / NOT_FINAL_BALANCE` e **NÃO É BALANCEAMENTO FINAL**. Valores ainda não aprovados estão centralizados em [Pendências de Balanceamento](Docs/Rework25D/Pendências%20de%20Balanceamento.md).
 
-Execute `MeuProjeto.exe -game -unattended -nosound -<Teste>` na build Development. Cada teste termina com código 0 e marcador `*_SUCCESS`:
+O contrato da próxima etapa está em [Phase 7 - Overview](Docs/Rework25D/Phase7/Phase%207%20-%20Overview.md). Ele documenta o loop completo, mas não declara qualquer implementação da Fase 7.
 
-`FactionPoolTest`, `RarityBalanceTest`, `AttackFormationTest`, `AttackBoardTransitionTest`, `BoardLimitsTest`, `SellCardTest`, `BoardScoutingTest`, `SynergyTest` e `AttackDefenseBalanceTest`.
+## Documentação e histórico
 
-Testes da nova camada visual/interativa: `SpriteFacingTest`, `PermanentBuffTest`, `EntityInspectionTest`, `SynergyPanelTest` e `MatchHudCleanupTest`.
-
-Testes da evolução visual: `WalkAnimationTest`, `AttackVisualTest`, `BaseSoldierVisualTest`, `SupportPoolRemovalTest` e `VisualStressTest`.
-
-As regressões disponíveis incluem `DataLoadTest`, `EvolutionTest=Rules`, `CardPlayTest=Support` (compatibilidade forçada, fora do pool), `MergeTransactionTest`, `BaseUpgradeTest`, `BaseEconomyRulesTest`, `UnitCombatTest` e `MatchLoopTest`. `BaseEconomyRulesTest` valida Base NV1–NV5, perfis de raridade, descarte da mão por 0 Ouro e fusões implantadas pagas com rollback. `BoardVisualTest -TestDeck=Pharaoh|Steam` salva `Saved/Screenshots/Board2D.png`.
-
-## Limites atuais
-
-- Os sete adversários são agentes locais com tabuleiros persistentes; multiplayer de rede ainda não foi implementado.
-- Idle e Walk usam frames reais e possuem 24 flipbooks Paper2D persistentes, ligados por `VisualId`; Attack/Hit/Death ainda usam poses curtas apoiadas pelos VFX.
-- Balanceamento é de vertical slice e deverá ser refinado com telemetria de partidas humanas.
-
-Documentação técnica: [Sprites_Animacoes.md](Docs/Sprites_Animacoes.md), [Efeitos_Combate.md](Docs/Efeitos_Combate.md), [Remocao_Temporaria_Suportes.md](Docs/Remocao_Temporaria_Suportes.md), [Refatoracao_Gameplay.md](Docs/Refatoracao_Gameplay.md), [Buffs_Permanentes.md](Docs/Buffs_Permanentes.md) e [Preparacao_Visual_Proxima_Fase.md](Docs/Preparacao_Visual_Proxima_Fase.md).
+O repositório inteiro é o Vault do Obsidian (`.obsidian` na raiz). A matriz [DocumentationAudit](Docs/Rework25D/DocumentationAudit.md) distingue notas atuais, runtime congelado e registros históricos.

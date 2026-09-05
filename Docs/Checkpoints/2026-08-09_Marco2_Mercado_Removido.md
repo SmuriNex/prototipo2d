@@ -1,5 +1,8 @@
 # Marco 2 — Mercado de Guerra removido do produto ativo
 
+> [!warning] CHECKPOINT HISTÓRICO — BETA 2
+> Snapshot preservado para rastreabilidade; não é especificação atual. Consulte [[Rework 2.5D]].
+
 Data: 2026-08-09
 
 ## Mudança concluída

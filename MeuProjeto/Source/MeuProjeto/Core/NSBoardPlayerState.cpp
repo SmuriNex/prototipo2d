@@ -21,13 +21,13 @@ bool ANSBoardPlayerState::TrySpendGold(const int32 Cost)
     {
         return false;
     }
-    Gold -= Cost;
+    SetGold(Gold - Cost);
     return true;
 }
 
 void ANSBoardPlayerState::AddGold(const int32 Amount)
 {
-    Gold = FMath::Clamp(Gold + FMath::Max(0, Amount), 0, 999);
+    SetGold(static_cast<int64>(Gold) + FMath::Max(0, Amount));
 }
 
 void ANSBoardPlayerState::ResetEconomy()
@@ -35,5 +35,24 @@ void ANSBoardPlayerState::ResetEconomy()
     const UGameInstance* GameInstance = GetGameInstance();
     const UNSCardCatalogSubsystem* Catalog = GameInstance
         ? GameInstance->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
-    Gold = Catalog && Catalog->IsCatalogValid() ? Catalog->GetBalance().InitialGold : 10;
+    SetGold(Catalog && Catalog->IsCatalogValid() ? Catalog->GetBalance().InitialGold : 10);
+}
+
+void ANSBoardPlayerState::OnRep_Gold()
+{
+    GoldChanged.Broadcast(Gold);
+}
+
+void ANSBoardPlayerState::SetGold(const int64 NewGold)
+{
+    // No gameplay cap or interest tier exists. The only bound is the storage
+    // type's representable range, guarded here to avoid integer overflow.
+    const int32 SafeGold = static_cast<int32>(FMath::Clamp<int64>(
+        NewGold, 0, MAX_int32));
+    if (Gold == SafeGold)
+    {
+        return;
+    }
+    Gold = SafeGold;
+    GoldChanged.Broadcast(Gold);
 }

@@ -1,5 +1,8 @@
 # Checkpoint antes da productization
 
+> [!warning] CHECKPOINT HISTÓRICO — BETA 2
+> Baseline anterior preservada para rastreabilidade. Consulte [[Rework 2.5D]].
+
 Data: 2026-08-09  
 Commit de partida: `be396767c77e5431654a31ca05693c13deeecab4`  
 Worktree antes da validação: limpo, sem arquivos modificados ou não rastreados.  

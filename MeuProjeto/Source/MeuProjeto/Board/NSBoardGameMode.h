@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Cards/NSCardTypes.h"
 #include "Board/NSPersistentBoardState.h"
+#include "Core/NSMatchTypes.h"
 #include "GameFramework/GameModeBase.h"
 #include "NSBoardGameMode.generated.h"
 
@@ -13,18 +14,31 @@ class UNSBaseProgressionComponent;
 class ANSBoardPlayerState;
 class ANSBoardArenaActor;
 class UNSMatchFlowComponent;
+class UNSMatchEconomyComponent;
 class UNSBotStrategyDirector;
 class UNSCombatSummaryComponent;
 class UNSWarCouncilComponent;
 class UNSWarCouncilV2Component;
 class UNSDoctrineComponent;
 class UNSMatchRandomComponent;
+class UNSGameplayV2CoordinatorComponent;
 class ANSBoardUnit;
 
 struct FNSRoundPairing
 {
     int32 PlayerA = INDEX_NONE;
     int32 PlayerB = INDEX_NONE;
+};
+
+struct FNSPendingRoundOutcome
+{
+    int32 PlayerA = INDEX_NONE;
+    int32 PlayerB = INDEX_NONE;
+    int32 WinnerIndex = INDEX_NONE;
+    int32 LoserIndex = INDEX_NONE;
+    int32 SurvivingUnitDifference = 0;
+    int32 RequestedBaseDamage = 0;
+    bool bDraw = false;
 };
 
 // Estado persistente de cada adversario. A IA nao recebe um exercito pronto:
@@ -50,8 +64,8 @@ struct FNSBotBoardState
     int32 LastRecruitmentBaseLevel = 1;
     float LastCommonRarityWeight = 55.0f;
     float LastUncommonRarityWeight = 28.0f;
-    float LastRareRarityWeight = 13.0f;
-    float LastEpicRarityWeight = 4.0f;
+    float LastRareRarityWeight = 17.0f;
+    float LastEpicRarityWeight = 0.0f;
     bool bBaseUpgradeArmed = false;
     FRandomStream DeckRandom;
     FNSPersistentPlayerBoardState Board;
@@ -73,12 +87,25 @@ public:
     UNSCombatCoordinatorComponent* GetCombatCoordinator() const { return CombatCoordinator; }
     UNSBaseProgressionComponent* GetBaseProgression() const { return BaseProgression; }
     UNSMatchFlowComponent* GetMatchFlow() const { return MatchFlow; }
+    UNSMatchEconomyComponent* GetMatchEconomy() const { return MatchEconomy; }
     UNSBotStrategyDirector* GetBotStrategyDirector() const { return BotStrategyDirector; }
     UNSCombatSummaryComponent* GetCombatSummary() const { return CombatSummary; }
     UNSWarCouncilComponent* GetWarCouncil() const { return WarCouncil; }
     UNSWarCouncilV2Component* GetWarCouncilV2() const { return WarCouncilV2; }
     UNSDoctrineComponent* GetDoctrineComponent() const { return Doctrine; }
     UNSMatchRandomComponent* GetMatchRandom() const { return MatchRandom; }
+    UNSGameplayV2CoordinatorComponent* GetGameplayV2Coordinator() const
+        { return GameplayV2Coordinator; }
+    /** Authoritative real wallet value for the local player or a live bot. */
+    UFUNCTION(BlueprintPure, Category = "Gameplay V2|Economy")
+    int32 GetGameplayGold(int32 PlayerIndex) const;
+    /**
+     * Transfers up to Amount without overdrawing the source. There is no
+     * gameplay Gold cap; numeric overflow is rejected transactionally.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Gameplay V2|Economy")
+    bool TryTransferGameplayGold(int32 FromPlayerIndex, int32 ToPlayerIndex,
+        int32 Amount, FString& OutReason);
     ANSBoardArenaActor* GetVisualArena() const { return VisualArena; }
     bool IsUsingFullscreen25DPresentation() const;
 
@@ -102,6 +129,8 @@ public:
     // partida usa, sem encurtar temporizadores ou alterar regras normais.
     bool StartFactionE2ECombatForTest();
     bool ResolveFactionE2ERoundForTest();
+    /** Holds the live E2E combat long enough to render a verified transient state. */
+    bool HoldFactionE2ECombatForVisualCapture();
     // Adaptadores de compatibilidade para comandos de fixture já existentes.
     // O fluxo principal usa exclusivamente a nomenclatura neutra acima.
     bool BeginAttackBoardTransitionForVisualTest(int32 OpponentPlayerIndex)
@@ -135,6 +164,9 @@ public:
     TArray<FGuid> GetValidCouncilWarriorTargets(int32 PlayerIndex) const;
     bool ChooseWarCouncilDirective(FName DirectiveId, const FGuid& TargetInstanceId,
         FString& OutMessage);
+    /** Minimal Phase 6C UI facade; faction rules remain inside the coordinator. */
+    bool TrySelectLocalFactionPowerTarget(ANSBoardUnit* SelectedUnit,
+        FString& OutMessage);
 
     // Pontos de integracao das transacoes de carta. Eles mantem a Diretiva
     // no componente estrategico e o tabuleiro persistente como fonte de verdade.
@@ -167,8 +199,14 @@ private:
     void ResolveBotCouncilV2Choice();
     void CompleteCouncilV2Phase();
     void StartPreparationPhase();
+    void StartPreCombatPhase();
     void StartCombatPhase();
     void ResolveRound();
+    void ResolveBaseAndRankingPhase();
+    void EnterPostRoundPhase();
+    void ApplyPendingRoundIncome();
+    bool TransitionMatchPhase(ENSMatchPhase NewPhase, float DurationSeconds,
+        const TCHAR* Reason);
     void EvaluateCombatEnd();
     void AdvanceAfterResolution();
     void StartWarCouncilPhase();
@@ -228,6 +266,11 @@ private:
     void RestoreLocalBoardFromSnapshot();
     void ResetBoardUnitsForMatch();
     void PrepareBoardUnits();
+    void SynchronizeGameplayV2Units();
+    void RegisterGameplayV2Players();
+    void RestoreGameplayV2Selections();
+    void HandleLocalGoldChanged(int32 NewGold);
+    void CommitBotGold(FNSBotBoardState& Bot, int32 NewGold, const TCHAR* Reason);
     void SpawnEnemySquad();
     void BeginUnitCombat();
     bool RefreshPlayerBaseSoldiers();
@@ -273,10 +316,18 @@ private:
     bool ValidatePhase5VisualAuditStep(FString& OutReason) const;
     bool CompletePhase5SecondCombatLifecycle(FString& OutReason);
     void FinishPhase5VisualAudit(bool bSuccess, const FString& Reason);
+    // Evidencias atuais da Fase 7A/7B. Cada processo monta um marco usando o
+    // runtime real, captura a viewport com HUD e termina somente apos validar
+    // que o arquivo foi gravado.
+    void StartPhase7VisualAudit();
+    void CapturePhase7VisualAudit();
+    void VerifyPhase7VisualAuditCapture();
+    void FinishPhase7VisualAudit(bool bSuccess, const FString& Reason);
 
     FTimerHandle PhaseTimer;
     FTimerHandle CouncilConfirmationTimer;
     TArray<FNSRoundPairing> CurrentPairings;
+    TArray<FNSPendingRoundOutcome> PendingRoundOutcomes;
     TMap<int32, FNSBotBoardState> BotBoards;
     TMap<int32, FNSPersistentPlayerBoardState> PersistentBoards;
     FNSCombatBoardSnapshot ActiveCombatSnapshot;
@@ -306,6 +357,7 @@ private:
     bool bPhase3VisualAudit = false;
     bool bPhase4VisualAudit = false;
     bool bPhase5VisualAudit = false;
+    bool bPhase7VisualAudit = false;
     FString StrategicUITestMode;
     float StrategicUITestCaptureDelay = 1.2f;
     FString StrategicUITestCapturePath;
@@ -336,8 +388,17 @@ private:
     FString Phase5VisualAuditCapturePath;
     TWeakObjectPtr<ANSBoardUnit> Phase5VisualAuditPrimaryUnit;
     TWeakObjectPtr<ANSBoardUnit> Phase5VisualAuditSecondaryUnit;
+    FString Phase7VisualAuditStage;
+    FString Phase7VisualAuditOutputDirectory;
+    FString Phase7VisualAuditCapturePath;
+    FString Phase7VisualAuditEvidence;
+    int32 Phase7VisualAuditVerifyAttempts = 0;
     bool bMatchStarted = false;
     bool bWarCouncilCompletionScheduled = false;
+    bool bPendingLocalWon = false;
+    bool bPendingLocalDraw = false;
+    int32 PendingLocalHealthDamage = 0;
+    FString PendingLocalResult;
     bool bCombatSnapshotActive = false;
     bool bScoutingActive = false;
     int32 ScoutedPlayerIndex = INDEX_NONE;
@@ -347,11 +408,14 @@ private:
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSCombatCoordinatorComponent> CombatCoordinator;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBaseProgressionComponent> BaseProgression;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSMatchFlowComponent> MatchFlow;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSMatchEconomyComponent> MatchEconomy;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBotStrategyDirector> BotStrategyDirector;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSCombatSummaryComponent> CombatSummary;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSMatchRandomComponent> MatchRandom;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSDoctrineComponent> Doctrine;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarCouncilV2Component> WarCouncilV2;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarCouncilComponent> WarCouncil;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSGameplayV2CoordinatorComponent>
+        GameplayV2Coordinator;
     UPROPERTY(Transient) TObjectPtr<ANSBoardArenaActor> VisualArena;
 };

@@ -1,7 +1,7 @@
 # Phase 3 Primitive Profile Audit
 
 - Result: **PASS**
-- Factions=4 Warriors=60 Soldiers=4 ProfilesOK=64 Missing=0
+- Factions=4 Warriors=55 Soldiers=4 ProfilesOK=59 Missing=0
 
 | UnitId | VisualId | Faction | Role | PrototypeProfile | Status |
 |---|---|---|---|---|---|
@@ -53,19 +53,14 @@
 | round_table_royal_archer | round_table_royal_archer | round_table | Marksman | round_table.Marksman.V2 | OK |
 | round_table_avalon_mage | round_table_avalon_mage | round_table | Marksman | round_table.Marksman.V0 | OK |
 | base_soldier_round_table | unit_round_table_base_soldier | round_table | Soldier | round_table.Soldier.V1 | OK |
-| powerful_family_don | powerful_family_don | powerful_family | Tank | powerful_family.Tank.V1 | OK |
-| powerful_family_bodyguard | powerful_family_bodyguard | powerful_family | Tank | powerful_family.Tank.V0 | OK |
-| powerful_family_giant | powerful_family_giant | powerful_family | Tank | powerful_family.Tank.V2 | OK |
-| powerful_family_caporegime | powerful_family_caporegime | powerful_family | Duelist | powerful_family.Duelist.V1 | OK |
-| powerful_family_executor | powerful_family_executor | powerful_family | Duelist | powerful_family.Duelist.V2 | OK |
-| powerful_family_alley_brawler | powerful_family_alley_brawler | powerful_family | Duelist | powerful_family.Duelist.V0 | OK |
-| powerful_family_infiltrator | powerful_family_infiltrator | powerful_family | Assassin | powerful_family.Assassin.V0 | OK |
-| powerful_family_shadow_rat | powerful_family_shadow_rat | powerful_family | Assassin | powerful_family.Assassin.V2 | OK |
-| powerful_family_professional_killer | powerful_family_professional_killer | powerful_family | Assassin | powerful_family.Assassin.V1 | OK |
-| powerful_family_medic | powerful_family_medic | powerful_family | Support | powerful_family.Support.V2 | OK |
-| powerful_family_loan_shark | powerful_family_loan_shark | powerful_family | Support | powerful_family.Support.V1 | OK |
-| powerful_family_consigliere | powerful_family_consigliere | powerful_family | Support | powerful_family.Support.V0 | OK |
+| powerful_family_caporegime | powerful_family_caporegime | powerful_family | Duelist | powerful_family.Duelist.V0 | OK |
+| powerful_family_don | powerful_family_don | powerful_family | Support | powerful_family.Support.V2 | OK |
+| powerful_family_loan_shark | powerful_family_loan_shark | powerful_family | Duelist | powerful_family.Duelist.V1 | OK |
+| powerful_family_accountant | powerful_family_accountant | powerful_family | Support | powerful_family.Support.V0 | OK |
+| powerful_family_bodyguard | powerful_family_bodyguard | powerful_family | Tank | powerful_family.Tank.V1 | OK |
+| powerful_family_executor | powerful_family_executor | powerful_family | Assassin | powerful_family.Assassin.V0 | OK |
 | powerful_family_gunslinger | powerful_family_gunslinger | powerful_family | Marksman | powerful_family.Marksman.V1 | OK |
-| powerful_family_shotgunner | powerful_family_shotgunner | powerful_family | Marksman | powerful_family.Marksman.V2 | OK |
 | powerful_family_dock_gunner | powerful_family_dock_gunner | powerful_family | Marksman | powerful_family.Marksman.V0 | OK |
+| powerful_family_alley_brawler | powerful_family_alley_brawler | powerful_family | Tank | powerful_family.Tank.V0 | OK |
+| powerful_family_consigliere | powerful_family_consigliere | powerful_family | Support | powerful_family.Support.V1 | OK |
 | base_soldier_powerful_family | unit_powerful_family_base_soldier | powerful_family | Soldier | powerful_family.Soldier.V3 | OK |

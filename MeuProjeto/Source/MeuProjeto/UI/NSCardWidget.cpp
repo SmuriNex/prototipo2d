@@ -47,6 +47,19 @@ namespace NSCardVisual
         }
     }
 
+    FString V2RoleBadge(const ENSWarriorRole Role)
+    {
+        switch (Role)
+        {
+        case ENSWarriorRole::Tank: return TEXT("TAN");
+        case ENSWarriorRole::Duelist: return TEXT("DUE");
+        case ENSWarriorRole::Assassin: return TEXT("ASS");
+        case ENSWarriorRole::Support: return TEXT("SUP");
+        case ENSWarriorRole::Marksman: return TEXT("ATI");
+        default: return TEXT("COM");
+        }
+    }
+
     template <typename T>
     T* Add(UWidgetTree* Tree, UCanvasPanel* Canvas, const FName Name,
         const FVector2D Position, const FVector2D Size, const int32 Z)
@@ -198,7 +211,7 @@ void UNSCardWidget::Configure(const FNSCardInstance* Card, const FNSCardDefiniti
             LevelPips[PipIndex]->SetBrushColor(PipIndex < VisualLevel
                 ? LevelAccent : FLinearColor(0.12f, 0.15f, 0.16f, 1.0f));
     if (LevelText) LevelText->SetText(FText::FromString(FString::Printf(TEXT("NV %d%s"),
-        VisualLevel, VisualLevel >= 5 ? TEXT(" MAX") : TEXT(""))));
+        VisualLevel, VisualLevel >= 4 ? TEXT(" MAX") : TEXT(""))));
     if (CostText) CostText->SetText(FText::Format(NSLOCTEXT("NSVisual", "CardCost", "{0} OURO"),
         FText::AsNumber(Definition->GoldCost)));
     if (DescriptionText)
@@ -218,7 +231,7 @@ void UNSCardWidget::Configure(const FNSCardInstance* Card, const FNSCardDefiniti
         }
         if (Specialization)
             Description = FString::Printf(TEXT("%s\nCAMINHO: %s%s\n%s"), *Description,
-                *Specialization->DisplayName, VisualLevel >= 5 ? TEXT(" | PODER MAXIMO ATIVO") : TEXT(""),
+                *Specialization->DisplayName, VisualLevel >= 4 ? TEXT(" | PODER MAXIMO ATIVO") : TEXT(""),
                 *Specialization->Description);
         const FString Synergy = SynergyHint(Definition->Ability);
         if (!Synergy.IsEmpty()) Description += TEXT("\nSINERGIA: ") + Synergy;
@@ -227,8 +240,15 @@ void UNSCardWidget::Configure(const FNSCardInstance* Card, const FNSCardDefiniti
     if (MergeText) MergeText->SetVisibility(bMergePossible
         ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 
-    bool bUseFallbackGlyph = Definition->Type == ENSCardType::Support || !VisualCatalog;
-    if (VisualCatalog && Definition->Type != ENSCardType::Support)
+    const bool bUsePrototypeBadge =
+        (Definition->Deck == ENSDeckTheme::PowerfulFamily ||
+            Definition->Deck == ENSDeckTheme::RoundTable) &&
+        Definition->CombatDesignVersion == ENSCombatDesignVersion::ModularV2 &&
+        Definition->Type == ENSCardType::Warrior;
+    bool bUseFallbackGlyph = Definition->Type == ENSCardType::Support ||
+        !VisualCatalog || bUsePrototypeBadge;
+    if (VisualCatalog && Definition->Type != ENSCardType::Support &&
+        !bUsePrototypeBadge)
     {
         const FNSVisualRegion& Region = VisualCatalog->GetCardVisual(Definition->VisualId,
             Definition->Type, Theme, Definition->UnitVariant);
@@ -248,8 +268,11 @@ void UNSCardWidget::Configure(const FNSCardInstance* Card, const FNSCardDefiniti
         ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
     if (FallbackGlyph)
     {
-        FallbackGlyph->SetText(Definition->Type == ENSCardType::Support
-            ? SupportGlyph(Definition->Ability) : FText::FromString(TEXT("?")));
+        FallbackGlyph->SetText(bUsePrototypeBadge
+            ? FText::FromString(FString::Printf(TEXT("3D\n%s"),
+                *NSCardVisual::V2RoleBadge(Definition->PrimaryRole)))
+            : (Definition->Type == ENSCardType::Support
+                ? SupportGlyph(Definition->Ability) : FText::FromString(TEXT("?"))));
         FallbackGlyph->SetColorAndOpacity(FSlateColor(Accent));
         FallbackGlyph->SetVisibility(bUseFallbackGlyph
             ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);

@@ -4,20 +4,15 @@
   "base_name": "Pirâmide Incompleta",
   "base_visual_id": "base_pharaoh_incomplete_pyramid",
   "cards": [
-    {"card_id":"pharaoh_nakhtu_aa","copies":16},
     {"card_id":"pharaoh_sobek_scale","copies":16},
-    {"card_id":"pharaoh_necropolis_sentinel","copies":16},
-    {"card_id":"pharaoh_medjay_warrior","copies":16},
     {"card_id":"pharaoh_tahtib_master","copies":16},
-    {"card_id":"pharaoh_desert_champion","copies":16},
     {"card_id":"pharaoh_bastet_assassin","copies":16},
-    {"card_id":"pharaoh_anubis_hunter","copies":16},
     {"card_id":"pharaoh_anubis_blade","copies":16},
-    {"card_id":"pharaoh_amon_follower","copies":16},
     {"card_id":"pharaoh_heka_priest","copies":16},
     {"card_id":"pharaoh_embalmer","copies":16},
     {"card_id":"pharaoh_ra_archer","copies":16},
     {"card_id":"pharaoh_horus_eye","copies":16},
-    {"card_id":"pharaoh_sun_priestess","copies":16}
+    {"card_id":"pharaoh_necropolis_sentinel","copies":16},
+    {"card_id":"pharaoh_nakhtu_aa","copies":16}
   ]
 }

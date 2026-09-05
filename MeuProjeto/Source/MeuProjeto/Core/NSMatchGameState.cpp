@@ -15,6 +15,7 @@ void ANSMatchGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
     DOREPLIFETIME(ANSMatchGameState, SelectedDeck);
     DOREPLIFETIME(ANSMatchGameState, MatchSeed);
     DOREPLIFETIME(ANSMatchGameState, CouncilPublicState);
+    DOREPLIFETIME(ANSMatchGameState, LastRoundMilestone);
     DOREPLIFETIME(ANSMatchGameState, RoundNumber);
     DOREPLIFETIME(ANSMatchGameState, PhaseEndServerTime);
     DOREPLIFETIME(ANSMatchGameState, CurrentOpponentIndex);
@@ -45,11 +46,13 @@ void ANSMatchGameState::ResetMatchRoster()
         Player.bEliminated = false;
         Player.bLocalPlayer = PlayerIndex == 0;
         Player.PortraitColor = PortraitColors[PlayerIndex];
+        Player.RankingPosition = PlayerIndex + 1;
     }
 
     MatchPhase = ENSMatchPhase::DeckSelection;
     MatchSeed = 0;
     CouncilPublicState = FNSCouncilPublicState();
+    LastRoundMilestone = ENSRoundMilestone::None;
     RoundNumber = 1;
     PhaseEndServerTime = 0.0f;
     CurrentOpponentIndex = INDEX_NONE;
@@ -90,6 +93,77 @@ void ANSMatchGameState::SetCouncilPublicState(const FNSCouncilPublicState& NewSt
     CouncilPublicState = NewState;
 }
 
+void ANSMatchGameState::SetLastRoundMilestone(const ENSRoundMilestone Milestone)
+{
+    LastRoundMilestone = Milestone;
+}
+
+const FNSMatchPlayerData* ANSMatchGameState::FindMatchPlayer(const int32 PlayerIndex) const
+{
+    return MatchPlayers.IsValidIndex(PlayerIndex) ? &MatchPlayers[PlayerIndex] : nullptr;
+}
+
+bool ANSMatchGameState::SetPlayerRoundEconomy(const int32 PlayerIndex,
+    const ENSRoundResult Result, const int32 ConsecutiveLosses,
+    const bool bProtectionActive, const int32 Income)
+{
+    if (!MatchPlayers.IsValidIndex(PlayerIndex) || Income < 0)
+    {
+        return false;
+    }
+    FNSMatchPlayerData& Player = MatchPlayers[PlayerIndex];
+    Player.LastRoundResult = Result;
+    Player.ConsecutiveLosses = FMath::Max(0, ConsecutiveLosses);
+    Player.bLossProtectionActive = bProtectionActive;
+    Player.LastRoundIncome = Income;
+    Player.PendingRoundIncome += Income;
+    return true;
+}
+
+int32 ANSMatchGameState::ConsumePendingRoundIncome(const int32 PlayerIndex)
+{
+    if (!MatchPlayers.IsValidIndex(PlayerIndex))
+    {
+        return 0;
+    }
+    FNSMatchPlayerData& Player = MatchPlayers[PlayerIndex];
+    const int32 Income = FMath::Max(0, Player.PendingRoundIncome);
+    Player.PendingRoundIncome = 0;
+    return Income;
+}
+
+void ANSMatchGameState::RefreshProvisionalRanking()
+{
+    TArray<int32> Order;
+    Order.Reserve(MatchPlayers.Num());
+    for (int32 Index = 0; Index < MatchPlayers.Num(); ++Index)
+    {
+        Order.Add(Index);
+    }
+    Order.StableSort([this](const int32 A, const int32 B)
+    {
+        const FNSMatchPlayerData& Left = MatchPlayers[A];
+        const FNSMatchPlayerData& Right = MatchPlayers[B];
+        if (Left.bEliminated != Right.bEliminated)
+        {
+            return !Left.bEliminated;
+        }
+        if (!Left.bEliminated && Left.Health != Right.Health)
+        {
+            return Left.Health > Right.Health;
+        }
+        if (Left.bEliminated && Left.EliminatedAtRound != Right.EliminatedAtRound)
+        {
+            return Left.EliminatedAtRound > Right.EliminatedAtRound;
+        }
+        return Left.PlayerIndex < Right.PlayerIndex;
+    });
+    for (int32 Position = 0; Position < Order.Num(); ++Position)
+    {
+        MatchPlayers[Order[Position]].RankingPosition = Position + 1;
+    }
+}
+
 void ANSMatchGameState::SetRoundNumber(const int32 NewRoundNumber)
 {
     RoundNumber = FMath::Max(1, NewRoundNumber);
@@ -122,6 +196,10 @@ int32 ANSMatchGameState::ApplyDamage(const int32 PlayerIndex, const int32 Damage
     const int32 PreviousHealth = Player.Health;
     Player.Health = FMath::Clamp(Player.Health - Damage, 0, 100);
     Player.bEliminated = Player.Health == 0;
+    if (Player.bEliminated && Player.EliminatedAtRound == INDEX_NONE)
+    {
+        Player.EliminatedAtRound = RoundNumber;
+    }
     const int32 AppliedDamage = PreviousHealth - Player.Health;
     bAnyDamageApplied |= AppliedDamage > 0;
     return AppliedDamage;

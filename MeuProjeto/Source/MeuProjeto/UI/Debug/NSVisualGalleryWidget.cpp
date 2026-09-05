@@ -22,14 +22,16 @@
 #include "UnrealClient.h"
 #include "Visual/NSVisualBrush.h"
 #include "Visual/NSVisualCatalogSubsystem.h"
+#include "Visual/NSPrototypePrimitiveProfiles.h"
 
 namespace NSVisualGallery
 {
     constexpr int32 RequiredWidth = 1920;
     constexpr int32 RequiredHeight = 1080;
     constexpr int32 RequiredThemes = 4;
-    constexpr int32 RequiredWarriorsPerTheme = 15;
-    constexpr int32 PagesPerTheme = 4;
+    constexpr int32 V2WarriorsPerTheme = 10;
+    constexpr int32 RequiredActiveWarriors = V2WarriorsPerTheme * RequiredThemes;
+    constexpr int32 RequiredPages = 12;
     constexpr int32 CardsPerPage = 4;
     constexpr float OuterMargin = 34.0f;
     constexpr float HeaderHeight = 84.0f;
@@ -37,7 +39,7 @@ namespace NSVisualGallery
     constexpr float TileGap = 18.0f;
     constexpr float CaptureDelay = 0.35f;
     constexpr float VerifyDelay = 1.00f;
-    const TCHAR* const GalleryReworkDirectory = TEXT("Part2_Rework");
+    const TCHAR* const GalleryReworkDirectory = TEXT("ActiveRuntime_V2_40");
 
     const ENSDeckTheme GalleryThemes[] = {
         ENSDeckTheme::LandsOfPharaoh,
@@ -45,6 +47,21 @@ namespace NSVisualGallery
         ENSDeckTheme::RoundTable,
         ENSDeckTheme::PowerfulFamily
     };
+
+    int32 ExpectedWarriors(const ENSDeckTheme Theme)
+    {
+        return Theme == ENSDeckTheme::None ? 0 : V2WarriorsPerTheme;
+    }
+
+    int32 ExpectedPages(const ENSDeckTheme Theme)
+    {
+        return FMath::DivideAndRoundUp(ExpectedWarriors(Theme), CardsPerPage);
+    }
+
+    bool UsesPrototypePrimitives(const ENSDeckTheme Theme)
+    {
+        return Theme != ENSDeckTheme::None;
+    }
 
     template <typename T>
     T* AddFixed(UWidgetTree* Tree, UCanvasPanel* Canvas, const FName Name,
@@ -133,6 +150,19 @@ namespace NSVisualGallery
         }
     }
 
+    FString RoleBadge(const ENSWarriorRole Role)
+    {
+        switch (Role)
+        {
+        case ENSWarriorRole::Tank: return TEXT("TAN");
+        case ENSWarriorRole::Duelist: return TEXT("DUE");
+        case ENSWarriorRole::Assassin: return TEXT("ASS");
+        case ENSWarriorRole::Support: return TEXT("SUP");
+        case ENSWarriorRole::Marksman: return TEXT("ATI");
+        default: return TEXT("COM");
+        }
+    }
+
     FString IdentityModeLabel(const ENSVisualIdentityMode Mode)
     {
         switch (Mode)
@@ -207,14 +237,14 @@ bool UNSVisualGalleryWidget::StartVisualGalleryTest(UWorld* World,
     using namespace NSVisualGallery;
     if (!World || !GEngine || !GEngine->GameViewport || !GEngine->GameViewport->Viewport)
     {
-        UE_LOG(LogTemp, Error, TEXT("[Visual-P2] VISUAL_GALLERY_RUNTIME_START_FAILED: WorldOrViewportUnavailable"));
+        UE_LOG(LogTemp, Error, TEXT("[Visual-Active] VISUAL_GALLERY_RUNTIME_START_FAILED: WorldOrViewportUnavailable"));
         return false;
     }
 
     const FIntPoint ViewportSize = GEngine->GameViewport->Viewport->GetSizeXY();
     if (ViewportSize.X != RequiredWidth || ViewportSize.Y != RequiredHeight)
     {
-        UE_LOG(LogTemp, Error, TEXT("[Visual-P2] VISUAL_GALLERY_RUNTIME_START_FAILED: Required=%dx%d Actual=%dx%d"),
+        UE_LOG(LogTemp, Error, TEXT("[Visual-Active] VISUAL_GALLERY_RUNTIME_START_FAILED: Required=%dx%d Actual=%dx%d"),
             RequiredWidth, RequiredHeight, ViewportSize.X, ViewportSize.Y);
         return false;
     }
@@ -222,7 +252,7 @@ bool UNSVisualGalleryWidget::StartVisualGalleryTest(UWorld* World,
     APlayerController* PlayerController = World->GetFirstPlayerController();
     if (!PlayerController)
     {
-        UE_LOG(LogTemp, Error, TEXT("[Visual-P2] VISUAL_GALLERY_RUNTIME_START_FAILED: PlayerControllerUnavailable"));
+        UE_LOG(LogTemp, Error, TEXT("[Visual-Active] VISUAL_GALLERY_RUNTIME_START_FAILED: PlayerControllerUnavailable"));
         return false;
     }
 
@@ -230,14 +260,14 @@ bool UNSVisualGalleryWidget::StartVisualGalleryTest(UWorld* World,
         UNSVisualGalleryWidget::StaticClass());
     if (!Gallery)
     {
-        UE_LOG(LogTemp, Error, TEXT("[Visual-P2] VISUAL_GALLERY_RUNTIME_START_FAILED: WidgetCreationFailed"));
+        UE_LOG(LogTemp, Error, TEXT("[Visual-Active] VISUAL_GALLERY_RUNTIME_START_FAILED: WidgetCreationFailed"));
         return false;
     }
 
     FString Failure;
     if (!Gallery->InitializeRuntimeTest(World, MoveTemp(Completion), Failure))
     {
-        UE_LOG(LogTemp, Error, TEXT("[Visual-P2] VISUAL_GALLERY_RUNTIME_START_FAILED: %s"), *Failure);
+        UE_LOG(LogTemp, Error, TEXT("[Visual-Active] VISUAL_GALLERY_RUNTIME_START_FAILED: %s"), *Failure);
         return false;
     }
 
@@ -246,7 +276,7 @@ bool UNSVisualGalleryWidget::StartVisualGalleryTest(UWorld* World,
     World->GetTimerManager().SetTimer(Gallery->CaptureTimer, Gallery,
         &UNSVisualGalleryWidget::CaptureCurrentPage, CaptureDelay, false);
     UE_LOG(LogTemp, Display,
-        TEXT("[Visual-P2] VISUAL_GALLERY_RUNTIME_STARTED: Resolution=%dx%d Pages=%d Output=Saved/TestLogs/VisualValidation/Part2_Rework"),
+            TEXT("[Visual-Active] VISUAL_GALLERY_RUNTIME_STARTED: Resolution=%dx%d Pages=%d Output=Saved/TestLogs/VisualValidation/ActiveRuntime_V2_40"),
         RequiredWidth, RequiredHeight, Gallery->Pages.Num());
     return true;
 }
@@ -261,7 +291,10 @@ bool UNSVisualGalleryWidget::InitializeRuntimeTest(UWorld* World,
     }
     CardCatalog = World->GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>();
     VisualCatalog = World->GetGameInstance()->GetSubsystem<UNSVisualCatalogSubsystem>();
-    if (!CardCatalog || !VisualCatalog || !CardCatalog->IsCatalogValid())
+    PrimitiveProfiles =
+        World->GetGameInstance()->GetSubsystem<UNSPrototypePrimitiveProfileSubsystem>();
+    if (!CardCatalog || !VisualCatalog || !PrimitiveProfiles ||
+        !PrimitiveProfiles->IsConfigValid() || !CardCatalog->IsCatalogValid())
     {
         OutFailure = TEXT("Catálogo de cartas ou visual indisponível");
         return false;
@@ -290,14 +323,16 @@ bool UNSVisualGalleryWidget::BuildPages(FString& OutFailure)
             if (Card && Card->Type == ENSCardType::Warrior)
                 WarriorIds.Add(Card->CardId);
         }
-        if (WarriorIds.Num() != RequiredWarriorsPerTheme)
+        const int32 ExpectedCount = ExpectedWarriors(Theme);
+        if (WarriorIds.Num() != ExpectedCount)
         {
             OutFailure = FString::Printf(TEXT("%s possui %d guerreiros ativos; esperado=%d"),
-                *ThemeLabel(Theme), WarriorIds.Num(), RequiredWarriorsPerTheme);
+                *ThemeLabel(Theme), WarriorIds.Num(), ExpectedCount);
             return false;
         }
 
-        for (int32 Page = 0; Page < PagesPerTheme; ++Page)
+        const int32 ThemePages = ExpectedPages(Theme);
+        for (int32 Page = 0; Page < ThemePages; ++Page)
         {
             FGalleryPage& GalleryPage = Pages.Emplace_GetRef();
             GalleryPage.Theme = Theme;
@@ -309,10 +344,10 @@ bool UNSVisualGalleryWidget::BuildPages(FString& OutFailure)
         }
     }
 
-    if (Pages.Num() != RequiredThemes * PagesPerTheme)
+    if (Pages.Num() != RequiredPages)
     {
         OutFailure = FString::Printf(TEXT("Páginas criadas=%d; esperado=%d"), Pages.Num(),
-            RequiredThemes * PagesPerTheme);
+            RequiredPages);
         return false;
     }
     return true;
@@ -320,7 +355,7 @@ bool UNSVisualGalleryWidget::BuildPages(FString& OutFailure)
 
 bool UNSVisualGalleryWidget::ValidateAllVisualConsumers(FString& OutFailure) const
 {
-    if (!CardCatalog || !VisualCatalog)
+    if (!CardCatalog || !VisualCatalog || !PrimitiveProfiles)
     {
         OutFailure = TEXT("Catálogos indisponíveis");
         return false;
@@ -335,6 +370,20 @@ bool UNSVisualGalleryWidget::ValidateAllVisualConsumers(FString& OutFailure) con
             {
                 OutFailure = FString::Printf(TEXT("CardId=%s não possui VisualId"), *CardId.ToString());
                 return false;
+            }
+            if (NSVisualGallery::UsesPrototypePrimitives(Definition->Deck))
+            {
+                FNSPrototypePrimitiveVisualProfile Profile;
+                if (!PrimitiveProfiles->ResolveWarriorProfile(*Definition, Profile) ||
+                    !Profile.IsValid() || Profile.bFallback)
+                {
+                    OutFailure = FString::Printf(
+                        TEXT("CardId=%s VisualId=%s não possui perfil PrototypePrimitive3D válido"),
+                        *CardId.ToString(), *Definition->VisualId.ToString());
+                    return false;
+                }
+                ++ValidatedCards;
+                continue;
             }
             const FNSVisualRegion& Card = VisualCatalog->GetCardVisual(Definition->VisualId,
                 Definition->Type, Definition->Deck, Definition->UnitVariant);
@@ -355,14 +404,14 @@ bool UNSVisualGalleryWidget::ValidateAllVisualConsumers(FString& OutFailure) con
             ++ValidatedCards;
         }
     }
-    return ValidatedCards == NSVisualGallery::RequiredThemes *
-        NSVisualGallery::RequiredWarriorsPerTheme;
+    return ValidatedCards == NSVisualGallery::RequiredActiveWarriors;
 }
 
 void UNSVisualGalleryWidget::BuildCurrentPage()
 {
     using namespace NSVisualGallery;
-    if (!RootCanvas || !Pages.IsValidIndex(CurrentPageIndex) || !CardCatalog || !VisualCatalog)
+    if (!RootCanvas || !Pages.IsValidIndex(CurrentPageIndex) || !CardCatalog ||
+        !VisualCatalog || !PrimitiveProfiles)
     {
         FinishRuntimeTest(false, TEXT("Página da galeria não pôde ser construída"));
         return;
@@ -392,7 +441,7 @@ void UNSVisualGalleryWidget::BuildCurrentPage()
         24, FLinearColor(0.98f, 0.96f, 0.86f), 2);
     AddText(WidgetTree, RootCanvas, PageName(TEXT("Subtitle")), FString::Printf(
         TEXT("Página %d/%d  •  %d Guerreiros ativos  •  Carta ↔ Tabuleiro ↔ Inspeção"),
-        Page.PageNumber, PagesPerTheme, RequiredWarriorsPerTheme),
+        Page.PageNumber, ExpectedPages(Page.Theme), ExpectedWarriors(Page.Theme)),
         FVector2D(OuterMargin + 24.0f, OuterMargin + 47.0f), FVector2D(900.0f, 22.0f),
         13, FLinearColor(0.70f, 0.76f, 0.78f), 2);
     AddText(WidgetTree, RootCanvas, PageName(TEXT("Meta")),
@@ -420,6 +469,106 @@ void UNSVisualGalleryWidget::BuildCurrentPage()
             1.4f));
 
         const FString Prefix = FString::Printf(TEXT("P%d_G%d_"), CurrentPageIndex + 1, TileIndex);
+        if (UsesPrototypePrimitives(Definition->Deck))
+        {
+            FNSPrototypePrimitiveVisualProfile Profile;
+            if (!PrimitiveProfiles->ResolveWarriorProfile(*Definition, Profile) ||
+                !Profile.IsValid() || Profile.bFallback)
+            {
+                FinishRuntimeTest(false, FString::Printf(
+                    TEXT("Perfil primitive invalido durante render: %s"),
+                    *Definition->VisualId.ToString()));
+                return;
+            }
+
+            AddText(WidgetTree, RootCanvas,
+                FName(*FString::Printf(TEXT("%sName"), *Prefix)),
+                Definition->DisplayName, TilePosition + FVector2D(18.0f, 14.0f),
+                FVector2D(520.0f, 28.0f), 19,
+                FLinearColor(0.98f, 0.96f, 0.86f), 3);
+            AddText(WidgetTree, RootCanvas,
+                FName(*FString::Printf(TEXT("%sRole"), *Prefix)),
+                FString::Printf(TEXT("PAPEL: %s"), *RoleLabel(Definition->PrimaryRole)),
+                TilePosition + FVector2D(TileWidth - 285.0f, 18.0f),
+                FVector2D(267.0f, 22.0f), 13, Profile.AccentColor, 3, true);
+
+            const FVector2D ImageOrigin = TilePosition + FVector2D(18.0f, 64.0f);
+            constexpr float ImageWidth = 150.0f;
+            constexpr float ImageHeight = 166.0f;
+            constexpr float ImageGap = 13.0f;
+            const FString Glyphs[] = {
+                FString::Printf(TEXT("CARTA\n3D %s"),
+                    *RoleBadge(Definition->PrimaryRole)),
+                FString::Printf(TEXT("TABULEIRO\n%s\n%s"),
+                    *RoleLabel(Definition->PrimaryRole),
+                    UNSPrototypePrimitiveProfileSubsystem::GetAccessoryName(
+                        Profile.RoleAccessory)),
+                FString::Printf(TEXT("INSPECAO\n3D %s"),
+                    *RoleBadge(Definition->PrimaryRole))
+            };
+            const TCHAR* Labels[] = {
+                TEXT("BADGE PROVISORIO"), TEXT("PRIMITIVE 3D"), TEXT("BADGE PROVISORIO")
+            };
+            for (int32 ImageIndex = 0; ImageIndex < UE_ARRAY_COUNT(Glyphs); ++ImageIndex)
+            {
+                const FVector2D ImagePosition = ImageOrigin +
+                    FVector2D(ImageIndex * (ImageWidth + ImageGap), 0.0f);
+                UBorder* ImageFrame = AddFixed<UBorder>(WidgetTree, RootCanvas,
+                    FName(*FString::Printf(TEXT("%sFrame_%d"), *Prefix, ImageIndex)),
+                    ImagePosition, FVector2D(ImageWidth, ImageHeight), 2);
+                const FLinearColor Fill = ImageIndex == 1
+                    ? FLinearColor(Profile.PrimaryColor.R * 0.28f,
+                        Profile.PrimaryColor.G * 0.28f,
+                        Profile.PrimaryColor.B * 0.28f, 0.98f)
+                    : FLinearColor(0.015f, 0.022f, 0.031f, 0.95f);
+                ImageFrame->SetBrush(FSlateRoundedBoxBrush(Fill, 4.0f,
+                    Profile.AccentColor, 1.2f));
+                AddText(WidgetTree, RootCanvas,
+                    FName(*FString::Printf(TEXT("%sPrimitive_%d"), *Prefix, ImageIndex)),
+                    Glyphs[ImageIndex], ImagePosition + FVector2D(10.0f, 42.0f),
+                    FVector2D(ImageWidth - 20.0f, 88.0f), 15,
+                    Profile.AccentColor, 3, true);
+                AddText(WidgetTree, RootCanvas,
+                    FName(*FString::Printf(TEXT("%sImageLabel_%d"), *Prefix, ImageIndex)),
+                    Labels[ImageIndex], ImagePosition + FVector2D(0.0f, ImageHeight + 5.0f),
+                    FVector2D(ImageWidth, 18.0f), 10,
+                    FLinearColor(0.64f, 0.70f, 0.71f), 3, true);
+            }
+
+            const FVector2D MetadataOrigin = TilePosition + FVector2D(520.0f, 66.0f);
+            const FVector2D MetadataSize(TileWidth - 538.0f, 33.0f);
+            const FString Metadata[] = {
+                FString::Printf(TEXT("CARD ID: %s"), *Definition->CardId.ToString()),
+                FString::Printf(TEXT("VISUAL ID: %s"), *Definition->VisualId.ToString()),
+                FString::Printf(TEXT("PERFIL: %s"), *Profile.ProfileId.ToString()),
+                FString::Printf(TEXT("ACESSORIO: %s"),
+                    UNSPrototypePrimitiveProfileSubsystem::GetAccessoryName(
+                        Profile.RoleAccessory)),
+                TEXT("STATUS: PROTOTYPE PRIMITIVE 3D")
+            };
+            for (int32 MetadataIndex = 0; MetadataIndex < UE_ARRAY_COUNT(Metadata);
+                ++MetadataIndex)
+            {
+                const FLinearColor Color = MetadataIndex == UE_ARRAY_COUNT(Metadata) - 1
+                    ? Profile.AccentColor : FLinearColor(0.77f, 0.82f, 0.82f);
+                AddText(WidgetTree, RootCanvas,
+                    FName(*FString::Printf(TEXT("%sMeta_%d"), *Prefix, MetadataIndex)),
+                    Metadata[MetadataIndex],
+                    MetadataOrigin + FVector2D(0.0f, MetadataIndex * 47.0f),
+                    MetadataSize, MetadataIndex == 0 ? 14 : 12, Color, 3);
+            }
+            AddText(WidgetTree, RootCanvas,
+                FName(*FString::Printf(TEXT("%sFooter"), *Prefix)),
+                FString::Printf(
+                    TEXT("Raridade: %d | Variante: %d | Corpo: %.2f / %.2f / %.2f | ARTE FINAL: NAO"),
+                    static_cast<int32>(Definition->Rarity), Definition->UnitVariant,
+                    Profile.BodyScale.X, Profile.BodyScale.Y, Profile.BodyScale.Z),
+                TilePosition + FVector2D(18.0f, TileHeight - 32.0f),
+                FVector2D(TileWidth - 36.0f, 20.0f), 11,
+                FLinearColor(0.62f, 0.69f, 0.70f), 3, true);
+            continue;
+        }
+
         const FNSVisualPresentationProfile& Presentation = VisualCatalog->GetPresentationProfile(
             Definition->VisualId, Definition->Deck, Definition->UnitVariant);
         const FName Canonical = VisualCatalog->GetCanonicalVisualId(Definition->VisualId,
@@ -495,20 +644,25 @@ void UNSVisualGalleryWidget::BuildCurrentPage()
 
     // A quarta página tem três fichas; a última área vazia informa que o roster
     // foi dividido em 4+4+4+3, e não que uma unidade deixou de renderizar.
-    if (Page.CardIds.Num() < CardsPerPage)
+    for (int32 EmptyIndex = Page.CardIds.Num(); EmptyIndex < CardsPerPage; ++EmptyIndex)
     {
-        const int32 EmptyIndex = Page.CardIds.Num();
         const int32 Column = EmptyIndex % 2;
         const int32 Row = EmptyIndex / 2;
         const FVector2D EmptyPosition(OuterMargin + Column * (TileWidth + TileGap),
             GridTop + Row * (TileHeight + TileGap));
         UBorder* EmptyTile = AddFixed<UBorder>(WidgetTree, RootCanvas,
-            PageName(TEXT("RosterEnd")),
+            FName(*FString::Printf(TEXT("VisualGalleryPage_%02d_RosterEnd_%d"),
+                CurrentPageIndex + 1, EmptyIndex)),
             EmptyPosition, FVector2D(TileWidth, TileHeight), 1);
         EmptyTile->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.025f, 0.035f, 0.047f, 0.92f),
             8.0f, FLinearColor(0.26f, 0.31f, 0.36f, 0.95f), 1.0f));
-        AddText(WidgetTree, RootCanvas, PageName(TEXT("RosterEndText")),
-            TEXT("FIM DO ROSTER\n15 Guerreiros auditados nesta facção"),
+        AddText(WidgetTree, RootCanvas,
+            FName(*FString::Printf(TEXT("VisualGalleryPage_%02d_RosterEndText_%d"),
+                CurrentPageIndex + 1, EmptyIndex)),
+            EmptyIndex == Page.CardIds.Num()
+                ? FString::Printf(TEXT("FIM DO ROSTER\n%d Guerreiros auditados nesta facção"),
+                    ExpectedWarriors(Page.Theme))
+                : TEXT("ESPAÇO NÃO UTILIZADO\nNenhuma identidade ausente"),
             EmptyPosition + FVector2D(60.0f, TileHeight * 0.42f), FVector2D(TileWidth - 120.0f, 65.0f),
             18, FLinearColor(0.63f, 0.70f, 0.73f), 3, true);
     }
@@ -520,7 +674,7 @@ void UNSVisualGalleryWidget::CaptureCurrentPage()
     ActiveCapturePath = GetCapturePathForCurrentPage();
     IFileManager::Get().MakeDirectory(*FPaths::GetPath(ActiveCapturePath), true);
     FScreenshotRequest::RequestScreenshot(ActiveCapturePath, true, false);
-    UE_LOG(LogTemp, Display, TEXT("[Visual-P2] VISUAL_GALLERY_CAPTURE_REQUESTED: Page=%d/%d Path=%s"),
+    UE_LOG(LogTemp, Display, TEXT("[Visual-Active] VISUAL_GALLERY_CAPTURE_REQUESTED: Page=%d/%d Path=%s"),
         CurrentPageIndex + 1, Pages.Num(), *ActiveCapturePath);
     GetWorld()->GetTimerManager().SetTimer(VerifyTimer, this,
         &UNSVisualGalleryWidget::VerifyCurrentCapture, NSVisualGallery::VerifyDelay, false);
@@ -567,12 +721,12 @@ void UNSVisualGalleryWidget::FinishRuntimeTest(const bool bSuccess, const FStrin
     }
     if (bSuccess)
     {
-        UE_LOG(LogTemp, Display, TEXT("[Visual-P2] VISUAL_GALLERY_RUNTIME_SUCCESS: %s"),
+        UE_LOG(LogTemp, Display, TEXT("[Visual-Active] VISUAL_GALLERY_RUNTIME_SUCCESS: %s"),
             *Details);
     }
     else
     {
-        UE_LOG(LogTemp, Error, TEXT("[Visual-P2] VISUAL_GALLERY_RUNTIME_FAILED: %s"),
+        UE_LOG(LogTemp, Error, TEXT("[Visual-Active] VISUAL_GALLERY_RUNTIME_FAILED: %s"),
             *Details);
     }
     FNSVisualGalleryRuntimeComplete Callback = MoveTemp(CompletionCallback);
@@ -600,8 +754,8 @@ FString UNSVisualGalleryWidget::WriteRuntimeManifest() const
     for (const FString& Capture : CapturedPaths)
         Entries.Add(FString::Printf(TEXT("    \"%s\""), *Capture.Replace(TEXT("\\"), TEXT("\\\\"))));
     const FString Json = FString::Printf(
-        TEXT("{\n  \"test\": \"VisualGalleryTest\",\n  \"audit_stage\": \"Part2_Rework\",\n  \"resolution\": \"1920x1080\",\n")
-        TEXT("  \"pages_per_faction\": 4,\n  \"warriors_per_faction\": 15,\n")
+        TEXT("{\n  \"test\": \"VisualGalleryTest\",\n  \"audit_stage\": \"ActiveRuntimeV2\",\n  \"resolution\": \"1920x1080\",\n")
+        TEXT("  \"page_policy\": \"3/3/3/3\",\n  \"warrior_policy\": \"10/10/10/10\",\n  \"active_warriors\": 40,\n  \"active_visual_identities_with_bases\": 44,\n  \"pharaoh_representation\": \"PrototypePrimitive3D\",\n  \"pharaoh_final_art\": false,\n  \"steam_representation\": \"PrototypePrimitive3D\",\n  \"steam_final_art\": false,\n  \"round_table_representation\": \"PrototypePrimitive3D\",\n  \"round_table_final_art\": false,\n  \"powerful_family_representation\": \"PrototypePrimitive3D\",\n  \"powerful_family_final_art\": false,\n")
         TEXT("  \"captured_screenshots\": [\n%s\n  ]\n}\n"), *FString::Join(Entries, TEXT(",\n")));
     return FFileHelper::SaveStringToFile(Json, *Path) ? Path : TEXT("WRITE_FAILED");
 }

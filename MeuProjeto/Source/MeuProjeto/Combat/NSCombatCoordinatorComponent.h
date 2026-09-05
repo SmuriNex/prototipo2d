@@ -47,6 +47,8 @@ public:
     void FreezeCombat();
     void StopCombatAndPrepare();
     ANSBoardUnit* SelectTarget(const ANSBoardUnit* Requester) const;
+    /** Drops a now-invalid enemy target and reacquires immediately when possible. */
+    void InvalidateTargetReferences(const ANSBoardUnit* Target);
     /** A previsão e a seleção V2 usam exatamente a mesma regra. */
     ANSBoardUnit* SelectCombatV2Target(const ANSBoardUnit* Requester,
         FString* OutReason = nullptr) const;
@@ -86,10 +88,14 @@ public:
     FNSOnCombatRuntimeEvent& OnCombatEvent() { return CombatEvent; }
 
 private:
+    void CleanupTransientCombatEntities();
     void RecordEvent(ENSCombatEventType Type, const ANSBoardUnit* Source,
         const ANSBoardUnit* Target, float Value = 0.0f, FName StatusId = NAME_None,
         const FString& Context = FString());
     float GetCombatTime() const;
+    // Reavaliacao dirigida pelos eventos que podem criar/remover um alvo ou
+    // condicao valida. Nao existe polling dedicado de especiais.
+    void RequestGameplayV2SpecialReevaluation();
 
     TArray<TWeakObjectPtr<ANSBoardUnit>> Units;
     TArray<FName> ActiveSynergies;

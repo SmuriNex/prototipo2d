@@ -44,5 +44,5 @@ Validadores e testes do próprio projeto continuam necessários para detectar ID
 
 - Use GitLens para revisar autoria e diffs, mantendo cada mudança restrita ao seu escopo.
 - Use Unreal Log Analyzer com as categorias específicas do projeto; evite depender de `LogTemp` em código novo.
-- Image Preview e Luna Paint servem para inspeção de assets. Mudanças de sprites devem respeitar a tarefa visual correspondente.
+- Image Preview e Luna Paint servem para inspeção de assets bitmap legados ou auxiliares. A representação atual é `PrototypePrimitive3D`; a produção final seguirá a Art Bible quando ela for fechada na Fase 9.
 - Markdown Preview Enhanced renderiza os diagramas Mermaid desta documentação.

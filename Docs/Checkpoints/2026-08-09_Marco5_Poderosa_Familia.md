@@ -1,5 +1,8 @@
 # Marco 5 — Poderosa Família
 
+> [!warning] CHECKPOINT HISTÓRICO — BETA 2 / ARTE 2D
+> Snapshot preservado para rastreabilidade; roster e especializações não definem o Gameplay V2. Consulte [[Facções V2]].
+
 ## Resultado
 
 - Quarta Facção integrada com Base, 10 Guerreiros, 4 Campos, bots, economia, arrasto, fusão, combate, sinergias e VFX.

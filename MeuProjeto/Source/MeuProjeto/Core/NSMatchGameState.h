@@ -35,6 +35,11 @@ public:
         const FString& DisplayName);
     void SetPlayerCouncilReward(int32 PlayerIndex, FName RewardId);
     void SetCouncilPublicState(const FNSCouncilPublicState& NewState);
+    void SetLastRoundMilestone(ENSRoundMilestone Milestone);
+    bool SetPlayerRoundEconomy(int32 PlayerIndex, ENSRoundResult Result,
+        int32 ConsecutiveLosses, bool bProtectionActive, int32 Income);
+    int32 ConsumePendingRoundIncome(int32 PlayerIndex);
+    void RefreshProvisionalRanking();
 
     const TArray<FNSMatchPlayerData>& GetMatchPlayers() const { return MatchPlayers; }
     ENSMatchPhase GetMatchPhase() const { return MatchPhase; }
@@ -53,6 +58,8 @@ public:
     ENSDeckTheme GetSelectedDeck() const { return SelectedDeck; }
     int32 GetMatchSeed() const { return MatchSeed; }
     const FNSCouncilPublicState& GetCouncilPublicState() const { return CouncilPublicState; }
+    ENSRoundMilestone GetLastRoundMilestone() const { return LastRoundMilestone; }
+    const FNSMatchPlayerData* FindMatchPlayer(int32 PlayerIndex) const;
 
 private:
     UPROPERTY(Replicated)
@@ -69,6 +76,9 @@ private:
 
     UPROPERTY(Replicated)
     FNSCouncilPublicState CouncilPublicState;
+
+    UPROPERTY(Replicated)
+    ENSRoundMilestone LastRoundMilestone = ENSRoundMilestone::None;
 
     UPROPERTY(Replicated)
     int32 RoundNumber = 1;

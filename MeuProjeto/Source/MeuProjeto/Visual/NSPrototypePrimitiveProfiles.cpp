@@ -383,7 +383,10 @@ bool UNSPrototypePrimitiveProfileSubsystem::RunCatalogAudit(
     OutSummary = FString::Printf(
         TEXT("Factions=%d Warriors=%d Soldiers=%d ProfilesOK=%d Missing=%d"),
         Themes.Num(), Warriors, Soldiers, Ok, Missing);
-    return Themes.Num() == 4 && Warriors == 60 && Soldiers == 4 && Missing == 0;
+    // Contrato fechado da Fase 6D: quatro faccoes com dez guerreiros V2.
+    constexpr int32 ExpectedActiveWarriors = 40;
+    return Themes.Num() == 4 && Warriors == ExpectedActiveWarriors &&
+        Soldiers == 4 && Missing == 0;
 }
 
 bool UNSPrototypePrimitiveProfileSubsystem::WriteCatalogAudit(

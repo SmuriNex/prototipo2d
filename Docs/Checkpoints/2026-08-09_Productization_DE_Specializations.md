@@ -1,5 +1,8 @@
 # Checkpoint — Productização D/E: Especializações e bots
 
+> [!warning] MECÂNICA REMOVIDA DO GAMEPLAY V2
+> As especializações NV3/NV5 registradas aqui pertencem à Beta 2 e não fazem parte de [[Gameplay V2]]. O checkpoint permanece apenas como histórico.
+
 Data: 2026-08-09
 
 ## Resultado
@@ -40,4 +43,3 @@ Todos os processos terminaram com exit code 0. Os primeiros ensaios de Gameplay/
 ## Pendências fora deste marco
 
 Menu principal, introdução e tela final pertencem ao Marco F e ainda não são declarados concluídos neste checkpoint.
-

@@ -1,6 +1,9 @@
 # Deck de teste
 
-> Estado: substituído pelos decks oficiais [[Terras do Faraó]] e [[Era do Vapor]]. Mantido apenas como histórico da primeira validação.
+> [!warning] REGISTRO HISTÓRICO — PROTÓTIPOS ANTIGOS / BETA 2
+> Este deck não pertence ao design atual. Consulte [[Facções V2]].
+
+> Estado: substituído pelos decks oficiais Terras do Faraó e Era do Vapor da Beta 2. Para os rosters atuais, consulte [[Facções V2]].
 
 > Estado: implementado como primeiro deck funcional para validar compra, mão e futura evolução. Os nomes, custos e efeitos ainda são provisórios.
 

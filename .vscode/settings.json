@@ -1,4 +1,6 @@
 {
+    "todoSidebar.onDoneAction": "move",
+    "todoSidebar.activeFile": "./.codex/PROGRESS.md",
   "files.associations": {
     "*.uproject": "json",
     "*.uplugin": "json",

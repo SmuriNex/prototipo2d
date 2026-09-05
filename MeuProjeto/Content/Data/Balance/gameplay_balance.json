@@ -1,6 +1,8 @@
 {
   "initial_gold": 10,
-  "gold_per_round": 5,
+  "victory_income": 3,
+  "defeat_income": 2,
+  "loss_protection_threshold": 3,
   "preparation_duration": 30.0,
   "combat_duration": 8.0,
   "resolution_duration": 4.0,
@@ -18,15 +20,14 @@
   "scouting_cost": 0,
   "rarity_weight_common": 55,
   "rarity_weight_uncommon": 28,
-  "rarity_weight_rare": 13,
-  "rarity_weight_epic": 4,
+  "rarity_weight_rare": 17,
   "combat_v2": {
-    "common_min_cost": 2,
+    "common_min_cost": 3,
     "common_max_cost": 3,
-    "uncommon_min_cost": 4,
+    "uncommon_min_cost": 5,
     "uncommon_max_cost": 5,
-    "rare_min_cost": 6,
-    "rare_max_cost": 8,
+    "rare_min_cost": 7,
+    "rare_max_cost": 7,
     "max_defense_reduction": 0.80,
     "secondary_role_composition_weight": 0.50,
     "max_pure_supports_for_bots": 2
@@ -52,13 +53,15 @@
   "recruitment_focus_extra_change_cost": 1,
   "duplicate_protection_threshold": 6,
   "war_council_duration": 30.0,
-  "war_council_rounds": [4, 8],
-  "card_level_multipliers": [1.0, 1.7, 2.8, 4.6, 7.4],
+  "war_council_rounds": [4, 20],
+  "fracture_warning_round": 10,
+  "fracture_activation_round": 11,
+  "card_level_multipliers": [1.0, 1.7, 2.8, 4.6],
   "base_levels": [
-    {"level":1,"upgrade_cost":0,"soldier_count":5,"soldier_stat_multiplier":1.0,"common_rarity_weight":55,"uncommon_rarity_weight":28,"rare_rarity_weight":13,"epic_rarity_weight":4},
-    {"level":2,"upgrade_cost":6,"soldier_count":6,"soldier_stat_multiplier":1.12,"common_rarity_weight":50,"uncommon_rarity_weight":28,"rare_rarity_weight":17,"epic_rarity_weight":5},
-    {"level":3,"upgrade_cost":10,"soldier_count":7,"soldier_stat_multiplier":1.25,"common_rarity_weight":44,"uncommon_rarity_weight":29,"rare_rarity_weight":20,"epic_rarity_weight":7},
-    {"level":4,"upgrade_cost":16,"soldier_count":8,"soldier_stat_multiplier":1.40,"common_rarity_weight":37,"uncommon_rarity_weight":30,"rare_rarity_weight":24,"epic_rarity_weight":9},
-    {"level":5,"upgrade_cost":24,"soldier_count":9,"soldier_stat_multiplier":1.55,"common_rarity_weight":30,"uncommon_rarity_weight":30,"rare_rarity_weight":28,"epic_rarity_weight":12}
+    {"level":1,"upgrade_cost":0,"soldier_count":5,"soldier_stat_multiplier":1.0,"common_rarity_weight":55,"uncommon_rarity_weight":28,"rare_rarity_weight":17},
+    {"level":2,"upgrade_cost":6,"soldier_count":6,"soldier_stat_multiplier":1.12,"common_rarity_weight":50,"uncommon_rarity_weight":28,"rare_rarity_weight":22},
+    {"level":3,"upgrade_cost":10,"soldier_count":7,"soldier_stat_multiplier":1.25,"common_rarity_weight":44,"uncommon_rarity_weight":29,"rare_rarity_weight":27},
+    {"level":4,"upgrade_cost":16,"soldier_count":8,"soldier_stat_multiplier":1.40,"common_rarity_weight":37,"uncommon_rarity_weight":30,"rare_rarity_weight":33},
+    {"level":5,"upgrade_cost":24,"soldier_count":9,"soldier_stat_multiplier":1.55,"common_rarity_weight":30,"uncommon_rarity_weight":30,"rare_rarity_weight":40}
   ]
 }

@@ -1061,6 +1061,22 @@ void ANSBoardHUD::DrawMatchStatus(const ANSMatchGameState* MatchState, const flo
         PhaseLabel = TEXT("RESULTADO");
         PhaseColor = BoardPalette::SoldierAccent;
         break;
+    case ENSMatchPhase::MatchSetup:
+        PhaseLabel = TEXT("CONFIGURANDO PARTIDA");
+        PhaseColor = BoardPalette::MutedText;
+        break;
+    case ENSMatchPhase::PreCombat:
+        PhaseLabel = TEXT("PRÉ-COMBATE");
+        PhaseColor = BoardPalette::EnemyAccent;
+        break;
+    case ENSMatchPhase::BaseRankingResolution:
+        PhaseLabel = TEXT("BASE E CLASSIFICAÇÃO");
+        PhaseColor = BoardPalette::SoldierAccent;
+        break;
+    case ENSMatchPhase::PostRound:
+        PhaseLabel = TEXT("PÓS-RODADA");
+        PhaseColor = BoardPalette::BaseAccent;
+        break;
     case ENSMatchPhase::MatchEnded:
         PhaseLabel = TEXT("FIM DA PARTIDA");
         PhaseColor = BoardPalette::BaseAccent;

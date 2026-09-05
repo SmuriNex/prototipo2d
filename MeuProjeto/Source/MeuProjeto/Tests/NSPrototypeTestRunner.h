@@ -45,6 +45,7 @@ private:
     bool RunCombatV2FoundationTest(FString& OutDetails) const;
     bool RunPhase5CombatCoreTest(FString& OutDetails) const;
     bool RunPhase5ProjectilePresentationTest(FString& OutDetails) const;
+    bool RunPhase6CGameplayV2Test(FString& OutDetails) const;
     void RunFactionE2ETest();
     void Finish(bool bSuccess, const FString& Marker, const FString& Details) const;
     TWeakObjectPtr<ANSBoardPlayerController> Controller;

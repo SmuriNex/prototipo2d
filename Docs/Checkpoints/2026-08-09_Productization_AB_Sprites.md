@@ -1,5 +1,8 @@
 # Productization A/B — baseline e integridade global de sprites
 
+> [!warning] CHECKPOINT HISTÓRICO — BETA 2 / SPRITES
+> Preservado como evidência da antiga produção 2D. Não orienta a arte futura do Rework. Consulte [[Rework 2.5D]].
+
 ## Resultado
 
 Os defeitos foram reproduzidos antes da correção e eliminados por fontes novas, sem sobrescrever a arte aprovada:

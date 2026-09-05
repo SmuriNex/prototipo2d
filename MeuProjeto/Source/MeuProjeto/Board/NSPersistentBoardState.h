@@ -21,6 +21,7 @@ struct FNSPersistentUnitState
     int32 Column = 0;
     int32 Variant = 1;
     int32 Level = 1;
+    int32 PaidDeploymentValue = 0;
     int32 FormationIndex = 0;
     int32 FormationCount = 1;
     float BaseStatMultiplier = 1.0f;
@@ -31,6 +32,10 @@ struct FNSPersistentUnitState
     // Consumiveis estrategicos podem preparar o proximo combate de uma
     // unidade. O valor precisa sobreviver a uma troca ataque/defesa de arena.
     float PendingCombatAttackMultiplier = 1.0f;
+    // Snapshot observavel do Gameplay V2. O ciclo de rodada normalmente o
+    // restaura em zero, mas o campo torna capturas/scouting deterministas e
+    // evita que o Actor transitorio seja a unica fonte do estado de Mana.
+    float GameplayV2Mana = 0.0f;
     FName SpecializationId = NAME_None;
     bool bSpecializationChosen = false;
     TArray<FNSBuffInstance> PermanentBuffs;
@@ -55,6 +60,10 @@ struct FNSPersistentPlayerBoardState
     TArray<FNSPersistentUnitState> Warriors;
     TArray<FNSPersistentUnitState> BaseSoldiers;
     FNSPlayerStrategicState StrategicState;
+    // Escolhas feitas na Preparacao usam identidade persistente. Recursos de
+    // combate (Pressao/Almas) nao atravessam rodadas e, portanto, nao ficam aqui.
+    FGuid PressureReceiverInstanceId;
+    FGuid EqualityReferenceInstanceId;
 
     int32 GetWarriorCount() const { return Warriors.Num(); }
 };

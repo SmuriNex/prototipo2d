@@ -1,6 +1,7 @@
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Cards/NSCardCatalogSubsystem.h"
 #include "Combat/NSStatusEffectComponent.h"
+#include "GameplayV2/NSManaComponent.h"
 #include "MeuProjeto.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -19,6 +20,8 @@ void UNSCombatCoordinatorComponent::RegisterUnit(ANSBoardUnit* Unit)
     Unit->SetCombatCoordinator(this);
     MarkSynergiesDirty();
     RecordEvent(ENSCombatEventType::UnitSpawned, Unit, nullptr);
+    // Summons may be created by a confirmed special after StartCombat.
+    if (bCombatActive && !Unit->IsInCombat()) Unit->BeginAutoCombat();
 }
 
 void UNSCombatCoordinatorComponent::UnregisterUnit(ANSBoardUnit* Unit)
@@ -50,6 +53,7 @@ void UNSCombatCoordinatorComponent::StartCombat()
     RecordEvent(ENSCombatEventType::CombatStarted, nullptr, nullptr);
     for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
         if (ANSBoardUnit* Unit = Entry.Get()) Unit->BeginAutoCombat();
+    RequestGameplayV2SpecialReevaluation();
 }
 
 void UNSCombatCoordinatorComponent::FreezeCombat()
@@ -58,6 +62,7 @@ void UNSCombatCoordinatorComponent::FreezeCombat()
     for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
         if (ANSBoardUnit* Unit = Entry.Get()) Unit->EndAutoCombat();
     bCombatActive = false;
+    CleanupTransientCombatEntities();
     if (UNSVisualEffectSubsystem* Effects = GetWorld()
         ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
     {
@@ -69,14 +74,42 @@ void UNSCombatCoordinatorComponent::FreezeCombat()
 void UNSCombatCoordinatorComponent::StopCombatAndPrepare()
 {
     for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
-        if (ANSBoardUnit* Unit = Entry.Get()) Unit->ResetForPreparation();
+        if (ANSBoardUnit* Unit = Entry.Get(); Unit &&
+            !Unit->IsTransientCombatEntity()) Unit->ResetForPreparation();
     if (bCombatActive)
         RecordEvent(ENSCombatEventType::CombatEnded, nullptr, nullptr);
     bCombatActive = false;
+    CleanupTransientCombatEntities();
     if (UNSVisualEffectSubsystem* Effects = GetWorld()
         ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
         Effects->ClearAllEffects();
     MarkSynergiesDirty();
+}
+
+void UNSCombatCoordinatorComponent::CleanupTransientCombatEntities()
+{
+    TArray<ANSBoardUnit*> TransientEntities;
+    for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
+    {
+        ANSBoardUnit* Unit = Entry.Get();
+        if (Unit && Unit->IsTransientCombatEntity())
+            TransientEntities.Add(Unit);
+    }
+    if (TransientEntities.IsEmpty()) return;
+
+    Units.RemoveAll([](const TWeakObjectPtr<ANSBoardUnit>& Entry)
+    {
+        const ANSBoardUnit* Unit = Entry.Get();
+        return !Unit || Unit->IsTransientCombatEntity();
+    });
+    for (ANSBoardUnit* Unit : TransientEntities)
+    {
+        if (!IsValid(Unit)) continue;
+        Unit->EndAutoCombat();
+        Unit->Destroy();
+    }
+    MarkSynergiesDirty(false);
+    NotifyBoardChanged(TEXT("transient_combat_entities_cleaned"));
 }
 
 void UNSCombatCoordinatorComponent::GetEnemies(const ENSBoardUnitTeam Team,
@@ -92,7 +125,8 @@ void UNSCombatCoordinatorComponent::RecalculateSynergies()
 {
     TArray<ANSBoardUnit*> LiveUnits;
     for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
-        if (ANSBoardUnit* Unit = Entry.Get(); Unit && Unit->IsUnitAlive())
+        if (ANSBoardUnit* Unit = Entry.Get(); Unit && Unit->IsUnitAlive() &&
+            Unit->IsRosterSystemParticipant())
         {
             Unit->ResetSynergyModifiers();
             LiveUnits.Add(Unit);
@@ -147,28 +181,28 @@ void UNSCombatCoordinatorComponent::RecalculateSynergies()
     }
     // O elenco V2 define ações no dado e mantém a enumeração de habilidade em None.
     // Esta sinergia é identificada pelos dois Guerreiros reais, não por um recurso territorial.
-    ANSBoardUnit* Medjay = nullptr;
+    ANSBoardUnit* Nakhtu = nullptr;
     ANSBoardUnit* RaArcher = nullptr;
     for (ANSBoardUnit* Unit : LiveUnits)
     {
         if (!Unit || Unit->GetUnitTeam() != ENSBoardUnitTeam::Player) continue;
-        if (Unit->GetCardId() == TEXT("pharaoh_medjay_warrior")) Medjay = Unit;
+        if (Unit->GetCardId() == TEXT("pharaoh_nakhtu_aa")) Nakhtu = Unit;
         if (Unit->GetCardId() == TEXT("pharaoh_ra_archer")) RaArcher = Unit;
     }
-    if (Medjay || RaArcher)
+    if (Nakhtu || RaArcher)
     {
         FNSSynergyStatus Status;
-        Status.Id = TEXT("MEDJAY + ARQUEIRO");
-        Status.DisplayName = TEXT("MEDJAY + ARQUEIRO");
-        Status.Description = TEXT("O Arqueiro de Rá luta protegido pelo Guerreiro Medjay.");
-        if (Medjay) Status.Contributors.Add(Medjay->GetSourceCardInstanceId());
+        Status.Id = TEXT("GUARDIÃO + ARQUEIRO");
+        Status.DisplayName = TEXT("GUARDIÃO + ARQUEIRO");
+        Status.Description = TEXT("O Arqueiro de Rá luta protegido por Nakhtu-Aa.");
+        if (Nakhtu) Status.Contributors.Add(Nakhtu->GetSourceCardInstanceId());
         if (RaArcher) Status.Contributors.Add(RaArcher->GetSourceCardInstanceId());
         Status.Current = Status.Contributors.Num();
-        Status.bActive = Medjay && RaArcher && Near(Medjay, RaArcher);
+        Status.bActive = Nakhtu && RaArcher && Near(Nakhtu, RaArcher);
         if (Status.bActive)
         {
             ActiveSynergies.AddUnique(Status.Id);
-            Medjay->AddSynergyModifier(Status.Id, 1.04f, 0.94f);
+            Nakhtu->AddSynergyModifier(Status.Id, 1.04f, 0.94f);
             RaArcher->AddSynergyModifier(Status.Id, 1.06f, 0.92f, 0.94f);
         }
         SynergyStatuses.RemoveAll([&Status](const FNSSynergyStatus& Existing)
@@ -197,6 +231,7 @@ ANSBoardUnit* UNSCombatCoordinatorComponent::SelectTarget(const ANSBoardUnit* Re
     {
         ANSBoardUnit* Candidate = Entry.Get();
         if (!Candidate || Candidate == Requester || !Candidate->IsUnitAlive() ||
+            !Candidate->IsTargetableByEnemy() ||
             Candidate->GetUnitTeam() == Requester->GetUnitTeam()) continue;
         const float Distance = FVector2D::Distance(Position,
             FVector2D(Candidate->GetVisualColumn(), Candidate->GetVisualRow()));
@@ -249,6 +284,22 @@ ANSBoardUnit* UNSCombatCoordinatorComponent::SelectTarget(const ANSBoardUnit* Re
     return Result;
 }
 
+void UNSCombatCoordinatorComponent::InvalidateTargetReferences(
+    const ANSBoardUnit* Target)
+{
+    if (!Target) return;
+    for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
+    {
+        ANSBoardUnit* Unit = Entry.Get();
+        if (!Unit || Unit == Target || !Unit->IsUnitAlive() ||
+            Unit->GetUnitTeam() == Target->GetUnitTeam())
+        {
+            continue;
+        }
+        Unit->InvalidateCurrentTarget(Target);
+    }
+}
+
 ANSBoardUnit* UNSCombatCoordinatorComponent::SelectCombatV2Target(
     const ANSBoardUnit* Requester, FString* OutReason) const
 {
@@ -266,7 +317,8 @@ ANSBoardUnit* UNSCombatCoordinatorComponent::SelectCombatV2Target(
         if (const UNSStatusEffectComponent* Status = Requester->GetStatusEffectComponent())
         {
             ANSBoardUnit* Taunt = Cast<ANSBoardUnit>(Status->GetValidTauntSource());
-            if (Taunt && Taunt->GetUnitTeam() != Requester->GetUnitTeam())
+            if (Taunt && Taunt->IsTargetableByEnemy() &&
+                Taunt->GetUnitTeam() != Requester->GetUnitTeam())
             {
                 if (OutReason) *OutReason = TEXT("Taunt");
                 return Taunt;
@@ -282,9 +334,11 @@ ANSBoardUnit* UNSCombatCoordinatorComponent::SelectCombatV2Target(
         GetAllies(Requester, Candidates);
         Candidates.AddUnique(const_cast<ANSBoardUnit*>(Requester));
     }
-    Candidates.RemoveAll([](const ANSBoardUnit* Unit)
+    Candidates.RemoveAll([&Action](const ANSBoardUnit* Unit)
     {
-        return !Unit || !Unit->IsUnitAlive();
+        return !Unit || !Unit->IsUnitAlive() ||
+            (Action.TargetType == ENSCombatTargetType::Enemy &&
+                !Unit->IsTargetableByEnemy());
     });
     if (Candidates.IsEmpty()) return nullptr;
 
@@ -450,6 +504,22 @@ void UNSCombatCoordinatorComponent::RecordEvent(const ENSCombatEventType Type,
     if (CombatEvents.Num() >= MaxStoredEvents) CombatEvents.RemoveAt(0);
     CombatEvents.Add(Event);
     CombatEvent.Broadcast(Event);
+    if (bCombatActive)
+        RequestGameplayV2SpecialReevaluation();
+}
+
+void UNSCombatCoordinatorComponent::RequestGameplayV2SpecialReevaluation()
+{
+    // Copiamos primeiro para que casts sincronamente confirmados possam gerar
+    // dano/morte e novos eventos sem invalidar a iteracao externa.
+    TArray<TWeakObjectPtr<ANSBoardUnit>> Snapshot = Units;
+    for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Snapshot)
+    {
+        ANSBoardUnit* Unit = Entry.Get();
+        UNSManaComponent* Mana = Unit ? Unit->GetManaComponent() : nullptr;
+        if (Mana && Mana->IsManaFull())
+            Mana->TryExecuteSpecial();
+    }
 }
 
 void UNSCombatCoordinatorComponent::NotifyDamage(const ANSBoardUnit* Source,
@@ -480,7 +550,8 @@ void UNSCombatCoordinatorComponent::NotifyUnitDied(const ANSBoardUnit* Unit,
 {
     if (!Unit) return;
     RecordEvent(ENSCombatEventType::UnitDied, Killer, Unit);
-    if (!FirstEliminatedUnitId.IsValid())
+    if (Unit->IsRosterSystemParticipant() &&
+        !FirstEliminatedUnitId.IsValid())
     {
         FirstEliminatedUnitId = Unit->GetSourceCardInstanceId();
         FirstEliminationTime = GetCombatTime();
@@ -533,7 +604,9 @@ int32 UNSCombatCoordinatorComponent::CountAlive(const ENSBoardUnitTeam Team) con
 {
     int32 Count = 0;
     for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
-        if (const ANSBoardUnit* Unit = Entry.Get(); Unit && Unit->GetUnitTeam() == Team && Unit->IsUnitAlive())
+        if (const ANSBoardUnit* Unit = Entry.Get(); Unit &&
+            Unit->GetUnitTeam() == Team && Unit->IsUnitAlive() &&
+            Unit->IsRosterSystemParticipant())
             Count += Unit->GetCombatUnitCount();
     return Count;
 }
@@ -542,19 +615,31 @@ float UNSCombatCoordinatorComponent::SumAliveHealth(const ENSBoardUnitTeam Team)
 {
     float Health = 0.0f;
     for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
-        if (const ANSBoardUnit* Unit = Entry.Get(); Unit && Unit->GetUnitTeam() == Team && Unit->IsUnitAlive())
+        if (const ANSBoardUnit* Unit = Entry.Get(); Unit &&
+            Unit->GetUnitTeam() == Team && Unit->IsUnitAlive() &&
+            Unit->IsRosterSystemParticipant())
             Health += Unit->GetHealth();
     return Health;
 }
 
 int32 UNSCombatCoordinatorComponent::CountAliveCombatants(const ENSBoardUnitTeam Team) const
 {
-    return CountAlive(Team);
+    int32 Count = 0;
+    for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
+        if (const ANSBoardUnit* Unit = Entry.Get(); Unit &&
+            Unit->GetUnitTeam() == Team && Unit->IsUnitAlive())
+            Count += Unit->GetCombatUnitCount();
+    return Count;
 }
 
 float UNSCombatCoordinatorComponent::SumAliveCombatHealth(const ENSBoardUnitTeam Team) const
 {
-    return SumAliveHealth(Team);
+    float Health = 0.0f;
+    for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
+        if (const ANSBoardUnit* Unit = Entry.Get(); Unit &&
+            Unit->GetUnitTeam() == Team && Unit->IsUnitAlive())
+            Health += Unit->GetHealth();
+    return Health;
 }
 
 bool UNSCombatCoordinatorComponent::HasAliveCombatPresence(const ENSBoardUnitTeam Team) const

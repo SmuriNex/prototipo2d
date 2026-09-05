@@ -91,8 +91,8 @@ bool UNSCombatDataSubsystem::ReloadCombatData()
             StatusEffects.Add(Definition.EffectId, Definition);
         }
     }
-    bValid &= StatusEffects.Num() == 13 && SeenTypes.Num() == 13;
-    if (!bValid) ValidationErrors.Add(TEXT("Catálogo deve conter exatamente os 13 status oficiais"));
+    bValid &= StatusEffects.Num() == 17 && SeenTypes.Num() == 17;
+    if (!bValid) ValidationErrors.Add(TEXT("Catálogo deve conter exatamente os 17 status oficiais"));
     bDataValid = bValid;
     if (bValid)
     {

@@ -133,6 +133,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<UImage> BaseImage;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> BaseText;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> InteractionText;
+    UPROPERTY(Transient) TObjectPtr<UBorder> RoundBannerPanel;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> RoundBanner;
     UPROPERTY(Transient) TArray<TObjectPtr<UBorder>> CellHighlights;
     UPROPERTY(Transient) TObjectPtr<UImage> PlacementPreview;

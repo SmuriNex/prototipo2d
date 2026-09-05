@@ -1,22 +1,35 @@
-# Progressão da Base e economia de fusão
+# Progressão da Base e economia
+
+> [!important] CONTRATO ATUAL
+> Esta nota resume [[Rework25D/Phase7/Phase 7B - Economia Cartas Base|Fase 7B]], agora **implementada tecnicamente**. A Fase 7 inteira continua em andamento porque 7C–7H estão pendentes.
 
 ## Base NV1–NV5
 
-| Base | Custo para chegar | Soldados | Atributos | Comum | Incomum | Rara | Épica |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| NV1 | — | 5 | x1,00 | 55 | 28 | 13 | 4 |
-| NV2 | 6 | 6 | x1,12 | 50 | 28 | 17 | 5 |
-| NV3 | 10 | 7 | x1,25 | 44 | 29 | 20 | 7 |
-| NV4 | 16 | 8 | x1,40 | 37 | 30 | 24 | 9 |
-| NV5 | 24 | 9 | x1,55 | 30 | 30 | 28 | 12 |
+| Base | Custo | Soldados normais | Força |
+| --- | ---: | ---: | ---: |
+| NV1 | — | 5 | ×1,00 |
+| NV2 | 6 | 6 | ×1,12 |
+| NV3 | 10 | 7 | ×1,25 |
+| NV4 | 16 | 8 | ×1,40 |
+| NV5 | 24 | 9 | ×1,55 |
 
-Os quatro pesos de raridade somam 100 em cada nível. Assim, Rara+Épica cresce de 17% no NV1 para 40% no NV5, enquanto Comum reduz progressivamente. A Base só pode ser melhorada na Preparação e continua exigindo confirmação em dois cliques na interface.
+A progressão está aprovada como está. Os antigos pesos com raridade Épica não pertencem ao design atual; ofertas usam somente Comum, Incomum e Rara.
 
-## Venda e fusão
+## Economia e cartas
 
-- Vender/descartar uma carta da mão remove-a da mão e a envia para o descarte: **+0 Ouro**.
-- A venda de um Guerreiro implantado mantém o reembolso normal de 50% do custo total representado.
-- Fusão de duas cartas na mão é gratuita.
-- Fusão com alvo implantado cobra o custo da cópia arrastada. A operação valida saldo antes de consumir a carta; se falhar, Ouro, carta e nível/cópias do alvo são restaurados.
+- não há juros por Gold guardado;
+- não há cap máximo de Gold;
+- renda implementada para playtest: vitória `3`, derrota `2`, terceira derrota consecutiva e seguintes `3`; vencer reseta a proteção;
+- pool de Guerreiro é ilimitado;
+- raridades e custos: Comum `3`, Incomum `5`, Rara `7`;
+- venda, limites e mão permanecem aprovados como estão.
 
-O Mercado de Guerra foi removido do fluxo atual. Os bots usam a mesma tabela de níveis, custos, soldados e atributos do jogador ao evoluir.
+## Merge e dívida de implantação
+
+O nível máximo de Guerreiro é NV4. O custo necessário de implantação equivale a `CustoBase × cópias NV1 equivalentes`, descontando todo valor de implantação já pago.
+
+- dois NV1 já implantados e pagos que formam NV2: custo adicional `0`;
+- NV2 criado inteiramente na mão: deve o equivalente a dois NV1 ao ser implantado;
+- a mesma regra se estende a NV3 e NV4.
+
+Isso elimina a exploração na qual uma evolução feita na mão entraria em campo por menos do que sua equivalência real, sem cobrar novamente valores já quitados.

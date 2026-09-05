@@ -8,6 +8,7 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "GameplayV2/NSGameplayV2CoordinatorComponent.h"
 #include "Styling/CoreStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 
@@ -17,6 +18,7 @@ namespace
     constexpr FLinearColor SynergyTeal(0.38f, 0.94f, 0.82f, 1.0f);
     constexpr FLinearColor SynergyReady(0.30f, 0.92f, 0.60f, 1.0f);
     constexpr FLinearColor SynergyQuiet(0.67f, 0.77f, 0.77f, 1.0f);
+    constexpr FLinearColor FactionPowerGold(1.0f, 0.79f, 0.31f, 1.0f);
 
     UTextBlock* AddLine(UWidgetTree* Tree, UVerticalBox* Box, const FName Name,
         const int32 Size, const FLinearColor& Color, const FMargin& Padding = FMargin())
@@ -74,11 +76,28 @@ void UNSSynergyPanelWidget::NativeOnInitialized()
 
     Text = AddLine(WidgetTree, Box, TEXT("SynergyText"), 9,
         FLinearColor(0.86f, 0.92f, 0.88f), FMargin(0.0f, 4.0f, 0.0f, 0.0f));
+    FactionPowerSection = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(),
+        TEXT("FactionPowerSection"));
+    FactionPowerSection->SetBrush(FSlateRoundedBoxBrush(
+        FLinearColor(0.075f, 0.060f, 0.030f, 0.96f), 4.0f,
+        FLinearColor(FactionPowerGold.R, FactionPowerGold.G, FactionPowerGold.B, 0.62f), 0.8f));
+    FactionPowerSection->SetPadding(FMargin(5.0f, 3.0f));
+    if (UVerticalBoxSlot* PowerSlot = Box->AddChildToVerticalBox(FactionPowerSection))
+        PowerSlot->SetPadding(FMargin(0.0f, 5.0f, 0.0f, 0.0f));
+    UVerticalBox* PowerBox = WidgetTree->ConstructWidget<UVerticalBox>(
+        UVerticalBox::StaticClass(), TEXT("FactionPowerLines"));
+    FactionPowerSection->SetContent(PowerBox);
+    FactionPowerHeading = AddLine(WidgetTree, PowerBox, TEXT("FactionPowerHeading"), 8,
+        FactionPowerGold);
+    FactionPowerHeading->SetText(FText::FromString(TEXT("PODER DE FACCAO — GAMEPLAY V2")));
+    FactionPowerText = AddLine(WidgetTree, PowerBox, TEXT("FactionPowerText"), 8,
+        FLinearColor(0.88f, 0.89f, 0.80f), FMargin(0.0f, 1.0f, 0.0f, 0.0f));
     Footer = AddLine(WidgetTree, Box, TEXT("SynergyFooter"), 8,
         SynergyQuiet, FMargin(0.0f, 4.0f, 0.0f, 0.0f));
 }
 
-void UNSSynergyPanelWidget::RefreshFrom(const UNSCombatCoordinatorComponent* Coordinator)
+void UNSSynergyPanelWidget::RefreshFrom(const UNSCombatCoordinatorComponent* Coordinator,
+    const UNSGameplayV2CoordinatorComponent* GameplayV2Coordinator)
 {
     if (!Title || !ActiveBadge || !ActiveBadgeText || !Text || !Footer) return;
     Title->SetText(FText::FromString(TEXT("SINERGIAS DA EQUIPE")));
@@ -148,6 +167,14 @@ void UNSSynergyPanelWidget::RefreshFrom(const UNSCombatCoordinatorComponent* Coo
         ? FLinearColor(0.030f, 0.092f, 0.075f, 0.985f) : SynergyPanelInk, 6.0f,
         bHasActive ? FLinearColor(0.30f, 0.92f, 0.60f, 0.90f)
             : FLinearColor(0.22f, 0.70f, 0.68f, 0.82f), 1.0f));
+    if (FactionPowerText)
+    {
+        const FString PowerDebug = GameplayV2Coordinator
+            ? GameplayV2Coordinator->GetDebugText(0)
+            : TEXT("Infraestrutura de poder indisponivel");
+        FactionPowerText->SetText(FText::FromString(PowerDebug +
+            TEXT("\nF: definir a unidade selecionada como alvo, quando aplicavel")));
+    }
 }
 
 FString UNSSynergyPanelWidget::GetRenderedText() const
@@ -159,4 +186,9 @@ FString UNSSynergyPanelWidget::GetSummaryText() const
 {
     return FString::Printf(TEXT("%s\n%s"), Title ? *Title->GetText().ToString() : TEXT(""),
         Footer ? *Footer->GetText().ToString() : TEXT(""));
+}
+
+FString UNSSynergyPanelWidget::GetRenderedFactionPowerText() const
+{
+    return FactionPowerText ? FactionPowerText->GetText().ToString() : FString();
 }

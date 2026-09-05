@@ -1,4 +1,73 @@
-# Log da IA — estado vigente
+# Log da IA — histórico do projeto
+
+> [!warning] REGISTRO CRONOLÓGICO, NÃO FONTE DE VERDADE
+> Este log preserva decisões e validações de várias etapas, inclusive a Beta 2. Para o estado atual, consulte [[Rework 2.5D]]; para o design vigente, consulte [[Gameplay V2]], [[Sistema de Mana]] e [[Poderes de Facção]].
+
+## 2026-08-30 — Fase 7 Prompt 1/4: 7A + 7B implementadas tecnicamente
+
+- O loop passou a usar estados explícitos de MatchSetup até PostRound, com oito participantes, Doutrina antes da Preparação 1, incremento único e MatchEnd somente com um sobrevivente.
+- Hooks estruturais foram centralizados em `4 / 10 / 11 / 20`; o conteúdo futuro de 7C–7H não foi antecipado.
+- Economia `3/2/3`, proteção desde a terceira derrota, Gold sem juros/cap e sincronização com Fortuna foram conectados ao runtime.
+- O runtime usa somente Comum/Incomum/Rara (`3/5/7`), pool infinito, fusão NV1–NV4 e crédito persistente do valor de implantação já pago.
+- Base NV1–NV5, 40 Guerreiros, Gameplay V2 e as quatro facções permaneceram verdes nas regressões.
+- Build aprovada; suíte 7A/7B com `74` checks; partida completa com oito jogadores e `33` rodadas; seis screenshots atuais inspecionadas.
+- Estado honesto: **7A + 7B IMPLEMENTADAS TECNICAMENTE, AGUARDANDO TESTE MANUAL; 7C–7H PENDENTES; FASE 7 NÃO CONCLUÍDA**.
+- Evidências: `TestLogs/Rework25D/Phase7/final/` e `TestLogs/Rework25D/Phase7/screenshots/README.md`.
+
+## 2026-08-30 — checkpoint documental pós-Fase 6D
+
+- A Fase 6D foi formalmente marcada **CONCLUÍDA**, preservando as validações técnicas e visuais já registradas para os 40 Guerreiros V2.
+- A Fase 7 foi consolidada em nove notas canônicas: Overview e subfases 7A–7H, cobrindo loop, economia/cartas/Base, pareamento/scouting/Ghost, dano/ranking, Doutrinas/Conselho/Fratura, bots, menu/eliminação/resultados e E2E.
+- Roadmap, página central, README e documentos ativos foram alinhados: Fase 7 é a próxima fase e **ainda não foi implementada**; Fase 8 continua futura.
+- Regras antigas incompatíveis foram corrigidas ou isoladas como história: Conselho `3/6/9/12`, raridade Épica, Guerreiro NV5, defensor `×1,5`, scouting restrito à Preparação e direção final 2D.
+- `Docs/Conselho_de_Guerra.md` foi removido porque seu contrato inteiro foi substituído por [[Phase7/Phase 7E - Eventos Macro|Fase 7E]]; o histórico permanece nos checkpoints e neste log.
+- Esta rodada alterou somente Markdown/documentação. Nenhum C++, Blueprint, mapa, asset, JSON de gameplay, teste ou runtime foi modificado.
+- Auditoria detalhada: [[DocumentationAudit]].
+
+## 2026-08-27 — Fase 6D-4 e fechamento técnico dos 40 Guerreiros V2
+
+- Terras do Faraó foi promovida de 15 cards transitórios para seus 10 IDs oficiais. O runtime global passou a `10/10/10/10 = 40` Guerreiros V2, com 40 ataques básicos, 40 especiais e quatro poderes de facção integrados.
+- Foram implementadas as dez estratégias Faraó, incluindo cadeia segura de Bastet, limiar percentual de Anúbis, três DoTs independentes do Embalsamador, sustain distinto de Hórus/Sentinela e Shield/Taunt de Nakhtu-Aa.
+- A sinergia ativa que ainda apontava para o Medjay removido foi corrigida para a dupla V2 real **Nakhtu-Aa + Arqueiro de Rá**; fixtures automatizadas restantes foram auditadas e atualizadas sem alterar os contratos visuais históricos isolados.
+- Build `MeuProjetoEditor Win64 Development` aprovada. `PharaohV2Test` passou com `272` checks; as quatro suítes individuais somam `919` e, com as oito suítes 6C (`245`), totalizam `1164` checks nomeados.
+- A regressão integrada passou `18/18`; os dez testes diretamente afetados pela auditoria de IDs/sinergia também passaram `10/10`, incluindo a repetição final de `BoardLimits`, `PermanentBuff` e das 13 etapas de `SpriteArtifactReproduction` por marcadores internos.
+- Seis milestones A–F foram capturados no runtime atual; a galeria final validou `44/44` identidades, 12 capturas e política `3/3/3/3`.
+- Toda apresentação permanece `PrototypePrimitive3D` e todo número não fechado permanece `PROTOTYPE_TUNING / NOT_FINAL_BALANCE`. Arte futura deverá usar uma única linguagem global e anatomia/equipamentos logicamente possíveis.
+- Estado honesto: **FASE 6D — 40 GUERREIROS V2 IMPLEMENTADOS, AGUARDANDO TESTE MANUAL FINAL DO USUÁRIO**. A Fase 7 não foi iniciada.
+- Evidências: `TestLogs/Rework25D/Phase6D4/`; matriz final: [[Fase 6D - Matriz dos 40 Guerreiros V2]].
+
+## 2026-08-25 — Fase 6D-2: Távola Redonda V2 implementada
+
+- O roster runtime antigo da Távola Redonda foi substituído pelos 10 IDs oficiais V2, com exatamente dois Tanks, dois Duelistas, dois Atiradores, dois Suportes e dois Assassinos. O runtime ativo passou a `15/15/10/10 = 50` Guerreiros na ordem Faraó/Vapor/Távola/Família.
+- Os dez ataques básicos, configurações individuais de Mana e especiais automáticos foram conectados ao registry extensível: Arthur, Lancelot, Merlin, Dama do Lago, Ector, Kay, Tristão, Pellinore, Gareth e Mernw.
+- Igualdade reutiliza o coordenador global da 6C, sem hooks individuais; atributos variados sustentam a escolha de referência, e a troca remove a camada anterior antes de aplicar a nova, sem stacking.
+- Os especiais reutilizam dano, cura, Escudo, Sangramento, Veneno, Cegueira, Provocação/Taunt e Lentidão de Movimento. Lentidão de Ataque e Invisibilidade foram adicionadas ao mesmo componente genérico de status.
+- Invisibilidade torna Mernw inalvejável, invalida targets inimigos atuais, mantém a unidade viva/no board e restaura a elegibilidade ao expirar. Merlin acelera as fontes normais de Mana sem conceder Mana instantânea; Kay não causa dano; Gareth não aplica Cegueira; Pellinore usa RNG determinístico do projeto.
+- Build `MeuProjetoEditor Win64 Development` aprovada. `RoundTableV2Test` encerrou com **218 checks**; as oito suítes 6C passaram novamente com **245 checks** e `PowerfulFamilyV2Test` permaneceu verde com **222 checks**, cobrindo Fortuna, `Marked`, Gold e Mana.
+- Dados e roster foram validados com `50` ativos (`15/15/10/10`), 10 cards/deck da Távola e 15 status genéricos.
+- Cinco milestones visuais A–E foram produzidos na execução atual do mapa `/Game/Core/L_Board25D_Prototype`: roster 10/10, Arthur/Lancelot, Merlin/Igualdade/Mana, Mernw/Invisibilidade e combate completo. Evidências organizadas em `TestLogs/Rework25D/Phase6D2/`.
+- Todos os números individuais permanecem **`PROTOTYPE_TUNING / NOT_FINAL_BALANCE`**. A apresentação continua `PrototypePrimitive3D`; não é arte final. Toda produção futura deverá preservar uma única linguagem artística para que unidades, cartas, arena, UI e VFX pareçam pertencer ao mesmo jogo.
+- Era do Vapor e Terras do Faraó — 20 Guerreiros e 20 especiais — continuam pendentes; a Fase 6D completa permanece aberta.
+- Estado honesto: **FASE 6D-2 — TÁVOLA REDONDA IMPLEMENTADA, AGUARDANDO TESTE MANUAL DO USUÁRIO**.
+
+## 2026-08-23 — Fase 6C: infraestrutura implementada; validações técnica e visual aprovadas
+
+- Foi adicionada a infraestrutura comum da Fase 6C sem substituir o roster runtime nem os Combat Dummies: `UNSManaComponent`, tipos/contextos/camadas de Gameplay V2, tuning central, `UNSGameplayV2CoordinatorComponent` e uma suíte isolada com oito testes reconhecidos pelo runner.
+- Mana está armazenada por Guerreiro `ModularV2`, limitada a `0–100`, replicada e observável. Ataque básico só gera Mana depois de dano aplicado; hits diretos válidos geram Mana no receptor; status não usa essas fontes. Regeneração usa passos fixos. Auto-cast preserva `100` sem alvo/condição válida e só gasta após um efeito realmente aplicado.
+- Os únicos especiais atuais são fixtures genéricas de dano e cura. A seleção é determinística e o contexto de poder é construído antes da execução. Os 40 especiais individuais e a configuração individual de Mana ficam explicitamente para a **Fase 6D**.
+- Pressão registra dano válido da Era do Vapor, congela o receptor escolhido na Preparação e só consome o contexto após cast confirmado. Eternidade gera uma Alma por morte Faraó e usa uma política temporária/substituível de receptor. Igualdade seleciona referência, normaliza nove atributos e substitui a camada anterior. Fortuna reage por evento a ganho/gasto de Ouro e a mudanças de unidade.
+- Eternidade, Igualdade e Fortuna usam modificadores nomeados/removíveis, separados de stats base e progressão; Pressão usa contexto genérico de especial. O fim do combate remove recursos/camadas temporárias para impedir stacking entre rodadas.
+- A UI temporária mostra Mana na inspeção e o estado do poder no painel de Sinergias. Durante a Preparação, unidade selecionada + `F` define Receptor da Pressão ou Referência da Igualdade quando aplicável.
+- Todos os números temporários ficam em `NSGameplayV2Tuning` e estão marcados **`PROTOTYPE_TUNING / NOT_FINAL_BALANCE`**. **NÃO SÃO BALANCEAMENTO FINAL.** O inventário completo está em [[Pendências de Balanceamento]].
+- Build aprovada para `MeuProjetoEditor Win64 Development` com `-WaitMutex -NoUBA -MaxParallelActions=1 -NoSharedPCH`.
+- As oito suítes novas passaram na matriz final do runtime: Mana `32`, Special Ability `18`, Pressão `28`, Eternidade `29`, Igualdade `34`, Fortuna `18`, Round Reset `39` e Integration `47` checks. Total: **8/8 SUCCESS, 245 checks, 0 falhas**. Evidência final: `TestLogs/Rework25D/Phase6C/20260823-2240-final-verification/`.
+- Regressões: **17/17 SUCCESS**, repetidas na verificação final e divididas entre `20260823-2244-regression-final/` (arquitetura fullscreen, primitives, board espacial/lifecycle, combate/projétil Fase 5, targeting e dados das quatro facções) e `20260823-2246-gameplay-regression-final/` (drag, reposicionamento, merge, venda, scouting, formações/transição de ataque, combate e loop completo).
+- Os quatro `FactionE2E` normais passaram — Steam, Pharaoh, RoundTable e PowerfulFamily — cobrindo seleção, Doutrina, Preparação, deploy, merge, reposicionamento, inspeção, combate, dano e resolução. Evidência final: `TestLogs/Rework25D/Phase6C/20260823-2242-e2e-final/`.
+- A validação visual runtime específica foi concluída em `/Game/Core/L_Board25D_Prototype`, com logs em `TestLogs/Rework25D/Phase6C/20260823-visual-final/` e capturas atuais em `MeuProjeto/Saved/TestLogs/Phase6CVisual/`: `Steam_ManaGainPressure_639231311889860000.png`, `Steam_ManaFullNoTarget_639231312361580000.png`, `Steam_AutoSpecial_639231312524460000.png`, `Pharaoh_EternitySoul_639231312687330000.png`, `RoundTable_EqualityReference_639231312852990000.png`, `PowerfulFamily_FortuneGold10_639231322658170000.png` e `PowerfulFamily_FortuneGold4_639231322980410000.png`.
+- Fortuna ficou registrada nos dois lados da mudança real de Ouro: Ouro `10` → scalar `×1,05` → Ataque `110,7`; após gasto real de deploy/merge, Ouro `4` → scalar `×1,02` → Ataque `107,5`.
+- Todas as execuções finais carregaram `/Game/Core/L_Board25D_Prototype` e encerraram com os respectivos marcadores de sucesso, sem marcador de falha nos lotes finais.
+- Documentação canônica atualizada: [[Rework 2.5D]], [[Roadmap Rework 2.5D]], [[Gameplay V2]], [[Sistema de Mana]], [[Poderes de Facção]], [[Efeitos do Gameplay V2]], [[Facções V2]], os quatro rosters, [[Pendências de Balanceamento]] e [[DocumentationAudit]], além dos callouts de estado ativos do vault. Nenhum documento obsoleto/removido foi recuperado.
+- Estado honesto desta rodada: build, testes, runtime automatizado e validação visual específica estão aprovados. **FASE 6C — VALIDAÇÕES TÉCNICA E VISUAL CONCLUÍDAS; APROVAÇÃO MANUAL DO USUÁRIO PENDENTE.** O tuning continua provisório e roster/especiais individuais continuam fora do escopo até a Fase 6D.
 
 ## 2026-08-13 — Fundação Combat V2: auditoria e validação
 

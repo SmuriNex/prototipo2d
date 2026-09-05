@@ -1,5 +1,16 @@
 # Raridades V2
 
-Raridades oficiais: Comum (branco), Incomum (verde) e Rara (amarelo). Épica permanece apenas como compatibilidade V1 e não pode aparecer no recrutamento V2.
+> [!important] CONTRATO CANÔNICO
+> A Fase 6D está concluída. Economia, cartas e Base da [[Phase 7B - Economia Cartas Base|Fase 7B]] estão **implementadas tecnicamente**; 7C–7H e a Fase 7 inteira continuam pendentes.
 
-Custos: Comum 2–3, Incomum 4–5, Rara 6–8. As faixas são disjuntas e validadas no carregamento. O sorteio V2 escolhe primeiro a raridade; somente depois tipo, foco, proteção de duplicata e peso da carta atuam dentro dela.
+Existem apenas estas três raridades oficiais:
+
+| Raridade | Cor de leitura | Custo atual |
+| --- | --- | ---: |
+| Comum | branco | 3 Gold |
+| Incomum | verde | 5 Gold |
+| Rara | amarelo | 7 Gold |
+
+Épica e Lendária não são raridades válidas do Gameplay V2. Qualquer referência a elas pertence somente ao legado e não pode orientar oferta, recrutamento, custo ou conteúdo atual.
+
+O pool de Guerreiros é ilimitado: comprar uma carta não reduz sua disponibilidade para outros participantes. O sorteio escolhe a raridade e então aplica os critérios válidos da oferta dentro dela; não existe estoque global compartilhado de cópias.

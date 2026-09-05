@@ -83,7 +83,11 @@ enum class ENSStatusEffectType : uint8
     Burn,
     Bleed,
     Poison,
-    Blind
+    Blind,
+    AttackSpeedSlow,
+    Invisibility,
+    Vulnerable,
+    Immunity
 };
 
 UENUM(BlueprintType)
@@ -228,6 +232,8 @@ struct MEUPROJETO_API FNSActiveStatusEffect
     UPROPERTY(BlueprintReadOnly) FGuid SourceInstanceId;
     UPROPERTY(BlueprintReadOnly) TWeakObjectPtr<AActor> SourceActor;
     UPROPERTY(BlueprintReadOnly) FName VisualId = NAME_None;
+    /** Portion of the unit's aggregate shield still owned by this timed status. */
+    UPROPERTY(BlueprintReadOnly) float RemainingGrantedShield = 0.0f;
 };
 
 USTRUCT(BlueprintType)

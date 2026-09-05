@@ -1,5 +1,8 @@
 # Marco 4 — Távola Redonda e consistência artística
 
+> [!warning] CHECKPOINT HISTÓRICO — BETA 2 / ARTE 2D
+> Snapshot preservado para rastreabilidade; o contrato 2D não é a direção final. Consulte [[Rework 2.5D]].
+
 Data: 2026-08-09  
 Estado: implementado e validado em processo Unreal isolado.
 
@@ -14,7 +17,7 @@ Estado: implementado e validado em processo Unreal isolado.
 
 ## Contrato de arte obrigatório
 
-O documento [[Docs/Direcao_de_Arte_2D]] é a regra vigente para qualquer asset novo:
+Naquele checkpoint, `Docs/Direcao_de_Arte_2D.md` era a regra vigente para qualquer asset novo; esse contrato foi retirado do Vault atual:
 
 1. Não misturar arte realista, 3D/PBR, textura fotográfica ou microdetalhe com o estilo 2D cartoon do jogo.
 2. Trabalhar a diferença entre Facções por paleta, silhueta e VFX; manter contorno, câmera, proporção e nível de detalhe em comum.

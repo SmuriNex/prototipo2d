@@ -1,5 +1,8 @@
 # Antes do Combat Rework V2
 
+> [!warning] CHECKPOINT HISTÓRICO — BETA 2
+> Baseline anterior preservada para rastreabilidade; o contrato de ação única não define [[Gameplay V2]].
+
 Data da auditoria: 2026-08-10  
 Commit: `ea4221bd50e6593dc8bb9be6c68ae7aa74a26b71`  
 Branch: `main`  
