@@ -143,8 +143,12 @@ public:
         const FNSGameplayV2StatModifier& Modifier, float Duration);
     bool ClearGameplayV2StatModifier(FName SourceId);
     void ClearAllGameplayV2StatModifiers();
+    int32 ClearGameplayV2StatModifiersBySourcePrefix(
+        const FString& SourcePrefix);
     TArray<FName> GetGameplayV2StatModifierSources() const;
     float GetResolvedGameplayV2Attribute(ENSGameplayV2Attribute Attribute) const;
+    float GetResolvedGameplayV2AttributeExcludingSourcePrefix(
+        ENSGameplayV2Attribute Attribute, const FString& SourcePrefix) const;
     ENSGameplayV2Attribute GetStrongestGameplayV2Attribute() const;
     void MarkRecentlyPulled(float Duration) { RecentlyPulledRemaining = FMath::Max(RecentlyPulledRemaining, Duration); }
 
@@ -252,13 +256,19 @@ private:
     friend class UNSPrototypeTestRunner;
     ANSBoardUnit* FindNearestEnemy() const;
     ANSBoardUnit* FindCombatV2Target() const;
+    /** Emits movement only when the rounded visual board cell actually changes. */
+    void NotifyLogicalCellChanged(bool bForce = false);
     void TickCombatV2(float DeltaSeconds);
     void ExecuteCombatV2Action(ANSBoardUnit* Target);
     void ConfigureStats();
     float GetAbilityParameter(FName Parameter, float Fallback) const;
-    FNSGameplayV2StatModifier ResolveGameplayV2StatModifier() const;
+    FNSGameplayV2StatModifier ResolveGameplayV2StatModifier(
+        const FString& ExcludedSourcePrefix = FString()) const;
     float ResolveGameplayV2MaxHealth() const;
-    void ApplyGameplayV2ModifiersToResolvedStats(FNSResolvedUnitStats& Stats) const;
+    void ApplyGameplayV2ModifiersToResolvedStats(FNSResolvedUnitStats& Stats,
+        const FString& ExcludedSourcePrefix = FString()) const;
+    FNSResolvedUnitStats GetResolvedStatsInternal(
+        const FString& ExcludedSourcePrefix) const;
 
     UPROPERTY(Replicated)
     ENSBoardUnitTeam Team = ENSBoardUnitTeam::Player;
@@ -387,6 +397,8 @@ private:
     FVector2D ForcedMovementDirection = FVector2D::ZeroVector;
     float ForcedMovementSpeed = 0.0f;
     float ForcedMovementRemaining = 0.0f;
+    int32 LastNotifiedVisualRow = INDEX_NONE;
+    int32 LastNotifiedVisualColumn = INDEX_NONE;
     bool bInCombat = false;
     bool bMovedDuringCombat = false;
     bool bAttackedDuringCombat = false;

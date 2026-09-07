@@ -13,7 +13,7 @@ namespace NSDoctrineRouletteUMG
 {
     const FName Categories[] = {
         TEXT("vanguard"), TEXT("rearguard"), TEXT("legion"), TEXT("dispersion"),
-        TEXT("elite"), TEXT("swarm"), TEXT("economy"), TEXT("base_development") };
+        TEXT("elite"), TEXT("economy"), TEXT("base_development") };
 
     template <typename T>
     T* Add(UWidgetTree* Tree, UCanvasPanel* Canvas, const FName Name,
@@ -145,18 +145,24 @@ void UNSDoctrineRouletteWidget::Refresh(const FNSBoardScreenLayout& Layout,
     const FVector2D WheelOrigin(ModalOrigin.X + (ModalSize.X - WheelSize) * 0.5f,
         WheelY);
     Place(WheelGroup, WheelOrigin, FVector2D(WheelSize, WheelSize));
-    const float Radius = WheelSize * 0.38f;
-    const float SliceWidth = WheelSize * 0.34f;
+    // Preserve a visible gutter between neighboring category labels. Long
+    // Portuguese names such as RETAGUARDA otherwise overflow their slice and
+    // visually merge with LEGIAO at the compact, post-reveal wheel size.
+    const float Radius = WheelSize * 0.43f;
+    const float SliceWidth = WheelSize * 0.32f;
     const float SliceHeight = WheelSize * 0.22f;
     const FVector2D Center(WheelSize * 0.5f, WheelSize * 0.5f);
     const int32 TargetIndex = FindCategoryIndex(CategoryId);
     const float Ease = 1.0f - FMath::Pow(1.0f - Progress, 3.0f);
-    const float FinalAngle = -45.0f * TargetIndex;
+    const float SliceAngleDegrees = 360.0f /
+        static_cast<float>(UE_ARRAY_COUNT(NSDoctrineRouletteUMG::Categories));
+    const float FinalAngle = -SliceAngleDegrees * TargetIndex;
     const float SpinAngleDegrees = (1080.0f + FinalAngle) * Ease;
     WheelGroup->SetRenderTransform(FWidgetTransform());
     for (int32 Index = 0; Index < SliceFrames.Num(); ++Index)
     {
-        const float Angle = FMath::DegreesToRadians(-90.0f + Index * 45.0f + SpinAngleDegrees);
+        const float Angle = FMath::DegreesToRadians(
+            -90.0f + Index * SliceAngleDegrees + SpinAngleDegrees);
         const FVector2D Position = Center + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * Radius -
             FVector2D(SliceWidth * 0.5f, SliceHeight * 0.5f);
         const FName SliceCategory = NSDoctrineRouletteUMG::Categories[Index];
@@ -167,7 +173,7 @@ void UNSDoctrineRouletteWidget::Refresh(const FNSBoardScreenLayout& Layout,
                 Color.B * (bWinner ? 0.34f : 0.16f), 1.0f), 7.0f, Color, bWinner ? 2.2f : 0.9f));
         SliceLabels[Index]->SetColorAndOpacity(FSlateColor(bWinner ? NSUIStyle::Gold() : NSUIStyle::Text()));
         NSUIStyle::SetTextStyle(SliceLabels[Index],
-            FMath::RoundToInt(NSUIStyle::ScaledFont(bRevealComplete ? 9.0f : 10.0f, Scale)),
+            FMath::RoundToInt(NSUIStyle::ScaledFont(bRevealComplete ? 8.0f : 9.0f, Scale)),
             bWinner ? NSUIStyle::Gold() : NSUIStyle::Text(), ETextJustify::Center);
         FWidgetTransform SliceRotation;
         SliceRotation.Angle = SpinAngleDegrees;

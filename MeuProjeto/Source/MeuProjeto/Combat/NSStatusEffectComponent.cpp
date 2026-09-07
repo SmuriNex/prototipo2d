@@ -31,6 +31,7 @@ void UNSStatusEffectComponent::TickComponent(const float DeltaTime,
         return;
     }
     if (!Unit->HasAuthority()) return;
+    const float SafeDeltaTime = FMath::Max(0.0f, DeltaTime);
 
     for (int32 Index = ActiveStatuses.Num() - 1; Index >= 0; --Index)
     {
@@ -50,7 +51,9 @@ void UNSStatusEffectComponent::TickComponent(const float DeltaTime,
         }
         if (ActiveStatuses[Index].TickInterval > 0.0f)
         {
-            ActiveStatuses[Index].TimeUntilTick -= DeltaTime;
+            const float ActiveElapsed = FMath::Min(SafeDeltaTime,
+                FMath::Max(0.0f, ActiveStatuses[Index].RemainingDuration));
+            ActiveStatuses[Index].TimeUntilTick -= ActiveElapsed;
             while (ActiveStatuses.IsValidIndex(Index) &&
                 ActiveStatuses[Index].EffectId == EffectId &&
                 ActiveStatuses[Index].TimeUntilTick <= 0.0f &&
@@ -75,7 +78,7 @@ void UNSStatusEffectComponent::TickComponent(const float DeltaTime,
         {
             continue;
         }
-        ActiveStatuses[Index].RemainingDuration -= DeltaTime;
+        ActiveStatuses[Index].RemainingDuration -= SafeDeltaTime;
         if (ActiveStatuses[Index].RemainingDuration <= 0.0f)
         {
             const FNSActiveStatusEffect Removed = ActiveStatuses[Index];

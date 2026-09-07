@@ -1,0 +1,32 @@
+{
+  "conversations": [
+    {
+      "id": "codex-019f86e9-257d-7140-8c38-f1db1360d2a2",
+      "title": "pode seguir",
+      "description": "Pode deixar, sigo. A auditoria de links acabou de fechar em **458/458 válidos, 0 quebrados e 0 ambíguos**; agora estou registrando esse resultado no relatório e executando as últimas verificações d...",
+      "category": "task",
+      "status": "in-review",
+      "lastMessage": "Vou mapear em modo somente leitura toda a cadeia 7B — cartas, loja/mão/pool/venda/limites, merge, implantação, Base, ...",
+      "agents": [
+        {
+          "id": "codex-main",
+          "name": "Codex",
+          "avatar": "",
+          "isActive": false
+        }
+      ],
+      "hasError": false,
+      "isInterrupted": false,
+      "hasQuestion": false,
+      "isRateLimited": false,
+      "createdAt": "2026-08-30T20:52:39.917Z",
+      "updatedAt": "2026-08-30T20:59:11.781Z",
+      "filePath": "C:\\Users\\ruben\\.codex\\sessions\\2026\\08\\30\\rollout-2026-08-30T17-52-39-01a05472-1c99-7871-9c35-ac16702cc606.jsonl",
+      "workspacePath": "d:\\NexStudio\\projetos\\prototipo2d",
+      "provider": "codex",
+      "icon": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%0A%20%20%20%20%20%20%20%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20fill%3D%22%236b7280%22%20opacity%3D%220.1%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Crect%20x%3D%2210%22%20y%3D%2214%22%20width%3D%228%22%20height%3D%228%22%20fill%3D%22hsl(292%2C%2060%25%2C%2050%25)%22%20opacity%3D%220.7%22%2F%3E%0A%3Cpolygon%20points%3D%2218%2C16%2024%2C28%2012%2C28%22%20fill%3D%22hsl(292%2C%2060%25%2C%2050%25)%22%20opacity%3D%220.7%22%2F%3E%0A%3Ccircle%20cx%3D%2222%22%20cy%3D%2226%22%20r%3D%228%22%20fill%3D%22hsl(292%2C%2060%25%2C%2050%25)%22%20opacity%3D%220.7%22%2F%3E%0A%3Crect%20x%3D%2222%22%20y%3D%2226%22%20width%3D%228%22%20height%3D%228%22%20fill%3D%22hsl(292%2C%2060%25%2C%2050%25)%22%20opacity%3D%220.7%22%2F%3E%0A%20%20%20%20%20%20%3C%2Fsvg%3E",
+      "shortId": "T-1"
+    }
+  ],
+  "lastUpdated": "2026-09-06T15:48:51.185Z"
+}

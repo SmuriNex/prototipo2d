@@ -34,6 +34,7 @@ ANSBoardUnit::ANSBoardUnit()
 
 void ANSBoardUnit::Tick(const float DeltaSeconds)
 {
+    FNSVisualEffectScope PresentationScope(this);
     Super::Tick(DeltaSeconds);
     if (!HasAuthority() || !bInCombat || !bAlive)
     {
@@ -92,10 +93,10 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
         VisualRow = FMath::Clamp(VisualRow + ForcedMovementDirection.Y * ForcedMovementSpeed * Step,
             0.0f, static_cast<float>(NSBoardGrid::Rows - 1));
         ForcedMovementRemaining -= Step;
-        if (!bMovedDuringCombat && Step > 0.0f)
+        if (Step > 0.0f)
         {
             bMovedDuringCombat = true;
-            if (CombatCoordinator.IsValid()) CombatCoordinator->NotifyUnitMoved(this);
+            NotifyLogicalCellChanged();
         }
         return;
     }
@@ -154,6 +155,7 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
             0.0f, static_cast<float>(NSBoardGrid::TotalColumns - 1));
         VisualRow = FMath::Clamp(VisualRow + RetreatDirection.Y * EffectiveMoveSpeed * DeltaSeconds,
             0.0f, static_cast<float>(NSBoardGrid::Rows - 1));
+        NotifyLogicalCellChanged();
         if (!bMovedDuringCombat && CombatCoordinator.IsValid())
             CombatCoordinator->NotifyUnitMoved(this);
         bMovedDuringCombat = true;
@@ -333,8 +335,12 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
                     0.0f, static_cast<float>(NSBoardGrid::TotalColumns - 1));
                 Target->VisualRow = FMath::Clamp(Target->VisualRow + PushDirection.Y * PushDistance,
                     0.0f, static_cast<float>(NSBoardGrid::Rows - 1));
-                if (!PushDirection.IsNearlyZero() && CombatCoordinator.IsValid())
-                    CombatCoordinator->NotifyUnitMoved(Target);
+                if (!PushDirection.IsNearlyZero())
+                {
+                    Target->NotifyLogicalCellChanged();
+                    if (CombatCoordinator.IsValid())
+                        CombatCoordinator->NotifyUnitMoved(Target);
+                }
                 Target->EmitVisualGameplayEvent(
                     ENSVisualGameplayEventType::DisplacementPush, PushDistance,
                     TEXT("DesertChariotPush"));
@@ -661,6 +667,7 @@ void ANSBoardUnit::Tick(const float DeltaSeconds)
         FMath::Min(FMath::Max(0.0f, Distance - EffectiveAttackRange), EffectiveMoveSpeed * DeltaSeconds);
     VisualColumn = FMath::Clamp(NewPosition.X, 0.0f, static_cast<float>(NSBoardGrid::TotalColumns - 1));
     VisualRow = FMath::Clamp(NewPosition.Y, 0.0f, static_cast<float>(NSBoardGrid::Rows - 1));
+    NotifyLogicalCellChanged();
     if (!bMovedDuringCombat && CombatCoordinator.IsValid())
         CombatCoordinator->NotifyUnitMoved(this);
     bMovedDuringCombat = true;
@@ -811,7 +818,7 @@ void ANSBoardUnit::SetGridCell(const int32 NewRow, const int32 NewColumn)
     const FVector2D Offset = GetFormationOffset();
     VisualRow = static_cast<float>(GridRow) + Offset.Y;
     VisualColumn = static_cast<float>(GridColumn) + Offset.X;
-    if (CombatCoordinator.IsValid()) CombatCoordinator->NotifyUnitMoved(this);
+    NotifyLogicalCellChanged(true);
 }
 
 void ANSBoardUnit::SetCombatCoordinator(UNSCombatCoordinatorComponent* Coordinator)
@@ -838,7 +845,7 @@ bool ANSBoardUnit::SetTransientCombatSpawnPosition(
         static_cast<float>(NSBoardGrid::TotalColumns - 1));
     VisualRow = FMath::Clamp(NewPosition.Y, 0.0f,
         static_cast<float>(NSBoardGrid::Rows - 1));
-    if (CombatCoordinator.IsValid()) CombatCoordinator->NotifyUnitMoved(this);
+    NotifyLogicalCellChanged(true);
     return true;
 }
 
@@ -849,7 +856,28 @@ void ANSBoardUnit::ConfigureFormation(const int32 NewFormationIndex, const int32
     const FVector2D Offset = GetFormationOffset();
     VisualColumn = static_cast<float>(GridColumn) + Offset.X;
     VisualRow = static_cast<float>(GridRow) + Offset.Y;
-    if (CombatCoordinator.IsValid()) CombatCoordinator->NotifyUnitMoved(this);
+    NotifyLogicalCellChanged(true);
+}
+
+void ANSBoardUnit::NotifyLogicalCellChanged(const bool bForce)
+{
+    const int32 LogicalRow = FMath::Clamp(FMath::RoundToInt(VisualRow),
+        0, NSBoardGrid::Rows - 1);
+    const int32 LogicalColumn = FMath::Clamp(FMath::RoundToInt(VisualColumn),
+        0, NSBoardGrid::TotalColumns - 1);
+    const bool bChanged = LogicalRow != LastNotifiedVisualRow ||
+        LogicalColumn != LastNotifiedVisualColumn;
+    LastNotifiedVisualRow = LogicalRow;
+    LastNotifiedVisualColumn = LogicalColumn;
+    if (!CombatCoordinator.IsValid()) return;
+    if (bForce)
+    {
+        CombatCoordinator->NotifyUnitMoved(this);
+        if (bInCombat) CombatCoordinator->NotifyUnitLogicalCellChanged(this);
+        return;
+    }
+    if (bChanged) CombatCoordinator->NotifyUnitLogicalCellChanged(this);
+    CombatCoordinator->NotifyUnitPositionChanged(this);
 }
 
 FVector2D ANSBoardUnit::GetFormationOffset() const
@@ -909,12 +937,17 @@ int32 ANSBoardUnit::GetCombatUnitCount() const
 
 void ANSBoardUnit::BeginAutoCombat()
 {
+    FNSVisualEffectScope PresentationScope(this);
     if (!bAlive)
     {
         return;
     }
 
     bInCombat = true;
+    LastNotifiedVisualRow = FMath::Clamp(FMath::RoundToInt(VisualRow),
+        0, NSBoardGrid::Rows - 1);
+    LastNotifiedVisualColumn = FMath::Clamp(FMath::RoundToInt(VisualColumn),
+        0, NSBoardGrid::TotalColumns - 1);
     SetActorTickEnabled(true);
     bMovedDuringCombat = false;
     bAttackedDuringCombat = false;
@@ -1021,6 +1054,10 @@ void ANSBoardUnit::ResetForPreparation()
     const FVector2D Offset = GetFormationOffset();
     VisualRow = static_cast<float>(GridRow) + Offset.Y;
     VisualColumn = static_cast<float>(GridColumn) + Offset.X;
+    LastNotifiedVisualRow = FMath::Clamp(FMath::RoundToInt(VisualRow),
+        0, NSBoardGrid::Rows - 1);
+    LastNotifiedVisualColumn = FMath::Clamp(FMath::RoundToInt(VisualColumn),
+        0, NSBoardGrid::TotalColumns - 1);
     Health = GetMaxHealth();
     bAlive = true;
     bInCombat = false;
@@ -1172,6 +1209,7 @@ void ANSBoardUnit::ApplyDamageInternal(float Damage, const bool bApplyDirectDefe
     const bool bCritical, const float LegacyPresentationDamage,
     const float MaxDefenseReduction, const float DefenseIgnoreFraction)
 {
+    FNSVisualEffectScope PresentationScope(this);
     const float DurabilityBefore = Health + Shield;
     // Every ordinary, special and periodic damage source converges here.
     // Vulnerable therefore has one configurable, expiring incoming-damage
@@ -1332,7 +1370,8 @@ void ANSBoardUnit::ConfigureGameplayV2Ownership(const int32 InOwnerPlayerIndex,
     FactionTheme = InFactionTheme;
 }
 
-FNSGameplayV2StatModifier ANSBoardUnit::ResolveGameplayV2StatModifier() const
+FNSGameplayV2StatModifier ANSBoardUnit::ResolveGameplayV2StatModifier(
+    const FString& ExcludedSourcePrefix) const
 {
     FNSGameplayV2StatModifier Result;
     TArray<FName> Sources;
@@ -1343,6 +1382,12 @@ FNSGameplayV2StatModifier ANSBoardUnit::ResolveGameplayV2StatModifier() const
     });
     for (const FName SourceId : Sources)
     {
+        if (!ExcludedSourcePrefix.IsEmpty() &&
+            SourceId.ToString().StartsWith(ExcludedSourcePrefix,
+                ESearchCase::CaseSensitive))
+        {
+            continue;
+        }
         const FNSGameplayV2StatModifier* Entry = GameplayV2StatModifiers.Find(SourceId);
         if (!Entry) continue;
         const FNSGameplayV2StatModifier Modifier = Entry->Sanitized();
@@ -1445,6 +1490,24 @@ void ANSBoardUnit::ClearAllGameplayV2StatModifiers()
     Health = FMath::Clamp(PreviousRatio * GetMaxHealth(), 0.0f, GetMaxHealth());
 }
 
+int32 ANSBoardUnit::ClearGameplayV2StatModifiersBySourcePrefix(
+    const FString& SourcePrefix)
+{
+    if (!HasAuthority() || SourcePrefix.IsEmpty()) return 0;
+    TArray<FName> Sources;
+    GameplayV2StatModifiers.GetKeys(Sources);
+    int32 Cleared = 0;
+    for (const FName SourceId : Sources)
+    {
+        if (SourceId.ToString().StartsWith(SourcePrefix,
+            ESearchCase::CaseSensitive) && ClearGameplayV2StatModifier(SourceId))
+        {
+            ++Cleared;
+        }
+    }
+    return Cleared;
+}
+
 void ANSBoardUnit::AdvanceGameplayV2TimedStatModifiers(const float DeltaSeconds)
 {
     TArray<FName> Expired;
@@ -1476,9 +1539,10 @@ TArray<FName> ANSBoardUnit::GetGameplayV2StatModifierSources() const
 }
 
 void ANSBoardUnit::ApplyGameplayV2ModifiersToResolvedStats(
-    FNSResolvedUnitStats& Stats) const
+    FNSResolvedUnitStats& Stats, const FString& ExcludedSourcePrefix) const
 {
-    const FNSGameplayV2StatModifier Modifier = ResolveGameplayV2StatModifier();
+    const FNSGameplayV2StatModifier Modifier =
+        ResolveGameplayV2StatModifier(ExcludedSourcePrefix);
     Stats.MaxHealth *= Modifier.MaxHealthMultiplier;
     Stats.CurrentHealth = FMath::Clamp(Health, 0.0f, Stats.MaxHealth);
     Stats.Attack *= Modifier.AttackMultiplier;
@@ -1502,6 +1566,25 @@ float ANSBoardUnit::GetResolvedGameplayV2Attribute(
     const ENSGameplayV2Attribute Attribute) const
 {
     const FNSResolvedUnitStats Stats = GetResolvedStats();
+    switch (Attribute)
+    {
+    case ENSGameplayV2Attribute::MaxHealth: return Stats.MaxHealth;
+    case ENSGameplayV2Attribute::Attack: return Stats.Attack;
+    case ENSGameplayV2Attribute::Defense: return Stats.Defense;
+    case ENSGameplayV2Attribute::AttackSpeed: return Stats.AttackSpeed;
+    case ENSGameplayV2Attribute::MoveSpeed: return Stats.MoveSpeed;
+    case ENSGameplayV2Attribute::AttackRange: return Stats.Range;
+    case ENSGameplayV2Attribute::CriticalChance: return Stats.CriticalChance;
+    case ENSGameplayV2Attribute::CriticalDamage: return Stats.CriticalDamage;
+    case ENSGameplayV2Attribute::LifeSteal: return Stats.LifeSteal;
+    default: return 0.0f;
+    }
+}
+
+float ANSBoardUnit::GetResolvedGameplayV2AttributeExcludingSourcePrefix(
+    const ENSGameplayV2Attribute Attribute, const FString& SourcePrefix) const
+{
+    const FNSResolvedUnitStats Stats = GetResolvedStatsInternal(SourcePrefix);
     switch (Attribute)
     {
     case ENSGameplayV2Attribute::MaxHealth: return Stats.MaxHealth;
@@ -1548,6 +1631,7 @@ ENSGameplayV2Attribute ANSBoardUnit::GetStrongestGameplayV2Attribute() const
 
 void ANSBoardUnit::ApplyShield(const float Amount)
 {
+    FNSVisualEffectScope PresentationScope(this);
     if (Amount > 0.0f)
     {
         Shield += Amount;
@@ -1735,8 +1819,8 @@ void ANSBoardUnit::ApplyForcedMovement(const FVector2D& Direction, const float D
     ForcedMovementRemaining = SafeDuration;
     if (bInCombat && ForcedMovementSpeed > 0.0f)
     {
-        bMovedDuringCombat = true;
         if (CombatCoordinator.IsValid()) CombatCoordinator->NotifyUnitMoved(this);
+        bMovedDuringCombat = true;
     }
 }
 
@@ -1780,12 +1864,14 @@ bool ANSBoardUnit::ApplyCombatLeapTo(const FVector2D& TargetPosition,
     ForcedMovementRemaining = 0.0f;
     ForcedMovementSpeed = 0.0f;
     bMovedDuringCombat = true;
+    NotifyLogicalCellChanged();
     if (CombatCoordinator.IsValid()) CombatCoordinator->NotifyUnitMoved(this);
     return true;
 }
 
 void ANSBoardUnit::HealUnit(const float Amount, ANSBoardUnit* HealingSource)
 {
+    FNSVisualEffectScope PresentationScope(this);
     if (bAlive && Amount > 0.0f)
     {
         const float Before = Health;
@@ -1970,10 +2056,10 @@ void ANSBoardUnit::TickCombatV2(const float DeltaSeconds)
         VisualRow = FMath::Clamp(VisualRow + ForcedMovementDirection.Y * ForcedMovementSpeed * Step,
             0.0f, static_cast<float>(NSBoardGrid::Rows - 1));
         ForcedMovementRemaining -= Step;
-        if (!bMovedDuringCombat && Step > 0.0f)
+        if (Step > 0.0f)
         {
             bMovedDuringCombat = true;
-            if (CombatCoordinator.IsValid()) CombatCoordinator->NotifyUnitMoved(this);
+            NotifyLogicalCellChanged();
         }
         return;
     }
@@ -2028,6 +2114,7 @@ void ANSBoardUnit::TickCombatV2(const float DeltaSeconds)
         static_cast<float>(NSBoardGrid::TotalColumns - 1));
     VisualRow = FMath::Clamp(NewPosition.Y, 0.0f,
         static_cast<float>(NSBoardGrid::Rows - 1));
+    NotifyLogicalCellChanged();
     if (!bMovedDuringCombat && CombatCoordinator.IsValid())
         CombatCoordinator->NotifyUnitMoved(this);
     bMovedDuringCombat = true;
@@ -2351,6 +2438,12 @@ void ANSBoardUnit::RebuildPermanentModifiers()
 
 FNSResolvedUnitStats ANSBoardUnit::GetResolvedStats() const
 {
+    return GetResolvedStatsInternal(FString());
+}
+
+FNSResolvedUnitStats ANSBoardUnit::GetResolvedStatsInternal(
+    const FString& ExcludedSourcePrefix) const
+{
     FNSResolvedUnitStats Result;
     if (CombatDesignVersion == ENSCombatDesignVersion::ModularV2)
     {
@@ -2392,7 +2485,7 @@ FNSResolvedUnitStats ANSBoardUnit::GetResolvedStats() const
                     Result.Rarity = Definition->Rarity;
                     Result.Cost = Definition->GoldCost;
                 }
-        ApplyGameplayV2ModifiersToResolvedStats(Result);
+        ApplyGameplayV2ModifiersToResolvedStats(Result, ExcludedSourcePrefix);
         return Result;
     }
     const float StatusAttack = StatusEffectComponent
@@ -2450,7 +2543,7 @@ FNSResolvedUnitStats ANSBoardUnit::GetResolvedStats() const
                 Result.SaleValue = FMath::Max(1, FMath::FloorToInt(
                     Definition->GoldCost * Copies * Catalog->GetBalance().SellRefundRatio));
             }
-    ApplyGameplayV2ModifiersToResolvedStats(Result);
+    ApplyGameplayV2ModifiersToResolvedStats(Result, ExcludedSourcePrefix);
     return Result;
 }
 
@@ -2554,6 +2647,7 @@ float ANSBoardUnit::GetEffectiveCombatRangeForPresentation() const
 void ANSBoardUnit::EmitVisualGameplayEvent(const ENSVisualGameplayEventType Type,
     const float Value, const FString& Context) const
 {
+    FNSVisualEffectScope PresentationScope(this);
     if (UNSVisualEffectSubsystem* Effects = GetWorld()
         ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
     {

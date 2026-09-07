@@ -420,7 +420,7 @@ void ANSBoardArenaActor::DrawCombatDebug() const
     for (TActorIterator<ANSBoardUnit> It(GetWorld()); It; ++It)
     {
         const ANSBoardUnit* Unit = *It;
-        if (!Unit || !Unit->IsUnitAlive() || !Unit->IsInCombat()) continue;
+        if (!Unit || Unit->IsHidden() || !Unit->IsUnitAlive() || !Unit->IsInCombat()) continue;
         const FVector2D LogicalPosition(Unit->GetVisualColumn(), Unit->GetVisualRow());
         const FVector Ground = MapBoardToWorld(LogicalPosition);
         const float LogicalRange = Unit->GetEffectiveCombatRangeForPresentation();
@@ -527,6 +527,11 @@ void ANSBoardArenaActor::UpdateGridPresentation()
             const bool bOccupied = BoardState && BoardState->IsCellOccupied(Row, Column);
             const bool bHovered = bHasHover && Controller->GetBoardHoverRow() == Row &&
                 Controller->GetBoardHoverColumn() == Column;
+            FLinearColor FractureColor = FLinearColor::Transparent;
+            FString FractureLabel;
+            const bool bFractureCell = Mode && Mode->TryGetPresentedFractureCell(
+                Row, Column, FractureColor, FractureLabel);
+            static_cast<void>(FractureLabel);
             FLinearColor Color = bReadOnlyScouting
                 ? FLinearColor(0.10f, 0.10f, 0.14f)
                 : (bPlayerSide ? FLinearColor(0.025f, 0.16f, 0.18f)
@@ -536,6 +541,14 @@ void ANSBoardArenaActor::UpdateGridPresentation()
                 Color = bReadOnlyScouting ? FLinearColor(0.18f, 0.17f, 0.25f)
                     : (bPlayerSide ? FLinearColor(0.045f, 0.27f, 0.26f)
                         : FLinearColor(0.27f, 0.055f, 0.07f));
+            }
+            if (bFractureCell)
+            {
+                const float Pulse = 0.68f + 0.12f * FMath::Sin(
+                    (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f) * 3.2f);
+                const FLinearColor Tint(FractureColor.R, FractureColor.G,
+                    FractureColor.B, 1.0f);
+                Color = FMath::Lerp(Color, Tint, bOccupied ? Pulse : Pulse * 0.78f);
             }
             if (bHovered)
             {

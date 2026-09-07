@@ -21,9 +21,11 @@ void UNSCombatSummaryComponent::BuildSummary(
     Coordinator->GetUnits(Units);
     for (const ANSBoardUnit* Unit : Units)
     {
-        if (!Unit || Unit->GetUnitTeam() != ENSBoardUnitTeam::Player ||
+        if (!IsValid(Unit) || Unit->GetUnitTeam() != ENSBoardUnitTeam::Player ||
             Unit->GetUnitKind() != ENSBoardUnitKind::Warrior ||
             !Unit->IsRosterSystemParticipant()) continue;
+        if (Unit->IsUnitAlive() && Unit->GetHealth() > 0.0f)
+            ++LastSummary.SurvivingWarriors;
         FNSCombatantPerformance& Performance = LastSummary.Units.AddDefaulted_GetRef();
         Performance.InstanceId = Unit->GetSourceCardInstanceId();
         Performance.CardId = Unit->GetCardId();

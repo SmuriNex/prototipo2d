@@ -54,6 +54,10 @@ void UNSDeckComponent::InitializeDeck(const ENSDeckTheme DeckTheme)
     RecruitmentFocusRound = INDEX_NONE;
     DiscoveredWarriors.Reset();
     bForceNextDeployedMergeFailureForTest = false;
+    PermanentStrategicRarityBonus = 0.0f;
+    PendingNextOfferRarityBonus = 0.0f;
+    bAppliedNextOfferRarityBonus = false;
+    NextCardInstanceOrdinal = 0;
     // Toda nova partida comeca pela Base NV1. O GameMode sincroniza novamente
     // depois de qualquer melhoria bem-sucedida.
     BaseLevelForDraws = 1;
@@ -339,13 +343,41 @@ void UNSDeckComponent::DrawToHand(const int32 TargetHandSize)
 {
     SanitizeUnavailableCards(false);
     const int32 Target = FMath::Clamp(TargetHandSize, 0, 5);
+    const int32 PreviousHandSize = Hand.Num();
+    bAppliedNextOfferRarityBonus = false;
     while (Hand.Num() < Target)
     {
         FNSCardInstance Drawn;
         if (!DrawFactionCardForTest(Drawn)) break;
         Hand.Add(MoveTemp(Drawn));
     }
+    if (Hand.Num() > PreviousHandSize && PendingNextOfferRarityBonus > 0.0f)
+    {
+        PendingNextOfferRarityBonus = 0.0f;
+        bAppliedNextOfferRarityBonus = true;
+    }
     EnsureUsableHand();
+}
+
+void UNSDeckComponent::SetPoolRandomSeedForTest(const int32 Seed)
+{
+    CardInstanceSeed = FMath::Max(1, Seed);
+    NextCardInstanceOrdinal = 0;
+    PoolRandom.Initialize(CardInstanceSeed);
+}
+
+void UNSDeckComponent::ConfigureStrategicRarityBonuses(const float PermanentBonus,
+    const float NextOfferBonus)
+{
+    PermanentStrategicRarityBonus = FMath::Clamp(PermanentBonus, 0.0f, 1.0f);
+    PendingNextOfferRarityBonus = FMath::Clamp(NextOfferBonus, 0.0f, 1.0f);
+}
+
+bool UNSDeckComponent::ConsumeAppliedNextOfferRarityBonus()
+{
+    const bool bWasApplied = bAppliedNextOfferRarityBonus;
+    bAppliedNextOfferRarityBonus = false;
+    return bWasApplied;
 }
 
 int32 UNSDeckComponent::GetDeployedGoldCost() const
@@ -410,14 +442,18 @@ float UNSDeckComponent::GetRarityWeight(const ENSCardRarity Rarity) const
         [this](const FNSBaseLevelDefinition& Entry)
         { return Entry.Level == BaseLevelForDraws; }))
     {
-        return BaseLevel->GetRarityWeight(Rarity);
+        return ApplyStrategicRarityBonus(Rarity, BaseLevel->GetRarityWeight(Rarity));
     }
     switch (Rarity)
     {
-    case ENSCardRarity::Common: return Balance.CommonRarityWeight;
-    case ENSCardRarity::Uncommon: return Balance.UncommonRarityWeight;
-    case ENSCardRarity::Rare: return Balance.RareRarityWeight;
-    case ENSCardRarity::Epic: return Balance.EpicRarityWeight;
+    case ENSCardRarity::Common:
+        return ApplyStrategicRarityBonus(Rarity, Balance.CommonRarityWeight);
+    case ENSCardRarity::Uncommon:
+        return ApplyStrategicRarityBonus(Rarity, Balance.UncommonRarityWeight);
+    case ENSCardRarity::Rare:
+        return ApplyStrategicRarityBonus(Rarity, Balance.RareRarityWeight);
+    case ENSCardRarity::Epic:
+        return ApplyStrategicRarityBonus(Rarity, Balance.EpicRarityWeight);
     default: return 0.0f;
     }
 }
@@ -429,10 +465,39 @@ float UNSDeckComponent::GetV2RarityWeight(const ENSCardRarity Rarity) const
     if (const FNSRarityDistributionV2* Distribution =
         Catalog->GetBalance().FindV2RarityDistribution(BaseLevelForDraws))
     {
-        return Distribution->GetWeight(Rarity);
+        return ApplyStrategicRarityBonus(Rarity, Distribution->GetWeight(Rarity));
     }
-    return Rarity == ENSCardRarity::Common ? 55.0f
+    const float BaseWeight = Rarity == ENSCardRarity::Common ? 55.0f
         : Rarity == ENSCardRarity::Uncommon ? 28.0f : 17.0f;
+    return ApplyStrategicRarityBonus(Rarity, BaseWeight);
+}
+
+float UNSDeckComponent::ApplyStrategicRarityBonus(const ENSCardRarity Rarity,
+    const float BaseWeight) const
+{
+    const float Bonus = FMath::Clamp(PermanentStrategicRarityBonus +
+        PendingNextOfferRarityBonus, 0.0f, 1.0f);
+    float Multiplier = 1.0f;
+    switch (Rarity)
+    {
+    case ENSCardRarity::Common: Multiplier = 1.0f - 0.75f * Bonus; break;
+    case ENSCardRarity::Uncommon: Multiplier = 1.0f + 0.50f * Bonus; break;
+    case ENSCardRarity::Rare: Multiplier = 1.0f + Bonus; break;
+    case ENSCardRarity::Epic: Multiplier = 1.0f + 1.25f * Bonus; break;
+    default: break;
+    }
+    return FMath::Max(0.0f, BaseWeight * Multiplier);
+}
+
+FGuid UNSDeckComponent::MakeNextCardInstanceId()
+{
+    const uint32 Ordinal = ++NextCardInstanceOrdinal;
+    const uint32 Seed = static_cast<uint32>(CardInstanceSeed);
+    return FGuid(
+        HashCombineFast(Seed, 0x43415244u),
+        HashCombineFast(Ordinal, Seed ^ 0x4E455850u),
+        HashCombineFast(Seed ^ 0x4445434Bu, Ordinal * 2654435761u),
+        Ordinal == 0 ? 1u : Ordinal);
 }
 
 void UNSDeckComponent::SetBaseLevelForDraws(const int32 NewBaseLevel)
@@ -693,11 +758,54 @@ bool UNSDeckComponent::DrawFactionCardForTest(FNSCardInstance& OutCard)
     const FNSCardDefinition* Definition = ChooseWeightedCard(false);
     if (!Definition) return false;
     const bool bWasOwnedBeforeDraw = IsWarriorOwned(Definition->CardId);
-    OutCard.InstanceId = FGuid::NewGuid();
+    OutCard.InstanceId = MakeNextCardInstanceId();
     OutCard.CardId = Definition->CardId;
     OutCard.Level = 1;
     OutCard.CopiesRepresented = 1;
     RecordRecruitmentResult(*Definition, bWasOwnedBeforeDraw);
+    return true;
+}
+
+bool UNSDeckComponent::AddGrantedWarriorToHand(const FName CardId)
+{
+    const UNSCardCatalogSubsystem* Catalog = GetCatalog();
+    const FNSCardDefinition* Definition = Catalog ? Catalog->FindCard(CardId) : nullptr;
+    if (!Catalog || !Definition || Hand.Num() >= 5 ||
+        Definition->Deck != SelectedDeckTheme ||
+        Definition->Type != ENSCardType::Warrior ||
+        !Catalog->IsCardActive(CardId))
+    {
+        return false;
+    }
+
+    FNSCardInstance Card;
+    Card.InstanceId = MakeNextCardInstanceId();
+    Card.CardId = CardId;
+    Card.Level = 1;
+    Card.CopiesRepresented = 1;
+    Hand.Add(Card);
+    DiscoveredWarriors.Add(CardId);
+    UE_LOG(LogTemp, Display,
+        TEXT("STRATEGIC_WARRIOR_GRANTED_TO_HAND: Card=%s Hand=%d"),
+        *CardId.ToString(), Hand.Num());
+    return true;
+}
+
+bool UNSDeckComponent::DiscardHandForOfferRefresh()
+{
+    const UNSCardCatalogSubsystem* Catalog = GetCatalog();
+    if (!Catalog || !Catalog->IsCatalogValid() ||
+        SelectedDeckTheme == ENSDeckTheme::None)
+    {
+        return false;
+    }
+
+    const int32 Discarded = Hand.Num();
+    DiscardPile.Append(Hand);
+    Hand.Reset();
+    UE_LOG(LogTemp, Display,
+        TEXT("CARD_OFFER_DISCARDED_FOR_REFRESH: Cards=%d Discard=%d"),
+        Discarded, DiscardPile.Num());
     return true;
 }
 
@@ -706,7 +814,7 @@ bool UNSDeckComponent::AddCardToHandForTest(const FName CardId)
     const FNSCardDefinition* Definition = GetCardDefinition(CardId);
     if (!Definition || Definition->Deck != SelectedDeckTheme || Hand.Num() >= 32) return false;
     FNSCardInstance Card;
-    Card.InstanceId = FGuid::NewGuid(); Card.CardId = CardId;
+    Card.InstanceId = MakeNextCardInstanceId(); Card.CardId = CardId;
     Card.Level = 1; Card.CopiesRepresented = 1;
     Hand.Add(Card);
     if (Definition->Type == ENSCardType::Warrior) DiscoveredWarriors.Add(CardId);
@@ -749,7 +857,7 @@ void UNSDeckComponent::EnsureUsableHand()
     if (const FNSCardDefinition* Definition = ChooseWeightedCard(true))
     {
         FNSCardInstance Replacement;
-        Replacement.InstanceId = FGuid::NewGuid();
+        Replacement.InstanceId = MakeNextCardInstanceId();
         Replacement.CardId = Definition->CardId;
         Replacement.Level = 1;
         Replacement.CopiesRepresented = 1;

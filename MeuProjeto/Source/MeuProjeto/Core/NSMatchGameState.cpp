@@ -19,14 +19,21 @@ void ANSMatchGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
     DOREPLIFETIME(ANSMatchGameState, RoundNumber);
     DOREPLIFETIME(ANSMatchGameState, PhaseEndServerTime);
     DOREPLIFETIME(ANSMatchGameState, CurrentOpponentIndex);
+    DOREPLIFETIME(ANSMatchGameState, bCurrentOpponentRevealed);
+    DOREPLIFETIME(ANSMatchGameState, bCurrentOpponentGhost);
+    DOREPLIFETIME(ANSMatchGameState, InitialBaseHealth);
+    DOREPLIFETIME(ANSMatchGameState, EliminationHistory);
+    DOREPLIFETIME(ANSMatchGameState, ChampionPlayerIndex);
     DOREPLIFETIME(ANSMatchGameState, LastRoundMessage);
     DOREPLIFETIME(ANSMatchGameState, TotalRoundsResolved);
     DOREPLIFETIME(ANSMatchGameState, bAnyDamageApplied);
     DOREPLIFETIME(ANSMatchGameState, CompletedMatches);
     DOREPLIFETIME(ANSMatchGameState, MatchRestartCount);
+    DOREPLIFETIME(ANSMatchGameState, MatchStartedServerTime);
+    DOREPLIFETIME(ANSMatchGameState, FinalMatchDurationSeconds);
 }
 
-void ANSMatchGameState::ResetMatchRoster()
+void ANSMatchGameState::ResetMatchRoster(const int32 NewInitialBaseHealth)
 {
     static const FColor PortraitColors[8] =
     {
@@ -34,6 +41,7 @@ void ANSMatchGameState::ResetMatchRoster()
         FColor(176, 112, 224), FColor(231, 139, 69), FColor(75, 198, 190), FColor(218, 108, 170)
     };
 
+    InitialBaseHealth = FMath::Max(1, NewInitialBaseHealth);
     MatchPlayers.Reset(8);
     for (int32 PlayerIndex = 0; PlayerIndex < 8; ++PlayerIndex)
     {
@@ -42,20 +50,32 @@ void ANSMatchGameState::ResetMatchRoster()
         Player.DisplayName = PlayerIndex == 0
             ? FText::FromString(TEXT("VOCÊ"))
             : FText::FromString(FString::Printf(TEXT("JOGADOR %d"), PlayerIndex + 1));
-        Player.Health = 100;
+        Player.Health = InitialBaseHealth;
         Player.bEliminated = false;
         Player.bLocalPlayer = PlayerIndex == 0;
         Player.PortraitColor = PortraitColors[PlayerIndex];
-        Player.RankingPosition = PlayerIndex + 1;
+        Player.RankingPosition = 1;
     }
 
     MatchPhase = ENSMatchPhase::DeckSelection;
+    SelectedDeck = ENSDeckTheme::None;
     MatchSeed = 0;
     CouncilPublicState = FNSCouncilPublicState();
     LastRoundMilestone = ENSRoundMilestone::None;
     RoundNumber = 1;
     PhaseEndServerTime = 0.0f;
     CurrentOpponentIndex = INDEX_NONE;
+    bCurrentOpponentRevealed = false;
+    bCurrentOpponentGhost = false;
+    EliminationHistory.Reset();
+    ChampionPlayerIndex = INDEX_NONE;
+    NextEliminationBatchId = 0;
+    TotalRoundsResolved = 0;
+    bAnyDamageApplied = false;
+    CompletedMatches = 0;
+    MatchRestartCount = 0;
+    MatchStartedServerTime = 0.0f;
+    FinalMatchDurationSeconds = 0.0f;
     LastRoundMessage = TEXT("A partida começou");
 }
 
@@ -77,6 +97,62 @@ void ANSMatchGameState::SetPlayerDoctrine(const int32 PlayerIndex,
     Player.DoctrineId = DoctrineId;
     Player.DoctrineCategoryId = CategoryId;
     Player.DoctrineDisplayName = DisplayName;
+}
+
+void ANSMatchGameState::SetPlayerFaction(const int32 PlayerIndex,
+    const FName FactionId)
+{
+    if (MatchPlayers.IsValidIndex(PlayerIndex))
+    {
+        MatchPlayers[PlayerIndex].FactionId = FactionId;
+    }
+}
+
+void ANSMatchGameState::RegisterBaseDamage(const int32 DealerPlayerIndex,
+    const int32 ReceiverPlayerIndex, const int32 AppliedDamage)
+{
+    if (AppliedDamage <= 0 || !MatchPlayers.IsValidIndex(ReceiverPlayerIndex))
+    {
+        return;
+    }
+    MatchPlayers[ReceiverPlayerIndex].BaseDamageReceived += AppliedDamage;
+    if (MatchPlayers.IsValidIndex(DealerPlayerIndex) &&
+        DealerPlayerIndex != ReceiverPlayerIndex)
+    {
+        MatchPlayers[DealerPlayerIndex].BaseDamageDealt += AppliedDamage;
+    }
+}
+
+void ANSMatchGameState::SetPlayerProgressStats(const int32 PlayerIndex,
+    const int32 BaseLevel, const int32 HighestWarriorLevel)
+{
+    if (!MatchPlayers.IsValidIndex(PlayerIndex)) return;
+    MatchPlayers[PlayerIndex].FinalBaseLevel = FMath::Max(1, BaseLevel);
+    MatchPlayers[PlayerIndex].HighestWarriorLevel =
+        FMath::Max(0, HighestWarriorLevel);
+}
+
+void ANSMatchGameState::StartMatchClock()
+{
+    MatchStartedServerTime = GetServerWorldTimeSeconds();
+    FinalMatchDurationSeconds = 0.0f;
+}
+
+void ANSMatchGameState::FinalizeMatchClock()
+{
+    if (MatchStartedServerTime > 0.0f && FinalMatchDurationSeconds <= 0.0f)
+    {
+        FinalMatchDurationSeconds = FMath::Max(0.0f,
+            GetServerWorldTimeSeconds() - MatchStartedServerTime);
+    }
+}
+
+float ANSMatchGameState::GetMatchDurationSeconds() const
+{
+    if (FinalMatchDurationSeconds > 0.0f) return FinalMatchDurationSeconds;
+    return MatchStartedServerTime > 0.0f
+        ? FMath::Max(0.0f, GetServerWorldTimeSeconds() - MatchStartedServerTime)
+        : 0.0f;
 }
 
 void ANSMatchGameState::SetPlayerCouncilReward(const int32 PlayerIndex,
@@ -117,6 +193,8 @@ bool ANSMatchGameState::SetPlayerRoundEconomy(const int32 PlayerIndex,
     Player.bLossProtectionActive = bProtectionActive;
     Player.LastRoundIncome = Income;
     Player.PendingRoundIncome += Income;
+    if (Result == ENSRoundResult::Victory) ++Player.RoundVictories;
+    else if (Result == ENSRoundResult::Defeat) ++Player.RoundDefeats;
     return true;
 }
 
@@ -134,34 +212,132 @@ int32 ANSMatchGameState::ConsumePendingRoundIncome(const int32 PlayerIndex)
 
 void ANSMatchGameState::RefreshProvisionalRanking()
 {
-    TArray<int32> Order;
-    Order.Reserve(MatchPlayers.Num());
+    // Compatibilidade para chamadores legados: qualquer participante já
+    // eliminado, mas ainda sem ordem explícita, entra num único lote técnico.
+    TArray<FNSEliminationRecord> MissingEliminations;
+    for (const FNSMatchPlayerData& Player : MatchPlayers)
+    {
+        if (Player.bEliminated && Player.EliminationOrdinal == INDEX_NONE)
+        {
+            FNSEliminationRecord& Record = MissingEliminations.Emplace_GetRef();
+            Record.VictimPlayerIndex = Player.PlayerIndex;
+        }
+    }
+    if (!MissingEliminations.IsEmpty())
+    {
+        RegisterEliminationBatch(MissingEliminations);
+        return;
+    }
+
+    TArray<int32> AliveOrder;
     for (int32 Index = 0; Index < MatchPlayers.Num(); ++Index)
     {
-        Order.Add(Index);
+        FNSMatchPlayerData& Player = MatchPlayers[Index];
+        if (Player.bEliminated)
+        {
+            Player.RankingPosition = Player.EliminationOrdinal == INDEX_NONE
+                ? MatchPlayers.Num()
+                : FMath::Clamp(MatchPlayers.Num() - Player.EliminationOrdinal,
+                    2, MatchPlayers.Num());
+        }
+        else
+        {
+            AliveOrder.Add(Index);
+        }
     }
-    Order.StableSort([this](const int32 A, const int32 B)
+
+    AliveOrder.StableSort([this](const int32 A, const int32 B)
     {
         const FNSMatchPlayerData& Left = MatchPlayers[A];
         const FNSMatchPlayerData& Right = MatchPlayers[B];
-        if (Left.bEliminated != Right.bEliminated)
-        {
-            return !Left.bEliminated;
-        }
-        if (!Left.bEliminated && Left.Health != Right.Health)
-        {
-            return Left.Health > Right.Health;
-        }
-        if (Left.bEliminated && Left.EliminatedAtRound != Right.EliminatedAtRound)
-        {
-            return Left.EliminatedAtRound > Right.EliminatedAtRound;
-        }
-        return Left.PlayerIndex < Right.PlayerIndex;
+        return Left.Health != Right.Health
+            ? Left.Health > Right.Health
+            : Left.PlayerIndex < Right.PlayerIndex;
     });
-    for (int32 Position = 0; Position < Order.Num(); ++Position)
+    int32 PreviousHealth = INDEX_NONE;
+    int32 PreviousRank = 1;
+    for (int32 Position = 0; Position < AliveOrder.Num(); ++Position)
     {
-        MatchPlayers[Order[Position]].RankingPosition = Position + 1;
+        FNSMatchPlayerData& Player = MatchPlayers[AliveOrder[Position]];
+        if (Position == 0 || Player.Health != PreviousHealth)
+        {
+            PreviousRank = Position + 1;
+            PreviousHealth = Player.Health;
+        }
+        Player.RankingPosition = PreviousRank;
     }
+}
+
+int32 ANSMatchGameState::RegisterEliminationBatch(
+    const TArray<FNSEliminationRecord>& Eliminations)
+{
+    TArray<FNSEliminationRecord> ValidEliminations;
+    for (const FNSEliminationRecord& Candidate : Eliminations)
+    {
+        const FNSMatchPlayerData* Player = FindMatchPlayer(Candidate.VictimPlayerIndex);
+        if (Player && Player->bEliminated && Player->EliminationOrdinal == INDEX_NONE &&
+            !ValidEliminations.ContainsByPredicate(
+                [&Candidate](const FNSEliminationRecord& Existing)
+                { return Existing.VictimPlayerIndex == Candidate.VictimPlayerIndex; }))
+        {
+            ValidEliminations.Add(Candidate);
+        }
+    }
+    ValidEliminations.Sort([](const FNSEliminationRecord& A,
+        const FNSEliminationRecord& B)
+    {
+        return A.VictimPlayerIndex < B.VictimPlayerIndex;
+    });
+    if (ValidEliminations.IsEmpty())
+    {
+        return 0;
+    }
+
+    const int32 BatchId = NextEliminationBatchId++;
+    const bool bProvisionalOrder = ValidEliminations.Num() > 1;
+    for (FNSEliminationRecord& Record : ValidEliminations)
+    {
+        Record.RoundNumber = MatchPlayers[Record.VictimPlayerIndex].EliminatedAtRound;
+        Record.EliminationOrdinal = EliminationHistory.Num();
+        Record.EliminationBatchId = BatchId;
+        Record.bProvisionalSimultaneousOrder = bProvisionalOrder;
+
+        FNSMatchPlayerData& Player = MatchPlayers[Record.VictimPlayerIndex];
+        Player.EliminatedAtRound = Record.RoundNumber;
+        Player.EliminationOrdinal = Record.EliminationOrdinal;
+        Player.EliminationBatchId = BatchId;
+        Player.EliminatedByPlayerIndex = Record.EliminatorPlayerIndex;
+        Player.bEliminatedByGhost = Record.bGhostCombat;
+        EliminationHistory.Add(Record);
+        UE_LOG(LogTemp, Display,
+            TEXT("ELIMINATION_RECORDED: Round=%d Player=%d Eliminator=%d Kind=%s Ordinal=%d Batch=%d Policy=%s"),
+            Record.RoundNumber, Record.VictimPlayerIndex, Record.EliminatorPlayerIndex,
+            Record.bGhostCombat ? TEXT("GhostCombat") : TEXT("RealCombat"),
+            Record.EliminationOrdinal, Record.EliminationBatchId,
+            bProvisionalOrder ? TEXT("PROVISIONAL_DESIGN_PENDING") : TEXT("Chronological"));
+    }
+
+    RefreshProvisionalRanking();
+    return ValidEliminations.Num();
+}
+
+bool ANSMatchGameState::FinalizeChampion()
+{
+    ChampionPlayerIndex = INDEX_NONE;
+    if (CountAlivePlayers() != 1)
+    {
+        return false;
+    }
+    for (FNSMatchPlayerData& Player : MatchPlayers)
+    {
+        if (!Player.bEliminated)
+        {
+            Player.RankingPosition = 1;
+            ChampionPlayerIndex = Player.PlayerIndex;
+            return true;
+        }
+    }
+    return false;
 }
 
 void ANSMatchGameState::SetRoundNumber(const int32 NewRoundNumber)
@@ -177,7 +353,34 @@ void ANSMatchGameState::SetPhase(const ENSMatchPhase NewPhase, const float Durat
 
 void ANSMatchGameState::SetCurrentOpponent(const int32 OpponentIndex)
 {
+    if (OpponentIndex == INDEX_NONE)
+    {
+        HideCurrentOpponent();
+        return;
+    }
+    RevealCurrentOpponent(OpponentIndex, false);
+}
+
+void ANSMatchGameState::HideCurrentOpponent()
+{
+    CurrentOpponentIndex = INDEX_NONE;
+    bCurrentOpponentRevealed = false;
+    bCurrentOpponentGhost = false;
+}
+
+bool ANSMatchGameState::RevealCurrentOpponent(const int32 OpponentIndex,
+    const bool bGhost)
+{
+    if (bCurrentOpponentRevealed || OpponentIndex == 0 ||
+        !IsPlayerAlive(0) || !MatchPlayers.IsValidIndex(OpponentIndex) ||
+        MatchPlayers[OpponentIndex].bEliminated)
+    {
+        return false;
+    }
     CurrentOpponentIndex = OpponentIndex;
+    bCurrentOpponentGhost = bGhost;
+    bCurrentOpponentRevealed = true;
+    return true;
 }
 
 void ANSMatchGameState::SetLastRoundMessage(const FString& Message)
@@ -194,7 +397,7 @@ int32 ANSMatchGameState::ApplyDamage(const int32 PlayerIndex, const int32 Damage
 
     FNSMatchPlayerData& Player = MatchPlayers[PlayerIndex];
     const int32 PreviousHealth = Player.Health;
-    Player.Health = FMath::Clamp(Player.Health - Damage, 0, 100);
+    Player.Health = FMath::Clamp(Player.Health - Damage, 0, InitialBaseHealth);
     Player.bEliminated = Player.Health == 0;
     if (Player.bEliminated && Player.EliminatedAtRound == INDEX_NONE)
     {
@@ -214,7 +417,7 @@ int32 ANSMatchGameState::HealPlayer(const int32 PlayerIndex, const int32 Amount)
     }
     FNSMatchPlayerData& Player = MatchPlayers[PlayerIndex];
     const int32 PreviousHealth = Player.Health;
-    Player.Health = FMath::Clamp(Player.Health + Amount, 0, 100);
+    Player.Health += FMath::Min(Amount, InitialBaseHealth - Player.Health);
     return Player.Health - PreviousHealth;
 }
 
@@ -248,6 +451,12 @@ int32 ANSMatchGameState::CountAlivePlayers() const
     return AliveCount;
 }
 
+bool ANSMatchGameState::IsPlayerAlive(const int32 PlayerIndex) const
+{
+    const FNSMatchPlayerData* Player = FindMatchPlayer(PlayerIndex);
+    return Player && !Player->bEliminated;
+}
+
 bool ANSMatchGameState::IsLoopStateValid() const
 {
     if (MatchPlayers.Num() != 8 || TotalRoundsResolved < 2 || !bAnyDamageApplied)
@@ -258,7 +467,8 @@ bool ANSMatchGameState::IsLoopStateValid() const
     for (int32 PlayerIndex = 0; PlayerIndex < MatchPlayers.Num(); ++PlayerIndex)
     {
         const FNSMatchPlayerData& Player = MatchPlayers[PlayerIndex];
-        if (Player.PlayerIndex != PlayerIndex || Player.Health < 0 || Player.Health > 100)
+        if (Player.PlayerIndex != PlayerIndex || Player.Health < 0 ||
+            Player.Health > InitialBaseHealth)
         {
             return false;
         }
@@ -268,5 +478,7 @@ bool ANSMatchGameState::IsLoopStateValid() const
 
 bool ANSMatchGameState::IsFullMatchLoopValid() const
 {
-    return IsLoopStateValid() && CompletedMatches >= 1 && MatchRestartCount >= 1 && MatchPlayers.Num() == 8;
+    return MatchPlayers.Num() == 8 && TotalRoundsResolved == 0 &&
+        !bAnyDamageApplied && EliminationHistory.IsEmpty() &&
+        ChampionPlayerIndex == INDEX_NONE && MatchRestartCount >= 1;
 }

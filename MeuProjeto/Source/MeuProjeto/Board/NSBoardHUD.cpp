@@ -260,7 +260,9 @@ void ANSBoardHUD::DrawHUD()
     const ANSBoardPlayerState* BoardPlayerState = BoardController
         ? BoardController->GetPlayerState<ANSBoardPlayerState>()
         : nullptr;
-    const TArray<FNSCardInstance>* HandCards = DeckComponent ? &DeckComponent->GetHand() : nullptr;
+    const bool bScouting = BaseMode && BaseMode->IsScoutingBoard();
+    const TArray<FNSCardInstance>* HandCards = DeckComponent && !bScouting
+        ? &DeckComponent->GetHand() : nullptr;
     const int32 HandCount = HandCards ? HandCards->Num() : 0;
     const int32 Gold = BoardPlayerState ? BoardPlayerState->GetGold() : 0;
 
@@ -272,7 +274,7 @@ void ANSBoardHUD::DrawHUD()
         CardsStartX, HandTop + 4.0f * PixelScale,
         GEngine->GetSmallFont(), 0.68f * PixelScale, false);
     HandCardHitBoxes.SetNum(5);
-    for (int32 CardIndex = 0; CardIndex < 5; ++CardIndex)
+    for (int32 CardIndex = 0; CardIndex < (bScouting ? 0 : 5); ++CardIndex)
     {
         const float CardX = CardsStartX + CardIndex * (CardWidth + CardGap);
         HandCardHitBoxes[CardIndex] = FBox2D(
@@ -464,7 +466,8 @@ void ANSBoardHUD::UpdateInteractionLayout(const float ViewWidth, const float Vie
         }
     }
     InspectionHitBox = Layout.InspectionBox;
-    HandCardHitBoxes = Layout.HandCards;
+    if (Mode && Mode->IsScoutingBoard()) HandCardHitBoxes.Reset();
+    else HandCardHitBoxes = Layout.HandCards;
     StandingHitBoxes.Reset(8);
     StandingPlayerIndices.Reset(8);
     const float RowInset = 4.0f * Layout.PixelScale;
@@ -492,6 +495,7 @@ void ANSBoardHUD::UpdateInteractionLayout(const float ViewWidth, const float Vie
         OrderedPlayers.Sort([](const FNSMatchPlayerData& A, const FNSMatchPlayerData& B)
         {
             if (A.bEliminated != B.bEliminated) return !A.bEliminated;
+            if (A.RankingPosition != B.RankingPosition) return A.RankingPosition < B.RankingPosition;
             if (A.Health != B.Health) return A.Health > B.Health;
             return A.PlayerIndex < B.PlayerIndex;
         });
@@ -780,6 +784,13 @@ bool ANSBoardHUD::GetDeckOptionCenter(const ENSDeckTheme DeckTheme, FVector2D& O
 
 bool ANSBoardHUD::HitTestHandCard(const FVector2D& ScreenPosition, int32& OutHandIndex) const
 {
+    const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (Mode && Mode->IsScoutingBoard())
+    {
+        OutHandIndex = INDEX_NONE;
+        return false;
+    }
     for (int32 CardIndex = 0; CardIndex < HandCardHitBoxes.Num(); ++CardIndex)
     {
         if (HandCardHitBoxes[CardIndex].IsInside(ScreenPosition))
@@ -887,7 +898,7 @@ void ANSBoardHUD::DrawBoardUnits(const float GridX, const float GridY,
 
     const ANSBoardGameMode* BoardGameMode = GetWorld()->GetAuthGameMode<ANSBoardGameMode>();
     const UNSCombatCoordinatorComponent* Coordinator = BoardGameMode
-        ? BoardGameMode->GetCombatCoordinator() : nullptr;
+        ? BoardGameMode->GetPresentedCombatCoordinator() : nullptr;
     TArray<ANSBoardUnit*> Units;
     if (Coordinator) Coordinator->GetUnits(Units);
     for (const ANSBoardUnit* Unit : Units)
@@ -1091,12 +1102,16 @@ void ANSBoardHUD::DrawMatchStatus(const ANSMatchGameState* MatchState, const flo
     const FString TimerLabel = FString::Printf(TEXT("%s   %02d"), *PhaseLabel,
         FMath::CeilToInt(MatchState->GetRemainingPhaseTime()));
 
-    FString RivalLabel = TEXT("CONFRONTO");
+    FString RivalLabel = TEXT("PRÓXIMO ADVERSÁRIO: OCULTO");
     const int32 OpponentIndex = MatchState->GetCurrentOpponentIndex();
     const TArray<FNSMatchPlayerData>& Players = MatchState->GetMatchPlayers();
-    if (Players.IsValidIndex(OpponentIndex))
+    if (MatchState->IsCurrentOpponentRevealed() && MatchState->IsCurrentOpponentGhost())
     {
-        RivalLabel += FString::Printf(TEXT("  VS  %s"), *Players[OpponentIndex].DisplayName.ToString());
+        RivalLabel = TEXT("CÓPIA DE COMBATE");
+    }
+    else if (MatchState->IsCurrentOpponentRevealed() && Players.IsValidIndex(OpponentIndex))
+    {
+        RivalLabel = FString::Printf(TEXT("VS %s"), *Players[OpponentIndex].DisplayName.ToString());
     }
 
     DrawCenteredLabel(RoundLabel, X, Y, Width * 0.30f, Height,
@@ -1124,7 +1139,8 @@ void ANSBoardHUD::DrawPlayerStandings(const ANSMatchGameState* MatchState, const
 
     const TArray<FNSMatchPlayerData>& Players = MatchState->GetMatchPlayers();
     const float RowHeight = (Height - TitleHeight - 5.0f * PixelScale) / 8.0f;
-    const int32 OpponentIndex = MatchState->GetCurrentOpponentIndex();
+    const int32 OpponentIndex = MatchState->IsCurrentOpponentRevealed() &&
+        !MatchState->IsCurrentOpponentGhost() ? MatchState->GetCurrentOpponentIndex() : INDEX_NONE;
     for (int32 SlotIndex = 0; SlotIndex < 8; ++SlotIndex)
     {
         const float RowX = X + 3.0f * PixelScale;

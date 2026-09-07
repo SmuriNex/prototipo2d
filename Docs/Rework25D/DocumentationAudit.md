@@ -11,7 +11,7 @@ tags:
 [[Rework 2.5D|← Página central]]
 
 > [!important] AUTORIDADE MAIS RECENTE
-> A auditoria original e as seções incrementais abaixo são preservadas como histórico. O estado vigente está em **Auditoria incremental — Fase 7A + 7B**, no fim desta nota: 7A/7B implementadas tecnicamente, 7C–7H pendentes e Fase 7 ainda não concluída.
+> A auditoria original e as seções incrementais abaixo são preservadas como histórico. O estado vigente está em **Auditoria incremental — Fase 7E + 7F**, no fim desta nota: 7A–7F implementadas tecnicamente, 7G/7H pendentes e Fase 7 ainda não concluída.
 
 ## Escopo e decisão
 
@@ -417,3 +417,23 @@ Essas pendências não autorizam reintroduzir contratos removidos e não impedem
 
 Esta atualização substitui somente a afirmação antiga de que nenhuma parte da
 Fase 7 estava implementada. Ela não promove, antecipa ou redefine 7C–7H.
+
+## Auditoria incremental — Fase 7C + 7D (2026-09-05)
+
+O Prompt 2/4 promoveu tecnicamente somente 7C + 7D, preservando 7A/7B e os rosters das quatro facções. 7E–7H permanecem pendentes e a Fase 7 inteira não está concluída. O teste manual do usuário continua pendente.
+
+Notas de 7C/7D atualizadas com implementação, evidências, isolamento por confronto e limites das fixtures. Overview, página central, roadmap, avisos atuais de 7A/7B/Faraó e Pendências de Balanceamento foram sincronizados. Seções históricas datadas foram preservadas; nenhum documento removido foi restaurado.
+
+Resultados: build final aprovada; 1.151 verificações específicas; regressões de 6C, quatro facções da 6D, 7A/7B, combate e interação; quatro fluxos renderizados; capturas atuais A–F, resultado Ghost e campeão. Falhas intermediárias e recapturas estão explicitadas em `TestLogs/Rework25D/Phase7/Prompt2/EXECUCAO.md`.
+
+Permanecem abertas: política final do histórico, nome do Ghost, desempate simultâneo de design e tuning/playtest. A classificação provisória por lote/índice foi registrada como tal, sem inventar regra definitiva. Revisão independente somente leitura complementou a execução local dos testes, sem se atribuir ao revisor testes que ele não executou.
+
+## Auditoria incremental — Fase 7E + 7F (2026-09-06)
+
+O Prompt 3/4 promoveu tecnicamente somente 7E + 7F, preservando 7A–7D e as quatro facções. Doutrinas, Conselhos, Fratura e bots foram integrados às fontes autoritativas; 7G/7H continuam pendentes e a Fase 7 inteira não está concluída.
+
+As notas de 7E/7F, Overview, página central, roadmap e Pendências de Balanceamento foram sincronizadas com o runtime. Valores provisórios continuam identificados como tuning data-driven, sem serem promovidos a balanceamento final. Nenhum documento histórico removido foi restaurado.
+
+Resultados finais após a auditoria corretiva: 115 verificações dirigidas de estratégia dos bots, paridade dos sete bots, 131 verificações estruturais 7E/7F, 66 dos consumidores do Conselho, 25 da Fratura, fluxo natural dos Conselhos 4/20 e regressão consolidada 6C–7F em 21 execuções atuais dentro de `RegressionDoctrineFix/` e dos dois testes de bots. Builds canônicas e screenshots A–H passaram por inspeção. A evidência H confirma `Escudo Humano` com Shield derivado; `Atirador de Elite`, `Dividir e Conquistar` e `Linhas Rompidas` possuem casos positivos e negativos atuais. Evidências e limitações estão em `TestLogs/Rework25D/Phase7/Prompt3/EXECUCAO.md`.
+
+Permanecem abertas: teste manual de Smuri Nex, tuning/playtest, desempate simultâneo definitivo, nome final do Ghost e as entregas 7G/7H. A Fase 8 não foi iniciada.

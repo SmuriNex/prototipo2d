@@ -1,0 +1,12 @@
+{
+  "bonuses": [
+    {"bonus_id":"fracture.attack","display_name":"Ataque","short_label":"ATQ","description":"A casa aumenta o Ataque do Guerreiro ocupante.","bot_weight":1.0,"color":[0.92,0.20,0.12],"effect":{"effect_type":"stat_attack","duration":"Conditional","magnitude":0.12}},
+    {"bonus_id":"fracture.defense","display_name":"Defesa","short_label":"DEF","description":"A casa aumenta a Defesa do Guerreiro ocupante.","bot_weight":1.0,"color":[0.16,0.52,0.92],"effect":{"effect_type":"stat_defense","duration":"Conditional","magnitude":0.08}},
+    {"bonus_id":"fracture.max_health","display_name":"Vida Máxima","short_label":"VIDA","description":"A casa aumenta a Vida Máxima do Guerreiro ocupante.","bot_weight":1.0,"color":[0.18,0.78,0.38],"effect":{"effect_type":"stat_max_health","duration":"Conditional","magnitude":0.14}},
+    {"bonus_id":"fracture.attack_speed","display_name":"Velocidade de Ataque","short_label":"VEL","description":"A casa aumenta a Velocidade de Ataque do Guerreiro ocupante.","bot_weight":1.0,"color":[0.98,0.66,0.12],"effect":{"effect_type":"stat_attack_speed","duration":"Conditional","magnitude":0.14}},
+    {"bonus_id":"fracture.critical_chance","display_name":"Chance de Crítico","short_label":"CRIT","description":"A casa aumenta a Chance de Crítico do Guerreiro ocupante.","bot_weight":1.0,"color":[0.86,0.24,0.74],"effect":{"effect_type":"stat_critical_chance","duration":"Conditional","magnitude":0.10}},
+    {"bonus_id":"fracture.life_steal","display_name":"Roubo de Vida","short_label":"ROUBO","description":"A casa concede Roubo de Vida ao Guerreiro ocupante.","bot_weight":1.0,"color":[0.62,0.12,0.18],"effect":{"effect_type":"stat_life_steal","duration":"Conditional","magnitude":0.08}},
+    {"bonus_id":"fracture.initial_mana","display_name":"Mana Inicial","short_label":"MANA+","description":"O Guerreiro ocupante começa o combate com Mana adicional.","bot_weight":1.0,"color":[0.28,0.42,0.98],"effect":{"effect_type":"initial_mana","duration":"Conditional","magnitude":24.0}},
+    {"bonus_id":"fracture.mana_generation","display_name":"Geração de Mana","short_label":"MANA","description":"A casa aumenta a geração de Mana do Guerreiro ocupante.","bot_weight":1.0,"color":[0.18,0.82,0.86],"effect":{"effect_type":"mana_generation","duration":"Conditional","magnitude":0.20}}
+  ]
+}

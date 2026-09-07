@@ -2,6 +2,7 @@
 
 #include "Board/NSBoardGameMode.h"
 #include "Board/NSBoardStateComponent.h"
+#include "Board/NSBoardGrid.h"
 #include "Combat/NSCombatCoordinatorComponent.h"
 #include "Combat/NSStatusEffectComponent.h"
 #include "Engine/World.h"
@@ -65,10 +66,6 @@ bool MoveToward(ANSBoardUnit& Caster, const ANSBoardUnit& Target,
     if (ResolvedDistance <= 0.0f) return false;
 
     const FVector2D Direction = (End - Start).GetSafeNormal();
-    ANSBoardGameMode* GameMode = Caster.GetWorld()
-        ? Cast<ANSBoardGameMode>(Caster.GetWorld()->GetAuthGameMode()) : nullptr;
-    const UNSBoardStateComponent* BoardState = GameMode
-        ? GameMode->GetBoardState() : nullptr;
     TArray<ANSBoardUnit*> RuntimeUnits;
     if (UNSCombatCoordinatorComponent* Combat = Caster.GetCombatCoordinator())
         Combat->GetUnits(RuntimeUnits);
@@ -84,8 +81,7 @@ bool MoveToward(ANSBoardUnit& Caster, const ANSBoardUnit& Target,
         const FVector2D Candidate = Start + Direction * CandidateDistance;
         const int32 CandidateRow = FMath::RoundToInt(Candidate.Y);
         const int32 CandidateColumn = FMath::RoundToInt(Candidate.X);
-        if (BoardState && (!BoardState->IsValidCell(CandidateRow, CandidateColumn) ||
-            BoardState->IsCellOccupied(CandidateRow, CandidateColumn, &Caster)))
+        if (!NSBoardGrid::IsValidCell(CandidateRow, CandidateColumn))
         {
             continue;
         }

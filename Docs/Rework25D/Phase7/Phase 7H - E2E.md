@@ -8,8 +8,8 @@ tags:
 
 # Phase 7H — E2E
 
-> [!important] GATE DE CONCLUSÃO DA FASE 7 — IMPLEMENTAÇÃO PENDENTE
-> A Fase 7 só poderá ser declarada concluída quando estes fluxos funcionarem no runtime real por caminhos normais da interface. Esta nota define aceitação; não afirma que os testes ou sistemas já existam.
+> [!important] IMPLEMENTADA TECNICAMENTE — 06/09/2026
+> Os fluxos finais foram executados no runtime real por caminhos normais da interface, com temporizadores acelerados apenas pela automação. O teste manual de Smuri Nex permanece pendente; Fase 7.5 e Fase 8 não estão concluídas.
 
 ## Navegação
 
@@ -216,22 +216,32 @@ Esta nota não define ferramenta, nome de suíte ou quantidade artificial de che
 - conteúdo completo de Campanha e Multiplayer;
 - rework futuro da arena integrada ao cenário.
 
-## Checklist de conclusão da Fase 7
+## Checklist técnico de conclusão da Fase 7
 
-- [ ] jogo abre no menu sem caminho de debug obrigatório;
-- [ ] escolha de facção e Doutrina funcionam;
-- [ ] rodada 4 executa Conselho I;
-- [ ] rodada 10 avisa e rodada 11 ativa a Fratura individual;
-- [ ] rodada 20 executa Conselho II;
-- [ ] economia, cartas, merge e Base funcionam no loop completo;
-- [ ] pareamento, scouting, revelação em cinco segundos e Ghost funcionam;
-- [ ] dano, eliminações e ranking chegam a um único campeão;
-- [ ] bots concluem a partida sem trapaça;
-- [ ] jogador eliminado pode assistir até o fim;
-- [ ] jogador eliminado pode sair ao menu preservando a colocação;
-- [ ] tela final apresenta ranking, dados reais e histórico de eliminações;
-- [ ] Jogar Novamente retorna à escolha de facção;
-- [ ] configurações suportadas funcionam;
-- [ ] nenhum fluxo exige console, cheat, reinício do Editor ou manipulação manual de estado.
+- [x] jogo abre no menu sem caminho de debug obrigatório;
+- [x] escolha de facção e Doutrina funcionam;
+- [x] rodada 4 executa Conselho I;
+- [x] rodada 10 avisa e rodada 11 ativa a Fratura individual;
+- [x] rodada 20 executa Conselho II;
+- [x] economia, cartas, merge e Base permanecem aprovados no loop e regressões;
+- [x] pareamento, scouting, revelação em cinco segundos e Ghost funcionam;
+- [x] dano, eliminações e ranking chegam a um único campeão;
+- [x] bots concluem a partida sem trapaça;
+- [x] jogador eliminado pode assistir até o fim;
+- [x] jogador eliminado pode sair ao menu preservando a colocação;
+- [x] tela final apresenta ranking, dados reais e histórico de eliminações;
+- [x] Jogar Novamente retorna à escolha de facção com reset limpo;
+- [x] configurações suportadas funcionam;
+- [x] nenhum fluxo normal exige console, cheat, reinício do Editor ou manipulação manual de estado.
 
-Enquanto qualquer item obrigatório permanecer sem evidência, a Fase 7 não está concluída.
+## Execução validada
+
+- `E2E_7H_Spectator.log`: eliminação → spectator, troca de arenas, bloqueio de gameplay e resultado;
+- `E2E_7H_ExitToMenu.log`: eliminação → saída, posição preservada e menu;
+- `E2E_7H_ResultToMenu.log`: partida completa → resultado → menu;
+- `E2E_7H_PlayAgain.log`: partida completa → resultado → seleção de facção → nova sessão limpa;
+- `RegressionFinal/`: suítes 7A–7H, loop completo e quatro facções V2.
+
+Todos ficam em `TestLogs/Rework25D/Phase7/`. A mesma seed apresentou variação de rodadas entre execuções aceleradas; investigar na Fase 7.5 como possível sensibilidade temporal do combate, sem alterar tuning nesta fase.
+
+**7H = IMPLEMENTADA TECNICAMENTE. FASE 7 = IMPLEMENTADA TECNICAMENTE.**

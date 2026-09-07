@@ -45,9 +45,71 @@ struct MEUPROJETO_API FNSStrategicEffectInstance
     UPROPERTY(BlueprintReadOnly) int32 AcquiredRound = 0;
     UPROPERTY(BlueprintReadOnly) int32 LastAppliedRound = INDEX_NONE;
 
+    /**
+     * Snapshot opcional das casas ocupadas quando o efeito foi adquirido.
+     * Usado por Posições Preparadas sem acoplar o catálogo à representação
+     * transitória dos Actors de combate.
+     */
+    UPROPERTY(BlueprintReadOnly) TMap<FGuid, FIntPoint> InitialUnitCells;
+
     bool IsExpired() const
     {
         return Definition.Duration == ENSStrategicEffectDuration::NumCombats && RemainingUses <= 0;
+    }
+};
+
+/** Definição data-driven de um dos oito bônus possíveis da Fratura. */
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSFractureBonusDefinition
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly) FName BonusId = NAME_None;
+    UPROPERTY(BlueprintReadOnly) FString DisplayName;
+    UPROPERTY(BlueprintReadOnly) FString ShortLabel;
+    UPROPERTY(BlueprintReadOnly) FString Description;
+    UPROPERTY(BlueprintReadOnly) FNSStrategicEffectDefinition Effect;
+    UPROPERTY(BlueprintReadOnly) float BotWeight = 1.0f;
+    UPROPERTY(BlueprintReadOnly) FLinearColor Color = FLinearColor::White;
+};
+
+/** Uma casa individual. O bônus pertence a esta casa, nunca à unidade. */
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSFractureCellState
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly) int32 Row = INDEX_NONE;
+    UPROPERTY(BlueprintReadOnly) int32 Column = INDEX_NONE;
+    UPROPERTY(BlueprintReadOnly) FName BonusId = NAME_None;
+
+    bool IsValid() const
+    {
+        return Row >= 0 && Column >= 0 && !BonusId.IsNone();
+    }
+
+    FIntPoint ToCell() const { return FIntPoint(Row, Column); }
+};
+
+/** Snapshot persistente, copiável e isolado por participante/Ghost. */
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSFracturePlayerState
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly) bool bWarningSeen = false;
+    UPROPERTY(BlueprintReadOnly) bool bActive = false;
+    UPROPERTY(BlueprintReadOnly) int32 WarningRound = INDEX_NONE;
+    UPROPERTY(BlueprintReadOnly) int32 ActivationRound = INDEX_NONE;
+    UPROPERTY(BlueprintReadOnly) TArray<FNSFractureCellState> Cells;
+
+    void Reset()
+    {
+        bWarningSeen = false;
+        bActive = false;
+        WarningRound = INDEX_NONE;
+        ActivationRound = INDEX_NONE;
+        Cells.Reset();
     }
 };
 

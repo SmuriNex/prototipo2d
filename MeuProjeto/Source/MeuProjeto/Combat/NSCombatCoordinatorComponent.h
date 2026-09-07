@@ -43,6 +43,8 @@ public:
     void RegisterUnit(ANSBoardUnit* Unit);
     void UnregisterUnit(ANSBoardUnit* Unit);
     void ResetUnits();
+    void SetPresentationVisible(bool bVisible);
+    bool IsPresentationVisible() const { return bPresentationVisible; }
     void StartCombat();
     void FreezeCombat();
     void StopCombatAndPrepare();
@@ -78,7 +80,11 @@ public:
     void NotifyStatus(const ANSBoardUnit* Source, const ANSBoardUnit* Target,
         FName StatusId, bool bApplied, float Intensity = 0.0f);
     void NotifyUnitDied(const ANSBoardUnit* Unit, const ANSBoardUnit* Killer = nullptr);
-    void NotifyUnitMoved(const ANSBoardUnit* Unit);
+    void NotifyUnitMoved(ANSBoardUnit* Unit);
+    /** Logical-cell hook: updates cell-bound effects without duplicating move events. */
+    void NotifyUnitLogicalCellChanged(ANSBoardUnit* Unit);
+    /** Continuous motion hook: refreshes range-gated Specials without board events. */
+    void NotifyUnitPositionChanged(const ANSBoardUnit* Unit);
     void NotifyUnitMerged(const ANSBoardUnit* Unit);
     void NotifyBoardChanged(const FString& Context = FString());
     const TArray<FNSCombatRuntimeEvent>& GetCombatEvents() const { return CombatEvents; }
@@ -108,4 +114,5 @@ private:
     TArray<FNSCombatRuntimeEvent> CombatEvents;
     FNSOnCombatRuntimeEvent CombatEvent;
     bool bCombatActive = false;
+    bool bPresentationVisible = true;
 };

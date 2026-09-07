@@ -10,7 +10,7 @@ tags:
 # Phase 7B - Economia Cartas Base
 
 > [!success] IMPLEMENTADA TECNICAMENTE — PROMPT 1/4
-> Economia, cartas, fusão, dívida de implantação e Base da 7B passaram por build, testes e runtime real. Os valores de tuning continuam sujeitos a playtest; 7C–7H e a Fase 7 inteira não estão concluídas.
+> Economia, cartas, fusão, dívida de implantação e Base da 7B passaram por build, testes e runtime real. Os valores de tuning continuam sujeitos a playtest. No checkpoint atual, 7A–7H e a Fase 7 estão implementadas tecnicamente; o conjunto aguarda teste manual de Smuri Nex.
 
 ## Navegação
 

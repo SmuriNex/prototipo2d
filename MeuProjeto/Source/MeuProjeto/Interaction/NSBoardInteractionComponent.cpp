@@ -47,7 +47,7 @@ bool UNSBoardInteractionComponent::SelectEntityAtScreenPosition(
         return false;
     ANSBoardUnit* Unit = State->FindUnitAt(Row, Column, ENSBoardUnitTeam::Player);
     if (!Unit) Unit = State->FindUnitAt(Row, Column, ENSBoardUnitTeam::Enemy);
-    if (!Unit) return false;
+    if (!Unit || Unit->IsHidden()) return false;
     return SelectResolvedUnit(Controller, Unit, FVector2D(Column, Row));
 }
 
@@ -55,7 +55,7 @@ bool UNSBoardInteractionComponent::SelectResolvedUnit(
     ANSBoardPlayerController* Controller, ANSBoardUnit* Unit,
     const FVector2D& EventBoardPosition)
 {
-    if (!Controller || !IsValid(Unit) || !Unit->IsUnitAlive()) return false;
+    if (!Controller || !IsValid(Unit) || !Unit->IsUnitAlive() || Unit->IsHidden()) return false;
     SelectedUnit = Unit;
     if (UNSVisualEffectSubsystem* Effects = Controller->GetWorld()
         ->GetSubsystem<UNSVisualEffectSubsystem>())

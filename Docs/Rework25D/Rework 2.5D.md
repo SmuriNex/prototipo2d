@@ -19,7 +19,7 @@ O jogo mantém o **gameplay lógico no board/grid** e apresenta a partida em um 
 
 As **Fases 0–6D estão concluídas**. A infraestrutura 6C de Mana e poderes e as subfases 6D-1/2/3/4 passaram por build, testes, runtime e validações visuais. O runtime possui `10 + 10 + 10 + 10 = 40` Guerreiros V2, 40 ataques básicos, 40 especiais e quatro poderes integrados.
 
-A **Fase 7 — Loop completo da partida** está em andamento. [[Phase 7A - Estrutura da Partida|7A]] e [[Phase 7B - Economia Cartas Base|7B]] estão implementadas tecnicamente; 7C–7H permanecem pendentes, logo a Fase 7 inteira não está concluída. A Fase 8 não foi iniciada.
+A **Fase 7 — Loop completo da partida** está **IMPLEMENTADA TECNICAMENTE**: [[Phase 7A - Estrutura da Partida|7A]] até [[Phase 7H - E2E|7H]] passaram por testes, build e runtime E2E. Evidências em `TestLogs/Rework25D/Phase7/`. O teste manual de Smuri Nex permanece pendente; Fase 7.5 e Fase 8 não foram iniciadas.
 
 ## Navegação canônica
 
@@ -155,7 +155,7 @@ Evidências em `TestLogs/Rework25D/Phase6D3/`. Este gate marca somente **6D-3 �
 | milestones visuais A–F | **SUCCESS — 6 capturas finais atuais** |
 | checkpoint documental pós-6D | **CONCLUÍDO** |
 
-Evidências em `TestLogs/Rework25D/Phase6D4/`. Estado canônico atual: **FASE 6D — CONCLUÍDA; FASE 7 EM ANDAMENTO COM 7A/7B IMPLEMENTADAS TECNICAMENTE**.
+Evidências históricas em `TestLogs/Rework25D/Phase6D4/`. Estado canônico atual: **FASE 6D — CONCLUÍDA; FASE 7 — IMPLEMENTADA TECNICAMENTE, AGUARDANDO TESTE MANUAL**.
 
 ## Direção de arte
 

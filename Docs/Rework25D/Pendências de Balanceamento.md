@@ -208,7 +208,7 @@ Estas limitações futuras não convertem tuning provisório em balanceamento fi
 
 ## Estado de implementação
 
-As quatro facções usam rosters oficiais de 10, Mana individual e especiais individuais. Não existe roster transitório no pool V2. `PrototypePrimitive3D` e as fixtures genéricas da 6C permanecem apenas como infraestrutura de desenvolvimento; personagens e arte final pertencem à Fase 9. A [[Phase7/Phase 7 - Overview|Fase 7]] está em andamento: 7A + 7B estão implementadas tecnicamente e 7C–7H permanecem pendentes.
+As quatro facções usam rosters oficiais de 10, Mana individual e especiais individuais. Não existe roster transitório no pool V2. `PrototypePrimitive3D` e as fixtures genéricas da 6C permanecem apenas como infraestrutura de desenvolvimento; personagens e arte final pertencem à Fase 9. A [[Phase7/Phase 7 - Overview|Fase 7]] está em andamento: 7A–7F estão implementadas tecnicamente e 7G/7H permanecem pendentes.
 
 ## Pendências abertas da Fase 7
 
@@ -216,8 +216,8 @@ As decisões estruturais descritas nas notas 7A–7H estão aprovadas. Somente o
 
 ### Doutrinas
 
-- valores e fórmulas das 14 Doutrinas, incluindo Shield, Attack Speed, Critical Chance, Mana, proximidade, dispersão, raridade, economia e progressão dos Soldados normais;
-- regra quantitativa exata para `Unidos`, `Dividir e Conquistar`, `Poder Comum`, `Ganancioso`, `Cupom de Economia`, `Mais Soldados` e `Mais Poder`;
+- valores e fórmulas finais das 14 Doutrinas, incluindo Shield, Attack Speed, Critical Chance, Mana, proximidade, dispersão, raridade, economia e progressão dos Soldados normais; os coeficientes provisórios executáveis não constituem balanceamento aprovado;
+- regra quantitativa final para `Unidos`, `Dividir e Conquistar`, `Poder Comum`, `Ganancioso`, `Cupom de Economia`, `Mais Soldados` e `Mais Poder`; `Dividir e Conquistar` usa provisoriamente distância Manhattan, `+4%` por casa vazia e teto de `+16%`;
 - validação por playtest da convivência entre Doutrinas, poderes de facção e composição.
 
 ### Estrutura e eventos macro
@@ -242,8 +242,8 @@ As decisões estruturais descritas nas notas 7A–7H estão aprovadas. Somente o
 
 - tamanho da janela de adversários recentes e regra exata de relaxamento quando restarem poucos jogadores;
 - nome final de `Cópia de Combate / Ghost Army`;
-- desempate da classificação quando duas ou mais Bases chegarem a `0 HP` no mesmo instante lógico;
-- pesos e limiares das heurísticas dos bots para economia, compra, merge, Base, formação, Doutrina, Conselho, Fratura e scouting público;
+- desempate definitivo da classificação quando duas ou mais Bases chegarem a `0 HP` no mesmo instante lógico; o Prompt 2/4 usa lote + índice crescente apenas como política técnica `PROVISIONAL / DESIGN PENDING`, sem aprovação final de design;
+- balanceamento final dos 99 pesos e limiares data-driven já consumidos pelas heurísticas dos bots para economia, compra, merge, Base, formação, Doutrina, Conselho, Fratura e scouting público;
 - defaults, faixas, persistência e suporte real das opções de Áudio, Gráficos e Idioma;
 - disponibilidade efetiva de cada estatística final conforme a telemetria implementada;
 - limites de gameplay da futura arena fullscreen integrada ao cenário.

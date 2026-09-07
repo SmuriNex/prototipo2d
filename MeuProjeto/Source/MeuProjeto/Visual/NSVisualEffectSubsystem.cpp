@@ -1,4 +1,14 @@
 #include "Visual/NSVisualEffectSubsystem.h"
+#include "GameFramework/Actor.h"
+
+thread_local bool FNSVisualEffectScope::bSuppressed = false;
+FNSVisualEffectScope::FNSVisualEffectScope(const AActor* Source)
+    : bPrevious(bSuppressed)
+{
+    bSuppressed = bPrevious || (Source && Source->IsHidden());
+}
+FNSVisualEffectScope::~FNSVisualEffectScope() { bSuppressed = bPrevious; }
+bool FNSVisualEffectScope::IsSuppressed() { return bSuppressed; }
 
 #include "Audio/NSPrototypeAudioSubsystem.h"
 #include "Engine/World.h"
@@ -346,6 +356,7 @@ void UNSVisualEffectSubsystem::EmitNamed(const FName EffectId,
     const float Duration, const float ArcHeight, const float Intensity, const bool bCritical,
     const float StartDelay)
 {
+    if (FNSVisualEffectScope::IsSuppressed()) return;
     UWorld* World = GetWorld();
     if (!World) return;
     const float Now = World->GetTimeSeconds();
@@ -514,6 +525,7 @@ int32 UNSVisualEffectSubsystem::GetPendingEffectCount() const
 
 void UNSVisualEffectSubsystem::EmitGameplayEvent(const FNSVisualGameplayEvent& Event)
 {
+    if (FNSVisualEffectScope::IsSuppressed()) return;
     GameplayEvents.Add(Event);
     if (GameplayEvents.Num() > 128)
         GameplayEvents.RemoveAt(0, GameplayEvents.Num() - 128, EAllowShrinking::No);

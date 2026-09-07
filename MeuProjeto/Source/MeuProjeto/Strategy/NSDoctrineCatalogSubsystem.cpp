@@ -116,9 +116,9 @@ bool UNSDoctrineCatalogSubsystem::Reload()
         ++PerCategory.FindOrAdd(Definition.CategoryId);
         Doctrines.Add(Definition.DoctrineId, MoveTemp(Definition));
     }
-    bool bShapeValid = Doctrines.Num() == 16 && PerCategory.Num() == 8;
+    bool bShapeValid = Doctrines.Num() == 14 && PerCategory.Num() == 7;
     for (const TPair<FName, int32>& Pair : PerCategory) bShapeValid &= Pair.Value == 2;
-    if (!bShapeValid) Errors.Add(TEXT("O catálogo exige 8 categorias com exatamente 2 variantes cada"));
+    if (!bShapeValid) Errors.Add(TEXT("O catálogo exige 7 categorias com exatamente 2 variantes cada"));
     bValid = Errors.IsEmpty();
     if (bValid)
     {

@@ -24,7 +24,7 @@ bool UNSDoctrineComponent::BeginSelection(const TArray<int32>& PlayerIndices,
     if (!Catalog || !Catalog->IsValid() || PlayerIndices.IsEmpty()) return false;
     TArray<FName> Categories;
     Catalog->GetCategories(Categories);
-    if (Categories.Num() != 8) return false;
+    if (Categories.Num() != 7) return false;
     for (const int32 PlayerIndex : PlayerIndices)
     {
         FRandomStream Stream(UNSMatchRandomComponent::DeriveSeed(MatchSeed,

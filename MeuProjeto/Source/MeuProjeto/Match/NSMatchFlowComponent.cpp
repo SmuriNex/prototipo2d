@@ -99,7 +99,8 @@ bool UNSMatchFlowComponent::CanTransition(const ENSMatchPhase From,
 bool UNSMatchFlowComponent::TransitionTo(ANSMatchGameState* State,
     const ENSMatchPhase NewPhase, const float DurationSeconds, const TCHAR* Reason)
 {
-    if (!State || !CanTransition(State->GetMatchPhase(), NewPhase))
+    if (!State || !CanTransition(State->GetMatchPhase(), NewPhase) ||
+        (NewPhase == ENSMatchPhase::MatchEnded && State->CountAlivePlayers() != 1))
     {
         UE_LOG(LogTemp, Error,
             TEXT("MATCH_TRANSITION_REJECTED: From=%d To=%d Round=%d Reason=%s"),
@@ -124,7 +125,8 @@ bool UNSMatchFlowComponent::TransitionTo(ANSMatchGameState* State,
 
 bool UNSMatchFlowComponent::TryAdvanceToNextRound(ANSMatchGameState* State)
 {
-    if (!State || (State->GetMatchPhase() != ENSMatchPhase::PostRound &&
+    if (!State || State->CountAlivePlayers() <= 1 ||
+        (State->GetMatchPhase() != ENSMatchPhase::PostRound &&
         State->GetMatchPhase() != ENSMatchPhase::WarCouncil))
     {
         return false;

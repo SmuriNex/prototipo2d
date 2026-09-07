@@ -9,7 +9,7 @@ tags:
 # Phase 7A - Estrutura da Partida
 
 > [!success] IMPLEMENTADA TECNICAMENTE — PROMPT 1/4
-> A estrutura autoritativa da 7A passou por build, testes e runtime real. Este estado não conclui a Fase 7 inteira: 7C–7H continuam pendentes e este checkpoint aguarda teste manual do usuário.
+> A estrutura autoritativa da 7A passou por build, testes e runtime real. No checkpoint atual, 7A–7H e a Fase 7 estão implementadas tecnicamente; o conjunto aguarda teste manual de Smuri Nex.
 
 ## Navegação
 

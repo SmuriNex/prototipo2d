@@ -174,6 +174,14 @@ void ANSBoardPlayerController::BeginPlay()
     FString CardPlayTestMode;
     const bool bCardPlayTest = FParse::Value(FCommandLine::Get(), TEXT("CardPlayTest="), CardPlayTestMode);
     const bool bUnitCombatTest = FParse::Param(FCommandLine::Get(), TEXT("UnitCombatTest"));
+    FString Phase7FullE2EMode;
+    const bool bPhase7FullE2E = FParse::Value(FCommandLine::Get(),
+        TEXT("Phase7FullE2E="), Phase7FullE2EMode) &&
+        !Phase7FullE2EMode.IsEmpty();
+    const ANSBoardGameMode* BoardMode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const bool bPhase7ReplayArrival = BoardMode &&
+        BoardMode->IsPhase7ReplayArrival();
     const bool bAnyGameplayTest = FParse::Param(FCommandLine::Get(), TEXT("BoardVisualTest")) ||
         FParse::Param(FCommandLine::Get(), TEXT("DragPreviewTest")) ||
         FParse::Param(FCommandLine::Get(), TEXT("CardDragTest")) ||
@@ -181,7 +189,7 @@ void ANSBoardPlayerController::BeginPlay()
         FParse::Param(FCommandLine::Get(), TEXT("MatchLoopTest")) ||
         FParse::Param(FCommandLine::Get(), TEXT("WarCouncilFlowTest")) ||
         FParse::Param(FCommandLine::Get(), TEXT("CardActionTest")) || bCardPlayTest ||
-        bEvolutionTest || bStrategicUITest;
+        bEvolutionTest || bStrategicUITest || bPhase7FullE2E;
     const bool bRepositionTest = FParse::Param(FCommandLine::Get(), TEXT("UnitRepositionTest"));
     const bool bCombatRolesTest = FParse::Param(FCommandLine::Get(), TEXT("CombatRolesTest"));
     const bool bBaseUpgradeTest = FParse::Param(FCommandLine::Get(), TEXT("BaseUpgradeTest"));
@@ -207,7 +215,8 @@ void ANSBoardPlayerController::BeginPlay()
         if (FParse::Param(FCommandLine::Get(), TestName))
         { AutomatedNewSystemsTest = TestName; break; }
     const bool bSelectionScreenOnly = FParse::Param(FCommandLine::Get(), TEXT("DeckSelectionScreenTest"));
-    if (!bFactionE2ETest && !bSelectionScreenOnly && (bHasRequestedDeck || bAnyGameplayTest || bRepositionTest ||
+    if (!bPhase7ReplayArrival && !bFactionE2ETest && !bSelectionScreenOnly &&
+        (bHasRequestedDeck || bAnyGameplayTest || bRepositionTest ||
         bCombatRolesTest || bUnitCombatTest || bBaseUpgradeTest || bMergeTransactionTest ||
         !AutomatedNewSystemsTest.IsEmpty()))
     {
@@ -556,6 +565,14 @@ void ANSBoardPlayerController::HandleLeftMousePressed()
         int32 StandingIndex = INDEX_NONE;
         if (BoardHUD && Mode && BoardHUD->HitTestStandingRow(Position, StandingIndex))
         {
+            bDraggingCard = false;
+            DraggedHandIndex = INDEX_NONE;
+            bDraggingUnit = false;
+            DraggedUnit.Reset();
+            bHoveredCellValid = false;
+            bBaseUpgradeConfirmationPending = false;
+            ClearBoardHoverState();
+            ClearEntitySelection();
             if (StandingIndex == 0)
             {
                 Mode->ExitBoardScouting();
@@ -592,6 +609,13 @@ void ANSBoardPlayerController::HandleLeftMousePressed()
             if (!bSelectedReadOnly) ClearEntitySelection();
             InteractionMessage = bSelectedReadOnly ? TEXT("Inspecao somente leitura")
                 : TEXT("Inspecao somente leitura - clique em VOCE para voltar");
+            return;
+        }
+
+        if (MatchState && !MatchState->IsPlayerAlive(0))
+        {
+            ClearEntitySelection();
+            InteractionMessage = TEXT("Participante eliminado: acoes de gameplay bloqueadas");
             return;
         }
 
@@ -662,9 +686,11 @@ void ANSBoardPlayerController::HandleRightMousePressed()
     if (!GetMousePosition(MouseX, MouseY) || !BoardHUD || !Mode) return;
     const FVector2D Position(MouseX, MouseY);
     if (BoardHUD->HitTestRichInspection(Position)) return;
-    if (Mode->IsScoutingBoard())
+    if (!Mode->CanLocalParticipantAct())
     {
-        InteractionMessage = TEXT("Observacao somente leitura - venda bloqueada");
+        InteractionMessage = Mode->IsScoutingBoard()
+            ? TEXT("Observacao somente leitura - venda bloqueada")
+            : TEXT("Venda e recrutamento disponiveis apenas para participantes vivos na Preparacao");
         return;
     }
     if (BoardHUD->HitTestHandCard(Position, HandIndex) && DeckComponent->GetHand().IsValidIndex(HandIndex))
@@ -697,9 +723,9 @@ void ANSBoardPlayerController::HandleEscapeKey()
 
 bool ANSBoardPlayerController::IsFactionPowerTargetShortcutAvailable() const
 {
-    const ANSMatchGameState* MatchState = GetWorld()
-        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
-    return MatchState && MatchState->GetMatchPhase() == ENSMatchPhase::Preparation;
+    const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    return Mode && Mode->CanLocalParticipantAct();
 }
 
 void ANSBoardPlayerController::HandleFactionPowerTargetShortcut()
@@ -744,6 +770,9 @@ bool ANSBoardPlayerController::SelectEntityAtScreenPosition(const FVector2D& Scr
 
 bool ANSBoardPlayerController::BeginUnitDragAtScreenPosition(const FVector2D& ScreenPosition)
 {
+    const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (!Mode || !Mode->CanLocalParticipantAct()) return false;
     const ANSMatchGameState* MatchState = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
     int32 Row = INDEX_NONE, Column = INDEX_NONE;
     ANSBoardUnit* Unit = !IsScreenPositionBlockedForWorldInput(ScreenPosition) &&
@@ -943,10 +972,12 @@ void ANSBoardPlayerController::UpdateDragFromMouse()
 
 bool ANSBoardPlayerController::BeginDragAtScreenPosition(const FVector2D& ScreenPosition)
 {
+    const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     const ANSMatchGameState* MatchState = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
-    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+    if (!Mode || !Mode->CanLocalParticipantAct() || !MatchState)
     {
-        InteractionMessage = TEXT("As cartas só podem ser posicionadas na PREPARAÇÃO");
+        InteractionMessage = TEXT("Cartas disponiveis apenas para participantes vivos na Preparacao da propria arena");
         return false;
     }
 
@@ -1432,13 +1463,13 @@ bool ANSBoardPlayerController::HandleBaseClick(const FVector2D& ScreenPosition)
 {
     ANSBoardHUD* BoardHUD = Cast<ANSBoardHUD>(GetHUD());
     if (!BoardHUD || !BoardHUD->HitTestBase(ScreenPosition)) return false;
-    const ANSMatchGameState* MatchState = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
-    if (!MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (!Mode || !Mode->CanLocalParticipantAct())
     {
-        InteractionMessage = TEXT("A Base so pode ser melhorada durante a PREPARACAO");
+        bBaseUpgradeConfirmationPending = false;
+        InteractionMessage = TEXT("Base somente leitura fora da Preparacao da propria arena");
         return true;
     }
-    ANSBoardGameMode* Mode = GetWorld()->GetAuthGameMode<ANSBoardGameMode>();
     UNSBaseProgressionComponent* Base = Mode ? Mode->GetBaseProgression() : nullptr;
     if (!Base || Base->GetNextUpgradeCost() < 0)
     {

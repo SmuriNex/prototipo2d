@@ -546,6 +546,10 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
     double Number = 0.0;
     bool bValid = true;
     if (Root->TryGetNumberField(TEXT("initial_gold"), Number)) Balance.InitialGold = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("initial_base_health"), Number)) Balance.InitialBaseHealth = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("base_damage_flat"), Number)) Balance.BaseDamageFlat = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("base_damage_per_survivor"), Number)) Balance.BaseDamagePerSurvivor = FMath::RoundToInt(Number); else bValid = false;
+    if (Root->TryGetNumberField(TEXT("combat_result_health_tolerance"), Number)) Balance.CombatResultHealthTolerance = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("victory_income"), Number)) Balance.VictoryIncome = FMath::RoundToInt(Number); else bValid = false;
     if (Root->TryGetNumberField(TEXT("defeat_income"), Number)) Balance.DefeatIncome = FMath::RoundToInt(Number); else bValid = false;
     if (Root->TryGetNumberField(TEXT("loss_protection_threshold"), Number)) Balance.LossProtectionThreshold = FMath::RoundToInt(Number); else bValid = false;
@@ -604,6 +608,29 @@ bool UNSCardCatalogSubsystem::LoadBalanceFile(const FString& RelativePath)
     if (Root->TryGetNumberField(TEXT("recruitment_focus_free_changes_per_round"), Number)) Balance.RecruitmentFocusFreeChangesPerRound = FMath::RoundToInt(Number); else bValid = false;
     if (Root->TryGetNumberField(TEXT("recruitment_focus_extra_change_cost"), Number)) Balance.RecruitmentFocusExtraChangeCost = FMath::RoundToInt(Number); else bValid = false;
     if (Root->TryGetNumberField(TEXT("duplicate_protection_threshold"), Number)) Balance.DuplicateProtectionThreshold = FMath::RoundToInt(Number); else bValid = false;
+    const TSharedPtr<FJsonObject>* BotHeuristicWeights = nullptr;
+    if (Root->TryGetObjectField(TEXT("bot_heuristic_weights"),
+        BotHeuristicWeights) && BotHeuristicWeights &&
+        BotHeuristicWeights->IsValid())
+    {
+        for (const TPair<FString, TSharedPtr<FJsonValue>>& Entry :
+            (*BotHeuristicWeights)->Values)
+        {
+            if (!Entry.Value.IsValid() || Entry.Value->Type != EJson::Number)
+            {
+                bValid = false;
+                continue;
+            }
+            const float Value = static_cast<float>(Entry.Value->AsNumber());
+            if (!FMath::IsFinite(Value))
+            {
+                bValid = false;
+                continue;
+            }
+            Balance.BotHeuristicWeights.Add(FName(*Entry.Key), Value);
+        }
+    }
+    else bValid = false;
     if (Root->TryGetNumberField(TEXT("war_council_duration"), Number)) Balance.WarCouncilDuration = Number; else bValid = false;
     if (Root->TryGetNumberField(TEXT("fracture_warning_round"), Number)) Balance.FractureWarningRound = FMath::RoundToInt(Number); else bValid = false;
     if (Root->TryGetNumberField(TEXT("fracture_activation_round"), Number)) Balance.FractureActivationRound = FMath::RoundToInt(Number); else bValid = false;
@@ -658,7 +685,11 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
 {
     bool bValid = DecksByTheme.Num() == NSCatalog::GetSupportedThemes().Num() &&
         Balance.CardLevelMultipliers.Num() == 4 && Balance.BaseLevels.Num() == 5 &&
-        Balance.InitialGold >= 0 && Balance.VictoryIncome > Balance.DefeatIncome &&
+        Balance.InitialGold >= 0 && Balance.InitialBaseHealth == 100 &&
+        Balance.BaseDamageFlat > 0 && Balance.BaseDamagePerSurvivor > 0 &&
+        Balance.CombatResultHealthTolerance >= 0.0f &&
+        Balance.CombatResultHealthTolerance <= 0.1f &&
+        Balance.VictoryIncome > Balance.DefeatIncome &&
         Balance.DefeatIncome >= 0 && Balance.LossProtectionThreshold == 3 &&
         Balance.WarCouncilRounds.Num() == 2 && Balance.WarCouncilRounds[0] == 4 &&
         Balance.WarCouncilRounds[1] == 20 &&
@@ -899,7 +930,8 @@ bool UNSCardCatalogSubsystem::ValidateCatalog()
             FMath::IsNearlyEqual(Entry.Sum(), 100.0f, 0.01f);
         PreviousV2Rare = Entry.Rare;
     }
-    bValid &= Balance.WarriorDrawWeight > 0.0f;
+    bValid &= Balance.WarriorDrawWeight > 0.0f &&
+        Balance.BotHeuristicWeights.Num() >= 20;
     if (!bValid) ValidationErrors.Add(TEXT("Cross-file catalog validation failed"));
     return bValid;
 }

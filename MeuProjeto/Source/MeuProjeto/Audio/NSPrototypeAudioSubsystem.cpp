@@ -2,6 +2,7 @@
 
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "Settings/NSGameSettingsSubsystem.h"
 #include "Sound/SoundWaveProcedural.h"
 
 namespace
@@ -158,10 +159,24 @@ void UNSPrototypeAudioSubsystem::PlayGameplayEvent(const ENSVisualGameplayEventT
     }
 }
 
+void UNSPrototypeAudioSubsystem::PlaySettingsPreview(const bool bMusicChannel)
+{
+    if (bMusicChannel)
+    {
+        PlayTone(TEXT("SETTINGS_MUSIC"), 220.0f, 330.0f, 0.42f,
+            0.15f, 0.01f, 1.15f, 0.12f, false, true);
+    }
+    else
+    {
+        PlayTone(TEXT("SETTINGS_EFFECTS"), 620.0f, 420.0f, 0.10f,
+            0.18f, 0.04f, 2.0f, 0.08f, false, false);
+    }
+}
+
 void UNSPrototypeAudioSubsystem::PlayTone(const FName& CooldownKey, const float StartFrequency,
     const float EndFrequency, const float DurationSeconds, const float Volume,
     const float NoiseAmount, const float DecayPower, const float CooldownSeconds,
-    const bool bCritical)
+    const bool bCritical, const bool bMusicChannel)
 {
     if (!CanPlay(CooldownKey, CooldownSeconds)) return;
     const int32 SampleCount = FMath::Clamp(FMath::RoundToInt(DurationSeconds * SampleRate), 256,
@@ -171,7 +186,18 @@ void UNSPrototypeAudioSubsystem::PlayTone(const FName& CooldownKey, const float 
     FRandomStream Random(static_cast<int32>(ToneSerial++));
     float Phase = 0.0f;
     const float TwoPi = 2.0f * PI;
-    const float Gain = FMath::Clamp(Volume * (bCritical ? 1.20f : 1.0f), 0.01f, 0.45f);
+    float CategoryVolume = 1.0f;
+    if (const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr)
+    {
+        if (const UNSGameSettingsSubsystem* Settings =
+            GameInstance->GetSubsystem<UNSGameSettingsSubsystem>())
+        {
+            CategoryVolume = bMusicChannel
+                ? Settings->GetMusicVolume() : Settings->GetEffectsVolume();
+        }
+    }
+    const float Gain = FMath::Clamp(Volume * CategoryVolume *
+        (bCritical ? 1.20f : 1.0f), 0.0f, 0.45f);
     for (int32 Index = 0; Index < SampleCount; ++Index)
     {
         const float T = static_cast<float>(Index) / static_cast<float>(SampleCount - 1);

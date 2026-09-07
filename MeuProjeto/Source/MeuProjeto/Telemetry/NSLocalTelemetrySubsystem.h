@@ -13,7 +13,10 @@ public:
     virtual void Initialize(FSubsystemCollectionBase& Collection) override;
     void StartSession(FName FactionId);
     void RecordEvent(const FString& Type, const TMap<FString, FString>& Fields = {});
-    void RecordCombatSummary(const FNSCombatSummary& Summary);
+    void RecordCombatSummary(const FNSCombatSummary& Summary,
+        bool bGhostCombat = false, bool bDraw = false);
+    /** Read-only inspection of recorded events without reading/writing disk. */
+    FString GetLastEventField(const FString& EventType, const FString& FieldName) const;
     bool Flush();
     bool IsEnabled() const { return bEnabled; }
     void SetEnabledForTest(bool bNewEnabled) { bEnabled = bNewEnabled; }

@@ -55,7 +55,7 @@ void UNSWarCouncilWidget::NativeOnInitialized()
         PickRows.Add(Row);
         PickRowTexts.Add(Text);
     }
-    for (int32 Index = 0; Index < 8; ++Index)
+    for (int32 Index = 0; Index < 10; ++Index)
     {
         UNSCouncilRewardCardWidget* Card = NSCouncilUMG::Add<UNSCouncilRewardCardWidget>(WidgetTree,
             RootCanvas, *FString::Printf(TEXT("CouncilReward%d"), Index), 6);
@@ -118,7 +118,7 @@ void UNSWarCouncilWidget::Refresh(const FNSBoardScreenLayout& Layout,
     const int32 CurrentPlayerIndex = PublicState.GetCurrentPlayerIndex();
     const FNSMatchPlayerData* CurrentPlayer = FindPlayer(Players, CurrentPlayerIndex);
     const FString PhaseLine = PublicState.PickPhase == ENSCouncilPickPhase::Analysis
-        ? TEXT("ANALISE O POOL COMPARTILHADO • A ORDEM É DEFINIDA PELA MENOR VIDA")
+        ? TEXT("ANALISE AS 10 OPÇÕES • MENOR VIDA, MELHOR COLOCAÇÃO, DESEMPATE PELA SEED")
         : (PublicState.PickPhase == ENSCouncilPickPhase::Picking
             ? (CurrentPlayerIndex == 0 ? TEXT("SUA VEZ DE ESCOLHER UMA RECOMPENSA")
                 : FString::Printf(TEXT("AGUARDANDO A ESCOLHA DE %s"), *PlayerLabel(CurrentPlayer)))
@@ -173,7 +173,9 @@ void UNSWarCouncilWidget::Refresh(const FNSBoardScreenLayout& Layout,
     const FVector2D CardsOrigin(OrderOrigin.X + OrderWidth + 14.0f * Scale, OrderOrigin.Y);
     const float CardsWidth = ModalOrigin.X + ModalSize.X - CardsOrigin.X - 16.0f * Scale;
     const float CardGap = 8.0f * Scale;
-    const float CardWidth = (CardsWidth - CardGap * 3.0f) / 4.0f;
+    constexpr int32 CardColumns = 5;
+    const float CardWidth = (CardsWidth - CardGap * (CardColumns - 1)) /
+        static_cast<float>(CardColumns);
     const float CardHeight = (OrderHeight - CardGap) * 0.5f;
     const FNSMatchPlayerData* LocalPlayer = FindPlayer(Players, 0);
     const bool bLocalTurn = PublicState.PickPhase == ENSCouncilPickPhase::Picking && CurrentPlayerIndex == 0;
@@ -185,12 +187,13 @@ void UNSWarCouncilWidget::Refresh(const FNSBoardScreenLayout& Layout,
         const bool bSelectable = bLocalTurn && Option && !Option->bConsumed;
         RewardCards[Index]->Configure(Option, bSelectable, Option && Option->OptionIndex == ArmedOptionIndex,
             Option && HasDoctrineSynergy(*Option, LocalPlayer), PlayerLabel(ChosenBy), Scale);
-        const FVector2D Position = CardsOrigin + FVector2D((Index % 4) * (CardWidth + CardGap),
-            (Index / 4) * (CardHeight + CardGap));
+        const FVector2D Position = CardsOrigin + FVector2D(
+            (Index % CardColumns) * (CardWidth + CardGap),
+            (Index / CardColumns) * (CardHeight + CardGap));
         Place(RewardCards[Index], Position, FVector2D(CardWidth, CardHeight));
     }
     const FString DefaultStatus = PublicState.PickPhase == ENSCouncilPickPhase::Analysis
-        ? TEXT("O pool é público. Quando a análise terminar, a menor Vida escolhe primeiro.")
+        ? TEXT("O pool é público. A ordem considera Vida, colocação e desempate determinístico.")
         : (bLocalTurn ? TEXT("Primeiro clique destaca; o segundo confirma sua recompensa.")
             : TEXT("O tabuleiro permanece bloqueado enquanto o Conselho resolve as escolhas."));
     StatusText->SetText(FText::FromString(StatusMessage.IsEmpty() ? DefaultStatus : StatusMessage));
@@ -198,7 +201,11 @@ void UNSWarCouncilWidget::Refresh(const FNSBoardScreenLayout& Layout,
         FVector2D(ModalSize.X - OrderWidth - 52.0f * Scale, 18.0f * Scale));
     ToastText->SetText(FText::FromString(ToastMessage));
     ToastText->SetRenderOpacity(ToastRemaining > 0.0f ? FMath::Min(1.0f, ToastRemaining * 2.0f) : 0.0f);
-    Place(ToastText, FVector2D(ModalOrigin.X + ModalSize.X * 0.27f, ModalOrigin.Y - 30.0f * Scale),
+    // O aviso pertence ao modal. Acima dele podia ficar rente ao limite da
+    // viewport ou parcialmente encoberto pela barra superior em resolucoes
+    // menores; a faixa livre do rodape preserva a leitura das recompensas.
+    Place(ToastText, FVector2D(ModalOrigin.X + ModalSize.X * 0.27f,
+        ModalOrigin.Y + ModalSize.Y - 57.0f * Scale),
         FVector2D(ModalSize.X * 0.46f, 22.0f * Scale));
 }
 

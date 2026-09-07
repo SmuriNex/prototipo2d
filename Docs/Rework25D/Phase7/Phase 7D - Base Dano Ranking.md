@@ -9,8 +9,8 @@ tags:
 
 # Phase 7D - Base Dano Ranking
 
-> [!important] ESCOPO DOCUMENTAL
-> Contrato planejado para a Fase 7D. **Nenhuma implementação da Fase 7 é declarada por esta nota.** HP e fórmula de dano são tuning atual, não balanceamento final.
+> [!important] IMPLEMENTADA TECNICAMENTE — PROMPT 2/4
+> Resolução, dano, eliminação, ranking e encerramento lógico passaram por build, testes e runtime. HP e fórmula continuam tuning atual; o checkpoint canônico inclui 7A–7H e a Fase 7 implementadas tecnicamente. **AGUARDANDO TESTE MANUAL DE SMURI NEX.**
 
 ## Navegação
 
@@ -78,6 +78,9 @@ eliminações são registradas
 ↓
 ranking é atualizado
 ↓
+se restar um vivo: campeão / fim da partida
+senão:
+↓
 Conselho, quando aplicável
 ou
 próxima Preparação
@@ -122,7 +125,7 @@ A tela final deverá mostrar ranking `1º–8º`, estatísticas e quem eliminou 
 
 ## Eliminações simultâneas
 
-O prompt canônico não define como ordenar dois ou mais participantes eliminados no mesmo passo de resolução. Esse desempate está **PENDENTE DE DESIGN/PLAYTEST** e deve ser resolvido antes de a classificação final ser considerada determinística. Nenhuma regra por HP negativo, sobreviventes, seed ou ordem de processamento é presumida aqui.
+O desempate definitivo continua **PENDENTE DE DESIGN/PLAYTEST**. O Prompt 2/4 autoriza uma solução técnica provisória mínima: registrar o lote de resolução e ordenar seus eliminados por índice crescente de participante. Cada registro mantém ordinal, lote, rodada, eliminador e marca `bProvisionalSimultaneousOrder` quando aplicável. Isso torna a execução reproduzível, mas **NÃO representa regra definitiva de design** (`PROVISIONAL / DESIGN PENDING`). Entre lotes, a ordem de eliminação é preservada.
 
 ## Ghost e dano de Base
 
@@ -149,5 +152,18 @@ Conforme [[Phase 7C - Pareamento Scouting Ghost]]:
 
 ## Critério documental de aceite da 7D
 
-A implementação futura deve provar resolução determinística, dano sem assimetria atacante/defensor, eliminação segura, retirada imediata dos sistemas ativos e ranking coerente até o campeão. A aceitação E2E pertence a [[Phase 7H - E2E]].
+O checkpoint do Prompt 2/4 validou resolução determinística, dano sem assimetria atacante/defensor, eliminação segura e ranking até o campeão nos cenários de teste. A aceitação E2E integral pertence a [[Phase 7H - E2E]].
 
+## Implementação técnica — Prompt 2/4
+
+- `NSMatchResolutionComponent` centraliza a política. `gameplay_balance.json` fornece Vida inicial `100`, dano fixo `4`, fator por sobrevivente `3` e tolerância numérica de HP `0,01`.
+- NV4 e NV1 contam como uma unidade cada. Nível, raridade e investimento não entram no cálculo. Não existe multiplicador defensivo no resultado atual.
+- Se o HP desempata exércitos com igual quantidade, a diferença de sobreviventes permanece **zero** e o dano é **4**, sem inventar um sobrevivente adicional. Empate total causa **0**.
+- O resultado usa sobreviventes e HP capturados ao terminar **cada** confronto, antes de remover poderes temporários/atores. A resolução global aguarda todos os confrontos ou o tempo limite.
+- Vida sofre clamp em zero, cura não revive eliminados e a classificação final é preservada explicitamente pelo ordinal de eliminação.
+- Vivos são classificados por Vida; com Vida igual compartilham posição, sem critério secundário de design inventado. O índice ordena apenas a apresentação estável.
+- O último vivo é campeão em `MatchEnded`. Essa decisão precede Conselho/Fratura, bloqueia nova Preparação e não reinicia automaticamente a partida normal. Tela final completa e Jogar Novamente continuam na 7G.
+
+## Evidências
+
+`TestLogs/Rework25D/Phase7/Prompt2/Phase7CDExpandedTest.log` cobre dano simétrico, diferenças de 1 a 16 sobreviventes, NV4, desempate por HP, empate total, overkill, ordem/lotes e campeão. `CD_Ranking_verified.log` comprova primeiro eliminado em 8º e fora de pareamento/scouting. `CD_Champion_acceptance.log` comprova campeão na rodada 4 com prioridade sobre o Conselho e rejeição de nova rodada. As capturas e os limites das fixtures estão indexados em `TestLogs/Rework25D/Phase7/Prompt2/EXECUCAO.md`.

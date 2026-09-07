@@ -21,6 +21,8 @@ public:
     void PlayEffect(ENSVisualEffectType EffectType, float Intensity = 1.0f,
         bool bCritical = false);
     void PlayGameplayEvent(ENSVisualGameplayEventType EventType, float Intensity = 1.0f);
+    /** Feedback audível das opções; Music e Effects usam canais lógicos distintos. */
+    void PlaySettingsPreview(bool bMusicChannel);
 
     int32 GetGeneratedSoundCount() const { return GeneratedSoundCount; }
     int32 GetRateLimitedSoundCount() const { return RateLimitedSoundCount; }
@@ -30,7 +32,7 @@ private:
     bool CanPlay(const FName& CooldownKey, float CooldownSeconds);
     void PlayTone(const FName& CooldownKey, float StartFrequency, float EndFrequency,
         float DurationSeconds, float Volume, float NoiseAmount, float DecayPower,
-        float CooldownSeconds, bool bCritical = false);
+        float CooldownSeconds, bool bCritical = false, bool bMusicChannel = false);
 
     UPROPERTY(Transient)
     TArray<TObjectPtr<USoundWaveProcedural>> RetainedWaves;

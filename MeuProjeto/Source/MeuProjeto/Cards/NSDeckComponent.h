@@ -49,6 +49,14 @@ public:
     const FNSCardDefinition* GetCardDefinition(FName CardId) const;
     bool RunAutomatedEvolutionRulesTest();
     bool DrawFactionCardForTest(FNSCardInstance& OutCard);
+    // Recompensas estrategicas usam o mesmo contrato de identidade e limite
+    // da mao normal. Diferente do helper de teste, este caminho aceita apenas
+    // Guerreiros ativos da faccao selecionada e nunca ultrapassa cinco cartas.
+    bool AddGrantedWarriorToHand(FName CardId);
+    // Move a oferta atual para o descarte sem comprar automaticamente. O
+    // GameMode entrega primeiro eventuais recompensas reservadas e completa
+    // as vagas restantes, preservando a diferenca entre premio e oferta.
+    bool DiscardHandForOfferRefresh();
     bool AddCardToHandForTest(FName CardId);
     bool SetRecruitmentFocus(FName CardId, ANSBoardPlayerState* PlayerState,
         int32 Round, FString& OutMessage);
@@ -59,7 +67,13 @@ public:
     float GetEffectiveDrawWeightForTest(FName CardId) const;
     float GetRarityWeightForTest(ENSCardRarity Rarity) const { return GetRarityWeight(Rarity); }
     float GetV2RarityWeightForTest(ENSCardRarity Rarity) const { return GetV2RarityWeight(Rarity); }
-    void SetPoolRandomSeedForTest(int32 Seed) { PoolRandom.Initialize(Seed); }
+    void SetPoolRandomSeedForTest(int32 Seed);
+    void ConfigureStrategicRarityBonuses(float PermanentBonus, float NextOfferBonus);
+    bool ConsumeAppliedNextOfferRarityBonus();
+    float GetPermanentStrategicRarityBonusForTest() const
+        { return PermanentStrategicRarityBonus; }
+    float GetPendingNextOfferRarityBonusForTest() const
+        { return PendingNextOfferRarityBonus; }
     void SetBaseLevelForDraws(int32 NewBaseLevel);
     int32 GetBaseLevelForDraws() const { return BaseLevelForDraws; }
     int32 SanitizeUnavailableCards(bool bRefillToPreviousSize = true);
@@ -97,6 +111,8 @@ private:
     ENSCardType ChooseActiveCardType(const TArray<const FNSCardDefinition*>& Cards);
     float GetRarityWeight(ENSCardRarity Rarity) const;
     float GetV2RarityWeight(ENSCardRarity Rarity) const;
+    float ApplyStrategicRarityBonus(ENSCardRarity Rarity, float BaseWeight) const;
+    FGuid MakeNextCardInstanceId();
     void EnsureUsableHand();
 
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") TArray<FNSCardInstance> DrawPile;
@@ -111,5 +127,10 @@ private:
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 RecruitmentFocusRound = INDEX_NONE;
     UPROPERTY(VisibleInstanceOnly, Category = "Deck") int32 BaseLevelForDraws = 1;
     bool bForceNextDeployedMergeFailureForTest = false;
+    float PermanentStrategicRarityBonus = 0.0f;
+    float PendingNextOfferRarityBonus = 0.0f;
+    bool bAppliedNextOfferRarityBonus = false;
+    int32 CardInstanceSeed = 1;
+    uint32 NextCardInstanceOrdinal = 0;
     FRandomStream PoolRandom;
 };

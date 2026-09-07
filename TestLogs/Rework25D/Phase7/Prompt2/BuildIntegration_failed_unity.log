@@ -1,0 +1,1292 @@
+Log started at 09/05/2026 22:37:35 (2026-09-06T01:37:35Z)
+No project arugment provided while trying to parse Project File. Attempting fallback parsing to attempt to find a Project File.
+Resolved project argument D:\NexStudio\projetos\prototipo2d\MeuProjeto\MeuProjeto.uproject to D:\NexStudio\projetos\prototipo2d\MeuProjeto\MeuProjeto.uproject
+No config file at C:\ProgramData\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml
+No config file at C:\Users\ruben\AppData\Local\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml
+No config file at C:\Users\ruben\Documents\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml
+Configuration will be read from:
+  C:\Users\ruben\AppData\Roaming\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml
+Reading configuration file from cache (D:\NexStudio\projetos\prototipo2d\MeuProjeto\Intermediate\Build\XmlConfigCache.bin): C:\Users\ruben\AppData\Roaming\Unreal Engine\UnrealBuildTool\BuildConfiguration.xml
+Reading configuration file from cache (D:\NexStudio\projetos\prototipo2d\MeuProjeto\Intermediate\Build\XmlConfigCache.bin): D:\NexStudio\projetos\prototipo2d\MeuProjeto\Saved\UnrealBuildTool\BuildConfiguration.xml
+Reading configuration file from cache (D:\NexStudio\projetos\prototipo2d\MeuProjeto\Intermediate\Build\XmlConfigCache.bin): C:\Users\ruben\AppData\Local\UnrealEngine\Intermediate\Build\UnrealBuildTool.Env.BuildConfiguration.xml
+Setting temp directory to 'C:\Users\ruben\AppData\Local\Temp\UnrealBuildTool\9de8e132'
+    Registering build platform: UnrealBuildTool.AndroidPlatformFactory
+    Registering build platform: UnrealBuildTool.IOSPlatformFactory
+    Registering build platform: UnrealBuildTool.LinuxPlatformFactory
+    Registering build platform: UnrealBuildTool.MacPlatformFactory
+    Registering build platform: UnrealBuildTool.TVOSPlatformFactory
+    Registering build platform: UnrealBuildTool.WindowsPlatformFactory
+Found Windows 10 SDK root at C:\Program Files (x86)\Windows Kits\10 (1)
+Found Windows 10 SDK root at C:\Program Files (x86)\Windows Kits\10 (2)
+Found Windows 10 SDK version 10.0.22621.0 at C:\Program Files (x86)\Windows Kits\10
+Found Universal CRT version 10.0.22621.0 at C:\Program Files (x86)\Windows Kits\10
+Found Windows 10 SDK version 10.0.26100.0 at C:\Program Files (x86)\Windows Kits\10
+Found Universal CRT version 10.0.26100.0 at C:\Program Files (x86)\Windows Kits\10
+Win64 Installed SDK(s): MinVersion_Sdk=10.0.19041.0, MaxVersion_Sdk=10.9.99999.0, CurrentVersion_Sdk=10.0.22621.0, Version_AutoSdk=10.0.22621.0, CurrentVersion_AutoSdk=
+        Registering build platform: Win64 - buildable: True
+    Registering build platform: UnrealBuildTool.VisionOSPlatformFactory
+Command line: "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" MeuProjetoEditor Win64 Development D:\NexStudio\projetos\prototipo2d\MeuProjeto\MeuProjeto.uproject -WaitMutex -NoUBA -MaxParallelActions=1
+Log file: C:\Users\ruben\AppData\Local\UnrealBuildTool\Log.txt
+Deleting old log file: C:\Users\ruben\AppData\Local\UnrealBuildTool\Log-backup-2026.05.15-01.18.23.txt
+
+Using 'git status' to determine working set for adaptive non-unity build (D:\NexStudio\projetos\prototipo2d).
+Invalidating makefile for MeuProjetoEditor (source file added)
+Skipping C:\Program Files\Epic Games\UE_5.7\Engine\Intermediate\Build\BuildRules\UE5Rules.dll: File is installed
+Skipping C:\Program Files\Epic Games\UE_5.7\Engine\Intermediate\Build\BuildRules\UE5ProgramRules.dll: File is installed
+Found VisualStudio2022 installation: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools (Product=Microsoft.VisualStudio.Product.BuildTools, Version=17.14.37301.10)
+Found VisualStudioUnsupported installation: C:\Program Files (x86)\Microsoft Visual Studio\2019\Community (Product=Microsoft.VisualStudio.Product.Community, Version=16.11.36227.6)
+Found VisualStudioUnsupported installation: C:\Program Files (x86)\Microsoft Visual Studio\2017\Community (Product=Microsoft.VisualStudio.Product.Community, Version=15.9.36227.7)
+Found Visual Studio toolchain: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207 (Family=14.44.35207, FamilyRank=0, Version=14.44.35227, HostArchitecture=x64, ReleaseChannel=Latest, Architecture=x64, Error=False, Redist=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Redist\MSVC\14.44.35112)
+Building UnrealEditor - MeuProjetoEditor - Win64 - Development
+Compiler: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe
+Linker: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\link.exe
+Library Manager: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\link.exe
+Resource Compiler: C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64\rc.exe
+Using EngineIncludeOrderVersion.Unreal5_7 for target MeuProjetoEditor.Target.cs
+UHT compiled-in object format Default
+UnrealHeaderTool needs to run because SavedTimestamp is older than HeaderFileTimestamp (D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\NSGameplayV2CoordinatorComponent.h) for module MeuProjeto
+Parsing headers for MeuProjetoEditor
+  Running Internal UnrealHeaderTool D:\NexStudio\projetos\prototipo2d\MeuProjeto\MeuProjeto.uproject D:\NexStudio\projetos\prototipo2d\MeuProjeto\Intermediate\Build\Win64\MeuProjetoEditor\Development\MeuProjetoEditor.uhtmanifest -WarningsAsErrors -installed
+Reading engine version from file: C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\Launch\Resources\Version.h
+Got engine version 5.7.4
+Step - Exports
+       Exporter Stats skipped
+       Exporter Json skipped
+       Running exporter CodeGen
+UHT processed MeuProjetoEditor in 4.1343181 seconds (1 files written)
+Found 5 shared PCH headers (listed in order of preference):
+	UnrealEd
+	Engine
+	Slate
+	CoreUObject
+	Core
+VerseVMBytecodeGenerator.Generate, generating CPP headers in: 'C:\Program Files\Epic Games\UE_5.7\Engine\Intermediate\Build\Win64\UnrealEditor\Inc\CoreUObject\VerseVMBytecode'
+	Writing out generated header file. Changed:False Path:'C:\Program Files\Epic Games\UE_5.7\Engine\Intermediate\Build\Win64\UnrealEditor\Inc\CoreUObject\VerseVMBytecode\VVMBytecodeOps.gen.h'
+	Writing out generated header file. Changed:False Path:'C:\Program Files\Epic Games\UE_5.7\Engine\Intermediate\Build\Win64\UnrealEditor\Inc\CoreUObject\VerseVMBytecode\VVMBytecodesAndCaptures.gen.h'
+	Writing out generated header file. Changed:False Path:'C:\Program Files\Epic Games\UE_5.7\Engine\Intermediate\Build\Win64\UnrealEditor\Inc\CoreUObject\VerseVMBytecode\VVMMakeCapturesFuncs.gen.h'
+	Writing out generated header file. Changed:False Path:'C:\Program Files\Epic Games\UE_5.7\Engine\Intermediate\Build\Win64\UnrealEditor\Inc\CoreUObject\VerseVMBytecode\VVMCaptureSwitch.gen.h'
+Updating D:\NexStudio\projetos\prototipo2d\MeuProjeto\Intermediate\Build\Win64\x64\UnrealEditor\Development\MeuProjeto\Module.MeuProjeto.9.cpp: contents have changed. Saving previous version to D:\NexStudio\projetos\prototipo2d\MeuProjeto\Intermediate\Build\Win64\x64\UnrealEditor\Development\MeuProjeto\Module.MeuProjeto.9.cpp.old.
+Updating D:\NexStudio\projetos\prototipo2d\MeuProjeto\Intermediate\Build\Win64\x64\UnrealEditor\Development\MeuProjeto\LiveCodingInfo.json: contents have changed. Saving previous version to D:\NexStudio\projetos\prototipo2d\MeuProjeto\Intermediate\Build\Win64\x64\UnrealEditor\Development\MeuProjeto\LiveCodingInfo.json.old.
+Updating D:\NexStudio\projetos\prototipo2d\MeuProjeto\Intermediate\Build\Win64\x64\UnrealEditor\Development\MeuProjeto\UnrealEditor-MeuProjeto.dll.rsp: contents have changed. Saving previous version to D:\NexStudio\projetos\prototipo2d\MeuProjeto\Intermediate\Build\Win64\x64\UnrealEditor\Development\MeuProjeto\UnrealEditor-MeuProjeto.dll.rsp.old.
+Updating D:\NexStudio\projetos\prototipo2d\MeuProjeto\Intermediate\Build\Win64\x64\UnrealEditor\Development\MeuProjeto\UnrealEditor-MeuProjeto.lib.rsp: contents have changed. Saving previous version to D:\NexStudio\projetos\prototipo2d\MeuProjeto\Intermediate\Build\Win64\x64\UnrealEditor\Development\MeuProjeto\UnrealEditor-MeuProjeto.lib.rsp.old.
+Checking for live coding mutex: Global\LiveCoding_C++Program Files+Epic Games+UE_5.7+Engine+Binaries+Win64+UnrealEditor.exe
+Building MeuProjetoEditor...
+Using Visual Studio 2022 14.44.35227 toolchain (C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207) and Windows 10.0.22621.0 SDK (C:\Program Files (x86)\Windows Kits\10).
+[Adaptive Build] Excluded from MeuProjeto unity file: NSBoardGameMode.cpp, NSBoardGameModeMatchCombat.cpp, NSBoardGameModePhase7Audit.cpp, NSBoardHUD.cpp, NSBoardPlayerController.cpp, NSCardActionComponent.cpp, NSCardCatalogSubsystem.cpp, NSCombatCoordinatorComponent.cpp, NSMatchGameState.cpp, NSGameplayV2CoordinatorComponent.cpp, NSManaComponent.cpp, NSBoardInteractionComponent.cpp, NSMatchFlowComponent.cpp, NSMatchPairingComponent.cpp, NSMatchResolutionComponent.cpp, NSLocalTelemetrySubsystem.cpp, NSPhase7CDTestSuite.cpp, NSPrototypeTestRunner.cpp, NSBoardHUDWidget.cpp, NSSynergyPanelWidget.cpp, NSMatchTopBarWidget.cpp, NSStandingsWidget.cpp, NSBoardUnit.cpp, NSBoardArenaActor.cpp, NSVisualEffectSubsystem.cpp
+Executing up to 1 actions based on MaxProcessorCount override
+Using Parallel executor to run 36 action(s)
+------ Building 36 action(s) started ------
+[1/36] Compile [x64] Module.MeuProjeto.1.cpp
+ Compile [x64] Module.MeuProjeto.10.cpp: Exited with error code 2 . The build will fail.
+ Compile [x64] Module.MeuProjeto.10.cpp: WorkingDirectory C:\Program Files\Epic Games\UE_5.7\Engine\Source
+ Compile [x64] Module.MeuProjeto.10.cpp: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe @"D:/NexStudio/projetos/prototipo2d/MeuProjeto/Intermediate/Build/Win64/x64/UnrealEditor/Development/MeuProjeto/Module.MeuProjeto.10.cpp.obj.rsp" 
+[2/36] Compile [x64] Module.MeuProjeto.10.cpp
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+    static thread_local bool bSuppressed;
+                             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'private: static bool FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+ Compile [x64] Module.MeuProjeto.4.cpp: Exited with error code 2 . The build will fail.
+ Compile [x64] Module.MeuProjeto.4.cpp: WorkingDirectory C:\Program Files\Epic Games\UE_5.7\Engine\Source
+ Compile [x64] Module.MeuProjeto.4.cpp: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe @"D:/NexStudio/projetos/prototipo2d/MeuProjeto/Intermediate/Build/Win64/x64/UnrealEditor/Development/MeuProjeto/Module.MeuProjeto.4.cpp.obj.rsp" 
+[3/36] Compile [x64] Module.MeuProjeto.4.cpp
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+    static thread_local bool bSuppressed;
+                             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'private: static bool FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+ Compile [x64] Module.MeuProjeto.5.cpp: Exited with error code 2 . The build will fail.
+ Compile [x64] Module.MeuProjeto.5.cpp: WorkingDirectory C:\Program Files\Epic Games\UE_5.7\Engine\Source
+ Compile [x64] Module.MeuProjeto.5.cpp: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe @"D:/NexStudio/projetos/prototipo2d/MeuProjeto/Intermediate/Build/Win64/x64/UnrealEditor/Development/MeuProjeto/Module.MeuProjeto.5.cpp.obj.rsp" 
+[4/36] Compile [x64] Module.MeuProjeto.5.cpp
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+    static thread_local bool bSuppressed;
+                             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'private: static bool FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+[5/36] Compile [x64] Module.MeuProjeto.6.cpp
+[6/36] Compile [x64] Module.MeuProjeto.7.cpp
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+    static thread_local bool bSuppressed;
+                             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'private: static bool FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(16,20): error C2084: fun��o 'const TSet<FName,DefaultKeyFuncs<InElementType,false>,FDefaultSetAllocator> &`anonymous-namespace'::RegisteredIds(void)' j� possui um corpo
+        with
+        [
+            InElementType=FName
+        ]
+const TSet<FName>& RegisteredIds()
+                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(12,20): note: ver a defini��o anterior de "`anonymous-namespace'::RegisteredIds"
+const TSet<FName>& RegisteredIds()
+                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(33,7): error C2084: fun��o 'FName `anonymous-namespace'::MakeSourceId(const FNSPrototypeSpecialDefinition &,const ANSBoardUnit &)' j� possui um corpo
+FName MakeSourceId(const FNSPrototypeSpecialDefinition& Definition,
+      ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(48,7): note: ver a defini��o anterior de "`anonymous-namespace'::MakeSourceId"
+FName MakeSourceId(const FNSPrototypeSpecialDefinition& Definition,
+      ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(41,59): error C2572: '`anonymous-namespace'::ApplyConfiguredStatus': redefini��o do argumento padr�o: par�metro 1
+    ANSBoardUnit& Caster, const float MagnitudeOverride = -1.0f,
+                                                          ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(56,6): note: consulte a declara��o de '`anonymous-namespace'::ApplyConfiguredStatus'
+bool ApplyConfiguredStatus(ANSBoardUnit& Target, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(42,36): error C2572: '`anonymous-namespace'::ApplyConfiguredStatus': redefini��o do argumento padr�o: par�metro 2
+    const float DurationOverride = -1.0f)
+                                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(56,6): note: consulte a declara��o de '`anonymous-namespace'::ApplyConfiguredStatus'
+bool ApplyConfiguredStatus(ANSBoardUnit& Target, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(40,6): error C2084: fun��o 'bool `anonymous-namespace'::ApplyConfiguredStatus(ANSBoardUnit &,const FName,ANSBoardUnit &,const float,const float)' j� possui um corpo
+bool ApplyConfiguredStatus(ANSBoardUnit& Target, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(56,6): note: ver a defini��o anterior de "`anonymous-namespace'::ApplyConfiguredStatus"
+bool ApplyConfiguredStatus(ANSBoardUnit& Target, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(158,36): error C2264: '`anonymous-namespace'::MakeSourceId': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            const FName SourceId = MakeSourceId(*Definition, *Caster);
+                                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(180,17): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                ApplyConfiguredStatus(Target, EffectId, *Caster);
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(179,24): error C2737: 'bMarked': objetoconst deve ser inicializado
+            const bool bMarked = Target.IsUnitAlive() &&
+                       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(201,52): error C2264: '`anonymous-namespace'::MakeSourceId': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                    Caster->GetOwnerPlayerIndex(), MakeSourceId(*Definition, *Caster),
+                                                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(200,30): error C2660: 'UNSGameplayV2CoordinatorComponent::ApplyTemporaryFortuneGoldBonus': fun��o n�o recebe 3 argumentos
+                Coordinator->ApplyTemporaryFortuneGoldBonus(
+                             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\NSGameplayV2CoordinatorComponent.h(140,10): note: consulte a declara��o de 'UNSGameplayV2CoordinatorComponent::ApplyTemporaryFortuneGoldBonus'
+    bool ApplyTemporaryFortuneGoldBonus(int32 PlayerIndex, FName SourceId,
+         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(200,30): note: ao tentar corresponder a lista de argumentos '(int32, T, float)'
+        with
+        [
+            T=int
+        ]
+                Coordinator->ApplyTemporaryFortuneGoldBonus(
+                             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(212,29): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            bool bApplied = ApplyConfiguredStatus(*Caster, ShieldId, *Caster,
+                            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(224,29): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                bApplied |= ApplyConfiguredStatus(*Enemy, TEXT("taunt"), *Caster,
+                            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(283,38): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                const bool bMarked = ApplyConfiguredStatus(*Enemy, MarkId, *Caster);
+                                     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(283,28): error C2737: 'bMarked': objetoconst deve ser inicializado
+                const bool bMarked = ApplyConfiguredStatus(*Enemy, MarkId, *Caster);
+                           ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(297,20): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            return ApplyConfiguredStatus(Target, MarkId, *Caster, -1.0f,
+                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(40,9): error C2084: fun��o 'FString `anonymous-namespace'::StableUnitKey(const ANSBoardUnit &)' j� possui um corpo
+FString StableUnitKey(const ANSBoardUnit& Unit)
+        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(34,9): note: ver a defini��o anterior de "`anonymous-namespace'::StableUnitKey"
+FString StableUnitKey(const ANSBoardUnit& Unit)
+        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(53,59): error C2572: '`anonymous-namespace'::ApplyConfiguredStatus': redefini��o do argumento padr�o: par�metro 1
+    ANSBoardUnit& Caster, const float MagnitudeOverride = -1.0f,
+                                                          ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(40,6): note: consulte a declara��o de '`anonymous-namespace'::ApplyConfiguredStatus'
+bool ApplyConfiguredStatus(ANSBoardUnit& Target, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(54,36): error C2572: '`anonymous-namespace'::ApplyConfiguredStatus': redefini��o do argumento padr�o: par�metro 2
+    const float DurationOverride = -1.0f)
+                                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\PowerfulFamily\NSPowerfulFamilySpecialStrategies.cpp(40,6): note: consulte a declara��o de '`anonymous-namespace'::ApplyConfiguredStatus'
+bool ApplyConfiguredStatus(ANSBoardUnit& Target, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(86,16): error C2264: '`anonymous-namespace'::StableUnitKey': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+        return StableUnitKey(A) < StableUnitKey(B);
+               ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(86,35): error C2264: '`anonymous-namespace'::StableUnitKey': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+        return StableUnitKey(A) < StableUnitKey(B);
+                                  ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(156,45): error C2264: '`anonymous-namespace'::StableUnitKey': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                    ? AForward < BForward : StableUnitKey(A) < StableUnitKey(B);
+                                            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(156,64): error C2264: '`anonymous-namespace'::StableUnitKey': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                    ? AForward < BForward : StableUnitKey(A) < StableUnitKey(B);
+                                                               ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(167,13): error C2668: '`anonymous-namespace'::EmitEffect': chamada amb�gua a fun��o sobrecarregada
+            EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::PillarWave,
+            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(62,6): note: poderia ser 'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D &,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(67,6): note: ou       'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(167,13): note: ao tentar corresponder a lista de argumentos '(ANSBoardUnit, const FName, ENSVisualEffectType, UE::Math::TVector2<double>, float, T)'
+        with
+        [
+            T=float
+        ]
+            EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::PillarWave,
+            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(182,17): error C2668: '`anonymous-namespace'::EmitEffect': chamada amb�gua a fun��o sobrecarregada
+                EmitEffect(*Caster, Definition->SpecialId,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(62,6): note: poderia ser 'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D &,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(67,6): note: ou       'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(182,17): note: ao tentar corresponder a lista de argumentos '(ANSBoardUnit, const FName, ENSVisualEffectType, FVector2D, float)'
+                EmitEffect(*Caster, Definition->SpecialId,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(189,56): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            const bool bBled = Target.IsUnitAlive() && ApplyConfiguredStatus(Target,
+                                                       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(189,24): error C2737: 'bBled': objetoconst deve ser inicializado
+            const bool bBled = Target.IsUnitAlive() && ApplyConfiguredStatus(Target,
+                       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(208,29): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                bApplied |= ApplyConfiguredStatus(*Enemy, BlindId, *Caster,
+                            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(224,36): error C2264: '`anonymous-namespace'::MakeSourceId': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            const FName SourceId = MakeSourceId(*Definition, *Caster);
+                                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(231,13): error C2668: '`anonymous-namespace'::EmitEffect': chamada amb�gua a fun��o sobrecarregada
+            EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Lightning,
+            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(62,6): note: poderia ser 'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D &,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(67,6): note: ou       'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(231,13): note: ao tentar corresponder a lista de argumentos '(ANSBoardUnit, const FName, ENSVisualEffectType, FVector2D)'
+            EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Lightning,
+            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(259,21): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                if (ApplyConfiguredStatus(*Ally, ShieldId, *Caster, ShieldAmount,
+                    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(262,13): error C2668: '`anonymous-namespace'::EmitEffect': chamada amb�gua a fun��o sobrecarregada
+            EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Heal,
+            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(62,6): note: poderia ser 'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D &,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(67,6): note: ou       'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(262,13): note: ao tentar corresponder a lista de argumentos '(ANSBoardUnit, const FName, ENSVisualEffectType, FVector2D)'
+            EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Heal,
+            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(276,38): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            const bool bMoveSlowed = ApplyConfiguredStatus(Target, MoveSlowId, *Caster,
+                                     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(276,24): error C2737: 'bMoveSlowed': objetoconst deve ser inicializado
+            const bool bMoveSlowed = ApplyConfiguredStatus(Target, MoveSlowId, *Caster,
+                       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(278,40): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            const bool bAttackSlowed = ApplyConfiguredStatus(Target, AttackSlowId,
+                                       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(278,24): error C2737: 'bAttackSlowed': objetoconst deve ser inicializado
+            const bool bAttackSlowed = ApplyConfiguredStatus(Target, AttackSlowId,
+                       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(281,13): error C2668: '`anonymous-namespace'::EmitEffect': chamada amb�gua a fun��o sobrecarregada
+            EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Arrow,
+            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(62,6): note: poderia ser 'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D &,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(67,6): note: ou       'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(281,13): note: ao tentar corresponder a lista de argumentos '(ANSBoardUnit, const FName, ENSVisualEffectType, FVector2D)'
+            EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Arrow,
+            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(299,58): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                    Enemy->GetVisualRow())) <= Radius && ApplyConfiguredStatus(
+                                                         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(306,17): error C2668: '`anonymous-namespace'::EmitEffect': chamada amb�gua a fun��o sobrecarregada
+                EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Area,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(62,6): note: poderia ser 'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D &,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(67,6): note: ou       'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(306,17): note: ao tentar corresponder a lista de argumentos '(ANSBoardUnit, const FName, ENSVisualEffectType, const FVector2D, float, float)'
+                EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Area,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(320,17): error C2668: '`anonymous-namespace'::EmitEffect': chamada amb�gua a fun��o sobrecarregada
+                EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Arrow,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(62,6): note: poderia ser 'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D &,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(67,6): note: ou       'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(320,17): note: ao tentar corresponder a lista de argumentos '(ANSBoardUnit, const FName, ENSVisualEffectType, FVector2D, float)'
+                EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Arrow,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(326,56): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            const bool bBled = Target.IsUnitAlive() && ApplyConfiguredStatus(Target,
+                                                       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(326,24): error C2737: 'bBled': objetoconst deve ser inicializado
+            const bool bBled = Target.IsUnitAlive() && ApplyConfiguredStatus(Target,
+                       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(370,46): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                if (Victim->IsUnitAlive() && ApplyConfiguredStatus(*Victim,
+                                             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(377,17): error C2668: '`anonymous-namespace'::EmitEffect': chamada amb�gua a fun��o sobrecarregada
+                EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Arrow,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(62,6): note: poderia ser 'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D &,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(67,6): note: ou       'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(377,17): note: ao tentar corresponder a lista de argumentos '(ANSBoardUnit, const FName, ENSVisualEffectType, FVector2D, float)'
+                EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Arrow,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(397,17): error C2264: '`anonymous-namespace'::MakeSourceId': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                MakeSourceId(*Definition, *Caster), Modifier,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(396,24): error C2737: 'bApplied': objetoconst deve ser inicializado
+            const bool bApplied = Caster->SetGameplayV2TimedStatModifier(
+                       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(400,17): error C2668: '`anonymous-namespace'::EmitEffect': chamada amb�gua a fun��o sobrecarregada
+                EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Buff,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(62,6): note: poderia ser 'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D &,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(67,6): note: ou       'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(400,17): note: ao tentar corresponder a lista de argumentos '(ANSBoardUnit, const FName, ENSVisualEffectType, FVector2D)'
+                EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Buff,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(409,20): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            return ApplyConfiguredStatus(*Caster, InvisibilityId, *Caster, -1.0f,
+                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(30,11): error C2084: fun��o 'FVector2D `anonymous-namespace'::PositionOf(const ANSBoardUnit &)' j� possui um corpo
+FVector2D PositionOf(const ANSBoardUnit& Unit)
+          ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(29,11): note: ver a defini��o anterior de "`anonymous-namespace'::PositionOf"
+FVector2D PositionOf(const ANSBoardUnit& Unit)
+          ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(35,6): error C2084: fun��o 'bool `anonymous-namespace'::StableLess(const ANSBoardUnit &,const ANSBoardUnit &)' j� possui um corpo
+bool StableLess(const ANSBoardUnit& A, const ANSBoardUnit& B)
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(43,6): note: ver a defini��o anterior de "`anonymous-namespace'::StableLess"
+bool StableLess(const ANSBoardUnit& A, const ANSBoardUnit& B)
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(37,5): error C4390: ';': instru��o controlada vazia encontrada; � esta a inten��o?
+    if (!FMath::IsNearlyEqual(A.GetVisualColumn(), B.GetVisualColumn()))
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(39,5): error C4390: ';': instru��o controlada vazia encontrada; � esta a inten��o?
+    if (!FMath::IsNearlyEqual(A.GetVisualRow(), B.GetVisualRow()))
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(41,5): error C4390: ';': instru��o controlada vazia encontrada; � esta a inten��o?
+    if (A.GetCardId() != B.GetCardId())
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(51,64): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+        const float ADistance = FVector2D::DistSquared(Origin, PositionOf(A));
+                                                               ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(51,44): error C2660: 'UE::Math::TVector2<double>::DistSquared': fun��o n�o recebe 1 argumentos
+        const float ADistance = FVector2D::DistSquared(Origin, PositionOf(A));
+                                           ^
+C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\Core\Public\Math\Vector2D.h(391,45): note: consulte a declara��o de 'UE::Math::TVector2<double>::DistSquared'
+	[[nodiscard]] UE_FORCEINLINE_HINT static T DistSquared(const TVector2<T>& V1, const TVector2<T>& V2);
+	                                           ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(51,44): note: ao tentar corresponder a lista de argumentos '(const FVector2D)'
+        const float ADistance = FVector2D::DistSquared(Origin, PositionOf(A));
+                                           ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(52,64): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+        const float BDistance = FVector2D::DistSquared(Origin, PositionOf(B));
+                                                               ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(52,44): error C2660: 'UE::Math::TVector2<double>::DistSquared': fun��o n�o recebe 1 argumentos
+        const float BDistance = FVector2D::DistSquared(Origin, PositionOf(B));
+                                           ^
+C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\Core\Public\Math\Vector2D.h(391,45): note: consulte a declara��o de 'UE::Math::TVector2<double>::DistSquared'
+	[[nodiscard]] UE_FORCEINLINE_HINT static T DistSquared(const TVector2<T>& V1, const TVector2<T>& V2);
+	                                           ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(52,44): note: ao tentar corresponder a lista de argumentos '(const FVector2D)'
+        const float BDistance = FVector2D::DistSquared(Origin, PositionOf(B));
+                                           ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(55,16): error C2264: '`anonymous-namespace'::StableLess': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+        return StableLess(A, B);
+               ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(55,9): error C3487: 'void': todas as express�es de retorno devem ser deduzidas para o mesmo tipo: anteriormente, ele era 'bool'
+        return StableLess(A, B);
+        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(60,59): error C2572: '`anonymous-namespace'::ApplyConfiguredStatus': redefini��o do argumento padr�o: par�metro 1
+    ANSBoardUnit& Caster, const float MagnitudeOverride = -1.0f,
+                                                          ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(52,6): note: consulte a declara��o de '`anonymous-namespace'::ApplyConfiguredStatus'
+bool ApplyConfiguredStatus(ANSBoardUnit& Target, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(61,36): error C2572: '`anonymous-namespace'::ApplyConfiguredStatus': redefini��o do argumento padr�o: par�metro 2
+    const float DurationOverride = -1.0f)
+                                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(52,6): note: consulte a declara��o de '`anonymous-namespace'::ApplyConfiguredStatus'
+bool ApplyConfiguredStatus(ANSBoardUnit& Target, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(70,78): error C2572: '`anonymous-namespace'::EmitEffect': redefini��o do argumento padr�o: par�metro 1
+    const ENSVisualEffectType Type, const FVector2D End, const float Delay = 0.0f,
+                                                                             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(67,6): note: consulte a declara��o de '`anonymous-namespace'::EmitEffect'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(71,29): error C2572: '`anonymous-namespace'::EmitEffect': redefini��o do argumento padr�o: par�metro 2
+    const float Magnitude = 1.0f)
+                            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(67,6): note: consulte a declara��o de '`anonymous-namespace'::EmitEffect'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(69,6): error C2084: fun��o 'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D,const float,const float)' j� possui um corpo
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Pharaoh\NSPharaohSpecialStrategies.cpp(67,6): note: ver a defini��o anterior de "`anonymous-namespace'::EmitEffect"
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(76,44): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+        Effects->EmitNamed(EffectId, Type, PositionOf(Caster), End, 0.58f,
+                                           ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(76,18): error C2664: 'void UNSVisualEffectSubsystem::EmitNamed(FName,ENSVisualEffectType,const FVector2D &,const FVector2D &,float,float,float,bool,float)': n�o � poss�vel converter um argumento 4 de 'float' em 'const FVector2D &'
+        Effects->EmitNamed(EffectId, Type, PositionOf(Caster), End, 0.58f,
+                 ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(76,69): note: Raz�o: n�o � poss�vel converter de 'float' para 'const FVector2D'
+        Effects->EmitNamed(EffectId, Type, PositionOf(Caster), End, 0.58f,
+                                                                    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(76,69): note: Construtor para struct 'UE::Math::TVector2<double>' � declarado como 'explicit'
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(109,10): note: consulte a declara��o de 'UNSVisualEffectSubsystem::EmitNamed'
+    void EmitNamed(FName EffectId, ENSVisualEffectType Type, const FVector2D& Start,
+         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(76,18): note: ao tentar corresponder a lista de argumentos '(const FName, const ENSVisualEffectType, const FVector2D, float, const float, const float)'
+        Effects->EmitNamed(EffectId, Type, PositionOf(Caster), End, 0.58f,
+                 ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(104,34): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+        const FVector2D Origin = PositionOf(Caster);
+                                 ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(104,25): error C2737: 'Origin': objetoconst deve ser inicializado
+        const FVector2D Origin = PositionOf(Caster);
+                        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(107,58): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            return !Enemy || FVector2D::Distance(Origin, PositionOf(*Enemy)) >
+                                                         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(107,41): error C2660: 'UE::Math::TVector2<double>::Distance': fun��o n�o recebe 1 argumentos
+            return !Enemy || FVector2D::Distance(Origin, PositionOf(*Enemy)) >
+                                        ^
+C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\Core\Public\Math\Vector2D.h(400,45): note: consulte a declara��o de 'UE::Math::TVector2<double>::Distance'
+	[[nodiscard]] UE_FORCEINLINE_HINT static T Distance(const TVector2<T>& V1, const TVector2<T>& V2);
+	                                           ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(107,41): note: ao tentar corresponder a lista de argumentos '(const FVector2D)'
+            return !Enemy || FVector2D::Distance(Origin, PositionOf(*Enemy)) >
+                                        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(123,16): error C2264: '`anonymous-namespace'::StableLess': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+        return StableLess(A, B);
+               ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(128,41): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+        if (FVector2D::Distance(Center, PositionOf(*Enemy)) > Radius)
+                                        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(128,24): error C2660: 'UE::Math::TVector2<double>::Distance': fun��o n�o recebe 1 argumentos
+        if (FVector2D::Distance(Center, PositionOf(*Enemy)) > Radius)
+                       ^
+C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\Core\Public\Math\Vector2D.h(400,45): note: consulte a declara��o de 'UE::Math::TVector2<double>::Distance'
+	[[nodiscard]] UE_FORCEINLINE_HINT static T Distance(const TVector2<T>& V1, const TVector2<T>& V2);
+	                                           ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(128,24): note: ao tentar corresponder a lista de argumentos '(const FVector2D)'
+        if (FVector2D::Distance(Center, PositionOf(*Enemy)) > Radius)
+                       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(133,13): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            ApplyConfiguredStatus(*Enemy, StatusId, Caster, StatusMagnitude,
+            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(160,30): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    const FVector2D Origin = PositionOf(Caster);
+                             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(160,21): error C2737: 'Origin': objetoconst deve ser inicializado
+    const FVector2D Origin = PositionOf(Caster);
+                    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(196,52): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                    FVector2D::Distance(Candidate, PositionOf(*Unit)) <
+                                                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(196,32): error C2660: 'UE::Math::TVector2<double>::Distance': fun��o n�o recebe 1 argumentos
+                    FVector2D::Distance(Candidate, PositionOf(*Unit)) <
+                               ^
+C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\Core\Public\Math\Vector2D.h(400,45): note: consulte a declara��o de 'UE::Math::TVector2<double>::Distance'
+	[[nodiscard]] UE_FORCEINLINE_HINT static T Distance(const TVector2<T>& V1, const TVector2<T>& V2);
+	                                           ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(196,32): note: ao tentar corresponder a lista de argumentos '(const FVector2D)'
+                    FVector2D::Distance(Candidate, PositionOf(*Unit)) <
+                               ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(279,41): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            SortByDistanceFrom(Enemies, PositionOf(*Caster));
+                                        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(279,13): error C2660: '`anonymous-namespace'::SortByDistanceFrom': fun��o n�o recebe 1 argumentos
+            SortByDistanceFrom(Enemies, PositionOf(*Caster));
+            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(47,6): note: consulte a declara��o de '`anonymous-namespace'::SortByDistanceFrom'
+void SortByDistanceFrom(TArray<ANSBoardUnit*>& Units, const FVector2D Origin)
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(279,13): note: ao tentar corresponder a lista de argumentos '(TArray<ANSBoardUnit *,FDefaultAllocator>)'
+            SortByDistanceFrom(Enemies, PositionOf(*Caster));
+            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(295,21): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                    PositionOf(*Candidate), PositionOf(*Other));
+                    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(295,45): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                    PositionOf(*Candidate), PositionOf(*Other));
+                                            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(294,58): error C2660: 'UE::Math::TVector2<double>::DistSquared': fun��o n�o recebe 1 argumentos
+                const float DistanceSquared = FVector2D::DistSquared(
+                                                         ^
+C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\Core\Public\Math\Vector2D.h(391,45): note: consulte a declara��o de 'UE::Math::TVector2<double>::DistSquared'
+	[[nodiscard]] UE_FORCEINLINE_HINT static T DistSquared(const TVector2<T>& V1, const TVector2<T>& V2);
+	                                           ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(294,58): note: ao tentar corresponder a lista de argumentos '()'
+                const float DistanceSquared = FVector2D::DistSquared(
+                                                         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(306,29): error C2264: '`anonymous-namespace'::StableLess': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                            StableLess(*Candidate, *Best)))))
+                            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(337,53): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                    ENSVisualEffectType::Lightning, PositionOf(*Current),
+                                                    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(336,17): error C2665: '`anonymous-namespace'::EmitEffect': nenhuma fun��o sobrecarregada pode converter todos os tipos de argumento
+                EmitEffect(*Caster, Definition->SpecialId,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\RoundTable\NSRoundTableSpecialStrategies.cpp(62,6): note: poderia ser 'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D &,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(336,17): note: 'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D &,const float,const float)': n�o � poss�vel converter um argumento 4 de 'float' em 'const FVector2D &'
+                EmitEffect(*Caster, Definition->SpecialId,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(338,45): note: Raz�o: n�o � poss�vel converter de 'float' para 'const FVector2D'
+                    static_cast<float>(Hop) * 0.08f);
+                                            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(338,45): note: Construtor para struct 'UE::Math::TVector2<double>' � declarado como 'explicit'
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(69,6): note: ou       'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D,const float,const float)'
+void EmitEffect(ANSBoardUnit& Caster, const FName EffectId,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(336,17): note: 'void `anonymous-namespace'::EmitEffect(ANSBoardUnit &,const FName,const ENSVisualEffectType,const FVector2D,const float,const float)': n�o � poss�vel converter um argumento 4 de 'float' em 'const FVector2D'
+                EmitEffect(*Caster, Definition->SpecialId,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(338,45): note: Construtor para struct 'UE::Math::TVector2<double>' � declarado como 'explicit'
+                    static_cast<float>(Hop) * 0.08f);
+                                            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(336,17): note: ao tentar corresponder a lista de argumentos '(ANSBoardUnit, const FName, ENSVisualEffectType, float)'
+                EmitEffect(*Caster, Definition->SpecialId,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(344,47): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                SortByDistanceFrom(Remaining, PositionOf(*Current));
+                                              ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(344,17): error C2660: '`anonymous-namespace'::SortByDistanceFrom': fun��o n�o recebe 1 argumentos
+                SortByDistanceFrom(Remaining, PositionOf(*Current));
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(47,6): note: consulte a declara��o de '`anonymous-namespace'::SortByDistanceFrom'
+void SortByDistanceFrom(TArray<ANSBoardUnit*>& Units, const FVector2D Origin)
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(344,17): note: ao tentar corresponder a lista de argumentos '(TArray<ANSBoardUnit *,FDefaultAllocator>)'
+                SortByDistanceFrom(Remaining, PositionOf(*Current));
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(346,21): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                    PositionOf(*Current), PositionOf(*Remaining[0])) <
+                    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(346,43): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                    PositionOf(*Current), PositionOf(*Remaining[0])) <
+                                          ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(345,62): error C2660: 'UE::Math::TVector2<double>::Distance': fun��o n�o recebe 1 argumentos
+                Current = !Remaining.IsEmpty() && FVector2D::Distance(
+                                                             ^
+C:\Program Files\Epic Games\UE_5.7\Engine\Source\Runtime\Core\Public\Math\Vector2D.h(400,45): note: consulte a declara��o de 'UE::Math::TVector2<double>::Distance'
+	[[nodiscard]] UE_FORCEINLINE_HINT static T Distance(const TVector2<T>& V1, const TVector2<T>& V2);
+	                                           ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(345,62): note: ao tentar corresponder a lista de argumentos '()'
+                Current = !Remaining.IsEmpty() && FVector2D::Distance(
+                                                             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(359,17): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                PositionOf(Target));
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(358,13): error C2661: '`anonymous-namespace'::EmitEffect': nenhuma fun��o sobrecarregada recebe 3 argumentos
+            EmitEffect(*Caster, Definition->SpecialId, ENSVisualEffectType::Steam,
+            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(358,13): note: ao tentar corresponder a lista de argumentos '(ANSBoardUnit, const FName, ENSVisualEffectType)'
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(360,49): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            return DamageArea(*Caster, Request, PositionOf(Target),
+                                                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(360,20): error C2664: 'float `anonymous-namespace'::DamageArea(ANSBoardUnit &,const FNSGameplayV2SpecialExecutionRequest &,const FVector2D,const float,const FName,const float,const float)': n�o � poss�vel converter um argumento 3 de 'float' em 'const FVector2D'
+            return DamageArea(*Caster, Request, PositionOf(Target),
+                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(361,41): note: Construtor para struct 'UE::Math::TVector2<double>' � declarado como 'explicit'
+                Definition->GetParameter(TEXT("effect_radius"), 1.5f), BurnId,
+                                        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(114,7): note: consulte a declara��o de '`anonymous-namespace'::DamageArea'
+float DamageArea(ANSBoardUnit& Caster,
+      ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(360,20): note: ao tentar corresponder a lista de argumentos '(ANSBoardUnit, const FNSGameplayV2SpecialExecutionRequest, float, const FName, float, float)'
+            return DamageArea(*Caster, Request, PositionOf(Target),
+                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(377,34): error C2264: '`anonymous-namespace'::ApplyConfiguredStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            const bool bImmune = ApplyConfiguredStatus(*Caster, ImmunityId,
+                                 ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(377,24): error C2737: 'bImmune': objetoconst deve ser inicializado
+            const bool bImmune = ApplyConfiguredStatus(*Caster, ImmunityId,
+                       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(380,37): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            const FVector2D Start = PositionOf(*Caster);
+                                    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(380,29): error C2737: 'Start': objetoconst deve ser inicializado
+            const FVector2D Start = PositionOf(*Caster);
+                            ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(381,38): error C2264: '`anonymous-namespace'::PositionOf': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+            const FVector2D Impact = PositionOf(Target);
+                                     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(381,29): error C2737: 'Impact': objetoconst deve ser inicializado
+            const FVector2D Impact = PositionOf(Target);
+                            ^
+ Compile [x64] Module.MeuProjeto.7.cpp: Exited with error code 2 . The build will fail.
+ Compile [x64] Module.MeuProjeto.7.cpp: WorkingDirectory C:\Program Files\Epic Games\UE_5.7\Engine\Source
+ Compile [x64] Module.MeuProjeto.7.cpp: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe @"D:/NexStudio/projetos/prototipo2d/MeuProjeto/Intermediate/Build/Win64/x64/UnrealEditor/Development/MeuProjeto/Module.MeuProjeto.7.cpp.obj.rsp" 
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(395,24): error C2264: '`anonymous-namespace'::StableLess': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+                return StableLess(A, B);
+                       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\GameplayV2\Steam\NSSteamSpecialStrategies.cpp(395,24): fatal error C1003: contador de erros excede 100; interrompendo compila��o
+[7/36] Compile [x64] Module.MeuProjeto.8.cpp
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(29,8): error C2011: '`anonymous-namespace'::FChecks': redefini��o do tipo 'struct'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(89,28): error C2084: fun��o 'FNSWarriorActionDefinition `anonymous-namespace'::MakeDummyAction(void)' j� possui um corpo
+FNSWarriorActionDefinition MakeDummyAction()
+                           ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(96,28): note: ver a defini��o anterior de "`anonymous-namespace'::MakeDummyAction"
+FNSWarriorActionDefinition MakeDummyAction()
+                           ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(104,8): error C2011: '`anonymous-namespace'::FFixture': redefini��o do tipo 'struct'
+struct FFixture
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(112,8): note: consulte a declara��o de '`anonymous-namespace'::FFixture'
+struct FFixture
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(219,26): error C2084: fun��o 'const FNSCardDefinition *`anonymous-namespace'::FindBySpecial(const UNSCardCatalogSubsystem &,const FName)' j� possui um corpo
+const FNSCardDefinition* FindBySpecial(const UNSCardCatalogSubsystem& Catalog,
+                         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(257,26): note: ver a defini��o anterior de "`anonymous-namespace'::FindBySpecial"
+const FNSCardDefinition* FindBySpecial(
+                         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(232,49): error C2084: fun��o 'TSharedRef<ObjectType,ESPMode::ThreadSafe> `anonymous-namespace'::MakeStrategy(const FNSPrototypeSpecialDefinition &)' j� possui um corpo
+        with
+        [
+            ObjectType=INSGameplayV2SpecialAbilityStrategy
+        ]
+TSharedRef<INSGameplayV2SpecialAbilityStrategy> MakeStrategy(
+                                                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(270,49): note: ver a defini��o anterior de "`anonymous-namespace'::MakeStrategy"
+TSharedRef<INSGameplayV2SpecialAbilityStrategy> MakeStrategy(
+                                                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(238,7): error C2084: fun��o 'float `anonymous-namespace'::ExecuteDirect(const FNSPrototypeSpecialDefinition &,ANSBoardUnit &,ANSBoardUnit &)' j� possui um corpo
+float ExecuteDirect(const FNSPrototypeSpecialDefinition& Definition,
+      ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(291,7): note: ver a defini��o anterior de "`anonymous-namespace'::ExecuteDirect"
+float ExecuteDirect(const FNSPrototypeSpecialDefinition& Definition,
+      ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(242,9): error C2264: '`anonymous-namespace'::MakeStrategy': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+        MakeStrategy(Definition);
+        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(252,15): error C2084: fun��o 'ANSBoardUnit *`anonymous-namespace'::SelectDirect(const FNSPrototypeSpecialDefinition &,ANSBoardUnit &)' j� possui um corpo
+ANSBoardUnit* SelectDirect(const FNSPrototypeSpecialDefinition& Definition,
+              ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(277,15): note: ver a defini��o anterior de "`anonymous-namespace'::SelectDirect"
+ANSBoardUnit* SelectDirect(const FNSPrototypeSpecialDefinition& Definition,
+              ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(256,9): error C2264: '`anonymous-namespace'::MakeStrategy': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+        MakeStrategy(Definition);
+        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(265,7): error C2084: fun��o 'int32 `anonymous-namespace'::CountStatus(const ANSBoardUnit &,const ENSStatusEffectType)' j� possui um corpo
+int32 CountStatus(const ANSBoardUnit& Unit, const ENSStatusEffectType Type)
+      ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(305,7): note: ver a defini��o anterior de "`anonymous-namespace'::CountStatus"
+int32 CountStatus(const ANSBoardUnit& Unit, const ENSStatusEffectType Type)
+      ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(268,5): error C4390: ';': instru��o controlada vazia encontrada; � esta a inten��o?
+    if (!Status) return 0;
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(279,25): error C2027: uso de tipo indefinido '`anonymous-namespace'::FFixture'
+    const bool bReady = Fixture.Initialize(Failure);
+                        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(112,8): note: consulte a declara��o de '`anonymous-namespace'::FFixture'
+struct FFixture
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(279,16): error C2737: 'bReady': objetoconst deve ser inicializado
+    const bool bReady = Fixture.Initialize(Failure);
+               ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(280,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(bReady, FString::Printf(TEXT("%s fixture: %s"), *Label,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(290,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Catalog && Catalog->IsCatalogValid(), TEXT("catalog valid"));
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(295,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Cards.Num() == 10, TEXT("Powerful Family active roster exactly 10"));
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(301,9): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+        Checks.Expect(Card != nullptr, TEXT("roster entry exists"));
+        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(306,9): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+        Checks.Expect(Card->Deck == ENSDeckTheme::PowerfulFamily &&
+        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(310,9): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+        Checks.Expect(Card->CombatDesignVersion ==
+        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(314,9): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+        Checks.Expect(Card->ManaV2.IsValid() &&
+        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(318,9): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+        Checks.Expect(Card->SpecialV2.IsValid() &&
+        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(324,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(CardIds.Num() == 10, TEXT("ten unique CardIds"));
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(325,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(VisualIds.Num() == 10, TEXT("ten unique VisualIds"));
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(337,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(bExactCardIds, TEXT("exact ten Phase 6D-1 CardIds"));
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(346,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(bExactSpecialIds, TEXT("exact ten Phase 6D-1 special IDs"));
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(347,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(!NSPowerfulFamilySpecialStrategies::IsRegistered(
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(354,41): error C2264: '`anonymous-namespace'::FindBySpecial': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+        const FNSCardDefinition* Card = FindBySpecial(*Catalog, Producer);
+                                        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(355,9): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+        Checks.Expect(Card && Card->SpecialV2.StatusEffectIds.Contains(
+        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(361,41): error C2264: '`anonymous-namespace'::FindBySpecial': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+        const FNSCardDefinition* Card = FindBySpecial(*Catalog, Consumer);
+                                        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(362,9): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+        Checks.Expect(Card && Card->SpecialV2.GetParameter(
+        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(370,14): error C2079: 'Fixture' usa struct '`anonymous-namespace'::FFixture' indefinido
+    FFixture Fixture(World);
+             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(371,10): error C2665: '`anonymous-namespace'::PrepareFixture': nenhuma fun��o sobrecarregada pode converter todos os tipos de argumento
+    if (!PrepareFixture(World, Fixture, Checks, TEXT("Capo/Don"))) return;
+         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(275,6): note: poderia ser 'bool `anonymous-namespace'::PrepareFixture(UWorld *,`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &)'
+bool PrepareFixture(UWorld* World, FFixture& Fixture, FChecks& Checks,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(371,10): note: 'bool `anonymous-namespace'::PrepareFixture(UWorld *,`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &)': n�o � poss�vel converter um argumento 2 de '<error type>' em '`anonymous-namespace'::FFixture &'
+    if (!PrepareFixture(World, Fixture, Checks, TEXT("Capo/Don"))) return;
+         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(247,6): note: ou       'bool `anonymous-namespace'::PrepareFixture(`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &,const bool)'
+bool PrepareFixture(FFixture& Fixture, FChecks& Checks, const FString& Label,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(371,10): note: 'bool `anonymous-namespace'::PrepareFixture(`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &,const bool)': n�o � poss�vel converter um argumento 1 de 'UWorld *' em '`anonymous-namespace'::FFixture &'
+    if (!PrepareFixture(World, Fixture, Checks, TEXT("Capo/Don"))) return;
+         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(371,10): note: ao tentar corresponder a lista de argumentos '(UWorld *, <error type>, `anonymous-namespace'::FChecks, const wchar_t [9])'
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(374,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Capo && Don, TEXT("Capo and Don definitions"));
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(389,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(CapoUnit && Shielded && DonUnit && Ally && DefendedNoIgnore &&
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(400,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(ExecuteDirect(CapoNoCrit, *CapoUnit, *Shielded) > 75.0f,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(400,19): error C2264: '`anonymous-namespace'::ExecuteDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    Checks.Expect(ExecuteDirect(CapoNoCrit, *CapoUnit, *Shielded) > 75.0f,
+                  ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(402,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Near(Shielded->GetShield(), 0.0f, TEXT("Capo strips current Shield"));
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(404,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(PartialIgnoreDamage > 0.0f,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(408,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(ConfiguredDefenseIgnore > 0.0f &&
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(415,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(PartialIgnoreDamage > NoIgnoreDamage + KINDA_SMALL_NUMBER &&
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(426,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(SelectDirect(Don->SpecialV2, *DonUnit) == Ally,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(426,19): error C2264: '`anonymous-namespace'::SelectDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    Checks.Expect(SelectDirect(Don->SpecialV2, *DonUnit) == Ally,
+                  ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(428,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(ExecuteDirect(Don->SpecialV2, *DonUnit, *Ally) > 0.0f,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(428,19): error C2264: '`anonymous-namespace'::ExecuteDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    Checks.Expect(ExecuteDirect(Don->SpecialV2, *DonUnit, *Ally) > 0.0f,
+                  ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(430,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Ally->GetResolvedGameplayV2Attribute(
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(435,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Ally->GetGameplayV2StatModifierSources().Contains(DonSource),
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(438,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(AllyMana && AllyMana->HasManaGenerationModifier(DonSource),
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(444,9): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+        Checks.Near(AllyMana->GetCurrentMana(), BaseGain *
+        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(450,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(!Ally->GetGameplayV2StatModifierSources().Contains(DonSource),
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(452,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(!AllyMana || !AllyMana->HasManaGenerationModifier(DonSource),
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(454,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Near(Ally->GetResolvedGameplayV2Attribute(
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(461,14): error C2079: 'Fixture' usa struct '`anonymous-namespace'::FFixture' indefinido
+    FFixture Fixture(World);
+             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(462,10): error C2665: '`anonymous-namespace'::PrepareFixture': nenhuma fun��o sobrecarregada pode converter todos os tipos de argumento
+    if (!PrepareFixture(World, Fixture, Checks, TEXT("Guarda/Consigliere"))) return;
+         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(275,6): note: poderia ser 'bool `anonymous-namespace'::PrepareFixture(UWorld *,`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &)'
+bool PrepareFixture(UWorld* World, FFixture& Fixture, FChecks& Checks,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(462,10): note: 'bool `anonymous-namespace'::PrepareFixture(UWorld *,`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &)': n�o � poss�vel converter um argumento 2 de '<error type>' em '`anonymous-namespace'::FFixture &'
+    if (!PrepareFixture(World, Fixture, Checks, TEXT("Guarda/Consigliere"))) return;
+         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(247,6): note: ou       'bool `anonymous-namespace'::PrepareFixture(`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &,const bool)'
+bool PrepareFixture(FFixture& Fixture, FChecks& Checks, const FString& Label,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(462,10): note: 'bool `anonymous-namespace'::PrepareFixture(`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &,const bool)': n�o � poss�vel converter um argumento 1 de 'UWorld *' em '`anonymous-namespace'::FFixture &'
+    if (!PrepareFixture(World, Fixture, Checks, TEXT("Guarda/Consigliere"))) return;
+         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(462,10): note: ao tentar corresponder a lista de argumentos '(UWorld *, <error type>, `anonymous-namespace'::FChecks, const wchar_t [19])'
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(466,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Guarda && Consigliere, TEXT("Guarda and Consigliere definitions"));
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(481,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Guard && Adviser && NearEnemy && FarEnemy && HighTieFirst &&
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(487,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(SelectDirect(Guarda->SpecialV2, *Guard) == Guard,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(487,19): error C2264: '`anonymous-namespace'::SelectDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    Checks.Expect(SelectDirect(Guarda->SpecialV2, *Guard) == Guard,
+                  ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(489,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(ExecuteDirect(Guarda->SpecialV2, *Guard, *Guard) > 0.0f,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(489,19): error C2264: '`anonymous-namespace'::ExecuteDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    Checks.Expect(ExecuteDirect(Guarda->SpecialV2, *Guard, *Guard) > 0.0f,
+                  ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(491,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Guard->GetShield() > 0.0f && Guard->GetStatusEffectComponent()->
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(493,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(NearEnemy->GetStatusEffectComponent()->GetValidTauntSource() == Guard,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(495,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(FarEnemy->GetStatusEffectComponent()->GetValidTauntSource() == nullptr,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(498,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Consigliere->SpecialV2.TargetPolicy ==
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(501,35): error C2264: '`anonymous-namespace'::SelectDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    ANSBoardUnit* SelectedFirst = SelectDirect(Consigliere->SpecialV2, *Adviser);
+                                  ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(502,36): error C2264: '`anonymous-namespace'::SelectDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    ANSBoardUnit* SelectedSecond = SelectDirect(Consigliere->SpecialV2, *Adviser);
+                                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(503,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(SelectedFirst == HighTieFirst && SelectedSecond == HighTieFirst,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(505,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(ExecuteDirect(Consigliere->SpecialV2, *Adviser,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(505,19): error C2264: '`anonymous-namespace'::ExecuteDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    Checks.Expect(ExecuteDirect(Consigliere->SpecialV2, *Adviser,
+                  ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(508,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(ExecuteDirect(Consigliere->SpecialV2, *Adviser,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(508,19): error C2264: '`anonymous-namespace'::ExecuteDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    Checks.Expect(ExecuteDirect(Consigliere->SpecialV2, *Adviser,
+                  ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(509,34): error C2264: '`anonymous-namespace'::CountStatus': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+        *HighTieFirst) > 0.0f && CountStatus(*HighTieFirst,
+                                 ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(524,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(MarkedDuration > 0.0f,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(531,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(MarkedStatus && !MarkedStatus->IsMarked(),
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(533,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(ExecuteDirect(Consigliere->SpecialV2, *Adviser,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(533,19): error C2264: '`anonymous-namespace'::ExecuteDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    Checks.Expect(ExecuteDirect(Consigliere->SpecialV2, *Adviser,
+                  ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(538,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Guard->GetShield() == 0.0f &&
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(543,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(!HighTieFirst->GetStatusEffectComponent()->IsMarked() &&
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(550,14): error C2079: 'Fixture' usa struct '`anonymous-namespace'::FFixture' indefinido
+    FFixture Fixture(World);
+             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(551,10): error C2665: '`anonymous-namespace'::PrepareFixture': nenhuma fun��o sobrecarregada pode converter todos os tipos de argumento
+    if (!PrepareFixture(World, Fixture, Checks,
+         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(275,6): note: poderia ser 'bool `anonymous-namespace'::PrepareFixture(UWorld *,`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &)'
+bool PrepareFixture(UWorld* World, FFixture& Fixture, FChecks& Checks,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(551,10): note: 'bool `anonymous-namespace'::PrepareFixture(UWorld *,`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &)': n�o � poss�vel converter um argumento 2 de '<error type>' em '`anonymous-namespace'::FFixture &'
+    if (!PrepareFixture(World, Fixture, Checks,
+         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(247,6): note: ou       'bool `anonymous-namespace'::PrepareFixture(`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &,const bool)'
+bool PrepareFixture(FFixture& Fixture, FChecks& Checks, const FString& Label,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(551,10): note: 'bool `anonymous-namespace'::PrepareFixture(`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &,const bool)': n�o � poss�vel converter um argumento 1 de 'UWorld *' em '`anonymous-namespace'::FFixture &'
+    if (!PrepareFixture(World, Fixture, Checks,
+         ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(551,10): note: ao tentar corresponder a lista de argumentos '(UWorld *, <error type>, `anonymous-namespace'::FChecks, const wchar_t [20])'
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(557,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Executor && Provenzano,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(577,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Killer && Gunner && Low && Healthy && PlainA && MarkedA &&
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(586,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Low->GetHealth() < Healthy->GetHealth() &&
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(590,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(SelectDirect(Executor->SpecialV2, *Killer) == Low,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(590,19): error C2264: '`anonymous-namespace'::SelectDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    Checks.Expect(SelectDirect(Executor->SpecialV2, *Killer) == Low,
+                  ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(595,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(ExecuteDirect(ExecutorNoCrit, *Killer, *Low) > 0.0f,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(595,19): error C2264: '`anonymous-namespace'::ExecuteDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    Checks.Expect(ExecuteDirect(ExecutorNoCrit, *Killer, *Low) > 0.0f,
+                  ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(597,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Killer->IsUnderForcedMovement(),
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(601,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(!ExecutorStart.Equals(ExecutorEnd, 0.01f) &&
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(607,33): error C2264: '`anonymous-namespace'::ExecuteDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    const float ExecutorPlain = ExecuteDirect(ExecutorNoCrit, *Killer, *PlainA);
+                                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(607,17): error C2737: 'ExecutorPlain': objetoconst deve ser inicializado
+    const float ExecutorPlain = ExecuteDirect(ExecutorNoCrit, *Killer, *PlainA);
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(608,34): error C2264: '`anonymous-namespace'::ExecuteDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    const float ExecutorMarked = ExecuteDirect(ExecutorNoCrit, *Killer, *MarkedA);
+                                 ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(608,17): error C2737: 'ExecutorMarked': objetoconst deve ser inicializado
+    const float ExecutorMarked = ExecuteDirect(ExecutorNoCrit, *Killer, *MarkedA);
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(609,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(ExecutorMarked > ExecutorPlain,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(616,35): error C2264: '`anonymous-namespace'::ExecuteDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    const float ProvenzanoPlain = ExecuteDirect(ProvenzanoNoCrit, *Gunner, *PlainB);
+                                  ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(616,17): error C2737: 'ProvenzanoPlain': objetoconst deve ser inicializado
+    const float ProvenzanoPlain = ExecuteDirect(ProvenzanoNoCrit, *Gunner, *PlainB);
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(617,36): error C2264: '`anonymous-namespace'::ExecuteDirect': erro na defini��o ou na declara��o da fun��o; fun��o n�o chamada
+    const float ProvenzanoMarked = ExecuteDirect(ProvenzanoNoCrit, *Gunner,
+                                   ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(617,17): error C2737: 'ProvenzanoMarked': objetoconst deve ser inicializado
+    const float ProvenzanoMarked = ExecuteDirect(ProvenzanoNoCrit, *Gunner,
+                ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(619,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(ProvenzanoMarked > ProvenzanoPlain,
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(623,5): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+    Checks.Expect(Ratteo && Provenzano->SpecialV2.GetParameter(
+    ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(631,18): error C2079: 'Fixture' usa struct '`anonymous-namespace'::FFixture' indefinido
+        FFixture Fixture(World);
+                 ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(632,14): error C2665: '`anonymous-namespace'::PrepareFixture': nenhuma fun��o sobrecarregada pode converter todos os tipos de argumento
+        if (!PrepareFixture(World, Fixture, Checks, TEXT("Ratteo"))) return;
+             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(275,6): note: poderia ser 'bool `anonymous-namespace'::PrepareFixture(UWorld *,`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &)'
+bool PrepareFixture(UWorld* World, FFixture& Fixture, FChecks& Checks,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(632,14): note: 'bool `anonymous-namespace'::PrepareFixture(UWorld *,`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &)': n�o � poss�vel converter um argumento 2 de '<error type>' em '`anonymous-namespace'::FFixture &'
+        if (!PrepareFixture(World, Fixture, Checks, TEXT("Ratteo"))) return;
+             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(247,6): note: ou       'bool `anonymous-namespace'::PrepareFixture(`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &,const bool)'
+bool PrepareFixture(FFixture& Fixture, FChecks& Checks, const FString& Label,
+     ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(632,14): note: 'bool `anonymous-namespace'::PrepareFixture(`anonymous-namespace'::FFixture &,`anonymous-namespace'::FChecks &,const FString &,const bool)': n�o � poss�vel converter um argumento 1 de 'UWorld *' em '`anonymous-namespace'::FFixture &'
+        if (!PrepareFixture(World, Fixture, Checks, TEXT("Ratteo"))) return;
+             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(632,14): note: ao tentar corresponder a lista de argumentos '(UWorld *, <error type>, `anonymous-namespace'::FChecks, const wchar_t [7])'
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(635,9): error C2027: uso de tipo indefinido '`anonymous-namespace'::FChecks'
+        Checks.Expect(Ratteo != nullptr, TEXT("Ratteo definition"));
+        ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPharaohV2TestSuite.cpp(33,8): note: consulte a declara��o de '`anonymous-namespace'::FChecks'
+struct FChecks
+       ^
+ Compile [x64] Module.MeuProjeto.8.cpp: Exited with error code 2 . The build will fail.
+ Compile [x64] Module.MeuProjeto.8.cpp: WorkingDirectory C:\Program Files\Epic Games\UE_5.7\Engine\Source
+ Compile [x64] Module.MeuProjeto.8.cpp: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe @"D:/NexStudio/projetos/prototipo2d/MeuProjeto/Intermediate/Build/Win64/x64/UnrealEditor/Development/MeuProjeto/Module.MeuProjeto.8.cpp.obj.rsp" 
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Tests\NSPowerfulFamilyV2TestSuite.cpp(635,9): fatal error C1003: contador de erros excede 100; interrompendo compila��o
+        Checks.Expect(Ratteo != nullptr, TEXT("Ratteo definition"));
+        ^
+ Compile [x64] Module.MeuProjeto.9.cpp: Exited with error code 2 . The build will fail.
+ Compile [x64] Module.MeuProjeto.9.cpp: WorkingDirectory C:\Program Files\Epic Games\UE_5.7\Engine\Source
+ Compile [x64] Module.MeuProjeto.9.cpp: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe @"D:/NexStudio/projetos/prototipo2d/MeuProjeto/Intermediate/Build/Win64/x64/UnrealEditor/Development/MeuProjeto/Module.MeuProjeto.9.cpp.obj.rsp" 
+[8/36] Compile [x64] Module.MeuProjeto.9.cpp
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+    static thread_local bool bSuppressed;
+                             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'private: static bool FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+ Compile [x64] NSBoardArenaActor.cpp: Exited with error code 2 . The build will fail.
+ Compile [x64] NSBoardArenaActor.cpp: WorkingDirectory C:\Program Files\Epic Games\UE_5.7\Engine\Source
+ Compile [x64] NSBoardArenaActor.cpp: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe @"D:/NexStudio/projetos/prototipo2d/MeuProjeto/Intermediate/Build/Win64/x64/UnrealEditor/Development/MeuProjeto/NSBoardArenaActor.cpp.obj.rsp" 
+[9/36] Compile [x64] NSBoardArenaActor.cpp
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+    static thread_local bool bSuppressed;
+                             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'private: static bool FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+ Compile [x64] NSBoardGameMode.cpp: Exited with error code 2 . The build will fail.
+ Compile [x64] NSBoardGameMode.cpp: WorkingDirectory C:\Program Files\Epic Games\UE_5.7\Engine\Source
+ Compile [x64] NSBoardGameMode.cpp: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe @"D:/NexStudio/projetos/prototipo2d/MeuProjeto/Intermediate/Build/Win64/x64/UnrealEditor/Development/MeuProjeto/NSBoardGameMode.cpp.obj.rsp" 
+[10/36] Compile [x64] NSBoardGameMode.cpp
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+    static thread_local bool bSuppressed;
+                             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'private: static bool FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+ Compile [x64] NSBoardGameModeMatchCombat.cpp: Exited with error code 2 . The build will fail.
+ Compile [x64] NSBoardGameModeMatchCombat.cpp: WorkingDirectory C:\Program Files\Epic Games\UE_5.7\Engine\Source
+ Compile [x64] NSBoardGameModeMatchCombat.cpp: C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64\cl.exe @"D:/NexStudio/projetos/prototipo2d/MeuProjeto/Intermediate/Build/Win64/x64/UnrealEditor/Development/MeuProjeto/NSBoardGameModeMatchCombat.cpp.obj.rsp" 
+[11/36] Compile [x64] NSBoardGameModeMatchCombat.cpp
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+    static thread_local bool bSuppressed;
+                             ^
+D:\NexStudio\projetos\prototipo2d\MeuProjeto\Source\MeuProjeto\Visual\NSVisualEffectSubsystem.h(19,30): error C2492: 'private: static bool FNSVisualEffectScope::bSuppressed': dados com dura��o de armazenamento de thread n�o devem possuir dll interface
+[12/36] Compile [x64] NSBoardGameModePhase7Audit.cpp
+[13/36] Compile [x64] NSBoardHUD.cpp
+[14/36] Compile [x64] NSBoardHUDWidget.cpp
+[15/36] Compile [x64] NSBoardInteractionComponent.cpp
+[16/36] Compile [x64] NSBoardPlayerController.cpp
+[17/36] Compile [x64] NSBoardUnit.cpp
+[18/36] Compile [x64] NSCardActionComponent.cpp
+[19/36] Compile [x64] NSCardCatalogSubsystem.cpp
+[20/36] Compile [x64] NSCombatCoordinatorComponent.cpp
+[21/36] Compile [x64] NSGameplayV2CoordinatorComponent.cpp
+[22/36] Compile [x64] NSLocalTelemetrySubsystem.cpp
+[23/36] Compile [x64] NSManaComponent.cpp
+[24/36] Compile [x64] NSMatchFlowComponent.cpp
+[25/36] Compile [x64] NSMatchGameState.cpp
+[26/36] Compile [x64] NSMatchPairingComponent.cpp
+[27/36] Compile [x64] NSMatchResolutionComponent.cpp
+[28/36] Compile [x64] NSMatchTopBarWidget.cpp
+[29/36] Compile [x64] NSPhase7CDTestSuite.cpp
+[30/36] Compile [x64] NSPrototypeTestRunner.cpp
+[31/36] Compile [x64] NSStandingsWidget.cpp
+[32/36] Compile [x64] NSSynergyPanelWidget.cpp
+[33/36] Compile [x64] NSVisualEffectSubsystem.cpp
+
+Total time in Parallel executor: 143.68 seconds
+CompilationResultException: OtherCompilationError
+   at UnrealBuildTool.ActionGraph.ExecuteActionsAsync(BuildConfiguration BuildConfiguration, List`1 ActionsToExecute, List`1 TargetDescriptors, ILogger Logger, IActionArtifactCache actionArtifactCache)
+   at UnrealBuildTool.BuildMode.BuildAsync(TargetMakefile[] Makefiles, List`1 TargetDescriptors, BuildConfiguration BuildConfiguration, BuildOptions Options, FileReference WriteOutdatedActionsFile, ILogger Logger, String ActionTypeFilter)
+   at UnrealBuildTool.BuildMode.BuildAsync(List`1 TargetDescriptors, BuildConfiguration BuildConfiguration, ISourceFileWorkingSet WorkingSet, BuildOptions Options, FileReference WriteOutdatedActionsFile, ILogger Logger, Boolean bSkipPreBuildTargets, String ActionTypeFilter)
+   at UnrealBuildTool.BuildMode.ExecuteAsync(CommandLineArguments Arguments, ILogger Logger)
+   at UnrealBuildTool.UnrealBuildTool.Main(String[] ArgumentsArray)
+WriteFileIfChanged() wrote 6 changed files of 93 requested writes.
+
+Result: Failed (OtherCompilationError)
+Total execution time: 156.45 seconds

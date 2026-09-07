@@ -24,9 +24,26 @@ UNSCardActionComponent::UNSCardActionComponent()
 
 void UNSCardActionComponent::Initialize(UNSDeckComponent* InDeck) { Deck = InDeck; }
 
+bool UNSCardActionComponent::ValidateLocalAction(FString& OutMessage) const
+{
+    const ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (Mode && Mode->CanLocalParticipantAct()) return true;
+    const ANSMatchGameState* MatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (MatchState && !MatchState->IsPlayerAlive(0))
+        OutMessage = TEXT("Participante eliminado: acoes de gameplay bloqueadas");
+    else if (Mode && Mode->IsScoutingBoard())
+        OutMessage = TEXT("Observacao somente leitura: acoes bloqueadas");
+    else
+        OutMessage = TEXT("Esta acao so esta disponivel na Preparacao da sua arena");
+    return false;
+}
+
 bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32 Row,
     const int32 Column, FString& OutMessage)
 {
+    if (!ValidateLocalAction(OutMessage)) return false;
     ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(GetOwner());
     ANSMatchGameState* MatchState = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
@@ -58,7 +75,7 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
     const int32 OutstandingValue = NSCardDeploymentValue::Outstanding(
         Definition->GoldCost, Card);
     const int32 CardDiscount = Mode
-        ? Mode->GetLocalNextCardCostDiscount(OutstandingValue) : 0;
+        ? Mode->GetLocalNextCardCostDiscount(OutstandingValue, true) : 0;
     const int32 EffectiveCost = FMath::Max(0, OutstandingValue - CardDiscount);
     if (!State || !State->CanAfford(EffectiveCost))
     { OutMessage = TEXT("Ouro insuficiente"); return false; }
@@ -96,7 +113,8 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
         Coordinator->UnregisterUnit(Unit); Unit->Destroy();
         OutMessage = TEXT("A carta nao pode sair da mao"); return false;
     }
-    if (CardDiscount > 0 && Mode) Mode->ConsumeLocalNextCardCostDiscount(OutstandingValue);
+    if (CardDiscount > 0 && Mode)
+        Mode->ConsumeLocalNextCardCostDiscount(OutstandingValue, true);
     if (PendingPermanentWarriorBuff.Modifiers.AttackMultiplier > 1.0f)
     {
         Unit->ApplyPermanentBuff(PendingPermanentWarriorBuff);
@@ -124,6 +142,7 @@ bool UNSCardActionComponent::TryDeployWarrior(const int32 HandIndex, const int32
 bool UNSCardActionComponent::TryPlaySupport(const int32 HandIndex, ANSBoardUnit* TargetUnit,
     FString& OutMessage)
 {
+    if (!ValidateLocalAction(OutMessage)) return false;
     ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(GetOwner());
     ANSMatchGameState* MatchState = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
@@ -138,14 +157,16 @@ bool UNSCardActionComponent::TryPlaySupport(const int32 HandIndex, ANSBoardUnit*
         (!TargetUnit || TargetUnit->GetUnitTeam() != ENSBoardUnitTeam::Player ||
             TargetUnit->GetUnitKind() != ENSBoardUnitKind::Warrior))
     { OutMessage = TEXT("Este Suporte precisa de um Guerreiro aliado"); return false; }
-    const int32 CardDiscount = Mode ? Mode->GetLocalNextCardCostDiscount(Definition->GoldCost) : 0;
+    const int32 CardDiscount = Mode
+        ? Mode->GetLocalNextCardCostDiscount(Definition->GoldCost, false) : 0;
     const int32 EffectiveCost = FMath::Max(0, Definition->GoldCost - CardDiscount);
     if (!State->CanAfford(EffectiveCost))
     { OutMessage = TEXT("Ouro insuficiente"); return false; }
     FNSCardInstance Used;
     if (!Deck->MoveSupportFromHandToDiscard(HandIndex, Used) || !State->TrySpendGold(EffectiveCost))
     { OutMessage = TEXT("Falha ao confirmar o Suporte; nenhum efeito aplicado"); return false; }
-    if (CardDiscount > 0 && Mode) Mode->ConsumeLocalNextCardCostDiscount(Definition->GoldCost);
+    if (CardDiscount > 0 && Mode)
+        Mode->ConsumeLocalNextCardCostDiscount(Definition->GoldCost, false);
     auto Parameter = [Definition](const TCHAR* Name, const float Fallback)
     {
         if (const float* Value = Definition->AbilityParameters.Find(FName(Name))) return *Value;
@@ -208,6 +229,8 @@ bool UNSCardActionComponent::TryPlaySupport(const int32 HandIndex, ANSBoardUnit*
     }
     OutMessage = FString::Printf(TEXT("%s usado | -%d Ouro | Suportes nao evoluem"),
         *Definition->DisplayName, EffectiveCost);
+    if (Mode)
+        Mode->RefreshLocalPersistentBoardState();
     UE_LOG(LogTemp, Display, TEXT("SUPPORT_CARD_PLAY_SUCCESS: Card=%s Cost=%d Gold=%d Discard=%d"),
         *Definition->CardId.ToString(), EffectiveCost, State->GetGold(), Deck->GetDiscardPileCount());
     return true;
@@ -215,6 +238,7 @@ bool UNSCardActionComponent::TryPlaySupport(const int32 HandIndex, ANSBoardUnit*
 
 bool UNSCardActionComponent::TrySellHandCard(const int32 HandIndex, FString& OutMessage)
 {
+    if (!ValidateLocalAction(OutMessage)) return false;
     ANSMatchGameState* MatchState = GetWorld()
         ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
     if (!Deck || !MatchState || MatchState->GetMatchPhase() != ENSMatchPhase::Preparation ||
@@ -232,6 +256,11 @@ bool UNSCardActionComponent::TrySellHandCard(const int32 HandIndex, FString& Out
     const FNSCardDefinition* Definition = Deck->GetCardDefinition(Removed);
     OutMessage = FString::Printf(TEXT("%s descartada | +0 Ouro"),
         Definition ? *Definition->DisplayName : *Removed.CardId.ToString());
+    if (ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr)
+    {
+        Mode->RefreshLocalPersistentBoardState();
+    }
     UE_LOG(LogTemp, Display,
         TEXT("HAND_CARD_SOLD_FOR_ZERO_SUCCESS: Card=%s GoldGranted=0 Hand=%d Discard=%d"),
         *Removed.CardId.ToString(), Deck->GetHand().Num(), Deck->GetDiscardPileCount());
@@ -241,6 +270,7 @@ bool UNSCardActionComponent::TrySellHandCard(const int32 HandIndex, FString& Out
 bool UNSCardActionComponent::TryMergeHand(const int32 SourceIndex, const int32 TargetIndex,
     FString& OutMessage)
 {
+    if (!ValidateLocalAction(OutMessage)) return false;
     FNSCardInstance Upgraded;
     if (!Deck || !Deck->MergeHandCards(SourceIndex, TargetIndex, Upgraded))
     { OutMessage = TEXT("Para evoluir: mesma carta e mesmo nivel; Suporte nao evolui"); return false; }
@@ -253,6 +283,7 @@ bool UNSCardActionComponent::TryMergeHand(const int32 SourceIndex, const int32 T
 bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardUnit* TargetUnit,
     FString& OutMessage)
 {
+    if (!ValidateLocalAction(OutMessage)) return false;
     ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(GetOwner());
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     ANSBoardPlayerState* State = Controller ? Controller->GetPlayerState<ANSBoardPlayerState>() : nullptr;
@@ -288,7 +319,7 @@ bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardU
     const int32 OutstandingValue = FMath::Max(0,
         RequiredDeploymentValue - AlreadyPaidValue);
     const int32 CardDiscount = Mode
-        ? Mode->GetLocalNextCardCostDiscount(OutstandingValue) : 0;
+        ? Mode->GetLocalNextCardCostDiscount(OutstandingValue, true) : 0;
     const int32 EffectiveCost = FMath::Max(0, OutstandingValue - CardDiscount);
     if (!State->CanAfford(EffectiveCost))
     {
@@ -313,7 +344,7 @@ bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardU
         OutMessage = TEXT("Falha na fusao; estado anterior restaurado"); return false;
     }
     if (CardDiscount > 0 && Mode)
-        Mode->ConsumeLocalNextCardCostDiscount(OutstandingValue);
+        Mode->ConsumeLocalNextCardCostDiscount(OutstandingValue, true);
     if (Mode)
     {
         Mode->ApplyCouncilEffectsToLocalUnit(TargetUnit, false);
@@ -334,6 +365,7 @@ bool UNSCardActionComponent::TryMergeIntoUnit(const int32 SourceIndex, ANSBoardU
 bool UNSCardActionComponent::TryMergeUnits(ANSBoardUnit* SourceUnit,
     ANSBoardUnit* TargetUnit, FString& OutMessage)
 {
+    if (!ValidateLocalAction(OutMessage)) return false;
     ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(GetOwner());
     ANSBoardGameMode* Mode = GetWorld()
         ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
@@ -367,7 +399,7 @@ bool UNSCardActionComponent::TryMergeUnits(ANSBoardUnit* SourceUnit,
     const int32 AlreadyPaid = FMath::Max(0, SourceCard->PaidDeploymentValue) +
         FMath::Max(0, TargetCard->PaidDeploymentValue);
     const int32 Outstanding = FMath::Max(0, Required - AlreadyPaid);
-    const int32 Discount = Mode->GetLocalNextCardCostDiscount(Outstanding);
+    const int32 Discount = Mode->GetLocalNextCardCostDiscount(Outstanding, true);
     const int32 Cost = FMath::Max(0, Outstanding - Discount);
     if (!State->CanAfford(Cost))
     {
@@ -391,7 +423,8 @@ bool UNSCardActionComponent::TryMergeUnits(ANSBoardUnit* SourceUnit,
         OutMessage = TEXT("Falha na fusao no campo; transacao revertida");
         return false;
     }
-    if (Discount > 0) Mode->ConsumeLocalNextCardCostDiscount(Outstanding);
+    if (Discount > 0)
+        Mode->ConsumeLocalNextCardCostDiscount(Outstanding, true);
     Mode->ClearCouncilTargetForLocal(SourceUnit->GetSourceCardInstanceId());
     Mode->GetBoardState()->UnregisterUnit(SourceUnit);
     Mode->GetCombatCoordinator()->UnregisterUnit(SourceUnit);
@@ -433,6 +466,7 @@ bool UNSCardActionComponent::TryChooseUnitSpecialization(ANSBoardUnit* Unit,
 bool UNSCardActionComponent::TryReposition(ANSBoardUnit* Unit, const int32 NewRow,
     const int32 NewColumn, FString& OutMessage)
 {
+    if (!ValidateLocalAction(OutMessage)) return false;
     ANSMatchGameState* MatchState = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     UNSBoardStateComponent* State = Mode ? Mode->GetBoardState() : nullptr;
@@ -447,6 +481,7 @@ bool UNSCardActionComponent::TryReposition(ANSBoardUnit* Unit, const int32 NewRo
 
 bool UNSCardActionComponent::TryUpgradeBase(FString& OutMessage)
 {
+    if (!ValidateLocalAction(OutMessage)) return false;
     ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(GetOwner());
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     ANSBoardPlayerState* State = Controller ? Controller->GetPlayerState<ANSBoardPlayerState>() : nullptr;
@@ -478,6 +513,7 @@ int32 UNSCardActionComponent::CalculateSaleValue(const FGuid& InstanceId) const
 
 bool UNSCardActionComponent::TrySellUnit(ANSBoardUnit* Unit, FString& OutMessage)
 {
+    if (!ValidateLocalAction(OutMessage)) return false;
     ANSMatchGameState* MatchState = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     ANSBoardPlayerController* Controller = Cast<ANSBoardPlayerController>(GetOwner());

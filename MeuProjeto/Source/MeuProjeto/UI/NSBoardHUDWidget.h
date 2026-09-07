@@ -26,6 +26,7 @@ class UNSCombatResultWidget;
 class UNSMatchTopBarWidget;
 class UNSStandingsWidget;
 class UNSBaseInfoWidget;
+class UNSMatchConclusionWidget;
 
 UCLASS()
 class MEUPROJETO_API UNSBoardHUDWidget : public UUserWidget
@@ -46,6 +47,8 @@ public:
     bool IsSpecializationChoiceVisible() const { return false; }
     void PrepareCouncilTargetPreviewForTest(FName DirectiveId)
     { PendingCouncilDirectiveId = DirectiveId; }
+    UNSMatchConclusionWidget* GetMatchConclusionWidgetForTest() const
+        { return MatchConclusionWidget; }
 
 protected:
     virtual void NativeOnInitialized() override;
@@ -78,7 +81,10 @@ private:
         ANSBoardPlayerController* Controller, const ANSMatchGameState* MatchState);
     void RefreshExtractedStrategyWidgets(const FNSBoardScreenLayout& Layout,
         ANSBoardPlayerController* Controller, const ANSMatchGameState* MatchState);
+    bool RefreshArsenalChoiceOverlay(const FNSBoardScreenLayout& Layout,
+        ANSBoardPlayerController* Controller, const ANSMatchGameState* MatchState);
     void HandleStrategicChoice(int32 Index);
+    UFUNCTION() void HandleOfferRefreshClicked();
     UFUNCTION() void HandleDoctrineConfirmed(FName DoctrineId);
     UFUNCTION() void HandleCouncilRewardConfirmed(int32 OptionIndex);
     UFUNCTION() void OnStrategicChoice0();
@@ -116,6 +122,8 @@ private:
     UPROPERTY(Transient) TArray<TObjectPtr<UProgressBar>> StandingHealth;
     UPROPERTY(Transient) TObjectPtr<UBorder> HandPanel;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> HandHeader;
+    UPROPERTY(Transient) TObjectPtr<UButton> OfferRefreshButton;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> OfferRefreshText;
     UPROPERTY(Transient) TArray<TObjectPtr<UNSCardWidget>> CardWidgets;
     UPROPERTY(Transient) TObjectPtr<UBorder> DeckPile;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> DeckPileText;
@@ -129,12 +137,15 @@ private:
     UPROPERTY(Transient) TObjectPtr<UNSDoctrineRouletteWidget> DoctrineRouletteWidget;
     UPROPERTY(Transient) TObjectPtr<UNSWarCouncilWidget> WarCouncilWidget;
     UPROPERTY(Transient) TObjectPtr<UNSCombatResultWidget> CombatResultWidget;
+    UPROPERTY(Transient) TObjectPtr<UNSMatchConclusionWidget> MatchConclusionWidget;
     UPROPERTY(Transient) TObjectPtr<UBorder> BasePanel;
     UPROPERTY(Transient) TObjectPtr<UImage> BaseImage;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> BaseText;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> InteractionText;
     UPROPERTY(Transient) TObjectPtr<UBorder> RoundBannerPanel;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> RoundBanner;
+    UPROPERTY(Transient) TObjectPtr<UBorder> FractureLegendPanel;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> FractureLegendText;
     UPROPERTY(Transient) TArray<TObjectPtr<UBorder>> CellHighlights;
     UPROPERTY(Transient) TObjectPtr<UImage> PlacementPreview;
     UPROPERTY(Transient) TObjectPtr<UBorder> AreaPreview;
@@ -182,6 +193,7 @@ private:
     FName PendingCouncilDirectiveId = NAME_None;
     TArray<FGuid> PendingCouncilTargets;
     FString CouncilStatusMessage;
+    FString OfferRefreshStatusMessage;
     // Mantido somente como rota de compatibilidade para os widgets estrategicos
     // de versoes anteriores; a apresentacao ativa fica nos widgets extraidos.
     bool bUseLegacyStrategicPresentation = false;

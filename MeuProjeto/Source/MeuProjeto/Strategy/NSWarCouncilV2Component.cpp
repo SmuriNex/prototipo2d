@@ -62,12 +62,14 @@ bool UNSWarCouncilV2Component::BeginCouncil(
         return false;
     }
 
-    // Vida menor escolhe primeiro. Empates nao usam a ordem incidental do
-    // array: cada jogador recebe uma chave deterministica derivada da Seed.
+    // Vida menor escolhe primeiro; depois vem a melhor colocacao atual. So
+    // empates reais usam uma chave deterministica derivada da Seed.
     EligiblePlayers.Sort([MatchSeed, CouncilIndex, Round]
         (const FNSMatchPlayerData& A, const FNSMatchPlayerData& B)
     {
         if (A.Health != B.Health) return A.Health < B.Health;
+        if (A.RankingPosition != B.RankingPosition)
+            return A.RankingPosition < B.RankingPosition;
         const int32 TieA = NSCouncilV2::MakeTieBreakSeed(MatchSeed, CouncilIndex,
             Round, A.PlayerIndex);
         const int32 TieB = NSCouncilV2::MakeTieBreakSeed(MatchSeed, CouncilIndex,
@@ -125,7 +127,7 @@ bool UNSWarCouncilV2Component::BuildSharedPool(const int32 MatchSeed,
 
     TArray<FNSCouncilRewardDefinition> AllRewards;
     Catalog->GetAllRewards(AllRewards);
-    const int32 RequiredOptions = FMath::Max(5, PublicState.PickOrder.Num());
+    constexpr int32 RequiredOptions = 10;
     if (AllRewards.Num() < RequiredOptions)
     {
         OutMessage = TEXT("Nao existem recompensas unicas suficientes para todos os participantes.");
@@ -161,8 +163,8 @@ bool UNSWarCouncilV2Component::BuildSharedPool(const int32 MatchSeed,
                 return !UsedRewardIds.Contains(Reward.RewardId);
             });
 
-        // Se uma familia ja esgotou (por exemplo, quando ha mais de 15
-        // jogadores em um modo futuro), usa qualquer recompensa ainda unica.
+        // O pool atual usa duas recompensas de cada uma das cinco familias.
+        // O fallback preserva unicidade caso a ordenacao de dados mude.
         if (!Chosen)
         {
             Chosen = AllRewards.FindByPredicate([&UsedRewardIds]

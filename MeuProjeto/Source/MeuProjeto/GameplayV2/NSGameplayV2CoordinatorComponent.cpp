@@ -74,6 +74,31 @@ void UNSGameplayV2CoordinatorComponent::BindCombatCoordinator(
             &UNSGameplayV2CoordinatorComponent::HandleCombatEvent);
 }
 
+void UNSGameplayV2CoordinatorComponent::BindAdditionalCombatCoordinator(
+    UNSCombatCoordinatorComponent* InCoordinator)
+{
+    if (!InCoordinator || InCoordinator == CombatCoordinator.Get() ||
+        AdditionalCoordinators.Contains(InCoordinator)) return;
+    AdditionalCoordinators.Add(InCoordinator);
+    AdditionalEventHandles.Add(InCoordinator->OnCombatEvent().AddWeakLambda(this,
+        [this](const FNSCombatRuntimeEvent& Event)
+        {
+            // Match lifecycle belongs to the primary stream. A parallel fight
+            // ending must never reset powers in a different, ongoing fight.
+            if (Event.Type != ENSCombatEventType::CombatStarted &&
+                Event.Type != ENSCombatEventType::CombatEnded) HandleCombatEvent(Event);
+        }));
+}
+
+void UNSGameplayV2CoordinatorComponent::ClearAdditionalCombatCoordinators()
+{
+    for (int32 Index = 0; Index < AdditionalCoordinators.Num(); ++Index)
+        if (AdditionalCoordinators[Index].IsValid() && AdditionalEventHandles.IsValidIndex(Index))
+            AdditionalCoordinators[Index]->OnCombatEvent().Remove(AdditionalEventHandles[Index]);
+    AdditionalCoordinators.Reset();
+    AdditionalEventHandles.Reset();
+}
+
 void UNSGameplayV2CoordinatorComponent::BuildPowerDefinitions()
 {
     PowerDefinitionsByFaction.Reset();
@@ -166,6 +191,49 @@ void UNSGameplayV2CoordinatorComponent::RegisterPlayer(const int32 PlayerIndex,
     State.Power = Definition ? Definition->Power : ENSGameplayV2FactionPower::None;
     if (Definition && Definition->GoldChangedHandler)
         (this->*(Definition->GoldChangedHandler))(State);
+}
+
+bool UNSGameplayV2CoordinatorComponent::RegisterGhostPlayer(
+    const int32 SourcePlayerIndex, const int32 GhostRuntimePlayerIndex,
+    const TMap<FGuid, FGuid>& UnitIdRemap)
+{
+    const FPlayerRuntimeState* Source = PlayerStates.Find(SourcePlayerIndex);
+    if (!Source || Source->bGhostCombat || GhostRuntimePlayerIndex < 1000 ||
+        SourcePlayerIndex == GhostRuntimePlayerIndex ||
+        PlayerStates.Contains(GhostRuntimePlayerIndex)) return false;
+
+    // Copy before adding to the TMap: adding may invalidate Source. No pointer,
+    // mutable container, delegate or actor ownership is shared with the original.
+    FPlayerRuntimeState Copy = *Source;
+    Copy.PlayerIndex = GhostRuntimePlayerIndex;
+    Copy.bGhostCombat = true;
+    Copy.Revision = 0;
+    Copy.ProcessedDeathsThisCombat.Reset();
+    const auto RemapSelection = [&UnitIdRemap](const FGuid& Original)
+    {
+        const FGuid* Remapped = UnitIdRemap.Find(Original);
+        return Remapped ? *Remapped : FGuid();
+    };
+    Copy.SelectedPressureReceiver = RemapSelection(Copy.SelectedPressureReceiver);
+    Copy.ActivePressureReceiver = RemapSelection(Copy.ActivePressureReceiver);
+    Copy.EternityRecipient = RemapSelection(Copy.EternityRecipient);
+    Copy.SelectedEqualityReference = RemapSelection(Copy.SelectedEqualityReference);
+    Copy.ActiveEqualityReference = RemapSelection(Copy.ActiveEqualityReference);
+    PlayerStates.Add(GhostRuntimePlayerIndex, MoveTemp(Copy));
+    UpdateTemporaryFortuneTickState();
+    return true;
+}
+
+bool UNSGameplayV2CoordinatorComponent::UnregisterPlayer(const int32 PlayerIndex)
+{
+    if (!PlayerStates.Contains(PlayerIndex)) return false;
+    TArray<FGuid> OwnedUnitIds;
+    for (const TPair<FGuid, FUnitRegistration>& Entry : UnitRegistry)
+        if (Entry.Value.OwnerPlayerIndex == PlayerIndex) OwnedUnitIds.Add(Entry.Key);
+    for (const FGuid& UnitId : OwnedUnitIds) UnregisterUnit(UnitId);
+    PlayerStates.Remove(PlayerIndex);
+    UpdateTemporaryFortuneTickState();
+    return true;
 }
 
 bool UNSGameplayV2CoordinatorComponent::RegisterUnit(ANSBoardUnit* Unit,
@@ -435,15 +503,23 @@ void UNSGameplayV2CoordinatorComponent::EndCombat()
     GetSortedPlayerIndices(PlayerIndices);
     for (const int32 PlayerIndex : PlayerIndices)
     {
-        FPlayerRuntimeState& State = PlayerStates.FindChecked(PlayerIndex);
-        DispatchLifecycle(State, &FPowerDefinition::CombatEndHandler);
-        State.bCombatActive = false;
+        EndPlayerCombat(PlayerIndex);
     }
     bCombatActive = false;
 }
 
+void UNSGameplayV2CoordinatorComponent::EndPlayerCombat(const int32 PlayerIndex)
+{
+    FPlayerRuntimeState* State = PlayerStates.Find(PlayerIndex);
+    if (!State || !State->bCombatActive) return;
+    DispatchLifecycle(*State, &FPowerDefinition::CombatEndHandler);
+    State->bCombatActive = false;
+}
+
 void UNSGameplayV2CoordinatorComponent::ResetMatch()
 {
+    bExternallyManagedCombatLifecycle = false;
+    ClearAdditionalCombatCoordinators();
     for (TPair<FGuid, FUnitRegistration>& Entry : UnitRegistry)
     {
         if (ANSBoardUnit* Unit = Entry.Value.Unit.Get())
@@ -624,12 +700,12 @@ void UNSGameplayV2CoordinatorComponent::HandleCombatEvent(
 {
     if (Event.Type == ENSCombatEventType::CombatStarted)
     {
-        if (!bCombatActive) BeginCombat(FMath::Max(1, CurrentRoundNumber));
+        if (!bExternallyManagedCombatLifecycle && !bCombatActive) BeginCombat(FMath::Max(1, CurrentRoundNumber));
         return;
     }
     if (Event.Type == ENSCombatEventType::CombatEnded)
     {
-        EndCombat();
+        if (!bExternallyManagedCombatLifecycle) EndCombat();
         return;
     }
     PruneInvalidUnits();
@@ -781,8 +857,8 @@ void UNSGameplayV2CoordinatorComponent::RefreshEquality(FPlayerRuntimeState& Sta
     float Normalized = 0.0f;
     State.EqualityStrongestAttribute = FindStrongestEqualityAttribute(
         *Reference, Normalized);
-    const float Raw = Reference->GetResolvedGameplayV2Attribute(
-        State.EqualityStrongestAttribute);
+    const float Raw = Reference->GetResolvedGameplayV2AttributeExcludingSourcePrefix(
+        State.EqualityStrongestAttribute, TEXT("Strategic.Fracture."));
     FNSGameplayV2StatModifier Modifier = MakeEqualityModifier(
         State.EqualityStrongestAttribute, Raw, State.EqualitySharedMagnitude);
     TArray<ANSBoardUnit*> Eligible;
@@ -836,7 +912,8 @@ UNSGameplayV2CoordinatorComponent::FindStrongestEqualityAttribute(
     float BestScore = -1.0f;
     for (const ENSGameplayV2Attribute Attribute : Tuning.EqualityEligibleAttributes)
     {
-        const float Score = Reference.GetResolvedGameplayV2Attribute(Attribute) /
+        const float Score = Reference.GetResolvedGameplayV2AttributeExcludingSourcePrefix(
+            Attribute, TEXT("Strategic.Fracture.")) /
             FMath::Max(KINDA_SMALL_NUMBER,
                 NSGameplayV2Tuning::GetPrototypeAttributeReference(Attribute));
         if (Score > BestScore + KINDA_SMALL_NUMBER)
@@ -1082,6 +1159,7 @@ void UNSGameplayV2CoordinatorComponent::TouchState(FPlayerRuntimeState& State,
     Event.UnitInstanceId = UnitId;
     Event.Value = Value;
     Event.Context = Context;
+    Event.bGhostCombat = State.bGhostCombat;
     FactionEvent.Broadcast(Event);
 }
 
@@ -1121,6 +1199,7 @@ bool UNSGameplayV2CoordinatorComponent::TryGetDebugSnapshot(
     OutSnapshot.EqualitySharedMagnitude = State->EqualitySharedMagnitude;
     OutSnapshot.FortuneScalar = State->FortuneScalar;
     OutSnapshot.Revision = State->Revision;
+    OutSnapshot.bGhostCombat = State->bGhostCombat;
     return true;
 }
 

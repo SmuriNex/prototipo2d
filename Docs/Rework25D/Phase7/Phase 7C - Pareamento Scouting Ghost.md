@@ -9,8 +9,8 @@ tags:
 
 # Phase 7C - Pareamento Scouting Ghost
 
-> [!important] ESCOPO DOCUMENTAL
-> Contrato planejado para a Fase 7C. **Nenhuma implementação da Fase 7 é declarada por esta nota.**
+> [!important] IMPLEMENTADA TECNICAMENTE — PROMPT 2/4
+> Pareamento, revelação, scouting e Ghost passaram por build, testes e cenários de runtime no mapa canônico. O checkpoint canônico atual inclui 7A–7H e a Fase 7 implementadas tecnicamente. **AGUARDANDO TESTE MANUAL DE SMURI NEX.**
 
 ## Navegação
 
@@ -131,5 +131,32 @@ Scouting observa somente informações públicas e não concede autoridade sobre
 
 ## Critério documental de aceite da 7C
 
-A implementação futura deve provar pareamento reproduzível, janela de revelação, scouting sem escrita nem vazamento de informação privada e isolamento total do Ghost. Os fluxos completos pertencem a [[Phase 7H - E2E]].
+O checkpoint do Prompt 2/4 validou pareamento reproduzível, janela de revelação, scouting sem escrita nem exposição da mão privada e isolamento do Ghost nos cenários descritos abaixo. A aceitação integral de menu a resultado final pertence a [[Phase 7H - E2E]].
 
+## Implementação técnica — Prompt 2/4
+
+- `NSMatchPairingComponent` é autoritativo, independente da interface e aceita de 8 a 2 vivos. Quantidade par gera apenas pares reais; ímpar gera um confronto adicional com cópia de outro vivo, nunca do próprio adversário.
+- Política **TÉCNICA PROVISÓRIA**: minimizar rematches imediatos, diversificar histórico, alternar destinatário/fonte do Ghost e usar RNG com seed/rodada para desempates. Repetição inevitável é permitida com poucos vivos. Não define balanceamento definitivo do algoritmo.
+- Timer autoritativo revela uma única vez nos últimos 5 s. A Preparação continua editável nessa janela e trava em 0 s, saindo da observação para iniciar o combate.
+- Preparação usa cópias públicas de apresentação. Combate observa os atores reais do confronto escolhido. Os demais confrontos continuam simulando, inclusive movimento, Mana, especiais e dano da própria arena.
+- Cada confronto possui coordenador e atores próprios; a troca altera visibilidade/colisão de apresentação, não Round, Pairing ou resultado. Batalhas encerradas congelam seu resultado antes do cleanup sem parar as restantes.
+- Eliminados não podem agir nem ser alvos normais de observação. O modo espectador completo continua fora deste prompt.
+
+## Snapshot e ciclo de vida do Ghost
+
+A fonte pública é copiada por valor no começo do combate: formação, Guerreiros, Soldados, níveis, modificadores e estado de poderes/seleções relevantes. GUIDs de unidades e referências estratégicas são remapeados. Mão, descarte e coleções privadas não são transportados para a cópia de apresentação.
+
+A identidade sintética (faixa reservada a partir de 1000) não entra no roster real. Carteira, Fortuna, Pressão, Eternidade, Igualdade, Mana e invocações pertencem à instância isolada. Ela é removida com seus atores e registros ao limpar os confrontos. Eventos e telemetria identificam explicitamente o combate Ghost.
+
+O dono ainda disputa seu **próprio confronto real**, cujos efeitos são legítimos. Testes de isolamento distinguem esses efeitos dos causados pela cópia; não se deve concluir vazamento apenas porque o dono perdeu Vida em sua luta real.
+
+Nome de apresentação configurável em `MeuProjeto/Config/DefaultGame.ini`, seção `DimensionalCollision.Presentation`, chave `GhostDisplayName`. Valor atual: `CÓPIA DE COMBATE`; nome final permanece pendente.
+
+## Evidências e limites
+
+- `TestLogs/Rework25D/Phase7/Prompt2/Phase7CDExpandedTest.log`: 1.151 verificações, incluindo 2–8 vivos, vinte seeds, histórico, remapeamento e atores NV4/poderes das quatro facções.
+- Capturas A–E e seus logs comprovam ocultação, revelação, troca/retorno somente leitura, movimento da própria batalha durante scouting e composição do Ghost.
+- `CD_GhostWins_acceptance.log` e `CD_GhostLoses_acceptance.log`: resultado aplicado pelo código de produção, isolando na fixture somente a resolução do Ghost; dano apenas ao participante real e economia/Vida do dono preservadas.
+- Índice detalhado, falhas intermediárias e comandos: `TestLogs/Rework25D/Phase7/Prompt2/EXECUCAO.md`.
+
+Fixtures aceleradas antigas de loop/Conselho preservam simulação resumida apenas para seus testes. O runtime normal usa confrontos reais simultâneos. Este checkpoint não declara IA estratégica completa da 7F nem playtest natural integral de uma partida de 8 até 1 vivo.

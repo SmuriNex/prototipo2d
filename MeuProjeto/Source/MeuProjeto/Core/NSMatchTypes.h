@@ -40,6 +40,39 @@ enum class ENSRoundResult : uint8
     Draw
 };
 
+/**
+ * Registro autoritativo e persistente de uma eliminação. Quando mais de um
+ * participante cai no mesmo lote, a ordem técnica é determinística e fica
+ * explicitamente marcada como provisória até uma decisão final de Game Design.
+ */
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSEliminationRecord
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly, Category = "Partida|Eliminacao")
+    int32 VictimPlayerIndex = INDEX_NONE;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Partida|Eliminacao")
+    int32 EliminatorPlayerIndex = INDEX_NONE;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Partida|Eliminacao")
+    int32 RoundNumber = INDEX_NONE;
+
+    /** Zero-based: 0 é o primeiro eliminado da partida. */
+    UPROPERTY(BlueprintReadOnly, Category = "Partida|Eliminacao")
+    int32 EliminationOrdinal = INDEX_NONE;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Partida|Eliminacao")
+    int32 EliminationBatchId = INDEX_NONE;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Partida|Eliminacao")
+    bool bGhostCombat = false;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Partida|Eliminacao")
+    bool bProvisionalSimultaneousOrder = false;
+};
+
 USTRUCT(BlueprintType)
 struct MEUPROJETO_API FNSMatchPlayerData
 {
@@ -75,6 +108,10 @@ struct MEUPROJETO_API FNSMatchPlayerData
     UPROPERTY(BlueprintReadOnly, Category = "Estrategia")
     FString DoctrineDisplayName;
 
+    /** Identidade publica da faccao usada por resultados, spectator e telemetria. */
+    UPROPERTY(BlueprintReadOnly, Category = "Estrategia")
+    FName FactionId = NAME_None;
+
     UPROPERTY(BlueprintReadOnly, Category = "Estrategia")
     FName LastCouncilRewardId = NAME_None;
 
@@ -95,9 +132,40 @@ struct MEUPROJETO_API FNSMatchPlayerData
     UPROPERTY(BlueprintReadOnly, Category = "Economia")
     int32 LastRoundIncome = 0;
 
+    /** Contadores autoritativos exibidos somente quando realmente coletados. */
+    UPROPERTY(BlueprintReadOnly, Category = "Resultado")
+    int32 RoundVictories = 0;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Resultado")
+    int32 RoundDefeats = 0;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Resultado")
+    int32 BaseDamageDealt = 0;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Resultado")
+    int32 BaseDamageReceived = 0;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Resultado")
+    int32 FinalBaseLevel = 1;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Resultado")
+    int32 HighestWarriorLevel = 0;
+
     UPROPERTY(BlueprintReadOnly, Category = "Partida")
     int32 RankingPosition = 0;
 
     UPROPERTY(BlueprintReadOnly, Category = "Partida")
     int32 EliminatedAtRound = INDEX_NONE;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Partida")
+    int32 EliminationOrdinal = INDEX_NONE;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Partida")
+    int32 EliminationBatchId = INDEX_NONE;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Partida")
+    int32 EliminatedByPlayerIndex = INDEX_NONE;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Partida")
+    bool bEliminatedByGhost = false;
 };

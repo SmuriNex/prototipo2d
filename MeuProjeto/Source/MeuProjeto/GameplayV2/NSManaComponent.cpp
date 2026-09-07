@@ -1,4 +1,5 @@
 #include "GameplayV2/NSManaComponent.h"
+#include "Visual/NSVisualEffectSubsystem.h"
 
 #include "GameplayV2/NSSpecialAbilityStrategy.h"
 #include "Net/UnrealNetwork.h"
@@ -140,6 +141,25 @@ bool UNSManaComponent::ClearManaGenerationModifier(const FName SourceId)
         ManaGenerationModifiers.Remove(SourceId) > 0;
 }
 
+int32 UNSManaComponent::ClearManaGenerationModifiersBySourcePrefix(
+    const FString& SourcePrefix)
+{
+    ANSBoardUnit* Unit = ResolveOwnerUnit();
+    if (!Unit || !Unit->HasAuthority() || SourcePrefix.IsEmpty()) return 0;
+    TArray<FName> Sources;
+    ManaGenerationModifiers.GetKeys(Sources);
+    int32 Cleared = 0;
+    for (const FName SourceId : Sources)
+    {
+        if (SourceId.ToString().StartsWith(SourcePrefix,
+            ESearchCase::CaseSensitive))
+        {
+            Cleared += ManaGenerationModifiers.Remove(SourceId);
+        }
+    }
+    return Cleared;
+}
+
 void UNSManaComponent::ClearAllManaGenerationModifiers()
 {
     ManaGenerationModifiers.Reset();
@@ -247,6 +267,7 @@ void UNSManaComponent::OnRep_CurrentMana(const float PreviousMana)
 
 bool UNSManaComponent::TryExecuteSpecial()
 {
+    FNSVisualEffectScope PresentationScope(GetOwner());
     ANSBoardUnit* Unit = ResolveOwnerUnit();
     if (!bGameplayV2Enabled || !bCombatActive || bExecutingSpecial || !IsManaFull() ||
         !SpecialDefinition.IsValid() || !Unit || !Unit->HasAuthority())

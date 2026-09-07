@@ -26,8 +26,8 @@ public:
 
     /**
      * Cria o pool e entra em Analysis. Jogadores eliminados sao ignorados.
-     * O pool tem no minimo cinco opcoes e sempre uma opcao por participante
-     * elegivel, para que nenhum turno fique sem recompensa.
+     * O pool possui exatamente dez opcoes unicas, duas por familia. Como a
+     * partida tem no maximo oito participantes, nenhum turno fica sem premio.
      */
     bool BeginCouncil(const TArray<FNSMatchPlayerData>& Players, int32 CouncilIndex,
         int32 Round, int32 MatchSeed, FString& OutMessage);
@@ -66,4 +66,3 @@ private:
     FNSOnCouncilPublicStateChanged PublicStateChanged;
     FNSOnCouncilRewardPicked RewardPicked;
 };
-

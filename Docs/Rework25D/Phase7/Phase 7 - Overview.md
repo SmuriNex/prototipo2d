@@ -11,7 +11,7 @@ aliases:
 # Phase 7 - Overview
 
 > [!important] ESTADO CANÔNICO
-> A Fase 6D está **CONCLUÍDA**. As subfases **7A + 7B estão IMPLEMENTADAS TECNICAMENTE** desde o Prompt 1/4, com build, testes e runtime aprovados. As subfases 7C–7H continuam pendentes; portanto, a Fase 7 inteira **NÃO está concluída** e ainda aguarda teste manual do usuário para este checkpoint.
+> A Fase 6D está **CONCLUÍDA**. **7A–7H e a Fase 7 estão IMPLEMENTADAS TECNICAMENTE**, com testes dirigidos, regressão consolidada, build e runtime E2E validados em 06/09/2026. O teste manual de Smuri Nex permanece pendente. A Fase 7.5 e a Fase 8 não foram iniciadas.
 
 ## Navegação
 
@@ -55,12 +55,12 @@ jogar novamente / menu
 | --- | --- | --- | --- |
 | 7A | [[Phase 7A - Estrutura da Partida]] | sequência macro, marcos de rodada e baseline de duração | ✅ IMPLEMENTADA TECNICAMENTE |
 | 7B | [[Phase 7B - Economia Cartas Base]] | renda, Gold, raridades, pool, merge, implantação e progressão da Base | ✅ IMPLEMENTADA TECNICAMENTE |
-| 7C | [[Phase 7C - Pareamento Scouting Ghost]] | adversários, revelação, observação e Cópia de Combate | ⬜ PENDENTE |
-| 7D | [[Phase 7D - Base Dano Ranking]] | HP, resolução, dano, empate, eliminação e classificação | ⬜ PENDENTE |
-| 7E | [[Phase 7E - Eventos Macro]] | conteúdo final de Doutrinas, Conselho de Guerra e Fratura Dimensional | ⬜ PENDENTE |
-| 7F | [[Phase 7F - Bots]] | heurísticas finais e cobertura específica sem trapaça | ⬜ PENDENTE |
-| 7G | [[Phase 7G - Menu Eliminacao Resultados]] | menu, configurações, espectador e telas finais | ⬜ PENDENTE |
-| 7H | [[Phase 7H - E2E]] | aceitação integral dos fluxos de vitória e derrota | ⬜ PENDENTE |
+| 7C | [[Phase 7C - Pareamento Scouting Ghost]] | adversários, revelação, observação e Cópia de Combate | ✅ IMPLEMENTADA TECNICAMENTE |
+| 7D | [[Phase 7D - Base Dano Ranking]] | HP, resolução, dano, empate, eliminação e classificação | ✅ IMPLEMENTADA TECNICAMENTE |
+| 7E | [[Phase 7E - Eventos Macro]] | conteúdo final de Doutrinas, Conselho de Guerra e Fratura Dimensional | ✅ IMPLEMENTADA TECNICAMENTE |
+| 7F | [[Phase 7F - Bots]] | heurísticas funcionais e cobertura específica sem trapaça | ✅ IMPLEMENTADA TECNICAMENTE |
+| 7G | [[Phase 7G - Menu Eliminacao Resultados]] | menu, configurações, espectador e telas finais | ✅ IMPLEMENTADA TECNICAMENTE |
+| 7H | [[Phase 7H - E2E]] | aceitação integral dos fluxos de vitória e derrota | ✅ IMPLEMENTADA TECNICAMENTE |
 
 As responsabilidades acima evitam fontes concorrentes. Quando uma regra especializada divergir de um resumo desta nota, prevalece a nota da subfase correspondente.
 
@@ -154,3 +154,39 @@ O runtime atual já entrega o escopo de 7A + 7B:
 Evidências atuais: `TestLogs/Rework25D/Phase7/final/` e
 `TestLogs/Rework25D/Phase7/screenshots/README.md`. Este checkpoint não declara
 7C–7H implementadas nem a Fase 7 completa.
+
+## Checkpoint técnico — Prompt 2/4 (05/09/2026)
+
+- Pareamento autoritativo determinístico de 8 a 2 vivos, histórico/anti-rematch e Ghost ímpar com fonte válida.
+- Revelação única nos últimos 5 s; edição permitida até 0 s e privacidade preservada.
+- Scouting público em Preparação e ao vivo em Combate, sem pausar a própria luta; confrontos reais com coordenadores e poderes isolados.
+- Ghost por snapshot, identidade sintética e carteira/poderes próprios; seus resultados não mutam o dono por causa da cópia.
+- Base `100`, dano `4 + diferença × 3`, HP como desempate e zero no empate total, sem assimetria defensiva.
+- Eliminações registradas, ranking preservado e campeão prioritário sobre eventos/novas rodadas.
+
+Evidências e limites: `TestLogs/Rework25D/Phase7/Prompt2/EXECUCAO.md`. Suíte específica: **1.151 verificações**; regressões 6C, quatro facções da 6D, 7A/7B, combate e interação renderizada aprovadas; capturas atuais A–F e campeão inspecionadas.
+
+Política de diversidade do pareamento e desempate por índice dentro de um lote simultâneo são **técnicos provisórios**, não decisões finais de design. A escolha definitiva do nome do Ghost, tuning e playtest permanecem abertos. Este parágrafo registra o estado histórico entregue pelo Prompt 2/4; o Prompt 3/4 foi posteriormente autorizado e está consolidado abaixo.
+
+## Checkpoint técnico — Prompt 3/4 (06/09/2026)
+
+- Sete tópicos e 14 Doutrinas persistentes, com linha fixa de `Em Fila`, consumidores por condição e reset/snapshot.
+- Conselhos nas rodadas 4/20, dez opções únicas por ocorrência, 20 recompensas com duração e usos FIFO, ordem e timeout determinísticos.
+- Fratura avisada na 10 e ativa na 11, três casas próprias por participante, oito bônus transferíveis e separação explícita da Igualdade.
+- Sete bots com economia completa, venda, merge, Base, formação, quatro poderes de facção e scoring para todas as Doutrinas, recompensas e casas.
+- Fronteira autoritativa de informação nos cinco segundos finais e Ghost de produção sem coleções privadas nem estado mutável compartilhado.
+- Regressão consolidada 6C–7F em 21 execuções atuais pós-correção, build canônica e screenshots A–H aprovadas.
+
+Evidências e limitações históricas: `TestLogs/Rework25D/Phase7/Prompt3/EXECUCAO.md`. Os pesos e valores são data-driven, porém continuam provisórios para balanceamento e partidas completas. Naquele checkpoint, 7G/7H ainda estavam pendentes; o estado atual está consolidado abaixo.
+
+## Checkpoint técnico — Prompt 4/4 (06/09/2026)
+
+- Menu principal reorganizado em Campanha, Multiplayer, Configurações e Sair; a partida local chega à seleção de facção pelo fluxo normal.
+- Configurações persistentes de áudio, gráficos nativos do Unreal e infraestrutura inicial Português/Inglês.
+- Eliminação humana com escolha entre assistir e sair; spectator somente leitura com troca de arenas vivas.
+- Resultado final derivado do estado autoritativo, com ranking 1º–8º, estatísticas suportadas, histórico e ações de menu/replay.
+- `Jogar Novamente` retorna à seleção de facção e cria uma partida limpa, sem reutilizar automaticamente a facção anterior.
+- Cenários E2E atuais de spectator, saída imediata, resultado para menu e replay passaram a partir do menu real; Conselhos 4/20, Fratura 10/11 e Ghost foram observados no loop completo.
+- Regressão consolidada 7A–7H, loop completo legado e quatro facções V2 aprovada; build canônica e screenshots atuais aprovadas.
+
+Evidências: `TestLogs/Rework25D/Phase7/`, especialmente `RegressionFinal/`, logs `E2E_7H_*.log` e `screenshots/`. **FASE 7 IMPLEMENTADA TECNICAMENTE; aguardando teste manual de Smuri Nex.** A variação de duração/rodadas do combate acelerado com a mesma seed deve ser auditada na Fase 7.5; tuning permanece reservado à Fase 8.

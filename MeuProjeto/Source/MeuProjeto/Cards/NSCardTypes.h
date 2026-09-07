@@ -332,6 +332,12 @@ struct MEUPROJETO_API FNSGameplayBalance
 {
     GENERATED_BODY()
     UPROPERTY(BlueprintReadOnly) int32 InitialGold = 10;
+    // Phase 7D match-resolution tuning. These values are centralized here so
+    // combat roles, UI and legacy attacker/defender code cannot alter them.
+    UPROPERTY(BlueprintReadOnly) int32 InitialBaseHealth = 100;
+    UPROPERTY(BlueprintReadOnly) int32 BaseDamageFlat = 4;
+    UPROPERTY(BlueprintReadOnly) int32 BaseDamagePerSurvivor = 3;
+    UPROPERTY(BlueprintReadOnly) float CombatResultHealthTolerance = 0.01f;
     UPROPERTY(BlueprintReadOnly) int32 VictoryIncome = 3;
     UPROPERTY(BlueprintReadOnly) int32 DefeatIncome = 2;
     UPROPERTY(BlueprintReadOnly) int32 LossProtectionThreshold = 3;
@@ -375,6 +381,9 @@ struct MEUPROJETO_API FNSGameplayBalance
     UPROPERTY(BlueprintReadOnly) int32 RecruitmentFocusFreeChangesPerRound = 1;
     UPROPERTY(BlueprintReadOnly) int32 RecruitmentFocusExtraChangeCost = 1;
     UPROPERTY(BlueprintReadOnly) int32 DuplicateProtectionThreshold = 6;
+    // Pesos provisórios das heurísticas 7F. As chaves vivem no JSON canônico
+    // para permitir playtest/tuning sem recompilar o módulo de gameplay.
+    UPROPERTY(BlueprintReadOnly) TMap<FName, float> BotHeuristicWeights;
     UPROPERTY(BlueprintReadOnly) float WarCouncilDuration = 40.0f;
     // Compatibilidade de dados legados. O Mercado de Guerra foi removido do
     // produto ativo e estes valores nao sao carregados pelo catalogo.
@@ -398,6 +407,12 @@ struct MEUPROJETO_API FNSGameplayBalance
         {
             return Entry.Level == Level;
         });
+    }
+
+    float GetBotHeuristicWeight(const FName Key, const float Fallback) const
+    {
+        const float* Value = BotHeuristicWeights.Find(Key);
+        return Value && FMath::IsFinite(*Value) ? *Value : Fallback;
     }
 };
 

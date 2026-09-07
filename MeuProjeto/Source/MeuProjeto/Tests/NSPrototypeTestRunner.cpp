@@ -5,6 +5,10 @@
 #include "Tests/NSSteamV2TestSuite.h"
 #include "Tests/NSPharaohV2TestSuite.h"
 #include "Tests/NSPhase7ABTestSuite.h"
+#include "Tests/NSPhase7CDTestSuite.h"
+#include "Tests/NSPhase7EFTestSuite.h"
+#include "Tests/NSPhase7GHTestSuite.h"
+#include "Tests/NSPhase75AuditTestSuite.h"
 
 #include "Audio/NSPrototypeAudioSubsystem.h"
 #include "Board/NSBoardGameMode.h"
@@ -426,6 +430,11 @@ bool UNSPrototypeTestRunner::TryScheduleRequestedTest()
             }
         }
     }
+    if (FParse::Param(FCommandLine::Get(), TEXT("Phase7CDTest"))) RequestedTest = TEXT("Phase7CDTest");
+    if (FParse::Param(FCommandLine::Get(), TEXT("Phase7EFTest"))) RequestedTest = TEXT("Phase7EFTest");
+    if (FParse::Param(FCommandLine::Get(), TEXT("Phase7GHTest"))) RequestedTest = TEXT("Phase7GHTest");
+    if (FParse::Param(FCommandLine::Get(), TEXT("Phase75AuditTest"))) RequestedTest = TEXT("Phase75AuditTest");
+    if (FParse::Param(FCommandLine::Get(), TEXT("Phase75UIAuditTest"))) RequestedTest = TEXT("Phase75UIAuditTest");
     if (!RequestedTest.IsEmpty()) {}
     else if (FParse::Param(FCommandLine::Get(), TEXT("RoundTableV2Test")))
         RequestedTest = TEXT("RoundTableV2Test");
@@ -588,7 +597,17 @@ void UNSPrototypeTestRunner::RunRequestedTest()
     for (const TCHAR* Name : VisualValidationTests) bVisualValidation |= RequestedTest == Name;
     const bool bPhase6C = FNSGameplayV2TestSuite::IsSupported(RequestedTest);
     const bool bPhase7AB = FNSPhase7ABTestSuite::IsSupported(RequestedTest);
-    if (bPhase7AB)
+    if (RequestedTest == TEXT("Phase75UIAuditTest"))
+        bSuccess = FNSPhase75AuditTestSuite::RunUI(GetWorld(), Details);
+    else if (RequestedTest == TEXT("Phase75AuditTest"))
+        bSuccess = FNSPhase75AuditTestSuite::Run(GetWorld(), Details);
+    else if (RequestedTest == TEXT("Phase7GHTest"))
+        bSuccess = FNSPhase7GHTestSuite::Run(GetWorld(), Details);
+    else if (RequestedTest == TEXT("Phase7EFTest"))
+        bSuccess = FNSPhase7EFTestSuite::Run(GetWorld(), Details);
+    else if (RequestedTest == TEXT("Phase7CDTest"))
+        bSuccess = FNSPhase7CDTestSuite::Run(GetWorld(), Details);
+    else if (bPhase7AB)
         bSuccess = FNSPhase7ABTestSuite::Run(GetWorld(), RequestedTest, Details);
     else if (bPhase6C)
         bSuccess = RunPhase6CGameplayV2Test(Details);
@@ -654,7 +673,13 @@ void UNSPrototypeTestRunner::RunRequestedTest()
     else if (bVisualValidation)
         bSuccess = RunVisualValidationTest(Details);
     FString Marker = RequestedTest.ToUpper();
-    if (bPhase7AB)
+    if (RequestedTest == TEXT("Phase7GHTest"))
+        Marker = TEXT("PHASE7_GH_TEST");
+    else if (RequestedTest == TEXT("Phase7EFTest"))
+        Marker = TEXT("PHASE7_EF_TEST");
+    else if (RequestedTest == TEXT("Phase7CDTest"))
+        Marker = TEXT("PHASE7_CD_TEST");
+    else if (bPhase7AB)
         Marker = FNSPhase7ABTestSuite::GetMarker(RequestedTest);
     else if (bPhase6C)
         Marker = FNSGameplayV2TestSuite::GetMarker(RequestedTest);
@@ -719,7 +744,7 @@ void UNSPrototypeTestRunner::RunRequestedTest()
         bSuccess = false;
         Details += TEXT(" RuntimeGalleryStart=false");
     }
-    if (RequestedTest == TEXT("CombatV2UITest"))
+    if (RequestedTest == TEXT("CombatV2UITest") || RequestedTest == TEXT("Phase75UIAuditTest"))
     {
         FTimerHandle FinishHandle;
         GetWorld()->GetTimerManager().SetTimer(FinishHandle,
@@ -8519,7 +8544,7 @@ bool UNSPrototypeTestRunner::RunDoctrineDataTest(FString& OutDetails) const
     Catalog->GetCategories(Categories);
     TSet<FName> DoctrineIds;
     int32 VariantCount = 0;
-    bool bCatalogShape = Catalog->GetDoctrineCount() == 16 && Categories.Num() == 8;
+    bool bCatalogShape = Catalog->GetDoctrineCount() == 14 && Categories.Num() == 7;
     for (const FName CategoryId : Categories)
     {
         TArray<FNSDoctrineDefinition> Variants;
@@ -8536,7 +8561,8 @@ bool UNSPrototypeTestRunner::RunDoctrineDataTest(FString& OutDetails) const
             ++VariantCount;
         }
     }
-    bCatalogShape &= DoctrineIds.Num() == 16 && VariantCount == 16;
+    bCatalogShape &= DoctrineIds.Num() == 14 && VariantCount == 14 &&
+        !Categories.Contains(TEXT("swarm"));
 
     TArray<int32> PlayerIndices;
     PlayerIndices.Add(0); PlayerIndices.Add(1); PlayerIndices.Add(2); PlayerIndices.Add(3);
@@ -8582,7 +8608,7 @@ bool UNSPrototypeTestRunner::RunDoctrineDataTest(FString& OutDetails) const
     }
 
     OutDetails = FString::Printf(
-        TEXT("Catalog=%d Doctrines Categories=%d Variants=%d Shape8x2=%s TwoOptionsPerPlayer=%s OneChoiceOnly=%s DeterministicSeed=%s"),
+        TEXT("Catalog=%d Doctrines Categories=%d Variants=%d Shape7x2=%s TwoOptionsPerPlayer=%s OneChoiceOnly=%s DeterministicSeed=%s"),
         Catalog->GetDoctrineCount(), Categories.Num(), VariantCount,
         bCatalogShape ? TEXT("true") : TEXT("false"),
         bTwoOptionsPerPlayer ? TEXT("true") : TEXT("false"),
@@ -8614,12 +8640,12 @@ bool UNSPrototypeTestRunner::RunCouncilV2DataTest(FString& OutDetails) const
     RequiredCategories.Add(TEXT("card_manipulation"));
     TSet<FName> RewardIds;
     int32 RewardCountByCategories = 0;
-    bool bCatalogShape = Catalog->GetRewardCount() == 15 && Categories.Num() == 5;
+    bool bCatalogShape = Catalog->GetRewardCount() == 20 && Categories.Num() == 5;
     for (const FName CategoryId : Categories)
     {
         TArray<FNSCouncilRewardDefinition> Rewards;
         Catalog->GetRewardsForCategory(CategoryId, Rewards);
-        bCatalogShape &= RequiredCategories.Contains(CategoryId) && Rewards.Num() == 3;
+        bCatalogShape &= RequiredCategories.Contains(CategoryId) && Rewards.Num() == 4;
         for (const FNSCouncilRewardDefinition& Reward : Rewards)
         {
             bCatalogShape &= Reward.CategoryId == CategoryId && !Reward.RewardId.IsNone() &&
@@ -8630,7 +8656,7 @@ bool UNSPrototypeTestRunner::RunCouncilV2DataTest(FString& OutDetails) const
             ++RewardCountByCategories;
         }
     }
-    bCatalogShape &= RewardIds.Num() == 15 && RewardCountByCategories == 15;
+    bCatalogShape &= RewardIds.Num() == 20 && RewardCountByCategories == 20;
 
     TArray<FNSMatchPlayerData> Players;
     auto AddPlayer = [&Players](const int32 PlayerIndex, const int32 Health)
@@ -8665,7 +8691,7 @@ bool UNSPrototypeTestRunner::RunCouncilV2DataTest(FString& OutDetails) const
         bLowHealthFirst = InitialState.PickPhase == ENSCouncilPickPhase::Analysis &&
             InitialState.PickOrder == ExpectedPickOrder;
         TSet<FName> PoolRewardIds;
-        bSharedPool = InitialState.Options.Num() == Players.Num();
+        bSharedPool = InitialState.Options.Num() == 10;
         for (const FNSCouncilRewardOption& Option : InitialState.Options)
         {
             bSharedPool &= Option.OptionIndex >= 0 && !Option.RewardId.IsNone() &&
@@ -8673,7 +8699,7 @@ bool UNSPrototypeTestRunner::RunCouncilV2DataTest(FString& OutDetails) const
                 !PoolRewardIds.Contains(Option.RewardId);
             PoolRewardIds.Add(Option.RewardId);
         }
-        bSharedPool &= PoolRewardIds.Num() == Players.Num();
+        bSharedPool &= PoolRewardIds.Num() == 10;
         bDeterministic = InitialState.PickOrder == RepeatState.PickOrder &&
             InitialState.Options.Num() == RepeatState.Options.Num();
         for (int32 OptionIndex = 0; OptionIndex < InitialState.Options.Num() &&
@@ -8752,7 +8778,7 @@ bool UNSPrototypeTestRunner::RunCouncilV2DataTest(FString& OutDetails) const
         FlowFixture->GetEventAfterRound(8) != ENSStrategicEvent::WarCouncil;
 
     OutDetails = FString::Printf(
-        TEXT("Catalog=%d Rewards Categories=%d RewardsByCategory=%d Shape5x3=%s LowHealthFirst=%s SharedPool=%s ExclusiveConsumption=%s AllPlayersPickOnce=%s DeterministicSeed=%s MatchFlowMax2=%s"),
+        TEXT("Catalog=%d Rewards Categories=%d RewardsByCategory=%d Shape5x4=%s LowHealthFirst=%s SharedPool10=%s ExclusiveConsumption=%s AllPlayersPickOnce=%s DeterministicSeed=%s MatchFlowMax2=%s"),
         Catalog->GetRewardCount(), Categories.Num(), RewardCountByCategories,
         bCatalogShape ? TEXT("true") : TEXT("false"),
         bLowHealthFirst ? TEXT("true") : TEXT("false"),
@@ -9119,19 +9145,21 @@ bool UNSPrototypeTestRunner::RunCombatSummaryTest(FString& OutDetails) const
     // no resultado e a garantia de que o schema unitario continua valido.
     const bool bSpecializationRemoved = SourceResult != nullptr;
     const bool bSynergy = Result.RelevantSynergies.Contains(TEXT("GUARDIÃO + ARQUEIRO"));
+    const bool bSurvivors = Result.SurvivingWarriors == 2;
     SummaryService->ResetSummary();
     const bool bPanelCanClose = !SummaryService->HasSummary();
 
     Coordinator->UnregisterUnit(Source); Coordinator->UnregisterUnit(Ally);
     Coordinator->UnregisterUnit(Enemy);
     Source->Destroy(); Ally->Destroy(); Enemy->Destroy();
-    OutDetails = FString::Printf(TEXT("Damage=%s Healing=%s UnitOnlyCombat=%s CouncilRemoved=%s SpecializationRemoved=%s Synergy=%s PanelClose=%s"),
+    OutDetails = FString::Printf(TEXT("Damage=%s Healing=%s UnitOnlyCombat=%s CouncilRemoved=%s SpecializationRemoved=%s Synergy=%s Survivors=%d PanelClose=%s"),
         bDamage ? TEXT("true") : TEXT("false"), bHealing ? TEXT("true") : TEXT("false"),
         bUnitOnlyCombat ? TEXT("true") : TEXT("false"),
         bCouncilRemoved ? TEXT("true") : TEXT("false"), bSpecializationRemoved ? TEXT("true") : TEXT("false"),
-        bSynergy ? TEXT("true") : TEXT("false"), bPanelCanClose ? TEXT("true") : TEXT("false"));
+        bSynergy ? TEXT("true") : TEXT("false"), Result.SurvivingWarriors,
+        bPanelCanClose ? TEXT("true") : TEXT("false"));
     return bDamage && bHealing && bUnitOnlyCombat && bCouncilRemoved &&
-        bSpecializationRemoved && bSynergy && bPanelCanClose;
+        bSpecializationRemoved && bSynergy && bSurvivors && bPanelCanClose;
 }
 
 bool UNSPrototypeTestRunner::RunLocalTelemetryTest(FString& OutDetails) const
@@ -9150,6 +9178,7 @@ bool UNSPrototypeTestRunner::RunLocalTelemetryTest(FString& OutDetails) const
     Summary.Round = 3;
     Summary.bPlayerWon = true;
     Summary.HealthDamage = 7;
+    Summary.SurvivingWarriors = 1;
     Summary.TopDamageCardId = TEXT("pharaoh_bastet_assassin");
     Summary.TopDirectiveId = TEXT("pharaoh_ritual_embalming");
     Summary.RelevantSynergies.Add(TEXT("BASTET + CONTROLE"));
@@ -9163,7 +9192,9 @@ bool UNSPrototypeTestRunner::RunLocalTelemetryTest(FString& OutDetails) const
         FFileHelper::LoadFileToString(Contents, *Telemetry->GetLastFilePath());
     const bool bCorrect = Contents.Contains(TEXT("\"faction\": \"pharaoh\"")) &&
         Contents.Contains(TEXT("combat_summary")) && Contents.Contains(TEXT("41")) &&
-        Contents.Contains(TEXT("recruitment_focus"));
+        Contents.Contains(TEXT("recruitment_focus")) &&
+        Telemetry->GetLastEventField(TEXT("combat_summary"),
+            TEXT("surviving_warriors")) == TEXT("1");
     const bool bNoPersonalData = !Contents.Contains(TEXT("ruben"), ESearchCase::IgnoreCase) &&
         !Contents.Contains(TEXT("email"), ESearchCase::IgnoreCase) &&
         !Contents.Contains(TEXT("real_name"), ESearchCase::IgnoreCase);

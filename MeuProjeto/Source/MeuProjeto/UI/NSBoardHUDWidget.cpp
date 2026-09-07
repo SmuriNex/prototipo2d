@@ -32,6 +32,7 @@
 #include "UI/Match/NSBaseInfoWidget.h"
 #include "UI/Match/NSMatchTopBarWidget.h"
 #include "UI/Match/NSStandingsWidget.h"
+#include "UI/Match/NSMatchConclusionWidget.h"
 #include "UI/Style/NSUIStyle.h"
 #include "UI/Strategy/NSDoctrineRouletteWidget.h"
 #include "UI/Strategy/NSWarCouncilWidget.h"
@@ -247,6 +248,18 @@ void UNSBoardHUDWidget::BuildGameLayer()
     HandHeader = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer, TEXT("HandHeader"), 11);
     HandHeader->SetColorAndOpacity(FSlateColor(FLinearColor(0.76f, 0.80f, 0.77f)));
     HandHeader->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
+    OfferRefreshButton = NSBoardUMG::Add<UButton>(WidgetTree, GameLayer,
+        TEXT("OfferRefreshButton"), 15);
+    OfferRefreshButton->SetBackgroundColor(FLinearColor(0.08f, 0.30f, 0.28f, 1.0f));
+    OfferRefreshText = WidgetTree->ConstructWidget<UTextBlock>(
+        UTextBlock::StaticClass(), TEXT("OfferRefreshText"));
+    OfferRefreshText->SetJustification(ETextJustify::Center);
+    OfferRefreshText->SetColorAndOpacity(FSlateColor(FLinearColor(0.88f, 1.0f, 0.86f)));
+    OfferRefreshText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 8));
+    OfferRefreshButton->SetContent(OfferRefreshText);
+    OfferRefreshButton->SetVisibility(ESlateVisibility::Collapsed);
+    OfferRefreshButton->OnClicked.AddDynamic(this,
+        &UNSBoardHUDWidget::HandleOfferRefreshClicked);
     for (int32 Index = 0; Index < 5; ++Index)
     {
         UNSCardWidget* Card = NSBoardUMG::Add<UNSCardWidget>(WidgetTree, GameLayer,
@@ -299,6 +312,22 @@ void UNSBoardHUDWidget::BuildGameLayer()
     RoundBanner->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 9));
     RoundBanner->SetAutoWrapText(false);
     RoundBanner->SetVisibility(ESlateVisibility::Collapsed);
+
+    FractureLegendPanel = NSBoardUMG::Add<UBorder>(WidgetTree, GameLayer,
+        TEXT("FractureLegendPanel"), 24);
+    FractureLegendPanel->SetBrush(FNSUIStyle::MakePanelBrush(
+        FLinearColor(0.012f, 0.055f, 0.066f, 0.95f), 7.0f,
+        FNSUIStyle::Teal(), 1.0f));
+    FractureLegendPanel->SetPadding(FMargin(4.0f));
+    FractureLegendPanel->SetVisibility(ESlateVisibility::Collapsed);
+    FractureLegendText = NSBoardUMG::Add<UTextBlock>(WidgetTree, GameLayer,
+        TEXT("FractureLegendText"), 25);
+    FractureLegendText->SetJustification(ETextJustify::Center);
+    FractureLegendText->SetColorAndOpacity(FSlateColor(FLinearColor(
+        0.68f, 0.98f, 1.0f, 1.0f)));
+    FractureLegendText->SetShadowOffset(FVector2D(1.0f, 1.0f));
+    FractureLegendText->SetAutoWrapText(false);
+    FractureLegendText->SetVisibility(ESlateVisibility::Collapsed);
 
     for (int32 Index = 0; Index < NSBoardGrid::TotalColumns * NSBoardGrid::Rows; ++Index)
     {
@@ -469,6 +498,14 @@ void UNSBoardHUDWidget::BuildGameLayer()
         TEXT("CombatResultWidget"), 115);
     UE_LOG(LogNSUI, Display, TEXT("[UI-V2] CombatResult Created"));
     CombatResultWidget->SetVisibility(ESlateVisibility::Collapsed);
+    MatchConclusionWidget = NSBoardUMG::Add<UNSMatchConclusionWidget>(
+        WidgetTree, GameLayer, TEXT("MatchConclusionWidget"), 350);
+    if (UCanvasPanelSlot* ConclusionSlot = Cast<UCanvasPanelSlot>(
+        MatchConclusionWidget->Slot))
+    {
+        ConclusionSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+        ConclusionSlot->SetOffsets(FMargin(0.0f));
+    }
 
     // A geometria antiga continua existindo para o fallback Canvas/testes de
     // compatibilidade, mas nao e desenhada junto com os widgets extraidos.
@@ -631,11 +668,14 @@ void UNSBoardHUDWidget::Refresh(const FNSBoardScreenLayout& Layout,
         {
             const float BannerHeight = FMath::Clamp(28.0f * VisualLayout.PixelScale,
                 22.0f, 40.0f);
-            const float BannerWidth = FMath::Min(VisualLayout.ViewWidth * 0.74f,
-                FMath::Max(320.0f, VisualLayout.ArenaBox.GetSize().X * 0.76f));
+            const float BannerLeft = FMath::Max(4.0f, VisualLayout.StandingsBox.Max.X +
+                10.0f * VisualLayout.PixelScale);
+            const float BannerWidth = FMath::Min(VisualLayout.ViewWidth - BannerLeft - 4.0f,
+                FMath::Min(VisualLayout.ViewWidth * 0.74f,
+                    FMath::Max(320.0f, VisualLayout.ArenaBox.GetSize().X * 0.76f)));
             const float BannerX = FMath::Clamp(
                 VisualLayout.ArenaBox.GetCenter().X - BannerWidth * 0.5f,
-                4.0f, VisualLayout.ViewWidth - BannerWidth - 4.0f);
+                BannerLeft, VisualLayout.ViewWidth - BannerWidth - 4.0f);
             // A mensagem contextual do cursor ocupa a primeira linha abaixo
             // da TopBar. O estado autoritativo fica na linha seguinte para os
             // dois textos nunca se sobreporem em resolucoes compactas.
@@ -661,6 +701,44 @@ void UNSBoardHUDWidget::Refresh(const FNSBoardScreenLayout& Layout,
             RoundBanner->SetColorAndOpacity(FSlateColor(Accent));
         }
     }
+    if (FractureLegendPanel && FractureLegendText)
+    {
+        const FString FractureSummary = PresentationMode
+            ? PresentationMode->GetPresentedFractureSummary() : FString();
+        const bool bShowFracture = !FractureSummary.IsEmpty();
+        FractureLegendPanel->SetVisibility(bShowFracture
+            ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        FractureLegendText->SetVisibility(bShowFracture
+            ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        if (bShowFracture)
+        {
+            const float LegendHeight = FMath::Clamp(
+                26.0f * VisualLayout.PixelScale, 22.0f, 38.0f);
+            const float LegendLeft = FMath::Max(4.0f,
+                VisualLayout.StandingsBox.Max.X + 10.0f * VisualLayout.PixelScale);
+            const float LegendWidth = FMath::Min(
+                VisualLayout.ViewWidth - LegendLeft - 4.0f,
+                FMath::Min(VisualLayout.ViewWidth * 0.64f,
+                    FMath::Max(410.0f,
+                        VisualLayout.ArenaBox.GetSize().X * 0.66f)));
+            const float LegendX = FMath::Clamp(
+                VisualLayout.ArenaBox.GetCenter().X - LegendWidth * 0.5f,
+                LegendLeft, VisualLayout.ViewWidth - LegendWidth - 4.0f);
+            const float LegendY = FMath::Max(
+                VisualLayout.StatusBox.Max.Y + 59.0f * VisualLayout.PixelScale,
+                VisualLayout.ArenaBox.Min.Y + 37.0f * VisualLayout.PixelScale);
+            NSBoardUMG::Place(FractureLegendPanel,
+                FVector2D(LegendX, LegendY),
+                FVector2D(LegendWidth, LegendHeight));
+            NSBoardUMG::Place(FractureLegendText,
+                FVector2D(LegendX + 7.0f, LegendY + 2.0f),
+                FVector2D(LegendWidth - 14.0f, LegendHeight - 4.0f));
+            FractureLegendText->SetText(FText::FromString(FractureSummary));
+            FractureLegendText->SetFont(FSlateFontInfo(
+                FCoreStyle::GetDefaultFont(), FMath::RoundToInt(
+                    FNSUIStyle::ScaledFont(9.0f, VisualLayout.PixelScale))));
+        }
+    }
     RefreshWorldPresentations(VisualLayout);
     RefreshVisualEffects(VisualLayout);
     RefreshSpriteArtifactDebug(VisualLayout, Controller);
@@ -676,6 +754,12 @@ void UNSBoardHUDWidget::Refresh(const FNSBoardScreenLayout& Layout,
     RefreshInformationRail(VisualLayout, Controller);
     RefreshInteraction(VisualLayout, Controller);
     RefreshStrategicOverlay(VisualLayout, Controller, MatchState);
+    if (MatchConclusionWidget)
+    {
+        MatchConclusionWidget->Refresh(GetWorld()
+            ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr,
+            MatchState);
+    }
 }
 
 void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layout,
@@ -697,6 +781,7 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
     if (!bUseLegacyStrategicPresentation)
     {
         RefreshExtractedStrategyWidgets(Layout, Controller, MatchState);
+        RefreshArsenalChoiceOverlay(Layout, Controller, MatchState);
         return;
     }
     const ENSMatchPhase Phase = MatchState->GetMatchPhase();
@@ -1305,6 +1390,117 @@ void UNSBoardHUDWidget::RefreshStrategicOverlay(const FNSBoardScreenLayout& Layo
 #endif // 0 -- specializations NV3 retired
 }
 
+bool UNSBoardHUDWidget::RefreshArsenalChoiceOverlay(
+    const FNSBoardScreenLayout& Layout, ANSBoardPlayerController* Controller,
+    const ANSMatchGameState* MatchState)
+{
+    ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (!Controller || !MatchState || !Mode || Mode->IsScoutingBoard() ||
+        MatchState->GetMatchPhase() != ENSMatchPhase::Preparation ||
+        !MatchState->IsPlayerAlive(0))
+    {
+        return false;
+    }
+
+    const TArray<FName> Choices = Mode->GetLocalPendingArsenalChoices();
+    if (Choices.IsEmpty()) return false;
+
+    const float Scale = FMath::Max(0.75f, Layout.PixelScale);
+    const float Margin = 18.0f * Scale;
+    FVector2D ModalSize(
+        FMath::Clamp(Layout.ViewWidth * 0.72f, 650.0f * Scale, 1050.0f * Scale),
+        FMath::Clamp(Layout.ViewHeight * 0.50f, 310.0f * Scale, 500.0f * Scale));
+    ModalSize.X = FMath::Min(ModalSize.X, Layout.ViewWidth - Margin * 2.0f);
+    ModalSize.Y = FMath::Min(ModalSize.Y, Layout.ViewHeight - Margin * 2.0f);
+    const FVector2D Origin((Layout.ViewWidth - ModalSize.X) * 0.5f,
+        (Layout.ViewHeight - ModalSize.Y) * 0.5f);
+    const FLinearColor Accent(0.90f, 0.68f, 0.24f, 1.0f);
+
+    StrategicBackdrop->SetBrush(FSlateRoundedBoxBrush(
+        FLinearColor(0.003f, 0.008f, 0.015f, 0.84f), 0.0f));
+    StrategicModalPanel->SetBrush(FSlateRoundedBoxBrush(
+        FLinearColor(0.014f, 0.030f, 0.042f, 0.99f), 14.0f, Accent, 1.6f));
+    NSBoardUMG::Place(StrategicBackdrop, FVector2D::ZeroVector,
+        FVector2D(Layout.ViewWidth, Layout.ViewHeight));
+    NSBoardUMG::Place(StrategicModalPanel, Origin, ModalSize);
+    NSBoardUMG::Place(StrategicTitle,
+        Origin + FVector2D(24.0f * Scale, 20.0f * Scale),
+        FVector2D(ModalSize.X - 48.0f * Scale, 30.0f * Scale));
+    NSBoardUMG::Place(StrategicSubtitle,
+        Origin + FVector2D(30.0f * Scale, 58.0f * Scale),
+        FVector2D(ModalSize.X - 60.0f * Scale, 48.0f * Scale));
+    StrategicBackdrop->SetVisibility(ESlateVisibility::Visible);
+    StrategicModalPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
+    StrategicTitle->SetVisibility(ESlateVisibility::HitTestInvisible);
+    StrategicSubtitle->SetVisibility(ESlateVisibility::HitTestInvisible);
+    StrategicTitle->SetText(FText::FromString(TEXT("ESCOLHA DO ARSENAL")));
+    StrategicSubtitle->SetText(FText::FromString(
+        TEXT("Escolha um dos tres Guerreiros. Se a mao estiver cheia, a carta fica reservada ate abrir uma vaga.")));
+    StrategicTitle->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
+        FMath::RoundToInt(18.0f * Scale)));
+    StrategicSubtitle->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
+        FMath::RoundToInt(9.0f * Scale)));
+    StrategicTitle->SetColorAndOpacity(FSlateColor(Accent));
+    StrategicSubtitle->SetColorAndOpacity(FSlateColor(
+        FLinearColor(0.78f, 0.86f, 0.88f, 1.0f)));
+
+    const auto RoleLabel = [](const ENSWarriorRole Role)
+    {
+        switch (Role)
+        {
+        case ENSWarriorRole::Tank: return FString(TEXT("TANQUE"));
+        case ENSWarriorRole::Duelist: return FString(TEXT("DUELISTA"));
+        case ENSWarriorRole::Assassin: return FString(TEXT("ASSASSINO"));
+        case ENSWarriorRole::Support: return FString(TEXT("SUPORTE"));
+        case ENSWarriorRole::Marksman: return FString(TEXT("ATIRADOR"));
+        default: return FString(TEXT("GUERREIRO"));
+        }
+    };
+    const auto RarityLabel = [](const ENSCardRarity Rarity)
+    {
+        switch (Rarity)
+        {
+        case ENSCardRarity::Common: return FString(TEXT("COMUM"));
+        case ENSCardRarity::Uncommon: return FString(TEXT("INCOMUM"));
+        case ENSCardRarity::Rare: return FString(TEXT("RARA"));
+        default: return FString(TEXT(""));
+        }
+    };
+    const UNSCardCatalogSubsystem* Catalog = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSCardCatalogSubsystem>() : nullptr;
+    const int32 Count = FMath::Min(3, Choices.Num());
+    const float Gap = 14.0f * Scale;
+    const float Side = 26.0f * Scale;
+    const float Top = 120.0f * Scale;
+    const float CardWidth = (ModalSize.X - Side * 2.0f - Gap * 2.0f) / 3.0f;
+    const float CardHeight = ModalSize.Y - Top - 28.0f * Scale;
+    for (int32 Index = 0; Index < Count; ++Index)
+    {
+        const FNSCardDefinition* Definition = Catalog
+            ? Catalog->FindCard(Choices[Index]) : nullptr;
+        const FString Name = Definition ? Definition->DisplayName
+            : Choices[Index].ToString();
+        const FString Role = Definition ? RoleLabel(Definition->PrimaryRole)
+            : TEXT("GUERREIRO");
+        const FString Rarity = Definition ? RarityLabel(Definition->Rarity) : TEXT("");
+        StrategicButtonTexts[Index]->SetText(FText::FromString(FString::Printf(
+            TEXT("%s\n\n%s  |  %s\n\nCLIQUE PARA ESCOLHER"),
+            *Name, *Role, *Rarity)));
+        StrategicButtonTexts[Index]->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
+            FMath::RoundToInt(9.0f * Scale)));
+        StrategicButtons[Index]->SetIsEnabled(Definition != nullptr);
+        StrategicButtons[Index]->SetBackgroundColor(
+            Definition ? FLinearColor(0.22f, 0.17f, 0.07f, 1.0f)
+                : FLinearColor(0.06f, 0.07f, 0.08f, 1.0f));
+        NSBoardUMG::Place(StrategicButtons[Index],
+            Origin + FVector2D(Side + Index * (CardWidth + Gap), Top),
+            FVector2D(CardWidth, CardHeight));
+        StrategicButtons[Index]->SetVisibility(ESlateVisibility::Visible);
+    }
+    return true;
+}
+
 void UNSBoardHUDWidget::RefreshExtractedStrategyWidgets(const FNSBoardScreenLayout& Layout,
     ANSBoardPlayerController* Controller, const ANSMatchGameState* MatchState)
 {
@@ -1394,8 +1590,11 @@ void UNSBoardHUDWidget::RefreshExtractedStrategyWidgets(const FNSBoardScreenLayo
 void UNSBoardHUDWidget::HandleDoctrineConfirmed(const FName DoctrineId)
 {
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const ANSMatchGameState* State = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
     FString OutMessage;
-    const bool bAccepted = Mode && Mode->ChooseLocalDoctrine(DoctrineId, OutMessage);
+    const bool bAccepted = Mode && State && State->IsPlayerAlive(0) &&
+        State->GetMatchPhase() == ENSMatchPhase::Doctrine && !Mode->IsScoutingBoard() &&
+        Mode->ChooseLocalDoctrine(DoctrineId, OutMessage);
     if (bAccepted)
     {
         UE_LOG(LogNSUI, Display, TEXT("[UI-V2] Doctrine selected %s"), *DoctrineId.ToString());
@@ -1409,8 +1608,11 @@ void UNSBoardHUDWidget::HandleDoctrineConfirmed(const FName DoctrineId)
 void UNSBoardHUDWidget::HandleCouncilRewardConfirmed(const int32 OptionIndex)
 {
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const ANSMatchGameState* State = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
     FString OutMessage;
-    const bool bAccepted = Mode && Mode->ChooseCouncilReward(OptionIndex, OutMessage);
+    const bool bAccepted = Mode && State && State->IsPlayerAlive(0) &&
+        State->GetMatchPhase() == ENSMatchPhase::WarCouncil && !Mode->IsScoutingBoard() &&
+        Mode->ChooseCouncilReward(OptionIndex, OutMessage);
     const FString Message = bAccepted
         ? (OutMessage.IsEmpty() ? TEXT("Recompensa confirmada.") : OutMessage)
         : (OutMessage.IsEmpty() ? TEXT("Esta recompensa nao esta mais disponivel.") : OutMessage);
@@ -1422,12 +1624,29 @@ void UNSBoardHUDWidget::HandleStrategicChoice(const int32 Index)
     ANSBoardPlayerController* Controller = CurrentController.Get();
     const ANSMatchGameState* State = GetWorld() ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
     if (!Controller || !State) return;
+    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (State->GetMatchPhase() == ENSMatchPhase::Preparation && Mode)
+    {
+        const TArray<FName> ArsenalChoices = Mode->GetLocalPendingArsenalChoices();
+        if (!ArsenalChoices.IsEmpty())
+        {
+            if (!ArsenalChoices.IsValidIndex(Index)) return;
+            FString OutMessage;
+            if (!Mode->ChooseLocalArsenalCard(ArsenalChoices[Index], OutMessage))
+                CouncilStatusMessage = OutMessage.IsEmpty()
+                    ? TEXT("Nao foi possivel registrar a Escolha do Arsenal.") : OutMessage;
+            else
+                CouncilStatusMessage = OutMessage;
+            OfferRefreshStatusMessage = CouncilStatusMessage;
+            return;
+        }
+    }
     if (State->GetMatchPhase() == ENSMatchPhase::Resolution)
     {
         if (Index == 7) bCombatSummaryExpanded = !bCombatSummaryExpanded;
         return;
     }
-    ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    if (!State->IsPlayerAlive(0) || !Mode || Mode->IsScoutingBoard()) return;
     if (State->GetMatchPhase() == ENSMatchPhase::Doctrine)
     {
         UNSDoctrineComponent* Doctrine = Mode ? Mode->GetDoctrineComponent() : nullptr;
@@ -1568,6 +1787,20 @@ void UNSBoardHUDWidget::HandleStrategicChoice(const int32 Index)
     else
         CouncilStatusMessage = OutMessage.IsEmpty()
             ? TEXT("Nao foi possivel confirmar a diretiva.") : OutMessage;
+}
+
+void UNSBoardHUDWidget::HandleOfferRefreshClicked()
+{
+    ANSBoardGameMode* Mode = GetWorld()
+        ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    FString Message;
+    if (!Mode || !Mode->RefreshLocalCardOffer(Message))
+    {
+        OfferRefreshStatusMessage = Message.IsEmpty()
+            ? TEXT("Nao foi possivel renovar a oferta.") : Message;
+        return;
+    }
+    OfferRefreshStatusMessage = Message;
 }
 
 void UNSBoardHUDWidget::OnStrategicChoice0() { HandleStrategicChoice(0); }
@@ -2055,7 +2288,7 @@ void UNSBoardHUDWidget::RefreshWorldPresentations(const FNSBoardScreenLayout& La
     }
 
     TArray<ANSBoardUnit*> Units;
-    if (Mode->GetCombatCoordinator()) Mode->GetCombatCoordinator()->GetUnits(Units);
+    if (Mode->GetPresentedCombatCoordinator()) Mode->GetPresentedCombatCoordinator()->GetUnits(Units);
     TSet<TWeakObjectPtr<ANSBoardUnit>> CurrentUnits;
     for (ANSBoardUnit* Unit : Units)
     {
@@ -2208,10 +2441,14 @@ void UNSBoardHUDWidget::RefreshTopBar(const FNSBoardScreenLayout& Layout,
             if (Player.bLocalPlayer) { LocalHealth = Player.Health; break; }
     EconomyText->SetText(FText::FromString(FString::Printf(TEXT("%d OURO\n%d VIDA"),
         PlayerState ? PlayerState->GetGold() : 0, LocalHealth)));
-    FString Rival = TEXT("CONFRONTO");
-    FString RivalName = TEXT("PROXIMO OPONENTE");
-    if (MatchState && MatchState->GetMatchPlayers().IsValidIndex(MatchState->GetCurrentOpponentIndex()))
-        RivalName = TEXT("VS ") + MatchState->GetMatchPlayers()[MatchState->GetCurrentOpponentIndex()].DisplayName.ToString();
+    FString Rival = TEXT("PRÓXIMO ADVERSÁRIO");
+    FString RivalName = TEXT("OCULTO");
+    if (MatchState && MatchState->IsCurrentOpponentRevealed())
+    {
+        if (MatchState->IsCurrentOpponentGhost()) RivalName = TEXT("CÓPIA DE COMBATE");
+        else if (MatchState->GetMatchPlayers().IsValidIndex(MatchState->GetCurrentOpponentIndex()))
+            RivalName = TEXT("VS ") + MatchState->GetMatchPlayers()[MatchState->GetCurrentOpponentIndex()].DisplayName.ToString();
+    }
     OpponentText->SetText(FText::FromString(Rival + TEXT("\n") + RivalName));
 
     const ENSMatchPhase Phase = MatchState ? MatchState->GetMatchPhase() : ENSMatchPhase::Preparation;
@@ -2280,16 +2517,19 @@ void UNSBoardHUDWidget::RefreshStandings(const FNSBoardScreenLayout& Layout,
             FMath::RoundToInt(8.0f * Layout.PixelScale)));
         if (!MatchState || !MatchState->GetMatchPlayers().IsValidIndex(Index)) continue;
         const FNSMatchPlayerData& Player = MatchState->GetMatchPlayers()[Index];
+        const bool bOpponent = MatchState->IsCurrentOpponentRevealed() &&
+            !MatchState->IsCurrentOpponentGhost() &&
+            Player.PlayerIndex == MatchState->GetCurrentOpponentIndex();
         FString StandingLabel = Player.bLocalPlayer ? TEXT("VOCE")
             : FString::Printf(TEXT("JOGADOR %d"), Player.PlayerIndex + 1);
         FString StateLabel;
         if (Mode && Mode->IsScoutingBoard())
         {
-            if (Player.bLocalPlayer) StateLabel = TEXT("VOLTAR");
+            if (Player.bLocalPlayer) StateLabel = TEXT("VOLTAR PARA MINHA ARENA");
             else if (Player.PlayerIndex == Mode->GetScoutedPlayerIndex())
                 StateLabel = TEXT("FOCO");
         }
-        if (Player.PlayerIndex == MatchState->GetCurrentOpponentIndex())
+        if (bOpponent)
             StateLabel = TEXT("DUELO");
         else if (Player.bLocalPlayer && StateLabel.IsEmpty())
             StateLabel = TEXT("CASA");
@@ -2307,7 +2547,7 @@ void UNSBoardHUDWidget::RefreshStandings(const FNSBoardScreenLayout& Layout,
                 : FLinearColor(0.90f, 0.16f, 0.12f)));
         FLinearColor RowColor(0.05f, 0.065f, 0.075f, 0.92f);
         if (Player.bLocalPlayer) RowColor = FLinearColor(0.18f, 0.14f, 0.045f, 0.96f);
-        if (Player.PlayerIndex == MatchState->GetCurrentOpponentIndex())
+        if (bOpponent)
             RowColor = FLinearColor(0.22f, 0.065f, 0.045f, 0.96f);
         if (Player.bEliminated) RowColor = FLinearColor(0.025f, 0.028f, 0.032f, 0.88f);
         StandingRows[Index]->SetBrushColor(RowColor);
@@ -2316,8 +2556,7 @@ void UNSBoardHUDWidget::RefreshStandings(const FNSBoardScreenLayout& Layout,
         StandingSigils[Index]->SetBrush(FSlateRoundedBoxBrush(SigilColor, SigilSize * 0.5f));
         StandingSigilLabels[Index]->SetColorAndOpacity(FSlateColor(Player.bEliminated
             ? FLinearColor(0.42f, 0.43f, 0.43f) : FLinearColor(0.04f, 0.05f, 0.06f)));
-        StandingStates[Index]->SetColorAndOpacity(FSlateColor(Player.PlayerIndex ==
-            MatchState->GetCurrentOpponentIndex() ? FLinearColor(0.98f, 0.52f, 0.30f)
+        StandingStates[Index]->SetColorAndOpacity(FSlateColor(bOpponent ? FLinearColor(0.98f, 0.52f, 0.30f)
             : (Player.bLocalPlayer ? FLinearColor(0.94f, 0.77f, 0.25f)
                 : FLinearColor(0.55f, 0.65f, 0.65f))));
         StandingNames[Index]->SetRenderOpacity(Player.bEliminated ? 0.35f : 1.0f);
@@ -2329,6 +2568,8 @@ void UNSBoardHUDWidget::RefreshStandings(const FNSBoardScreenLayout& Layout,
 void UNSBoardHUDWidget::RefreshHand(const FNSBoardScreenLayout& Layout,
     ANSBoardPlayerController* Controller)
 {
+    if (OfferRefreshButton)
+        OfferRefreshButton->SetVisibility(ESlateVisibility::Collapsed);
     NSBoardUMG::Place(HandPanel, Layout.HandBox);
     HandPanel->SetBrush(FSlateRoundedBoxBrush(
         Layout.bFullscreenArenaOverlay
@@ -2338,6 +2579,10 @@ void UNSBoardHUDWidget::RefreshHand(const FNSBoardScreenLayout& Layout,
     UNSDeckComponent* Deck = Controller->GetDeckComponent();
     const ANSBoardPlayerState* State = Controller->GetPlayerState<ANSBoardPlayerState>();
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
+    const ANSMatchGameState* HandMatchState = GetWorld()
+        ? GetWorld()->GetGameState<ANSMatchGameState>() : nullptr;
+    if (!HandMatchState || HandMatchState->GetMatchPhase() != ENSMatchPhase::Preparation)
+        OfferRefreshStatusMessage.Empty();
     const ENSDeckTheme Theme = Controller->GetSelectedDeckTheme();
     const TArray<FNSCardInstance>& Hand = Deck->GetHand();
     const bool bScouting = Mode && Mode->IsScoutingBoard();
@@ -2352,7 +2597,7 @@ void UNSBoardHUDWidget::RefreshHand(const FNSBoardScreenLayout& Layout,
     if (bScouting)
     {
         HandHeader->SetText(FText::FromString(FString::Printf(
-            TEXT("OBSERVANDO JOGADOR %d - SOMENTE LEITURA - CLIQUE EM VOCE PARA VOLTAR"),
+            TEXT("OBSERVANDO JOGADOR %d - SOMENTE LEITURA\nVOLTAR PARA MINHA ARENA: CLIQUE EM VOCÊ"),
             Mode->GetScoutedPlayerIndex() + 1)));
         NSBoardUMG::Place(HandHeader, HandHeaderMin,
             FVector2D(Layout.HandBox.GetSize().X - 20.0f * Layout.PixelScale,
@@ -2390,6 +2635,51 @@ void UNSBoardHUDWidget::RefreshHand(const FNSBoardScreenLayout& Layout,
                 TEXT("MAO %d/5  |  %d OURO  |  GUERREIROS %d/4\nFOCO: %s +40%%  |  BOTAO DIREITO: VENDER"),
                 Hand.Num(), State ? State->GetGold() : 0, Warriors,
                 *Focus->DisplayName)));
+    if (Mode && !Mode->CanLocalParticipantAct())
+    {
+        const ANSMatchGameState* MatchState = GetWorld()->GetGameState<ANSMatchGameState>();
+        HandHeader->SetText(FText::FromString(MatchState && MatchState->GetMatchPhase() == ENSMatchPhase::MatchEnded
+            ? TEXT("PARTIDA ENCERRADA\nNÃO HAVERÁ NOVA RODADA")
+            : MatchState && !MatchState->IsPlayerAlive(0)
+                ? TEXT("PARTICIPANTE ELIMINADO\nAÇÕES DE GAMEPLAY BLOQUEADAS")
+                : TEXT("MÃO EM SOMENTE LEITURA\nAGUARDE A PRÓXIMA PREPARAÇÃO")));
+    }
+    if (Mode && Mode->CanLocalParticipantAct())
+    {
+        const int32 PendingCards = Mode->GetLocalPendingCouncilCardCount();
+        if (!OfferRefreshStatusMessage.IsEmpty() || PendingCards > 0)
+        {
+            const FString Current = HandHeader->GetText().ToString();
+            const int32 LineBreak = Current.Find(TEXT("\n"));
+            const FString FirstLine = LineBreak == INDEX_NONE
+                ? Current : Current.Left(LineBreak);
+            const FString Status = !OfferRefreshStatusMessage.IsEmpty()
+                ? OfferRefreshStatusMessage
+                : FString::Printf(TEXT("CONSELHO: %d GUERREIRO%s RESERVADO%s | LIBERE UMA VAGA"),
+                    PendingCards, PendingCards == 1 ? TEXT("") : TEXT("S"),
+                    PendingCards == 1 ? TEXT("") : TEXT("S"));
+            HandHeader->SetText(FText::FromString(FirstLine + TEXT("\n") + Status));
+        }
+
+        const int32 FreeRefreshes = Mode->GetLocalFreeOfferRefreshes();
+        if (OfferRefreshButton && OfferRefreshText && FreeRefreshes > 0)
+        {
+            const float ButtonWidth = FMath::Clamp(
+                Layout.HandBox.GetSize().X * 0.23f,
+                128.0f * Layout.PixelScale, 220.0f * Layout.PixelScale);
+            const FVector2D ButtonPosition(
+                Layout.HandBox.Max.X - ButtonWidth - 10.0f * Layout.PixelScale,
+                Layout.HandBox.Min.Y + 5.0f * Layout.PixelScale);
+            NSBoardUMG::Place(OfferRefreshButton, ButtonPosition,
+                FVector2D(ButtonWidth, 29.0f * Layout.PixelScale));
+            OfferRefreshText->SetText(FText::FromString(FString::Printf(
+                TEXT("RENOVAR GRATIS (%d)"), FreeRefreshes)));
+            OfferRefreshText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(),
+                FMath::RoundToInt(8.0f * Layout.PixelScale)));
+            OfferRefreshButton->SetIsEnabled(true);
+            OfferRefreshButton->SetVisibility(ESlateVisibility::Visible);
+        }
+    }
     NSBoardUMG::Place(HandHeader, HandHeaderMin, HandHeaderSize);
     float MouseX = -1.0f;
     float MouseY = -1.0f;
@@ -2423,9 +2713,9 @@ void UNSBoardHUDWidget::RefreshInformationRail(const FNSBoardScreenLayout& Layou
     NSBoardUMG::Place(InspectionPanel, Layout.InspectionBox);
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     SynergyPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
-    SynergyPanel->RefreshFrom(Mode ? Mode->GetCombatCoordinator() : nullptr,
-        Mode ? Mode->GetGameplayV2Coordinator() : nullptr);
-    if (ANSBoardUnit* Unit = Controller->GetSelectedUnit(); IsValid(Unit))
+    SynergyPanel->RefreshFrom(Mode ? Mode->GetPresentedCombatCoordinator() : nullptr,
+        Mode && !Mode->IsScoutingBoard() ? Mode->GetGameplayV2Coordinator() : nullptr);
+    if (ANSBoardUnit* Unit = Controller->GetSelectedUnit(); IsValid(Unit) && !Unit->IsHidden())
         InspectionPanel->ShowUnit(Unit);
     else
         InspectionPanel->ClearEntity();
@@ -2436,8 +2726,10 @@ void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
 {
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
     UNSBaseProgressionComponent* Base = Mode ? Mode->GetBaseProgression() : nullptr;
+    const bool bReadOnly = !Mode || !Mode->CanLocalParticipantAct() ||
+        Mode->IsShowingOpponentBoardSnapshot();
     const int32 Level = Mode ? Mode->GetPresentedBaseLevel() : (Base ? Base->GetLevel() : 1);
-    const int32 Cost = Mode && (Mode->IsScoutingBoard() || Mode->IsShowingOpponentBoardSnapshot())
+    const int32 Cost = bReadOnly
         ? INDEX_NONE : (Base ? Base->GetNextUpgradeCost() : INDEX_NONE);
     const ENSDeckTheme Theme = Mode ? Mode->GetPresentedFaction()
         : Controller->GetSelectedDeckTheme();
@@ -2453,7 +2745,7 @@ void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
     float MouseY = -1.0f;
     Controller->GetMousePosition(MouseX, MouseY);
     const bool bHovered = Layout.BaseBox.IsInside(FVector2D(MouseX, MouseY) / CurrentViewportScale);
-    const bool bConfirming = Controller->IsBaseUpgradeConfirmationPending();
+    const bool bConfirming = !bReadOnly && Controller->IsBaseUpgradeConfirmationPending();
     if (BaseInfoWidget)
     {
         const UNSCardCatalogSubsystem* CardCatalog = GetGameInstance()
@@ -2471,7 +2763,7 @@ void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
         Data.Accent = BaseAccent;
         Data.bHovered = bHovered;
         Data.bConfirmationPending = bConfirming;
-        Data.bReadOnly = Mode && (Mode->IsScoutingBoard() || Mode->IsShowingOpponentBoardSnapshot());
+        Data.bReadOnly = bReadOnly;
         if (CardCatalog)
         {
             if (Data.bReadOnly)
@@ -2520,7 +2812,7 @@ void UNSBoardHUDWidget::RefreshBase(const FNSBoardScreenLayout& Layout,
             : (Theme == ENSDeckTheme::RoundTable ? TEXT("CASTELO DE CAMELOT")
                 : (Theme == ENSDeckTheme::PowerfulFamily ? TEXT("MANSÃO DA FAMÍLIA")
                     : TEXT("PIRÂMIDE INCOMPLETA"))));
-    const FString BaseAction = Mode && Mode->IsScoutingBoard() ? TEXT("SOMENTE LEITURA")
+    const FString BaseAction = bReadOnly ? TEXT("SOMENTE LEITURA")
         : (Cost >= 0 ? FString::Printf(TEXT("MELHORAR: %d OURO"), Cost) : TEXT("NIVEL MAXIMO"));
     const int32 SoldierCount = Base ? Base->GetSoldierCount() : 5;
     const float SoldierMultiplier = Base ? Base->GetSoldierStatMultiplier() : 1.0f;
@@ -2572,11 +2864,11 @@ void UNSBoardHUDWidget::RefreshInteraction(const FNSBoardScreenLayout& Layout,
         ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 
     ANSBoardGameMode* Mode = GetWorld() ? GetWorld()->GetAuthGameMode<ANSBoardGameMode>() : nullptr;
-    if (Controller->GetInteractionMessage().IsEmpty() && Mode && Mode->GetCombatCoordinator() &&
-        !Mode->GetCombatCoordinator()->GetActiveSynergies().IsEmpty())
+    if (Controller->GetInteractionMessage().IsEmpty() && Mode && Mode->GetPresentedCombatCoordinator() &&
+        !Mode->GetPresentedCombatCoordinator()->GetActiveSynergies().IsEmpty())
     {
         InteractionText->SetText(FText::FromString(TEXT("SINERGIAS: ") +
-            FString::JoinBy(Mode->GetCombatCoordinator()->GetActiveSynergies(), TEXT("  |  "),
+            FString::JoinBy(Mode->GetPresentedCombatCoordinator()->GetActiveSynergies(), TEXT("  |  "),
                 [](const FName Name) { return Name.ToString(); })));
         InteractionText->SetVisibility(ESlateVisibility::HitTestInvisible);
     }

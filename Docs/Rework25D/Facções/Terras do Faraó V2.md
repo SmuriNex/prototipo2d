@@ -77,4 +77,4 @@ Continuam pendentes de decisão de balanceamento: dano/alcance além dos limites
 
 Evidências: `TestLogs/Rework25D/Phase6D4/`. As imagens A–F comprovam roster, cadeia de Bastet, três DoTs, sustain distinto, Eternidade e o fechamento global de 40. Elas mostram primitives de protótipo, não personagens finais.
 
-Status documental: **FASE 6D — CONCLUÍDA; FASE 7 EM ANDAMENTO COM 7A/7B IMPLEMENTADAS TECNICAMENTE**.
+Status documental: **FASE 6D — CONCLUÍDA; FASE 7 EM ANDAMENTO COM 7A–7F IMPLEMENTADAS TECNICAMENTE**. O Prompt 3/4 aguarda teste manual de Smuri Nex; 7G/7H permanecem pendentes.

@@ -57,6 +57,7 @@ struct MEUPROJETO_API FNSGameplayV2FactionEvent
     UPROPERTY(BlueprintReadOnly) FGuid UnitInstanceId;
     UPROPERTY(BlueprintReadOnly) float Value = 0.0f;
     UPROPERTY(BlueprintReadOnly) FString Context;
+    UPROPERTY(BlueprintReadOnly) bool bGhostCombat = false;
 };
 
 /** Snapshot-friendly read model consumed by the temporary inspection/debug UI. */
@@ -90,6 +91,7 @@ struct MEUPROJETO_API FNSGameplayV2FactionDebugSnapshot
     UPROPERTY(BlueprintReadOnly) float EqualitySharedMagnitude = 0.0f;
     UPROPERTY(BlueprintReadOnly) float FortuneScalar = 1.0f;
     UPROPERTY(BlueprintReadOnly) int32 Revision = 0;
+    UPROPERTY(BlueprintReadOnly) bool bGhostCombat = false;
 };
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FNSOnGameplayV2FactionEvent,
@@ -116,8 +118,14 @@ public:
 
     /** Establishes the only subscription to the existing typed combat event stream. */
     void BindCombatCoordinator(UNSCombatCoordinatorComponent* InCoordinator);
+    void BindAdditionalCombatCoordinator(UNSCombatCoordinatorComponent* InCoordinator);
+    void ClearAdditionalCombatCoordinators();
 
     void RegisterPlayer(int32 PlayerIndex, ENSDeckTheme Faction, int32 Gold);
+    /** Value-copy of combat powers. Reserved identities never address a real wallet. */
+    bool RegisterGhostPlayer(int32 SourcePlayerIndex, int32 GhostRuntimePlayerIndex,
+        const TMap<FGuid, FGuid>& UnitIdRemap);
+    bool UnregisterPlayer(int32 PlayerIndex);
     bool RegisterUnit(ANSBoardUnit* Unit, int32 OwnerPlayerIndex,
         ENSDeckTheme Faction);
     /** Convenience overload; ownership still comes from explicit fields on BoardUnit. */
@@ -143,6 +151,8 @@ public:
     void BeginPreparation(int32 RoundNumber);
     void BeginCombat(int32 RoundNumber);
     void EndCombat();
+    void EndPlayerCombat(int32 PlayerIndex);
+    void SetExternallyManagedCombatLifecycle(bool bManaged) { bExternallyManagedCombatLifecycle = bManaged; }
     void ResetMatch();
 
     bool TrySetPressureReceiver(int32 PlayerIndex, const FGuid& UnitInstanceId,
@@ -210,6 +220,7 @@ private:
         int32 EffectiveGoldForFortune = 0;
         TMap<FName, FTemporaryFortuneGoldBonus> TemporaryFortuneGoldBonuses;
         int32 Revision = 0;
+        bool bGhostCombat = false;
         TSet<FGuid> ProcessedDeathsThisCombat;
     };
 
@@ -302,6 +313,8 @@ private:
 
     TWeakObjectPtr<UNSCombatCoordinatorComponent> CombatCoordinator;
     FDelegateHandle CombatEventHandle;
+    TArray<TWeakObjectPtr<UNSCombatCoordinatorComponent>> AdditionalCoordinators;
+    TArray<FDelegateHandle> AdditionalEventHandles;
     TMap<FGuid, FUnitRegistration> UnitRegistry;
     TMap<int32, FPlayerRuntimeState> PlayerStates;
     TMap<ENSDeckTheme, FPowerDefinition> PowerDefinitionsByFaction;
@@ -312,4 +325,5 @@ private:
     int32 CurrentRoundNumber = 0;
     bool bPreparationActive = false;
     bool bCombatActive = false;
+    bool bExternallyManagedCombatLifecycle = false;
 };

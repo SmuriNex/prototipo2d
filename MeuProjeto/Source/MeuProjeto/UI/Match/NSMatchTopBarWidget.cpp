@@ -10,6 +10,7 @@
 #include "Core/NSBoardPlayerState.h"
 #include "Core/NSMatchGameState.h"
 #include "UI/Style/NSUIStyle.h"
+#include "Misc/ConfigCacheIni.h"
 
 namespace NSMatchTopBarPrivate
 {
@@ -99,6 +100,8 @@ void UNSMatchTopBarWidget::Refresh(const FNSBoardScreenLayout& Layout,
         Data.AlivePlayers = MatchState->CountAlivePlayers();
         Data.Phase = MatchState->GetMatchPhase();
         Data.RemainingSeconds = MatchState->GetRemainingPhaseTime();
+        Data.bOpponentRevealed = MatchState->IsCurrentOpponentRevealed();
+        Data.bOpponentGhost = MatchState->IsCurrentOpponentGhost();
         for (const FNSMatchPlayerData& Player : MatchState->GetMatchPlayers())
         {
             if (Player.bLocalPlayer)
@@ -108,7 +111,7 @@ void UNSMatchTopBarWidget::Refresh(const FNSBoardScreenLayout& Layout,
             }
         }
         const int32 OpponentIndex = MatchState->GetCurrentOpponentIndex();
-        if (MatchState->GetMatchPlayers().IsValidIndex(OpponentIndex))
+        if (Data.bOpponentRevealed && MatchState->GetMatchPlayers().IsValidIndex(OpponentIndex))
             Data.OpponentName = MatchState->GetMatchPlayers()[OpponentIndex].DisplayName.ToString();
     }
     if (const ANSBoardPlayerState* PlayerState = Controller ? Controller->GetPlayerState<ANSBoardPlayerState>() : nullptr)
@@ -147,8 +150,29 @@ void UNSMatchTopBarWidget::RefreshFromData(const FNSBoardScreenLayout& Layout,
     LifeValue->SetText(FText::FromString(FString::FromInt(FMath::Max(0, Data.Life))));
     GoldLabel->SetText(FText::FromString(TEXT("OURO")));
     GoldValue->SetText(FText::FromString(FString::FromInt(FMath::Max(0, Data.Gold))));
-    OpponentLabel->SetText(FText::FromString(TEXT("PRÓXIMO ADVERSÁRIO")));
-    OpponentValue->SetText(FText::FromString(Data.OpponentName.IsEmpty() ? TEXT("AGUARDANDO") : Data.OpponentName.ToUpper()));
+    OpponentLabel->SetText(FText::FromString(Data.Phase == ENSMatchPhase::Combat
+        ? TEXT("CONFRONTO ATUAL") : Data.bOpponentRevealed
+            ? TEXT("PRÓXIMO ADVERSÁRIO") : TEXT("PRÓXIMO CONFRONTO")));
+    FString OpponentText = TEXT("OCULTO");
+    if (Data.bOpponentRevealed)
+    {
+        OpponentText = Data.bOpponentGhost
+            ? TEXT("CÓPIA DE COMBATE")
+            : (Data.OpponentName.IsEmpty() ? TEXT("AGUARDANDO") : Data.OpponentName.ToUpper());
+        if (Data.bOpponentGhost && GConfig)
+        {
+            FString ConfiguredName;
+            if (GConfig->GetString(TEXT("DimensionalCollision.Presentation"),
+                TEXT("GhostDisplayName"), ConfiguredName, GGameIni) && !ConfiguredName.IsEmpty())
+                OpponentText = ConfiguredName.ToUpper();
+        }
+    }
+    OpponentValue->SetText(FText::FromString(OpponentText));
+    if (Data.Phase == ENSMatchPhase::MatchEnded)
+    {
+        OpponentLabel->SetText(FText::FromString(TEXT("PARTIDA FINALIZADA")));
+        OpponentValue->SetText(FText::FromString(TEXT("SEM NOVO CONFRONTO")));
+    }
 
     const FLinearColor HealthColor = Data.Life > 45 ? FNSUIStyle::HealthGood() :
         (Data.Life > 20 ? FNSUIStyle::Warning() : FNSUIStyle::HealthLow());
@@ -234,6 +258,8 @@ void UNSMatchTopBarWidget::PlaceChildren(const FVector2D& Size, const float Pixe
         FNSUIStyle::SetTextStyle(Text, CaptionSize, FNSUIStyle::MutedText(), ETextJustify::Center);
     for (UTextBlock* Text : { RoundValue.Get(), AliveValue.Get(), LifeValue.Get(), OpponentValue.Get() })
         FNSUIStyle::SetTextStyle(Text, ValueSize, FNSUIStyle::Text(), ETextJustify::Center);
+    OpponentValue->SetClipping(EWidgetClipping::ClipToBounds);
+    OpponentValue->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
     FNSUIStyle::SetTextStyle(PhaseTimer, FMath::RoundToInt(FNSUIStyle::ScaledFont(13.0f, PixelScale)),
         bUrgentTimer ? FNSUIStyle::Danger() : FNSUIStyle::Text(), ETextJustify::Center);
     FNSUIStyle::SetTextStyle(GoldValue, ValueSize, FNSUIStyle::Gold(), ETextJustify::Center);

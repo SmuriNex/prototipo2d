@@ -169,6 +169,8 @@ void UNSSynergyPanelWidget::RefreshFrom(const UNSCombatCoordinatorComponent* Coo
             : FLinearColor(0.22f, 0.70f, 0.68f, 0.82f), 1.0f));
     if (FactionPowerText)
     {
+        if (FactionPowerSection) FactionPowerSection->SetVisibility(GameplayV2Coordinator
+            ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
         const FString PowerDebug = GameplayV2Coordinator
             ? GameplayV2Coordinator->GetDebugText(0)
             : TEXT("Infraestrutura de poder indisponivel");

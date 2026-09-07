@@ -17,6 +17,20 @@ namespace NSCouncilCatalog
         TEXT("card_manipulation")
     };
 
+    // Este allowlist acompanha consumidores autoritativos do GameMode e das
+    // camadas de combate. Assim um erro de digitacao no JSON nao produz uma
+    // recompensa selecionavel que silenciosamente nao faz nada.
+    const TSet<FName> SupportedEffectTypes = {
+        TEXT("gold"), TEXT("next_card_discount_warrior"),
+        TEXT("next_card_discount"), TEXT("stat_attack"),
+        TEXT("stat_defense"), TEXT("initial_mana"),
+        TEXT("stat_max_health"), TEXT("combat_shield"),
+        TEXT("heal_player"), TEXT("next_defeat_reduction"),
+        TEXT("bonus_base_soldier"), TEXT("conditional_heal_player"),
+        TEXT("grant_warrior_card"), TEXT("arsenal_choices"),
+        TEXT("free_offer_refresh"), TEXT("next_offer_rarity_bonus")
+    };
+
     ENSStrategicEffectDuration ParseDuration(const FString& Text)
     {
         if (Text.Equals(TEXT("NextCombat"), ESearchCase::IgnoreCase)) return ENSStrategicEffectDuration::NextCombat;
@@ -158,6 +172,8 @@ bool UNSCouncilCatalogSubsystem::Reload()
             !Definition.DisplayName.IsEmpty() && !Definition.Description.IsEmpty() &&
             Definition.BotWeight > 0.0f &&
             NSCouncilCatalog::RequiredCategories.Contains(Definition.CategoryId) &&
+            NSCouncilCatalog::SupportedEffectTypes.Contains(
+                Definition.Effect.EffectType) &&
             !Rewards.Contains(Definition.RewardId);
 
         if (!bEntryValid)
@@ -170,18 +186,19 @@ bool UNSCouncilCatalogSubsystem::Reload()
         Rewards.Add(Definition.RewardId, MoveTemp(Definition));
     }
 
-    bool bShapeValid = PerCategory.Num() == NSCouncilCatalog::RequiredCategories.Num();
+    bool bShapeValid = Rewards.Num() == 20 &&
+        PerCategory.Num() == NSCouncilCatalog::RequiredCategories.Num();
     for (const FName Category : NSCouncilCatalog::RequiredCategories)
     {
-        if (PerCategory.FindRef(Category) < 3)
+        if (PerCategory.FindRef(Category) != 4)
         {
             bShapeValid = false;
-            Errors.Add(FString::Printf(TEXT("A familia %s exige pelo menos 3 recompensas"),
+            Errors.Add(FString::Printf(TEXT("A familia %s exige exatamente 4 recompensas"),
                 *Category.ToString()));
         }
     }
     if (!bShapeValid && Errors.IsEmpty())
-        Errors.Add(TEXT("O catalogo exige exatamente as 5 familias do Conselho 2.0"));
+        Errors.Add(TEXT("O catalogo exige 20 recompensas nas 5 familias do Conselho 2.0"));
 
     bValid = Errors.IsEmpty();
     if (bValid)

@@ -17,7 +17,12 @@ public:
 
 private:
     void StartAutomatedPlayTransition();
+    void PrepareAutomatedSettings();
     void FinishAutomatedMenuTest();
+    void FinishPhase7MenuArrival();
 
     UPROPERTY(Transient) TObjectPtr<UNSMainMenuWidget> MenuWidget;
+    FString VisualStage;
+    FString Phase7FullE2EMode;
+    bool bPhase7MenuArrival = false;
 };

@@ -37,14 +37,35 @@ void UNSLocalTelemetrySubsystem::RecordEvent(const FString& Type,
     Events.Add(MakeShared<FJsonValueObject>(Event));
 }
 
-void UNSLocalTelemetrySubsystem::RecordCombatSummary(const FNSCombatSummary& Summary)
+FString UNSLocalTelemetrySubsystem::GetLastEventField(const FString& EventType,
+    const FString& FieldName) const
+{
+    for (int32 Index = Events.Num() - 1; Index >= 0; --Index)
+    {
+        if (!Events[Index].IsValid()) continue;
+        const TSharedPtr<FJsonObject> Event = Events[Index]->AsObject();
+        FString Type;
+        if (!Event.IsValid() || !Event->TryGetStringField(TEXT("type"), Type) ||
+            Type != EventType) continue;
+        FString Value;
+        Event->TryGetStringField(FieldName, Value);
+        return Value;
+    }
+    return FString();
+}
+
+void UNSLocalTelemetrySubsystem::RecordCombatSummary(const FNSCombatSummary& Summary,
+    const bool bGhostCombat, const bool bDraw)
 {
     if (!bEnabled) return;
     TMap<FString, FString> Fields;
     Fields.Add(TEXT("round"), FString::FromInt(Summary.Round));
-    Fields.Add(TEXT("result"), Summary.bPlayerWon ? TEXT("victory") : TEXT("defeat"));
+    Fields.Add(TEXT("combat_kind"), bGhostCombat ? TEXT("GhostCombat") : TEXT("RealCombat"));
+    Fields.Add(TEXT("result"), bDraw ? TEXT("draw") :
+        Summary.bPlayerWon ? TEXT("victory") : TEXT("defeat"));
     Fields.Add(TEXT("health_damage"), FString::FromInt(Summary.HealthDamage));
-    Fields.Add(TEXT("surviving_warriors"), FString::FromInt(Summary.Units.Num()));
+    Fields.Add(TEXT("surviving_warriors"),
+        FString::FromInt(FMath::Max(0, Summary.SurvivingWarriors)));
     Fields.Add(TEXT("top_damage_card"), Summary.TopDamageCardId.ToString());
     Fields.Add(TEXT("directive"), Summary.TopDirectiveId.ToString());
     Fields.Add(TEXT("synergies"), FString::JoinBy(Summary.RelevantSynergies, TEXT(","),

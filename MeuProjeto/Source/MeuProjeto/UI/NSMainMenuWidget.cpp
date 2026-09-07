@@ -8,7 +8,9 @@
 #include "Components/TextBlock.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Settings/NSGameSettingsSubsystem.h"
 #include "Styling/CoreStyle.h"
+#include "UI/NSSettingsWidget.h"
 
 namespace NSMainMenu
 {
@@ -58,30 +60,27 @@ void UNSMainMenuWidget::NativeOnInitialized()
     Subtitle->SetColorAndOpacity(FSlateColor(FLinearColor(0.55f, 0.72f, 0.78f)));
     Subtitle->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 13));
 
-    const TCHAR* Labels[] = { TEXT("JOGAR"), TEXT("TUTORIAL"), TEXT("ESTATÍSTICAS"),
-        TEXT("CONFIGURAÇÕES"), TEXT("CRÉDITOS"), TEXT("SAIR") };
-    for (int32 Index = 0; Index < 6; ++Index)
+    for (int32 Index = 0; Index < 4; ++Index)
     {
-        const float Top = 0.34f + Index * 0.075f;
+        const float Top = 0.36f + Index * 0.105f;
         UButton* Button = NSMainMenu::Add<UButton>(WidgetTree, RootCanvas,
             *FString::Printf(TEXT("MenuButton%d"), Index),
-            FAnchors(0.11f, Top, 0.39f, Top + 0.058f), FMargin(0), 3);
-        Button->SetBackgroundColor(Index == 0
-            ? FLinearColor(0.72f, 0.47f, 0.12f, 1.0f) : FLinearColor(0.09f, 0.16f, 0.20f, 1.0f));
+            FAnchors(0.11f, Top, 0.39f, Top + 0.074f), FMargin(0), 3);
+        Button->SetBackgroundColor(Index == 1
+            ? FLinearColor(0.72f, 0.47f, 0.12f, 1.0f)
+            : FLinearColor(0.09f, 0.16f, 0.20f, 1.0f));
         UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-        Label->SetText(FText::FromString(Labels[Index]));
         Label->SetJustification(ETextJustify::Center);
         Label->SetColorAndOpacity(FSlateColor(FLinearColor::White));
         Label->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 14));
         Button->AddChild(Label);
         MenuButtons.Add(Button);
+        MenuButtonTexts.Add(Label);
     }
-    MenuButtons[0]->OnClicked.AddDynamic(this, &UNSMainMenuWidget::HandlePlay);
-    MenuButtons[1]->OnClicked.AddDynamic(this, &UNSMainMenuWidget::HandleTutorial);
-    MenuButtons[2]->OnClicked.AddDynamic(this, &UNSMainMenuWidget::HandleStatistics);
-    MenuButtons[3]->OnClicked.AddDynamic(this, &UNSMainMenuWidget::HandleSettings);
-    MenuButtons[4]->OnClicked.AddDynamic(this, &UNSMainMenuWidget::HandleCredits);
-    MenuButtons[5]->OnClicked.AddDynamic(this, &UNSMainMenuWidget::HandleExit);
+    MenuButtons[0]->OnClicked.AddDynamic(this, &UNSMainMenuWidget::HandleCampaign);
+    MenuButtons[1]->OnClicked.AddDynamic(this, &UNSMainMenuWidget::HandleMultiplayer);
+    MenuButtons[2]->OnClicked.AddDynamic(this, &UNSMainMenuWidget::HandleSettings);
+    MenuButtons[3]->OnClicked.AddDynamic(this, &UNSMainMenuWidget::HandleExit);
 
     UBorder* InfoPanel = NSMainMenu::Add<UBorder>(WidgetTree, RootCanvas, TEXT("InfoPanel"),
         FAnchors(0.48f, 0.34f, 0.89f, 0.785f), FMargin(0), 2);
@@ -97,14 +96,29 @@ void UNSMainMenuWidget::NativeOnInitialized()
     PageBody->SetAutoWrapText(true);
     PageBody->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 13));
     PageBody->SetColorAndOpacity(FSlateColor(FLinearColor(0.78f, 0.84f, 0.85f)));
-    ShowInformation(FText::FromString(TEXT("COLISÃO IMINENTE")),
-        FText::FromString(TEXT("Escolha uma Facção, construa sua formação e sobreviva a sete rivais.")));
+
+    PlayLocalButton = NSMainMenu::Add<UButton>(WidgetTree, RootCanvas,
+        TEXT("PlayLocalButton"), FAnchors(0.56f, 0.68f, 0.81f, 0.75f), FMargin(0), 4);
+    PlayLocalButton->SetBackgroundColor(FLinearColor(0.72f, 0.47f, 0.12f, 1.0f));
+    PlayLocalButtonText = WidgetTree->ConstructWidget<UTextBlock>(
+        UTextBlock::StaticClass(), TEXT("PlayLocalButtonText"));
+    PlayLocalButtonText->SetJustification(ETextJustify::Center);
+    PlayLocalButtonText->SetColorAndOpacity(FSlateColor(FLinearColor::White));
+    PlayLocalButtonText->SetFont(FSlateFontInfo(FCoreStyle::GetDefaultFont(), 14));
+    PlayLocalButton->SetContent(PlayLocalButtonText);
+    PlayLocalButton->OnClicked.AddDynamic(this, &UNSMainMenuWidget::HandlePlay);
+
+    SettingsWidget = NSMainMenu::Add<UNSSettingsWidget>(WidgetTree, RootCanvas,
+        TEXT("SettingsWidget"), FAnchors(0.0f, 0.0f, 1.0f, 1.0f), FMargin(0), 20);
+    SettingsWidget->OnClosed.AddDynamic(this, &UNSMainMenuWidget::HandleSettingsClosed);
+    RefreshLocalizedMenu();
 }
 
 bool UNSMainMenuWidget::IsProductMenuReady() const
 {
-    return RootCanvas && TitleText && PageHeading && PageBody && MenuButtons.Num() == 6 &&
-        MenuButtons.ContainsByPredicate([](const UButton* Button) { return Button != nullptr; });
+    return RootCanvas && TitleText && PageHeading && PageBody && MenuButtons.Num() == 4 &&
+        MenuButtons.ContainsByPredicate([](const UButton* Button) { return Button != nullptr; }) &&
+        PlayLocalButton && SettingsWidget && SettingsWidget->IsSettingsReady();
 }
 
 void UNSMainMenuWidget::ShowInformation(const FText& Heading, const FText& Body)
@@ -116,24 +130,83 @@ void UNSMainMenuWidget::ShowInformation(const FText& Heading, const FText& Body)
 void UNSMainMenuWidget::HandlePlay()
 { UGameplayStatics::OpenLevel(this, TEXT("/Game/Core/L_Board25D_Prototype")); }
 
-void UNSMainMenuWidget::HandleTutorial()
-{ UGameplayStatics::OpenLevel(this, TEXT("/Game/Core/L_Board25D_Prototype"), true, TEXT("Tutorial=1")); }
+void UNSMainMenuWidget::HandleCampaign()
+{
+    const bool bEnglish = GetGameInstance() &&
+        GetGameInstance()->GetSubsystem<UNSGameSettingsSubsystem>()->IsEnglish();
+    ShowInformation(FText::FromString(bEnglish ? TEXT("CAMPAIGN") : TEXT("CAMPANHA")),
+        FText::FromString(bEnglish
+            ? TEXT("Campaign content is planned for a future phase. This option is already reserved in the main flow.")
+            : TEXT("O conteúdo da Campanha está planejado para uma fase futura. Esta opção já está reservada no fluxo principal.")));
+    if (PlayLocalButton) PlayLocalButton->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void UNSMainMenuWidget::HandleMultiplayer()
+{
+    const bool bEnglish = GetGameInstance() &&
+        GetGameInstance()->GetSubsystem<UNSGameSettingsSubsystem>()->IsEnglish();
+    ShowInformation(FText::FromString(bEnglish ? TEXT("MULTIPLAYER") : TEXT("MULTIPLAYER")),
+        FText::FromString(bEnglish
+            ? TEXT("Online multiplayer is planned. The current playable mode is a local match against seven bots.")
+            : TEXT("O multiplayer online está planejado. O modo jogável atual é uma partida local contra sete bots.")));
+    if (PlayLocalButton) PlayLocalButton->SetVisibility(ESlateVisibility::Visible);
+}
 
 bool UNSMainMenuWidget::TriggerPlayForAutomation()
 {
     if (!IsProductMenuReady()) return false;
-    HandlePlay();
+    // Percorre a mesma hierarquia visível usada pelo jogador: abre a área de
+    // Multiplayer e dispara o botão de partida local já ligado a HandlePlay.
+    HandleMultiplayer();
+    if (!PlayLocalButton ||
+        PlayLocalButton->GetVisibility() != ESlateVisibility::Visible)
+    {
+        return false;
+    }
+    PlayLocalButton->OnClicked.Broadcast();
     return true;
 }
 
-void UNSMainMenuWidget::HandleStatistics()
-{ ShowInformation(FText::FromString(TEXT("ESTATÍSTICAS")), FText::FromString(TEXT("Histórico local de partidas e desempenho. Esta área será conectada à telemetria no Marco M."))); }
-
 void UNSMainMenuWidget::HandleSettings()
-{ ShowInformation(FText::FromString(TEXT("CONFIGURAÇÕES")), FText::FromString(TEXT("Áudio, vídeo, interface e gameplay serão persistidos no Marco I."))); }
+{ if (SettingsWidget) SettingsWidget->Open(TEXT("Audio")); }
 
-void UNSMainMenuWidget::HandleCredits()
-{ ShowInformation(FText::FromString(TEXT("CRÉDITOS")), FText::FromString(TEXT("DIMENSIONAL COLLISION\nDesenvolvimento NexPoint\nProtótipo Unreal Engine 5"))); }
+void UNSMainMenuWidget::HandleSettingsClosed()
+{ RefreshLocalizedMenu(); }
+
+bool UNSMainMenuWidget::TriggerSettingsForAutomation(const FName InitialTab)
+{
+    if (!IsProductMenuReady() || !SettingsWidget) return false;
+    SettingsWidget->Open(InitialTab);
+    return SettingsWidget->GetVisibility() == ESlateVisibility::Visible;
+}
+
+bool UNSMainMenuWidget::IsSettingsVisibleForAutomation() const
+{
+    return SettingsWidget && SettingsWidget->GetVisibility() == ESlateVisibility::Visible &&
+        SettingsWidget->IsSettingsReady();
+}
+
+void UNSMainMenuWidget::RefreshLocalizedMenu()
+{
+    if (MenuButtonTexts.Num() != 4 || !PlayLocalButtonText) return;
+    const UNSGameSettingsSubsystem* Settings = GetGameInstance()
+        ? GetGameInstance()->GetSubsystem<UNSGameSettingsSubsystem>() : nullptr;
+    const bool bEnglish = Settings && Settings->IsEnglish();
+    const TCHAR* PortugueseLabels[] = {TEXT("CAMPANHA"), TEXT("MULTIPLAYER"),
+        TEXT("CONFIGURAÇÕES"), TEXT("SAIR")};
+    const TCHAR* EnglishLabels[] = {TEXT("CAMPAIGN"), TEXT("MULTIPLAYER"),
+        TEXT("SETTINGS"), TEXT("EXIT")};
+    for (int32 Index = 0; Index < 4; ++Index)
+        MenuButtonTexts[Index]->SetText(FText::FromString(
+            bEnglish ? EnglishLabels[Index] : PortugueseLabels[Index]));
+    PlayLocalButtonText->SetText(FText::FromString(
+        bEnglish ? TEXT("PLAY LOCAL MATCH") : TEXT("JOGAR PARTIDA LOCAL")));
+    ShowInformation(FText::FromString(bEnglish ? TEXT("COLLISION IMMINENT") :
+        TEXT("COLISÃO IMINENTE")), FText::FromString(bEnglish
+        ? TEXT("Choose Multiplayer to enter the current local prototype, select a faction and face seven bots.")
+        : TEXT("Escolha Multiplayer para entrar no protótipo local atual, selecionar uma Facção e enfrentar sete bots.")));
+    PlayLocalButton->SetVisibility(ESlateVisibility::Visible);
+}
 
 void UNSMainMenuWidget::HandleExit()
 { UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false); }

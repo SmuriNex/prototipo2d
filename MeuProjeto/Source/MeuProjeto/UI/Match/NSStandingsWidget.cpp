@@ -134,6 +134,7 @@ void UNSStandingsWidget::Refresh(const FNSBoardScreenLayout& Layout,
         OrderedPlayers.Sort([](const FNSMatchPlayerData& A, const FNSMatchPlayerData& B)
         {
             if (A.bEliminated != B.bEliminated) return !A.bEliminated;
+            if (A.RankingPosition != B.RankingPosition) return A.RankingPosition < B.RankingPosition;
             if (A.Health != B.Health) return A.Health > B.Health;
             return A.PlayerIndex < B.PlayerIndex;
         });
@@ -151,6 +152,9 @@ void UNSStandingsWidget::Refresh(const FNSBoardScreenLayout& Layout,
     const int32 CurrentCouncilPlayer = Council && Council->PickPhase == ENSCouncilPickPhase::Picking
         ? Council->GetCurrentPlayerIndex() : INDEX_NONE;
     const int32 CurrentOpponent = MatchState ? MatchState->GetCurrentOpponentIndex() : INDEX_NONE;
+    const bool bOpponentRevealed = MatchState && MatchState->IsCurrentOpponentRevealed();
+    const bool bOpponentGhost = MatchState && MatchState->IsCurrentOpponentGhost();
+    const bool bHasObservedArena = ObservedPlayerIndex != INDEX_NONE;
 
     for (int32 RowIndex = 0; RowIndex < 8; ++RowIndex)
     {
@@ -167,8 +171,10 @@ void UNSStandingsWidget::Refresh(const FNSBoardScreenLayout& Layout,
         const FNSMatchPlayerData& Player = *OrderedPlayers[RowIndex];
         PlayerAtVisualRow[RowIndex] = Player.PlayerIndex;
         const bool bLocal = Player.bLocalPlayer;
-        const bool bOpponent = Player.PlayerIndex == CurrentOpponent;
+        const bool bOpponent = bOpponentRevealed && !bOpponentGhost &&
+            Player.PlayerIndex == CurrentOpponent;
         const bool bObserved = Player.PlayerIndex == ObservedPlayerIndex && !bLocal;
+        const bool bReturnToOwnArena = bLocal && bHasObservedArena;
         const bool bCouncilPicking = Player.PlayerIndex == CurrentCouncilPlayer;
         FString State = TEXT("AGUARDA");
         FLinearColor StateColor = FNSUIStyle::MutedText();
@@ -180,6 +186,13 @@ void UNSStandingsWidget::Refresh(const FNSBoardScreenLayout& Layout,
             StateColor = FLinearColor(0.50f, 0.53f, 0.55f, 1.0f);
             RowFill = FLinearColor(0.055f, 0.065f, 0.072f, 0.92f);
             RowBorder = FLinearColor(0.20f, 0.22f, 0.23f, 0.80f);
+        }
+        else if (bReturnToOwnArena)
+        {
+            State = TEXT("VOLTAR PARA\nMINHA ARENA");
+            StateColor = FLinearColor(0.45f, 0.74f, 0.98f, 1.0f);
+            RowFill = FLinearColor(0.055f, 0.16f, 0.155f, 0.98f);
+            RowBorder = StateColor;
         }
         else if (bCouncilPicking)
         {
@@ -224,22 +237,29 @@ void UNSStandingsWidget::Refresh(const FNSBoardScreenLayout& Layout,
         const float ContentWidth = FMath::Max(30.0f * Scale, RowSize.X - ContentLeft - ContentRight);
         NSStandingsPrivate::Place(NameTexts[RowIndex], RowPos + FVector2D(ContentLeft, 2.0f * Scale),
             FVector2D(ContentWidth, RowHeight * 0.30f));
-        NSStandingsPrivate::Place(StateTexts[RowIndex], RowPos + FVector2D(ContentLeft, RowHeight * 0.34f),
-            FVector2D(ContentWidth * 0.47f, RowHeight * 0.23f));
+        const float SecondaryTop = RowHeight * 0.34f;
+        const float SecondaryHeight = RowHeight * 0.20f;
+        const float DoctrineTop = RowHeight * 0.57f;
+        const float DoctrineHeight = RowHeight * 0.22f;
+        NSStandingsPrivate::Place(StateTexts[RowIndex],
+            RowPos + FVector2D(ContentLeft, SecondaryTop),
+            FVector2D(ContentWidth, bReturnToOwnArena
+                ? RowHeight * 0.42f : SecondaryHeight));
         NSStandingsPrivate::Place(HealthTexts[RowIndex], RowPos + FVector2D(RowSize.X - HealthWidth - 2.0f * Scale, 2.0f * Scale),
             FVector2D(HealthWidth, RowHeight * 0.30f));
         NSStandingsPrivate::Place(HealthBars[RowIndex], RowPos + FVector2D(ContentLeft, RowHeight - 6.0f * Scale),
             FVector2D(ContentWidth, FMath::Max(3.0f * Scale, RowHeight * 0.10f)));
 
         const bool bHasDoctrine = !Player.DoctrineDisplayName.IsEmpty();
-        const float BadgeWidth = FMath::Min(ContentWidth * 0.52f, 72.0f * Scale);
-        const FVector2D BadgePos = RowPos + FVector2D(RowSize.X - BadgeWidth - 2.0f * Scale,
-            RowHeight * 0.34f);
-        NSStandingsPrivate::Place(DoctrineBadges[RowIndex], BadgePos, FVector2D(BadgeWidth, RowHeight * 0.25f));
+        const float BadgeWidth = ContentWidth;
+        const FVector2D BadgePos = RowPos + FVector2D(ContentLeft, DoctrineTop);
+        NSStandingsPrivate::Place(DoctrineBadges[RowIndex], BadgePos,
+            FVector2D(BadgeWidth, DoctrineHeight));
         NSStandingsPrivate::Place(DoctrineTexts[RowIndex], BadgePos + FVector2D(2.0f * Scale, 0.0f),
-            FVector2D(BadgeWidth - 4.0f * Scale, RowHeight * 0.25f));
-        DoctrineBadges[RowIndex]->SetVisibility(bHasDoctrine ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
-        DoctrineTexts[RowIndex]->SetVisibility(bHasDoctrine ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+            FVector2D(BadgeWidth - 4.0f * Scale, DoctrineHeight));
+        const bool bShowDoctrine = bHasDoctrine && !bReturnToOwnArena;
+        DoctrineBadges[RowIndex]->SetVisibility(bShowDoctrine ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        DoctrineTexts[RowIndex]->SetVisibility(bShowDoctrine ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 
         const FLinearColor PortraitColor = Player.bEliminated ? FLinearColor(0.16f, 0.18f, 0.19f, 1.0f)
             : FLinearColor(Player.PortraitColor);
@@ -253,7 +273,8 @@ void UNSStandingsWidget::Refresh(const FNSBoardScreenLayout& Layout,
         DoctrineBadges[RowIndex]->SetBrush(FNSUIStyle::MakePanelBrush(
             FLinearColor(DoctrineColor.R * 0.18f, DoctrineColor.G * 0.18f, DoctrineColor.B * 0.18f, 0.96f),
             3.0f, DoctrineColor, 0.8f));
-        PositionTexts[RowIndex]->SetText(FText::FromString(FString::FromInt(RowIndex + 1)));
+        PositionTexts[RowIndex]->SetText(FText::FromString(Player.RankingPosition > 0
+            ? FString::FromInt(Player.RankingPosition) : TEXT("—")));
         PortraitTexts[RowIndex]->SetText(FText::FromString(bLocal ? TEXT("EU") : FString::FromInt(Player.PlayerIndex + 1)));
         NameTexts[RowIndex]->SetText(FText::FromString(bLocal ? TEXT("VOCÊ") : Player.DisplayName.ToString().ToUpper()));
         StateTexts[RowIndex]->SetText(FText::FromString(State));
@@ -265,7 +286,9 @@ void UNSStandingsWidget::Refresh(const FNSBoardScreenLayout& Layout,
         FNSUIStyle::SetTextStyle(PortraitTexts[RowIndex], CaptionSize, FLinearColor(0.03f, 0.04f, 0.05f, 1.0f), ETextJustify::Center);
         FNSUIStyle::SetTextStyle(NameTexts[RowIndex], FMath::RoundToInt(FNSUIStyle::ScaledFont(9.0f, Scale)),
             Player.bEliminated ? FNSUIStyle::MutedText() : FNSUIStyle::Text(), ETextJustify::Left);
-        FNSUIStyle::SetTextStyle(StateTexts[RowIndex], CaptionSize, StateColor, ETextJustify::Left);
+        const int32 StateSize = bReturnToOwnArena
+            ? FMath::RoundToInt(FNSUIStyle::ScaledFont(7.0f, Scale)) : CaptionSize;
+        FNSUIStyle::SetTextStyle(StateTexts[RowIndex], StateSize, StateColor, ETextJustify::Left);
         FNSUIStyle::SetTextStyle(HealthTexts[RowIndex], FMath::RoundToInt(FNSUIStyle::ScaledFont(9.0f, Scale)),
             HealthColor, ETextJustify::Right);
         FNSUIStyle::SetTextStyle(DoctrineTexts[RowIndex], FMath::RoundToInt(FNSUIStyle::ScaledFont(7.5f, Scale)),

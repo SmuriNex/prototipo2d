@@ -77,7 +77,6 @@ FLinearColor FNSUIStyle::CategoryColor(const FName CategoryId)
     if (Id == TEXT("legion") || Id == TEXT("recovery")) return FLinearColor(0.36f, 0.84f, 0.58f, 1.0f);
     if (Id == TEXT("dispersion") || Id == TEXT("card_manipulation")) return FLinearColor(0.72f, 0.48f, 0.96f, 1.0f);
     if (Id == TEXT("elite")) return FLinearColor(0.97f, 0.72f, 0.30f, 1.0f);
-    if (Id == TEXT("swarm")) return FLinearColor(0.48f, 0.88f, 0.68f, 1.0f);
     if (Id == TEXT("economy")) return Gold();
     if (Id == TEXT("base_development")) return FLinearColor(0.38f, 0.80f, 0.86f, 1.0f);
     return Teal();
@@ -91,7 +90,6 @@ FString FNSUIStyle::HumanizeCategory(const FName CategoryId)
     if (Id == TEXT("legion")) return TEXT("Legião");
     if (Id == TEXT("dispersion")) return TEXT("Dispersão");
     if (Id == TEXT("elite")) return TEXT("Elite");
-    if (Id == TEXT("swarm")) return TEXT("Enxame");
     if (Id == TEXT("economy")) return TEXT("Economia");
     if (Id == TEXT("base_development")) return TEXT("Desenvolvimento da Base");
     if (Id == TEXT("army")) return TEXT("Exército");

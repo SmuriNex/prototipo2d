@@ -7,6 +7,18 @@
 
 class USoundBase;
 
+/** Game-thread presentation scope; hidden combats still execute all gameplay. */
+class FNSVisualEffectScope
+{
+public:
+    explicit FNSVisualEffectScope(const AActor* Source);
+    ~FNSVisualEffectScope();
+    static bool IsSuppressed();
+private:
+    bool bPrevious = false;
+    static thread_local bool bSuppressed;
+};
+
 UENUM(BlueprintType)
 enum class ENSVisualEffectType : uint8
 {

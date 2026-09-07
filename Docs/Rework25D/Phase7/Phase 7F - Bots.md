@@ -8,14 +8,26 @@ tags:
 
 # Phase 7F — Bots
 
-> [!important] DESIGN CONSOLIDADO — IMPLEMENTAÇÃO PENDENTE
-> Esta nota define o contrato dos bots da Fase 7. O objetivo é uma tomada de decisão heurística competente, sob as mesmas regras do jogador humano, sem Machine Learning e sem acesso privilegiado a informação.
+> [!important] IMPLEMENTADA TECNICAMENTE — PROMPT 3/4
+> A tomada de decisão heurística dos sete bots está integrada ao runtime canônico, sob as mesmas regras econômicas e fronteiras de informação do jogador humano. Build, testes dirigidos, regressão e runtime foram aprovados em 06/09/2026. Os pesos continuam provisórios para balanceamento; 7A–7H e a Fase 7 estão implementadas tecnicamente.
 
 ## Navegação
 
 [[Phase 7 - Overview|Overview]] · [[Phase 7A - Estrutura da Partida|7A Estrutura da Partida]] · [[Phase 7B - Economia Cartas Base|7B Economia, Cartas e Base]] · [[Phase 7C - Pareamento Scouting Ghost|7C Pareamento, Scouting e Ghost]] · [[Phase 7D - Base Dano Ranking|7D Base, Dano e Ranking]] · [[Phase 7E - Eventos Macro|7E Eventos Macro]] · **[[Phase 7F - Bots|7F Bots]]** · [[Phase 7G - Menu Eliminacao Resultados|7G Menu, Eliminação e Resultados]] · [[Phase 7H - E2E|7H E2E]]
 
 Documentos canônicos relacionados: [[Rework 2.5D]], [[Roadmap Rework 2.5D]], [[Gameplay V2]], [[Facções V2]], [[Poderes de Facção]], [[Sistema de Mana]] e [[Pendências de Balanceamento]].
+
+## Estado técnico validado — Prompt 3/4
+
+- `UNSBotStrategyDirector` pontua compra/composição, as 14 Doutrinas, as 20 recompensas do Conselho, as oito casas da Fratura e alvos dos quatro poderes de facção.
+- Os bots compram, guardam Gold, fundem até NV4, pagam implantação pendente, vendem de forma conservadora, evoluem a Base e respeitam a proteção por derrotas.
+- Formação usa papel, composição, Doutrina e Fratura. O reposicionamento estratégico é limitado a uma decisão por rodada entre Fratura e reação ao adversário.
+- `RevealCurrentOpponent` impõe a fronteira autoritativa dos cinco segundos finais; uma chamada antecipada não revela o board nem aciona reação.
+- O caminho de produção do Ghost remove mão, descarte, cards implantados e descobertas privadas, remapeia identidades/referências e mantém carteira e mutação isoladas da fonte.
+- Os `99` pesos efetivamente consumidos correspondem exatamente aos `99` valores em `Content/Data/Balance/gameplay_balance.json`; não há tuning disperso para essas decisões.
+- Decisões relevantes emitem telemetria sem polling ou spam por Tick.
+
+Evidências atuais: `TestLogs/Rework25D/Phase7/Prompt3/BotStrategyTest_doctrine_contract_fixes.log` (**115 verificações**), `BotParityTest_doctrine_contract_fixes.log`, a matriz consolidada em `RegressionDoctrineFix/`, a captura F `Phase7_BotFracture_20260906_204327.png` e a evidência H do Shield derivado. Relatório: `TestLogs/Rework25D/Phase7/Prompt3/EXECUCAO.md`.
 
 ## Princípio central
 
@@ -35,7 +47,7 @@ O bot pode avaliar informações públicas pelas mesmas vias lógicas disponibil
 
 O sistema deve usar **heurísticas**, não Machine Learning.
 
-Os bots não precisam jogar de forma perfeita. Precisam ser competentes, tomar decisões válidas e reagir ao estado disponível sem violar as regras. Pesos exatos, desempates e cadência de decisão são **PENDENTES DE IMPLEMENTAÇÃO/PLAYTEST**.
+Os bots não precisam jogar de forma perfeita. Precisam ser competentes, tomar decisões válidas e reagir ao estado disponível sem violar as regras. Pesos, limiares e desempates heurísticos estão implementados como configuração provisória e continuam **PENDENTES DE BALANCEAMENTO/PLAYTEST**.
 
 ## Sistemas que o bot precisa operar
 
@@ -71,11 +83,17 @@ Exemplos canônicos:
 Escudo Humano
 → tentar deixar 1 Guerreiro na primeira linha
 
+Atirador de Elite
+→ Atiradores somente na última linha, nunca na penúltima
+
 Em Fila
 → tentar utilizar a linha sorteada no início
 
 Dividir e Conquistar
-→ espalhar a composição
+→ preferir separações progressivamente maiores
+
+Linhas Rompidas
+→ evitar compartilhar tanto linha quanto coluna
 ```
 
 As demais Doutrinas devem receber heurísticas coerentes com suas condições documentadas em [[Phase 7E - Eventos Macro]]. Não se deve inventar efeitos adicionais para tornar a decisão do bot mais fácil.
@@ -177,3 +195,5 @@ Bônus ocultos que violem a paridade com o humano são proibidos. Os demais iten
 - parâmetros não aprovados mantidos como pendência.
 
 A comprovação no runtime integra os cenários de [[Phase 7H - E2E]].
+
+Estado do gate técnico em 06/09/2026: **todos os critérios documentais acima foram comprovados no Prompt 3/4**. Níveis de dificuldade, balanceamento orientado por partidas e o E2E final da 7H permanecem posteriores.

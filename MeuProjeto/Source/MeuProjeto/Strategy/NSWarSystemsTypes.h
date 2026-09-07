@@ -109,6 +109,8 @@ struct MEUPROJETO_API FNSCombatSummary
     UPROPERTY(BlueprintReadOnly) int32 Round = 0;
     UPROPERTY(BlueprintReadOnly) bool bPlayerWon = false;
     UPROPERTY(BlueprintReadOnly) int32 HealthDamage = 0;
+    /** Authoritative count at summary capture; Units remains the full performance history. */
+    UPROPERTY(BlueprintReadOnly) int32 SurvivingWarriors = 0;
     UPROPERTY(BlueprintReadOnly) TArray<FNSCombatantPerformance> Units;
     UPROPERTY(BlueprintReadOnly) FName TopDamageCardId = NAME_None;
     UPROPERTY(BlueprintReadOnly) FName TopAbsorptionCardId = NAME_None;
@@ -116,6 +118,20 @@ struct MEUPROJETO_API FNSCombatSummary
     UPROPERTY(BlueprintReadOnly) FName TopDirectiveId = NAME_None;
     UPROPERTY(BlueprintReadOnly) TArray<FName> RelevantDirectives;
     UPROPERTY(BlueprintReadOnly) TArray<FName> RelevantSynergies;
+};
+
+/**
+ * Um desconto concedido pelo Conselho permanece como uma utilização própria.
+ * A fila única conserva a ordem de aquisição mesmo quando descontos gerais e
+ * exclusivos de Guerreiro coexistem entre os Conselhos I e II.
+ */
+USTRUCT(BlueprintType)
+struct MEUPROJETO_API FNSPendingCardDiscount
+{
+    GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly) int32 Amount = 0;
+    UPROPERTY(BlueprintReadOnly) bool bWarriorOnly = false;
 };
 
 USTRUCT(BlueprintType)
@@ -133,7 +149,30 @@ struct MEUPROJETO_API FNSPlayerStrategicState
     // ativo usa efeitos sem tier nem raridade.
     UPROPERTY(BlueprintReadOnly) TArray<FNSStrategicEffectInstance> ActiveEffects;
     UPROPERTY(BlueprintReadOnly) TArray<FNSCouncilPickRecord> CouncilPicks;
+    /** Linha horizontal sorteada uma única vez para a Doutrina Em Fila. */
+    UPROPERTY(BlueprintReadOnly) int32 DoctrineSelectedRow = INDEX_NONE;
+    /** Modificadores econômicos permanentes, derivados exclusivamente dos dados. */
+    UPROPERTY(BlueprintReadOnly) float CardCostDiscountRate = 0.0f;
+    UPROPERTY(BlueprintReadOnly) float OfferRarityBonus = 0.0f;
+    UPROPERTY(BlueprintReadOnly) int32 IncomeGoldBonus = 0;
+    UPROPERTY(BlueprintReadOnly) int32 BonusBaseSoldiersPerLevel = 0;
+    UPROPERTY(BlueprintReadOnly) float BaseSoldierPowerPerUpgrade = 0.0f;
+    // Campos singulares mantidos como espelho compatível do primeiro uso. As
+    // filas são autoritativas e impedem que uma recompensa do Conselho II
+    // apague outra ainda não consumida do Conselho I.
     UPROPERTY(BlueprintReadOnly) int32 NextCardCostDiscount = 0;
+    UPROPERTY(BlueprintReadOnly) bool bNextCardDiscountWarriorOnly = false;
+    UPROPERTY(BlueprintReadOnly) TArray<FNSPendingCardDiscount> PendingCardDiscounts;
+    UPROPERTY(BlueprintReadOnly) float NextOfferRarityBonus = 0.0f;
+    UPROPERTY(BlueprintReadOnly) TArray<float> PendingOfferRarityBonuses;
+    UPROPERTY(BlueprintReadOnly) int32 FreeOfferRefreshes = 0;
+    UPROPERTY(BlueprintReadOnly) TArray<FName> PendingArsenalChoices;
+    // Uma recompensa do Conselho nunca desaparece por falta de espaco. Ela
+    // permanece isolada no snapshot do participante ate a proxima vaga da mao.
+    UPROPERTY(BlueprintReadOnly) TArray<FName> PendingCouncilWarriorCards;
+    UPROPERTY(BlueprintReadOnly) float NextDefeatDamageReduction = 0.0f;
+    UPROPERTY(BlueprintReadOnly) TArray<float> PendingDefeatDamageReductions;
+    UPROPERTY(BlueprintReadOnly) FNSFracturePlayerState Fracture;
     UPROPERTY(BlueprintReadOnly) TArray<FNSOwnedDirective> Directives;
     UPROPERTY(BlueprintReadOnly) FNSRecruitmentFocusState RecruitmentFocus;
     UPROPERTY(BlueprintReadOnly) int32 BaseUpgradeVoucherDiscount = 0;

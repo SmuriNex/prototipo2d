@@ -1,4 +1,5 @@
 #include "Combat/NSCombatCoordinatorComponent.h"
+#include "Board/NSBoardGameMode.h"
 #include "Cards/NSCardCatalogSubsystem.h"
 #include "Combat/NSStatusEffectComponent.h"
 #include "GameplayV2/NSManaComponent.h"
@@ -18,6 +19,8 @@ void UNSCombatCoordinatorComponent::RegisterUnit(ANSBoardUnit* Unit)
     if (!Units.ContainsByPredicate([Unit](const TWeakObjectPtr<ANSBoardUnit>& Entry)
         { return Entry.Get() == Unit; })) Units.Add(Unit);
     Unit->SetCombatCoordinator(this);
+    Unit->SetActorHiddenInGame(!bPresentationVisible);
+    Unit->SetActorEnableCollision(bPresentationVisible);
     MarkSynergiesDirty();
     RecordEvent(ENSCombatEventType::UnitSpawned, Unit, nullptr);
     // Summons may be created by a confirmed special after StartCombat.
@@ -32,6 +35,17 @@ void UNSCombatCoordinatorComponent::UnregisterUnit(ANSBoardUnit* Unit)
     });
     MarkSynergiesDirty();
     NotifyBoardChanged(TEXT("unit_unregistered"));
+}
+
+void UNSCombatCoordinatorComponent::SetPresentationVisible(const bool bVisible)
+{
+    bPresentationVisible = bVisible;
+    for (const TWeakObjectPtr<ANSBoardUnit>& Entry : Units)
+        if (ANSBoardUnit* Unit = Entry.Get())
+        {
+            Unit->SetActorHiddenInGame(!bVisible);
+            Unit->SetActorEnableCollision(bVisible);
+        }
 }
 
 void UNSCombatCoordinatorComponent::ResetUnits()
@@ -63,7 +77,7 @@ void UNSCombatCoordinatorComponent::FreezeCombat()
         if (ANSBoardUnit* Unit = Entry.Get()) Unit->EndAutoCombat();
     bCombatActive = false;
     CleanupTransientCombatEntities();
-    if (UNSVisualEffectSubsystem* Effects = GetWorld()
+    if (UNSVisualEffectSubsystem* Effects = bPresentationVisible && GetWorld()
         ? GetWorld()->GetSubsystem<UNSVisualEffectSubsystem>() : nullptr)
     {
         Effects->ClearAllEffects();
@@ -559,13 +573,28 @@ void UNSCombatCoordinatorComponent::NotifyUnitDied(const ANSBoardUnit* Unit,
     MarkSynergiesDirty();
 }
 
-void UNSCombatCoordinatorComponent::NotifyUnitMoved(const ANSBoardUnit* Unit)
+void UNSCombatCoordinatorComponent::NotifyUnitMoved(ANSBoardUnit* Unit)
 {
     if (!Unit) return;
     RecordEvent(ENSCombatEventType::UnitMoved, Unit, nullptr);
     // A primeira mudanca espacial relevante de cada unidade marca a
     // formacao como suja; nao ha Tick de sinergia nem reavaliacao periodica.
     MarkSynergiesDirty();
+}
+
+void UNSCombatCoordinatorComponent::NotifyUnitLogicalCellChanged(
+    ANSBoardUnit* Unit)
+{
+    if (bCombatActive)
+        if (ANSBoardGameMode* Mode = Cast<ANSBoardGameMode>(GetOwner()))
+            Mode->RefreshCombatFractureForMovedUnit(Unit);
+}
+
+void UNSCombatCoordinatorComponent::NotifyUnitPositionChanged(
+    const ANSBoardUnit* Unit)
+{
+    if (bCombatActive && Unit && Unit->IsInCombat() && Unit->IsUnitAlive())
+        RequestGameplayV2SpecialReevaluation();
 }
 
 void UNSCombatCoordinatorComponent::NotifyUnitMerged(const ANSBoardUnit* Unit)

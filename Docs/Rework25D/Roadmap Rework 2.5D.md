@@ -9,8 +9,8 @@ tags:
 
 [[Rework 2.5D|← Página central]] · [[Phase 7 - Overview|Fase 7]] · [[DocumentationAudit|Auditoria documental]]
 
-> [!important] ESTADO CANÔNICO — FASE 7 EM ANDAMENTO
-> As Fases 0–6D estão concluídas. **7A + 7B estão implementadas tecnicamente**; 7C–7H continuam pendentes e a Fase 7 inteira não está concluída. A Fase 8 não foi iniciada.
+> [!important] ESTADO CANÔNICO — FASE 7 IMPLEMENTADA TECNICAMENTE
+> As Fases 0–6D estão concluídas. **7A–7H e a Fase 7 estão implementadas tecnicamente**, aguardando teste manual de Smuri Nex. A Fase 7.5 e a Fase 8 não foram iniciadas.
 
 | Fase | Entrega | Estado |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ tags:
 | 6B | Design Facções V2 | ✅ **CONCLUÍDA** |
 | 6C | Mana + poderes de facção | ✅ **CONCLUÍDA** |
 | 6D | 40 Guerreiros V2 | ✅ **CONCLUÍDA** |
-| 7 | Loop completo da partida | 🟨 **EM ANDAMENTO — 7A/7B IMPLEMENTADAS** |
+| 7 | Loop completo da partida | ✅ **IMPLEMENTADA TECNICAMENTE — AGUARDANDO TESTE MANUAL** |
 | 8 | Estabilização | ⏳ **FUTURA** |
 | 9 | Arte/personagens 3D finais | ⏳ **FUTURA** |
 | 10 | Polish | ⏳ **FUTURA** |
@@ -44,9 +44,9 @@ O runtime autoritativo possui:
 
 A matriz nominal está em [[Fase 6D - Matriz dos 40 Guerreiros V2]]. Evidências técnicas e visuais permanecem em `TestLogs/Rework25D/Phase6D1/` até `Phase6D4/`. Os valores marcados `PROTOTYPE_TUNING / NOT_FINAL_BALANCE` continuam abertos a balanceamento; isso não reabre a fase.
 
-## Fase 7 — em andamento
+## Fase 7 — implementada tecnicamente
 
-O Prompt 1/4 implementou tecnicamente 7A + 7B. As subfases 7C–7H continuam futuras. O contrato documental completo permanece consolidado em:
+O Prompt 1/4 implementou 7A + 7B; o Prompt 2/4, 7C + 7D; o Prompt 3/4, 7E + 7F; e o Prompt 4/4, 7G + 7H. Build, regressão consolidada e runtime E2E passaram. Evidências atuais: `TestLogs/Rework25D/Phase7/`. O contrato documental completo permanece consolidado em:
 
 - [[Phase 7 - Overview]];
 - [[Phase 7A - Estrutura da Partida]];
@@ -62,7 +62,7 @@ Configuração inicial de playtest: Conselhos nas rodadas `4` e `20`, aviso da F
 
 ## Sequência preservada
 
-1. concluir o loop integral da Fase 7;
+1. executar a Fase 7.5 — auditoria automatizada de bugs;
 2. estabilizar na Fase 8;
 3. produzir personagens e arte 3D finais na Fase 9;
 4. aplicar polish na Fase 10.

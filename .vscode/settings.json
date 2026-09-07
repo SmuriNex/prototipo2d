@@ -1,6 +1,9 @@
 {
-    "todoSidebar.onDoneAction": "move",
-    "todoSidebar.activeFile": "./.codex/PROGRESS.md",
+  "todoSidebar.onDoneAction": "move",
+  "todoSidebar.activeFile": "./TODO.md",
+  "todoSidebar.shouldMoveWhenCheckingInEditor": false,
+  "erpProgress.taskFile": "./TODO.md",
+  "erpProgress.openOnStartup": true,
   "files.associations": {
     "*.uproject": "json",
     "*.uplugin": "json",
@@ -30,5 +33,28 @@
     "**/Saved/**": true
   },
   "search.useIgnoreFiles": true,
-  "C_Cpp.errorSquiggles": "enabled"
+  "C_Cpp.errorSquiggles": "enabled",
+  "caspianTaskmaster.owner": "SmuriNex",
+  "caspianTaskmaster.repo": "prototipo2d",
+  "caspianTaskmaster.syncIntervalMinutes": 5,
+  "caspianTaskmaster.idPrefix": "mod",
+  "caspianTaskmaster.mcpPort": 37521,
+  "caspianTaskmaster.todoFileExtensions": [
+    "ts",
+    "js",
+    "tsx",
+    "jsx",
+    "py",
+    "java",
+    "cs",
+    "cpp",
+    "go",
+    "rs",
+    "swift",
+    "kt",
+    "rb",
+    "php"
+  ],
+  "caspianTaskmaster.commitWatcherEnabled": false,
+  "caspianTaskmaster.defaultView": "tracker"
 }

@@ -67,6 +67,8 @@ public:
     bool SetManaGenerationModifier(FName SourceId,
         const FNSGameplayV2ManaGenerationModifier& Modifier);
     bool ClearManaGenerationModifier(FName SourceId);
+    int32 ClearManaGenerationModifiersBySourcePrefix(
+        const FString& SourcePrefix);
     void ClearAllManaGenerationModifiers();
     bool HasManaGenerationModifier(FName SourceId) const;
 

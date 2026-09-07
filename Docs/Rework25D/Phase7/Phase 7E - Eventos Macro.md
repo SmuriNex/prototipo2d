@@ -8,14 +8,25 @@ tags:
 
 # Phase 7E — Eventos Macro
 
-> [!important] DESIGN CONSOLIDADO — IMPLEMENTAÇÃO PENDENTE
-> Esta nota define os eventos macro da Fase 7. Ela não afirma que Doutrinas, Conselho de Guerra ou Fratura Dimensional já estejam implementados. Valores não aprovados continuam explicitamente pendentes de balanceamento ou playtest.
+> [!important] IMPLEMENTADA TECNICAMENTE — PROMPT 3/4
+> Doutrinas, Conselho de Guerra e Fratura Dimensional estão integrados ao runtime canônico, com build, testes dirigidos, regressão e evidências visuais aprovados em 06/09/2026. Os valores numéricos continuam provisórios e configuráveis; 7A–7H e a Fase 7 estão implementadas tecnicamente.
 
 ## Navegação
 
 [[Phase 7 - Overview|Overview]] · [[Phase 7A - Estrutura da Partida|7A Estrutura da Partida]] · [[Phase 7B - Economia Cartas Base|7B Economia, Cartas e Base]] · [[Phase 7C - Pareamento Scouting Ghost|7C Pareamento, Scouting e Ghost]] · [[Phase 7D - Base Dano Ranking|7D Base, Dano e Ranking]] · **[[Phase 7E - Eventos Macro|7E Eventos Macro]]** · [[Phase 7F - Bots|7F Bots]] · [[Phase 7G - Menu Eliminacao Resultados|7G Menu, Eliminação e Resultados]] · [[Phase 7H - E2E|7H E2E]]
 
 Documentos canônicos relacionados: [[Rework 2.5D]], [[Roadmap Rework 2.5D]], [[Gameplay V2]], [[Facções V2]], [[Poderes de Facção]], [[Sistema de Mana]], [[Efeitos do Gameplay V2]] e [[Pendências de Balanceamento]].
+
+## Estado técnico validado — Prompt 3/4
+
+- Catálogo data-driven com `7 tópicos / 14 Doutrinas`, sem Enxame; escolha única, persistência, reset, snapshot e linha fixa de `Em Fila` validados.
+- Conselhos I e II no caminho natural das rodadas `4` e `20`, somente para vivos, com `10 opções únicas`, ordem autoritativa, timeout determinístico e os `20` consumidores V1 ativos.
+- Recompensas repetidas entre Conselhos preservam usos independentes em ordem FIFO, sem somar silenciosamente duas aquisições na mesma ação.
+- Aviso da Fratura após a rodada `10` e ativação após a `11`; cada participante recebe três casas próprias, distintas e fora da área dos Soldados normais.
+- Os oito bônus pertencem às casas: entrada aplica, saída remove e novo ocupante recebe. Igualdade ignora a camada temporária da Fratura ao escolher a referência.
+- Arquivos de dados principais: `Content/Data/Strategy/doctrines.json`, `council_rewards.json` e `fracture_bonuses.json`.
+
+Evidências atuais: `TestLogs/Rework25D/Phase7/Prompt3/EXECUCAO.md`, `RegressionDoctrineFix/Phase7EFTest.log`, `RegressionDoctrineFix/CouncilConsumerTest.log`, `RegressionDoctrineFix/FractureRuntimeTest.log` e screenshots A–H. Valores permanecem em [[Pendências de Balanceamento]].
 
 ## Escopo e posição no loop
 
@@ -86,7 +97,7 @@ Se existir apenas **um** Guerreiro na primeira linha, ele recebe `Shield` calcul
 - sua própria Vida;
 - sua própria Defesa.
 
-Se um segundo Guerreiro entrar na primeira linha, o efeito é desativado. Fórmula e valores: **PENDENTES DE BALANCEAMENTO**.
+Se um segundo Guerreiro entrar na primeira linha, o efeito é desativado. O runtime atual usa a fórmula provisória e data-driven `Shield = Vida Máxima × 0,08 × (1 + Defesa × 1,0)`. Ela existe para tornar o contrato funcional e testável; coeficientes e fórmula final continuam **PENDENTES DE BALANCEAMENTO**.
 
 #### Velocista
 
@@ -96,7 +107,7 @@ Se existir apenas **um** Guerreiro na segunda linha, ele recebe bônus fixo/conf
 
 #### Atirador de Elite
 
-Guerreiros com o papel `Atirador`, quando posicionados na linha traseira, recebem Chance de Crítico adicional. Valor: **PENDENTE DE BALANCEAMENTO**.
+Guerreiros com o papel `Atirador`, quando posicionados exclusivamente na última linha (`PlayerBackColumn`), recebem Chance de Crítico adicional. A penúltima linha não satisfaz esta condição. Valor: **PENDENTE DE BALANCEAMENTO**.
 
 #### Concentração
 
@@ -116,11 +127,11 @@ Ao escolher a Doutrina, uma linha horizontal é sorteada **uma única vez**. Ess
 
 #### Dividir e Conquistar
 
-Quanto mais separados os Guerreiros estiverem, maior o fortalecimento. A fórmula de separação e os valores são **PENDENTES DE BALANCEAMENTO**.
+Quanto mais separados os Guerreiros estiverem, maior o fortalecimento. O runtime atual mede a distância Manhattan até o Guerreiro aliado mais próximo: adjacência não concede bônus; cada casa vazia entre os dois concede `+4% de Ataque`, até o teto provisório de `+16%`. Magnitude, teto e fórmula final continuam **PENDENTES DE BALANCEAMENTO**.
 
 #### Linhas Rompidas
 
-`Linhas Rompidas` é o nome canônico atual. Se nenhum Guerreiro estiver alinhado horizontalmente ou verticalmente com outro Guerreiro, o exército recebe fortalecimento. O tipo e o valor do fortalecimento são **PENDENTES DE BALANCEAMENTO**.
+`Linhas Rompidas` é o nome canônico atual. Se nenhum Guerreiro estiver alinhado horizontalmente ou verticalmente com outro Guerreiro, o exército recebe fortalecimento. Qualquer par compartilhando a mesma linha **ou** a mesma coluna invalida a condição para todo o exército. O tipo e o valor do fortalecimento são **PENDENTES DE BALANCEAMENTO**.
 
 ### Elite
 
@@ -217,7 +228,7 @@ Cada Conselho apresenta `10 opções únicas`, selecionadas de um pool geral. Qu
 
 O jogador tem tempo limitado para escolher. O tempo exato é **PENDENTE DE PLAYTEST**.
 
-Se o tempo acabar, o jogo escolhe aleatoriamente uma das opções ainda disponíveis. A fonte, o registro e a parametrização desse sorteio ainda não foram definidos por este checkpoint.
+Se o tempo acabar, o jogo escolhe uma das opções ainda disponíveis usando o RNG determinístico da partida. Duração, seed derivada, escolha e telemetria estão centralizadas no fluxo autoritativo; o valor de duração continua configurável e sujeito a playtest.
 
 ### Pool V1 / provisório
 
@@ -364,7 +375,7 @@ A regra canônica recomendada atual é:
 
 > Igualdade não deve usar o buff temporário da Fratura para determinar o `Strongest Attribute`.
 
-Isso evita que a Fratura multiplique indiretamente a Igualdade pelo exército inteiro. Se o runtime existente contradisser esta regra, a integração deve ser revista durante a Fase 7. Até a verificação da implementação, este item permanece um gate explícito e não uma afirmação sobre o código atual.
+Isso evita que a Fratura multiplique indiretamente a Igualdade pelo exército inteiro. O runtime aplica essa separação por fontes nomeadas, e o teste dirigido atual confirmou que a referência da Igualdade não é inflada pela Fratura.
 
 ---
 
@@ -372,12 +383,12 @@ Isso evita que a Fratura multiplique indiretamente a Igualdade pelo exército in
 
 Não estão fechados neste checkpoint:
 
-- valores e fórmulas numéricas das 14 Doutrinas;
+- valores e fórmulas numéricas finais das 14 Doutrinas; as fórmulas provisórias executáveis não constituem balanceamento aprovado;
 - tempo de escolha do Conselho;
 - números e eventuais durações ainda não explicitadas do pool V1;
 - valores dos oito bônus da Fratura;
 - ajustes das rodadas `4 / 11 / 20` após novas partidas completas;
-- verificação e, se necessária, correção da interação Igualdade × Fratura no runtime.
+- tuning definitivo da ponderação dos efeitos estratégicos no fallback e nas decisões dos bots.
 
 Nenhuma dessas lacunas autoriza inferir uma regra nova. Elas devem permanecer em [[Pendências de Balanceamento]] até decisão ou playtest.
 
@@ -395,3 +406,5 @@ Nenhuma dessas lacunas autoriza inferir uma regra nova. Elas devem permanecer em
 - interação Igualdade × Fratura registrada para validação.
 
 Os fluxos executáveis correspondentes fazem parte do gate em [[Phase 7H - E2E]].
+
+Estado do gate técnico em 06/09/2026: **todos os critérios documentais acima foram comprovados no Prompt 3/4**. O teste manual de Smuri Nex e o E2E final da 7H continuam necessários.

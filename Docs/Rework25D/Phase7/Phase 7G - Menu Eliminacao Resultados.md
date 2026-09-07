@@ -8,8 +8,8 @@ tags:
 
 # Phase 7G — Menu, Eliminação e Resultados
 
-> [!important] DESIGN CONSOLIDADO — IMPLEMENTAÇÃO PENDENTE
-> Esta nota registra a interface de entrada e saída da partida, configurações, localização, eliminação, espectador e resultado final. Também preserva a direção futura da arena, sem autorizar um novo mapa neste checkpoint documental.
+> [!important] IMPLEMENTADA TECNICAMENTE — 06/09/2026
+> Menu, configurações suportadas, localização inicial, eliminação, spectator, resultado e replay foram implementados e validados no runtime. A direção futura da arena permanece apenas documentada e não autoriza um mapa novo neste checkpoint.
 
 ## Navegação
 
@@ -50,7 +50,7 @@ Preparar no mínimo:
 - Música;
 - Efeitos Sonoros.
 
-Faixas, valores padrão, passos e política de persistência ainda não foram definidos por este checkpoint e permanecem **PENDENTES DE IMPLEMENTAÇÃO/PLAYTEST**.
+Os três canais possuem valores persistentes locais e aplicação real. Defaults e passos continuam ajustáveis por playtest, sem autoridade sobre gameplay.
 
 ### Gráficos
 
@@ -65,7 +65,7 @@ Usar preferencialmente os sistemas nativos do Unreal e adaptar as opções ao qu
 - VSync;
 - Limite de FPS.
 
-Não expor uma opção que o runtime não consiga aplicar. Valores disponíveis, defaults e política de confirmação/reversão são **PENDENTES DE IMPLEMENTAÇÃO**.
+As opções expostas usam `UGameUserSettings`, aplicam e persistem resolução, modo de tela, qualidade geral, sombras, efeitos, anti-aliasing, VSync e limite de FPS. Política futura de confirmação/reversão pode ser refinada sem alterar o contrato funcional atual.
 
 ### Idioma e localização
 
@@ -76,7 +76,7 @@ Português
 Inglês
 ```
 
-Este checkpoint registra a arquitetura e a intenção. Não exige a tradução integral de todo o conteúdo durante a tarefa documental. Escopo de strings, fallback e cobertura final permanecem **PENDENTES DE IMPLEMENTAÇÃO**.
+Um subsystem persistente aplica `pt-BR` ou `en`, e o menu/configurações possuem os dois caminhos iniciais. A tradução integral do restante do jogo permanece trabalho futuro de localização.
 
 ## Eliminação do jogador humano
 
@@ -217,15 +217,22 @@ Uma etapa futura deve criar conceito equivalente a `Gameplay Bounds` / `Invisibl
 
 O rework de arena deve ser planejado em etapa futura, antes ou como parte do caminho para os personagens 3D finais. Este checkpoint não decide mapa, geometria, arte, dimensões, bounds concretos ou cronograma além dessa direção.
 
-## Pendências declaradas
+## Pendências não bloqueantes
 
-- comportamento visual final e defaults do menu;
-- valores, persistência e aplicação das configurações;
-- cobertura efetiva da localização Português/Inglês;
-- campos de telemetria ainda indisponíveis;
-- apresentação visual da eliminação, Spectator e resultado;
+- refinamento futuro dos defaults por playtest;
+- tradução integral além do menu/configurações;
+- campos adicionais de telemetria ainda indisponíveis;
 - design e implementação futuros da arena fullscreen integrada;
 - dimensões e política concreta de `Gameplay Bounds`.
+
+## Evidência técnica atual
+
+- suíte dirigida: `TestLogs/Rework25D/Phase7/Phase7GHTest.log`;
+- E2E: `TestLogs/Rework25D/Phase7/E2E_7H_*.log`;
+- regressão: `TestLogs/Rework25D/Phase7/RegressionFinal/`;
+- capturas inspecionadas: `TestLogs/Rework25D/Phase7/screenshots/`.
+
+**7G = IMPLEMENTADA TECNICAMENTE.** O teste manual de Smuri Nex permanece recomendado antes da Fase 7.5.
 
 ## Critérios documentais de aceite da 7G
 

@@ -7,7 +7,21 @@
 #include "NSBotStrategyDirector.generated.h"
 
 struct FNSPersistentPlayerBoardState;
+struct FNSPersistentUnitState;
 class UNSCardCatalogSubsystem;
+
+/** Somente informacao publica liberada nos cinco segundos finais. */
+struct FNSBotRevealedOpponentObservation
+{
+    bool bRevealed = false;
+    bool bGhost = false;
+    int32 PlayerIndex = INDEX_NONE;
+    int32 BaseHealth = 0;
+    int32 WarriorCount = 0;
+    int32 FrontlineCount = 0;
+    int32 BacklineCount = 0;
+    int32 RangedCount = 0;
+};
 
 UCLASS(ClassGroup=(Strategy), meta=(BlueprintSpawnableComponent))
 class MEUPROJETO_API UNSBotStrategyDirector : public UActorComponent
@@ -28,6 +42,28 @@ public:
     int32 ChooseMarketOffer(const TArray<FNSWarMarketOffer>& Offers,
         const FNSPersistentPlayerBoardState& Board, int32 Gold) const;
     FName ChooseRecruitmentFocus(const FNSPersistentPlayerBoardState& Board) const;
+    FName ChooseDoctrine(const TArray<FNSDoctrineDefinition>& Options,
+        const FNSPersistentPlayerBoardState& Board, int32 Gold,
+        const UNSCardCatalogSubsystem* Catalog) const;
+    float ScoreDoctrine(const FNSDoctrineDefinition& Doctrine,
+        const FNSPersistentPlayerBoardState& Board, int32 Gold,
+        const UNSCardCatalogSubsystem* Catalog) const;
+    FName ChooseCouncilReward(const TArray<FNSCouncilRewardDefinition>& Options,
+        const FNSPersistentPlayerBoardState& Board, int32 BaseHealth,
+        int32 Gold) const;
+    float ScoreCouncilReward(const FNSCouncilRewardDefinition& Reward,
+        const FNSPersistentPlayerBoardState& Board, int32 BaseHealth,
+        int32 Gold) const;
+    float ScoreFractureCell(const FNSFractureBonusDefinition& Bonus,
+        const FNSPersistentUnitState& Warrior,
+        const FNSPersistentPlayerBoardState& Board,
+        const FNSCardDefinition* WarriorDefinition) const;
+    /** Escolha estável para os poderes que exigem alvo na Preparação. */
+    FGuid ChooseFactionPowerTarget(const FNSPersistentPlayerBoardState& Board,
+        const UNSCardCatalogSubsystem* Catalog) const;
+    int32 ChooseColumnAfterOpponentReveal(const FNSCardDefinition& Warrior,
+        const FNSBotRevealedOpponentObservation& Observation,
+        int32 CurrentColumn) const;
     float GetCombatV2CompositionWeight(const FNSCardDefinition& Candidate,
         const FNSPersistentPlayerBoardState& Board,
         const UNSCardCatalogSubsystem* Catalog) const;
@@ -39,4 +75,7 @@ public:
     // acesso a areas que o jogador nao pode usar.
     void GetPlacementPreference(const FNSCardDefinition& Card,
         TArray<FIntPoint>& OutCells) const;
+    float ScorePlacementCell(const FNSCardDefinition& Card,
+        const FNSPersistentPlayerBoardState& Board, int32 Row, int32 Column,
+        const UNSCardCatalogSubsystem* Catalog) const;
 };

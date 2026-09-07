@@ -33,6 +33,7 @@ public:
     float GetPendingNextWarriorAttackMultiplier() const
     { return PendingPermanentWarriorBuff.Modifiers.AttackMultiplier; }
 private:
+    bool ValidateLocalAction(FString& OutMessage) const;
     UPROPERTY() TObjectPtr<UNSDeckComponent> Deck;
     FNSBuffInstance PendingPermanentWarriorBuff;
 };

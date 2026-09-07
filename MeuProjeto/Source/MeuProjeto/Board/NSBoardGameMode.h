@@ -4,6 +4,8 @@
 #include "Cards/NSCardTypes.h"
 #include "Board/NSPersistentBoardState.h"
 #include "Core/NSMatchTypes.h"
+#include "Match/NSMatchPairingComponent.h"
+#include "Match/NSMatchResolutionComponent.h"
 #include "GameFramework/GameModeBase.h"
 #include "NSBoardGameMode.generated.h"
 
@@ -20,15 +22,10 @@ class UNSCombatSummaryComponent;
 class UNSWarCouncilComponent;
 class UNSWarCouncilV2Component;
 class UNSDoctrineComponent;
+class UNSFractureComponent;
 class UNSMatchRandomComponent;
 class UNSGameplayV2CoordinatorComponent;
 class ANSBoardUnit;
-
-struct FNSRoundPairing
-{
-    int32 PlayerA = INDEX_NONE;
-    int32 PlayerB = INDEX_NONE;
-};
 
 struct FNSPendingRoundOutcome
 {
@@ -39,6 +36,17 @@ struct FNSPendingRoundOutcome
     int32 SurvivingUnitDifference = 0;
     int32 RequestedBaseDamage = 0;
     bool bDraw = false;
+    bool bGhostCombat = false;
+    bool bGhostWon = false;
+    int32 GhostSourcePlayerIndex = INDEX_NONE;
+};
+
+struct FNSLiveRoundCombat
+{
+    FNSAuthoritativeMatchPairing Pairing;
+    UNSCombatCoordinatorComponent* Coordinator = nullptr;
+    FNSMatchResolutionInput FinishedInput;
+    bool bFinished = false;
 };
 
 // Estado persistente de cada adversario. A IA nao recebe um exercito pronto:
@@ -50,6 +58,10 @@ struct FNSBotBoardState
     int32 Gold = 10;
     int32 BaseLevel = 1;
     int32 LastPreparedRound = 0;
+    int32 LastFractureOptimizationRound = INDEX_NONE;
+    // Fratura e reação à revelação compartilham o mesmo orçamento espacial:
+    // no máximo um reposicionamento estratégico por rodada.
+    int32 LastStrategicRepositionRound = INDEX_NONE;
     int32 CardsDrawnThisRound = 0;
     int32 IncomeGrantedThisRound = 0;
     // Livro-caixa da Preparacao: evita que o bot ganhe ou perca Ouro fora das
@@ -60,6 +72,7 @@ struct FNSBotBoardState
     int32 WarriorsPlacedThisRound = 0;
     int32 HandMergesThisRound = 0;
     int32 DeployedMergesThisRound = 0;
+    int32 SalesThisRound = 0;
     int32 BaseUpgradeClicksThisRound = 0;
     int32 LastRecruitmentBaseLevel = 1;
     float LastCommonRarityWeight = 55.0f;
@@ -67,6 +80,8 @@ struct FNSBotBoardState
     float LastRareRarityWeight = 17.0f;
     float LastEpicRarityWeight = 0.0f;
     bool bBaseUpgradeArmed = false;
+    int32 DeckSeed = 1;
+    uint32 NextCardInstanceOrdinal = 0;
     FRandomStream DeckRandom;
     FNSPersistentPlayerBoardState Board;
 };
@@ -93,9 +108,14 @@ public:
     UNSWarCouncilComponent* GetWarCouncil() const { return WarCouncil; }
     UNSWarCouncilV2Component* GetWarCouncilV2() const { return WarCouncilV2; }
     UNSDoctrineComponent* GetDoctrineComponent() const { return Doctrine; }
+    UNSFractureComponent* GetFractureComponent() const { return Fracture; }
     UNSMatchRandomComponent* GetMatchRandom() const { return MatchRandom; }
     UNSGameplayV2CoordinatorComponent* GetGameplayV2Coordinator() const
         { return GameplayV2Coordinator; }
+    UNSMatchPairingComponent* GetMatchPairing() const { return MatchPairing; }
+    UNSMatchResolutionComponent* GetMatchResolution() const { return MatchResolution; }
+    /** Re-evaluates cell-bound Fracture effects after a logical combat-cell change. */
+    void RefreshCombatFractureForMovedUnit(ANSBoardUnit* Unit);
     /** Authoritative real wallet value for the local player or a live bot. */
     UFUNCTION(BlueprintPure, Category = "Gameplay V2|Economy")
     int32 GetGameplayGold(int32 PlayerIndex) const;
@@ -119,8 +139,28 @@ public:
     bool IsScoutingBoard() const { return bScoutingActive; }
     int32 GetScoutedPlayerIndex() const { return ScoutedPlayerIndex; }
     int32 GetPresentedBaseLevel() const;
+    bool TryGetPresentedFractureCell(int32 Row, int32 Column,
+        FLinearColor& OutColor, FString& OutLabel) const;
+    /** Read-only HUD summary derived from the currently presented board. */
+    FString GetPresentedFractureSummary() const;
     bool EnterBoardScouting(int32 PlayerIndex);
     void ExitBoardScouting();
+    bool CanLocalParticipantAct() const;
+    bool IsLocalEliminationDecisionPending() const
+        { return bLocalEliminationDecisionPending; }
+    bool IsSpectatorMode() const { return bSpectatorMode; }
+    int32 GetSpectatorPlayerIndex() const { return SpectatorPlayerIndex; }
+    bool ChooseSpectateAfterElimination();
+    bool SpectateRelativePlayer(int32 Direction);
+    bool LeaveMatchAfterElimination();
+    bool ReturnToMainMenuFromResults();
+    bool PlayAgainFromResults();
+    /** True only after the real Jogar Novamente level travel. */
+    bool IsPhase7ReplayArrival() const;
+    /** Fixture isolada; so executa sob -Phase7GHTest. */
+    bool RunPhase7GHContractTest(FString& OutDetails);
+    UNSCombatCoordinatorComponent* GetPresentedCombatCoordinator() const;
+    const FNSMatchPairingRound& GetCurrentPairingRound() const { return CurrentPairingRound; }
     bool BeginOpponentBoardTransitionForVisualTest(int32 OpponentPlayerIndex);
     void EndOpponentBoardTransitionForVisualTest();
     bool RunOpponentBoardTransitionInvariantTest(int32 OpponentPlayerIndex);
@@ -159,6 +199,13 @@ public:
     // a autoridade do GameMode. A UI nunca escolhe ids arbitrarios.
     bool ChooseLocalDoctrine(FName DoctrineId, FString& OutMessage);
     bool ChooseCouncilReward(int32 OptionIndex, FString& OutMessage);
+    // A Escolha do Arsenal e a renovacao gratuita sao acoes secundarias da
+    // recompensa ja obtida. O GameMode continua sendo a unica autoridade.
+    TArray<FName> GetLocalPendingArsenalChoices() const;
+    int32 GetLocalFreeOfferRefreshes() const;
+    int32 GetLocalPendingCouncilCardCount() const;
+    bool ChooseLocalArsenalCard(FName CardId, FString& OutMessage);
+    bool RefreshLocalCardOffer(FString& OutMessage);
     // A interface do Conselho nunca recebe indices de actor: os efeitos
     // individuais sao vinculados ao InstanceId persistente do Guerreiro.
     TArray<FGuid> GetValidCouncilWarriorTargets(int32 PlayerIndex) const;
@@ -173,11 +220,15 @@ public:
     void ApplyCouncilEffectsToLocalUnit(ANSBoardUnit* Unit, bool bInvading = false);
     void ClearCouncilTargetForLocal(const FGuid& RemovedInstanceId);
     float GetLocalCouncilSellRefundRatio(float DefaultRatio) const;
-    int32 GetLocalNextCardCostDiscount(int32 CardBaseCost) const;
+    int32 GetLocalNextCardCostDiscount(int32 CardBaseCost,
+        bool bWarriorCard = true) const;
     /** Consome o desconto estrategico da proxima carta do jogador local. */
-    int32 ConsumeLocalNextCardCostDiscount(int32 CardBaseCost);
+    int32 ConsumeLocalNextCardCostDiscount(int32 CardBaseCost,
+        bool bWarriorCard = true);
 
 private:
+    // Audit-only access: constructs adversarial fixtures without changing rules.
+    friend struct FNSPhase75AuditTestSuite;
     void StartDoctrinePhase();
     void ResolveDoctrineTimeout();
     void CompleteDoctrinePhase();
@@ -190,15 +241,27 @@ private:
     void ApplyPendingRoundEffects();
     void ConsumeCombatScopedEffects();
     void ApplyStrategicEffectsToCombatUnit(int32 PlayerIndex, ANSBoardUnit* Unit);
+    void ApplyStrategicUnitEffect(FName RuntimeSourceId,
+        const FNSStrategicEffectDefinition& Effect, ANSBoardUnit* Unit,
+        float MagnitudeScale = 1.0f) const;
+    void ApplyFractureEffectToUnit(int32 PlayerIndex, ANSBoardUnit* Unit,
+        bool bCombatContext) const;
+    void RefreshLocalPreparationStrategicEffects();
     bool DoesStrategicEffectApplyToUnit(const FNSStrategicEffectDefinition& Effect,
-        int32 PlayerIndex, const ANSBoardUnit* Unit) const;
+        int32 PlayerIndex, const ANSBoardUnit* Unit,
+        const FNSStrategicEffectInstance* Instance = nullptr) const;
     void StartCouncilV2Picking();
     void ResolveCouncilV2Timeout();
     bool ResolveCouncilV2Choice(int32 PlayerIndex, int32 OptionIndex,
         bool bAutomatic, FString& OutMessage);
+    bool GrantOrQueueCouncilWarrior(int32 PlayerIndex, FName CardId,
+        bool& bOutQueued);
+    void DeliverPendingCouncilWarriorCards(int32 PlayerIndex);
+    void ResolvePendingLocalArsenalTimeout();
     void ResolveBotCouncilV2Choice();
     void CompleteCouncilV2Phase();
     void StartPreparationPhase();
+    void RevealCurrentOpponent();
     void StartPreCombatPhase();
     void StartCombatPhase();
     void ResolveRound();
@@ -223,9 +286,19 @@ private:
     void ContinueAfterStrategicEvent();
     void StartMatchEndedPhase();
     void RestartMatch();
+    void RefreshSpectatorPresentation();
+    void CaptureFinalProgressStats();
+    void RecordMatchConclusionTelemetry(const TCHAR* ExitReason);
+    void HandlePhase7FullE2EEliminationChoice();
+    void FinishPhase7FullE2EMatch();
+    void CompletePhase7FullE2EResultCapture();
+    void CapturePhase7ReplayArrival();
+    void FinishPhase7ReplayArrival();
+    void FailPhase7FullE2E(const FString& Reason);
     void FailMatchLoopTest();
     void FinishWarCouncilFlowTest();
-    void BuildRoundPairings();
+    bool BuildRoundPairings();
+    const FNSAuthoritativeMatchPairing* GetLocalPairing() const;
     void InitializeBotBoards();
     void AdvanceBotBoardsForRound();
     float CalculateBotBoardPower(int32 PlayerIndex) const;
@@ -244,8 +317,13 @@ private:
     bool TryBotDiscardHandCard(FNSBotBoardState& Bot, int32 HandIndex);
     bool TryBotSellDeployedCard(FNSBotBoardState& Bot, const FGuid& InstanceId,
         int32& OutRefund);
+    bool TryBotSellForUpgrade(FNSBotBoardState& Bot);
     bool FindBotPlacementCell(const FNSBotBoardState& Bot, const FNSCardDefinition& Card,
         int32& OutRow, int32& OutColumn) const;
+    bool OptimizeBotFractureOccupancy(int32 PlayerIndex, FNSBotBoardState& Bot,
+        int32 Round);
+    void ReactBotsToRevealedOpponents();
+    void ResolveBotFactionPowerSelections();
     bool IsBotCellFree(const FNSBotBoardState& Bot, int32 Row, int32 Column) const;
     bool IsBotOwnedWarrior(const FNSBotBoardState& Bot, FName CardId) const;
     float GetBotEffectiveDrawWeight(const FNSBotBoardState& Bot,
@@ -255,6 +333,18 @@ private:
     bool ValidateBotState(const FNSBotBoardState& Bot, FString* OutFailure = nullptr) const;
     void StartBotParityTest();
     void FinishBotParityTest();
+    // Fixture runtime isolada dos 20 consumidores do Conselho. Ela atravessa
+    // o estado real do GameMode e só existe sob -CouncilConsumerTest.
+    void StartCouncilConsumerTest();
+    bool RunCouncilConsumerRulesTest(FString& OutDetails);
+    // Fixture runtime autoritativa da Fratura. Exercita os marcos 10/11,
+    // consumidores das oito casas, movimento, Igualdade, Ghost, bots e reset.
+    void StartFractureRuntimeTest();
+    bool RunFractureRuntimeRulesTest(FString& OutDetails);
+    // Suíte autoritativa da 7F: cobre 14/20/8 decisões, formação,
+    // informação pública, poderes de facção, fallback, Ghost e determinismo.
+    void StartBotStrategyTest();
+    bool RunBotStrategyRulesTest(FString& OutDetails);
     FNSPersistentPlayerBoardState CaptureLiveLocalBoard() const;
     void DestroyAllLiveBoardActors();
     // As formações persistentes são sempre gravadas no lado de origem do
@@ -263,6 +353,15 @@ private:
     // papel de ataque/defesa e não concede regra ou bônus algum.
     void InstantiateBoard(const FNSPersistentPlayerBoardState& Board,
         ENSBoardUnitTeam Team, bool bMirrorFormationToOppositeSide);
+    void DestroyScoutingPresentation();
+    void CreateLiveRoundCombats();
+    void FinishLiveCombat(FNSLiveRoundCombat& Combat);
+    void ClearLiveRoundCombats();
+    void PrepareGhostSnapshot(const FNSAuthoritativeMatchPairing& Pairing);
+    void SpawnBoardInCombat(const FNSPersistentPlayerBoardState& Board,
+        ENSBoardUnitTeam Team, UNSCombatCoordinatorComponent* Coordinator,
+        bool bRegisterBoard, bool bRegisterPowers, bool bVisible);
+    void SetPresentedCombat(UNSCombatCoordinatorComponent* Coordinator);
     void RestoreLocalBoardFromSnapshot();
     void ResetBoardUnitsForMatch();
     void PrepareBoardUnits();
@@ -278,7 +377,6 @@ private:
     float SumAliveUnitHealth(bool bPlayerTeam) const;
     bool ValidateUnitCombatActivity() const;
     bool ValidateBoardLayoutAndSoldierSquad() const;
-    int32 CalculateRoundDamage(int32 SurvivingUnitDifference) const;
     ANSMatchGameState* GetNSMatchGameState() const;
     void SetupVisualArena();
 
@@ -320,17 +418,25 @@ private:
     // runtime real, captura a viewport com HUD e termina somente apos validar
     // que o arquivo foi gravado.
     void StartPhase7VisualAudit();
+    void StartPhase7CDAudit();
+    void CompletePhase7CDAudit(bool bPassed, const FString& Evidence);
     void CapturePhase7VisualAudit();
     void VerifyPhase7VisualAuditCapture();
     void FinishPhase7VisualAudit(bool bSuccess, const FString& Reason);
+    void StartPhase7GHVisualAudit();
+    void CapturePhase7GHVisualAudit();
+    void VerifyPhase7GHVisualAuditCapture();
+    void FinishPhase7GHVisualAudit(bool bSuccess, const FString& Reason);
 
     FTimerHandle PhaseTimer;
+    FTimerHandle OpponentRevealTimer;
     FTimerHandle CouncilConfirmationTimer;
-    TArray<FNSRoundPairing> CurrentPairings;
+    FNSMatchPairingRound CurrentPairingRound;
     TArray<FNSPendingRoundOutcome> PendingRoundOutcomes;
     TMap<int32, FNSBotBoardState> BotBoards;
     TMap<int32, FNSPersistentPlayerBoardState> PersistentBoards;
     FNSCombatBoardSnapshot ActiveCombatSnapshot;
+    FNSPersistentPlayerBoardState ActiveGhostSnapshot;
     // Seed central de todas as decisoes da partida. Streams internos de bot
     // recebem sementes derivadas daqui em vez de valores magicos locais.
     int32 CompletedCouncils = 0;
@@ -351,6 +457,9 @@ private:
     bool bCardDragTest = false;
     bool bUnitCombatTest = false;
     bool bBotParityTest = false;
+    bool bCouncilConsumerTest = false;
+    bool bFractureRuntimeTest = false;
+    bool bBotStrategyTest = false;
     bool bDeckSelectionScreenTest = false;
     bool bMainMenuPlayTransitionTest = false;
     bool bDataLoadTest = false;
@@ -358,6 +467,17 @@ private:
     bool bPhase4VisualAudit = false;
     bool bPhase5VisualAudit = false;
     bool bPhase7VisualAudit = false;
+    bool bPhase7GHVisualAudit = false;
+    bool bPhase7FullE2E = false;
+    bool bPhase7ReplayArrival = false;
+    bool bPhase7E2ESpectatorValidated = false;
+    bool bPhase7E2EGhostObserved = false;
+    int32 Phase7E2EEliminationRank = 0;
+    int32 Phase7E2ESeed = 90421;
+    FString Phase7FullE2EMode;
+    FString Phase7FullE2ECapturePath;
+    FString Phase7ReplayCapturePath;
+    FTimerHandle Phase7E2EDecisionTimer;
     FString StrategicUITestMode;
     float StrategicUITestCaptureDelay = 1.2f;
     FString StrategicUITestCapturePath;
@@ -393,8 +513,12 @@ private:
     FString Phase7VisualAuditCapturePath;
     FString Phase7VisualAuditEvidence;
     int32 Phase7VisualAuditVerifyAttempts = 0;
+    FString Phase7GHVisualStage;
+    FString Phase7GHVisualCapturePath;
+    int32 Phase7GHVisualVerifyAttempts = 0;
     bool bMatchStarted = false;
     bool bWarCouncilCompletionScheduled = false;
+    bool bBotsReactedAfterRevealThisRound = false;
     bool bPendingLocalWon = false;
     bool bPendingLocalDraw = false;
     int32 PendingLocalHealthDamage = 0;
@@ -402,17 +526,31 @@ private:
     bool bCombatSnapshotActive = false;
     bool bScoutingActive = false;
     int32 ScoutedPlayerIndex = INDEX_NONE;
+    bool bLocalEliminationDecisionPending = false;
+    bool bSpectatorMode = false;
+    int32 SpectatorPlayerIndex = INDEX_NONE;
+    int32 OpponentRevealCountThisRound = 0;
+    int32 ActiveGhostSourcePlayerIndex = INDEX_NONE;
+    int32 ActiveGhostRecipientPlayerIndex = INDEX_NONE;
+    int32 ActiveGhostRuntimePlayerIndex = INDEX_NONE;
+    int32 GhostCombatGold = 0;
+    TArray<FNSLiveRoundCombat> LiveRoundCombats;
+    UPROPERTY(Transient) TArray<TObjectPtr<UNSCombatCoordinatorComponent>> RoundCombatPool;
     ENSDeckTheme PresentedFaction = ENSDeckTheme::LandsOfPharaoh;
 
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBoardStateComponent> BoardState;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSCombatCoordinatorComponent> CombatCoordinator;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSCombatCoordinatorComponent> ScoutingCombatCoordinator;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBaseProgressionComponent> BaseProgression;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSMatchFlowComponent> MatchFlow;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSMatchEconomyComponent> MatchEconomy;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSBotStrategyDirector> BotStrategyDirector;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSCombatSummaryComponent> CombatSummary;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSMatchRandomComponent> MatchRandom;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSMatchPairingComponent> MatchPairing;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSMatchResolutionComponent> MatchResolution;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSDoctrineComponent> Doctrine;
+    UPROPERTY(VisibleAnywhere) TObjectPtr<UNSFractureComponent> Fracture;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarCouncilV2Component> WarCouncilV2;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSWarCouncilComponent> WarCouncil;
     UPROPERTY(VisibleAnywhere) TObjectPtr<UNSGameplayV2CoordinatorComponent>

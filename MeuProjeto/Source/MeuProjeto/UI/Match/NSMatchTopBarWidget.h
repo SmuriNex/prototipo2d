@@ -22,6 +22,8 @@ struct MEUPROJETO_API FNSMatchTopBarData
     int32 Life = 100;
     ENSMatchPhase Phase = ENSMatchPhase::Preparation;
     float RemainingSeconds = 0.0f;
+    bool bOpponentRevealed = false;
+    bool bOpponentGhost = false;
     FString OpponentName;
 };
 
